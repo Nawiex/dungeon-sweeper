@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, useAnimationControls } from 'framer-motion';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   MONSTER_TRAIT_META,
   MOVEMENT_BALANCE,
@@ -167,6 +167,14 @@ export function DungeonBoard2D({
 }: DungeonBoard2DProps) {
   const [hoveredTileId, setHoveredTileId] = useState<string | null>(null);
   const shakeControls = useAnimationControls();
+
+  const handleTileHoverStart = useCallback((tileId: string) => {
+    setHoveredTileId(tileId);
+  }, []);
+
+  const handleTileHoverEnd = useCallback((tileId: string) => {
+    setHoveredTileId((curr) => (curr === tileId ? null : curr));
+  }, []);
 
   useEffect(() => {
     if (clashShakePulse <= 0) return;
@@ -507,12 +515,10 @@ export function DungeonBoard2D({
                   hasMana={state.hero.mana > 0}
                   isHovered={hoveredTileId === tile.id}
                   isSealedBlocked={sealedBlockedTileId === tile.id}
-                  onHoverStart={() => setHoveredTileId(tile.id)}
-                  onHoverEnd={() =>
-                    setHoveredTileId((curr) => (curr === tile.id ? null : curr))
-                  }
-                  onLeftClick={() => onTileLeftClick({ row: tile.row, col: tile.col })}
-                  onRightClick={() => onTileRightClick({ row: tile.row, col: tile.col })}
+                  onHoverStart={handleTileHoverStart}
+                  onHoverEnd={handleTileHoverEnd}
+                  onLeftClick={onTileLeftClick}
+                  onRightClick={onTileRightClick}
                 />
               );
             })}

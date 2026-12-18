@@ -63,6 +63,8 @@ const httpServer = http.createServer((req, res) => {
 
 const io = new Server<ClientToServerEvents, ServerToClientEvents>(httpServer, {
   maxHttpBufferSize: 1e5,
+  perMessageDeflate: false,
+  httpCompression: false,
   cors: {
     origin: CORS_ORIGIN,
     methods: ['GET', 'POST'],

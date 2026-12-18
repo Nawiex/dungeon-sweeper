@@ -99,5 +99,13 @@
 
 ---
 
-### Hito 7B: Despliegue en la Nube (Vercel + Render) *(Futuro)*
+### Parche 7.1: Optimización de Respuesta en Nube (Predicción Cliente, Input Buffer y React.memo) *(Completado)*
+- [x] **Predicción del lado del cliente (`useCoopGameBridge.ts`):** Movimiento visual inmediato (`0 ms`) al caminar sobre casillas reveladas seguras y libres con cola de reconciliación suave frente a Render (sin reiniciar animación si coincide y corrigiendo suavemente en colisiones).
+- [x] **Input Buffering (`120 ms`) y movimiento continuo (`pressedKeys`):** Cola de 1 acción direccional en SP y MP + bucle de teclas mantenidas eliminando la pausa del *key-repeat* del SO, con `stepCooldownMs = 125 ms`.
+- [x] **Red y servidor rápido:** WebSocket directo priorizado (`upgrade: true`, `rememberUpgrade: true`), `perMessageDeflate: false` / `httpCompression: false` en Socket.io y *fast-path* en `coopMovePlayer` sin clonado innecesario del tablero al pisar baldosas vacías ya reveladas.
+- [x] **Renderizado optimizado (`DungeonTile2D.tsx` + `DungeonBoard2D.tsx`):** `React.memo` con comparador estricto por casilla y callbacks estables (`useCallback`).
+
+---
+
+### Hito 7B: Despliegue en la Nube (Vercel + Render) *(Actual)*
 - [ ] Publicación del frontend en Vercel y del servidor autoritativo en Render/Koyeb con monitoreo continuo.

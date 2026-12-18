@@ -80,6 +80,20 @@ const JOB_COLOR_HEX: Record<JobId, string> = {
   CLERIC: '#fde047',
 };
 
+interface SpDirCommand {
+  dRow: number;
+  dCol: number;
+  facing: HeroFacing;
+}
+
+function spKeyToDir(lowerKey: string): SpDirCommand | null {
+  if (lowerKey === 'arrowup' || lowerKey === 'w') return { dRow: -1, dCol: 0, facing: 'UP' };
+  if (lowerKey === 'arrowdown' || lowerKey === 's') return { dRow: 1, dCol: 0, facing: 'DOWN' };
+  if (lowerKey === 'arrowleft' || lowerKey === 'a') return { dRow: 0, dCol: -1, facing: 'LEFT' };
+  if (lowerKey === 'arrowright' || lowerKey === 'd') return { dRow: 0, dCol: 1, facing: 'RIGHT' };
+  return null;
+}
+
 export interface UseDungeonGameResult {
   state: GameState;
   visualHeroPosition: Coord;
@@ -179,6 +193,21 @@ export function useDungeonGame(): UseDungeonGameResult {
   const feedbackIdRef = useRef(0);
   const lastMoveTimeRef = useRef(0);
   const combatTimersRef = useRef<number[]>([]);
+  // Hito 7.1: 1-action Input Buffer & continuous pressedKeys loop for Single Player
+  const spStateRef = useRef<GameState>(state);
+  spStateRef.current = state;
+  const spPressedDirsRef = useRef<SpDirCommand[]>([]);
+  const spBufferedDirRef = useRef<SpDirCommand | null>(null);
+  const spStepLoopTimerRef = useRef<number | null>(null);
+
+  const clearSpInputQueue = useCallback(() => {
+    spPressedDirsRef.current = [];
+    spBufferedDirRef.current = null;
+    if (spStepLoopTimerRef.current !== null) {
+      window.clearTimeout(spStepLoopTimerRef.current);
+      spStepLoopTimerRef.current = null;
+    }
+  }, []);
 
   const isCombatAnimating = combatSequence !== null;
   const isGameInputPaused = screen !== 'playing' || isTutorialOpen || isCombatAnimating;
@@ -200,8 +229,11 @@ export function useDungeonGame(): UseDungeonGameResult {
   }, []);
 
   useEffect(() => {
-    return () => clearCombatTimers();
-  }, [clearCombatTimers]);
+    return () => {
+      clearCombatTimers();
+      clearSpInputQueue();
+    };
+  }, [clearCombatTimers, clearSpInputQueue]);
 
   const pushFeedback = useCallback((coord: Coord, text: string, tone: FeedbackTone) => {
     const id = ++feedbackIdRef.current;
@@ -931,29 +963,96 @@ export function useDungeonGame(): UseDungeonGameResult {
     [clearCombatLock, processEvents],
   );
 
-  // Keyboard bindings with strict anti-repeat, stepCooldownMs & combat animation lock
+  const isGameInputPausedRef = useRef(isGameInputPaused);
+  isGameInputPausedRef.current = isGameInputPaused;
+  const isLevelUpModalOpenRef = useRef(isLevelUpModalOpen);
+  isLevelUpModalOpenRef.current = isLevelUpModalOpen;
+  const isDeathMinimizedRef = useRef(isDeathMinimized);
+  isDeathMinimizedRef.current = isDeathMinimized;
+  const isLogDrawerOpenRef = useRef(isLogDrawerOpen);
+  isLogDrawerOpenRef.current = isLogDrawerOpen;
+  const armedActionRef = useRef(armedAction);
+  armedActionRef.current = armedAction;
+
   useEffect(() => {
-    if (isGameInputPaused) return undefined;
+    if (isGameInputPaused || state.status !== 'playing') {
+      clearSpInputQueue();
+    }
+  }, [clearSpInputQueue, isGameInputPaused, state.status]);
+
+  const executeSpMove = useCallback(
+    (dir: SpDirCommand) => {
+      const curr = spStateRef.current;
+      if (isGameInputPausedRef.current || isLevelUpModalOpenRef.current || curr.status !== 'playing') {
+        return;
+      }
+      lastMoveTimeRef.current = performance.now();
+      setArmedAction(null);
+      setState((prev) => {
+        const next = moveHeroByDelta(prev, dir.dRow, dir.dCol);
+        processEvents(next);
+        return next;
+      });
+    },
+    [processEvents],
+  );
+
+  const scheduleSpMovementLoop = useCallback(() => {
+    if (spStepLoopTimerRef.current !== null) return;
+    const elapsed = performance.now() - lastMoveTimeRef.current;
+    const waitMs = Math.max(0, MOVEMENT_BALANCE.stepCooldownMs - elapsed);
+
+    spStepLoopTimerRef.current = window.setTimeout(() => {
+      spStepLoopTimerRef.current = null;
+      const curr = spStateRef.current;
+      if (isGameInputPausedRef.current || isLevelUpModalOpenRef.current || curr.status !== 'playing') {
+        spBufferedDirRef.current = null;
+        return;
+      }
+
+      const buffered = spBufferedDirRef.current;
+      if (buffered) {
+        spBufferedDirRef.current = null;
+        executeSpMove(buffered);
+        if (spPressedDirsRef.current.length > 0) {
+          scheduleSpMovementLoop();
+        }
+        return;
+      }
+
+      const held = spPressedDirsRef.current;
+      if (held.length > 0) {
+        executeSpMove(held[held.length - 1]);
+        scheduleSpMovementLoop();
+      }
+    }, waitMs);
+  }, [executeSpMove]);
+
+  // Hito 7.1: Responsive Keyboard bindings (1-action Input Buffer + continuous `pressedKeys` loop)
+  useEffect(() => {
+    if (screen !== 'playing') return undefined;
 
     const onKeyDown = (event: KeyboardEvent) => {
+      if (isGameInputPausedRef.current) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       const targetTag = (event.target as HTMLElement | null)?.tagName;
       if (targetTag === 'INPUT' || targetTag === 'TEXTAREA') return;
 
+      const curr = spStateRef.current;
       const key = event.key.toLowerCase();
 
       if (key === 'escape') {
-        if (isLevelUpModalOpen) {
+        if (isLevelUpModalOpenRef.current) {
           event.preventDefault();
           setIsLevelUpModalOpen(false);
           return;
         }
-        if (armedAction) {
+        if (armedActionRef.current) {
           event.preventDefault();
           setArmedAction(null);
           return;
         }
-        if (isLogDrawerOpen) {
+        if (isLogDrawerOpenRef.current) {
           event.preventDefault();
           setIsLogDrawerOpen(false);
           return;
@@ -966,7 +1065,7 @@ export function useDungeonGame(): UseDungeonGameResult {
         return;
       }
 
-      if (key === 'enter' && state.status === 'lost') {
+      if (key === 'enter' && curr.status === 'lost') {
         event.preventDefault();
         openNewRunModal();
         return;
@@ -976,19 +1075,19 @@ export function useDungeonGame(): UseDungeonGameResult {
         const num = Number(key);
         event.preventDefault();
 
-        if (state.status === 'starting_supply') {
-          const choice = state.campfireChoices[num - 1];
+        if (curr.status === 'starting_supply') {
+          const choice = curr.campfireChoices[num - 1];
           if (choice) handleChooseStartingSupply(choice.id);
           return;
         }
 
-        if (state.status === 'floor_cleared') {
-          const choice = state.campfireChoices[num - 1];
+        if (curr.status === 'floor_cleared') {
+          const choice = curr.campfireChoices[num - 1];
           if (choice) handleChooseCampfire(choice.id);
           return;
         }
 
-        if (isLevelUpModalOpen && state.hero.pendingLevelUps > 0) {
+        if (isLevelUpModalOpenRef.current && curr.hero.pendingLevelUps > 0) {
           const choices: LevelUpChoice[] = ['power', 'perception', 'vitality', 'mana'];
           const chosen = choices[num - 1];
           if (!chosen) return;
@@ -1009,45 +1108,29 @@ export function useDungeonGame(): UseDungeonGameResult {
         return;
       }
 
-      let dRow = 0;
-      let dCol = 0;
-      let facingDir: HeroFacing | null = null;
-      if (key === 'arrowup' || key === 'w') {
-        dRow = -1;
-        facingDir = 'UP';
-      } else if (key === 'arrowdown' || key === 's') {
-        dRow = 1;
-        facingDir = 'DOWN';
-      } else if (key === 'arrowleft' || key === 'a') {
-        dCol = -1;
-        facingDir = 'LEFT';
-      } else if (key === 'arrowright' || key === 'd') {
-        dCol = 1;
-        facingDir = 'RIGHT';
-      } else {
-        return;
-      }
+      const dir = spKeyToDir(key);
+      if (!dir) return;
 
       event.preventDefault();
       if (event.repeat) return;
 
-      if (event.shiftKey && facingDir) {
-        setState((prev) => turnHeroFacing(prev, facingDir!));
+      if (event.shiftKey) {
+        setState((prev) => turnHeroFacing(prev, dir.facing));
         return;
       }
 
       // Ghost Mode free camera/spirit roaming after minimizing death overlay in SP
-      if (state.status === 'lost' && isDeathMinimized) {
+      if (curr.status === 'lost' && isDeathMinimizedRef.current) {
         setGhostSpectatePos((prevPos) => {
-          const base = prevPos ?? state.hero.position;
-          const nr = base.row + dRow;
-          const nc = base.col + dCol;
+          const base = prevPos ?? curr.hero.position;
+          const nr = base.row + dir.dRow;
+          const nc = base.col + dir.dCol;
           if (
             nr >= 0 &&
-            nr < state.grid.length &&
+            nr < curr.grid.length &&
             nc >= 0 &&
-            nc < (state.grid[0]?.length ?? 0) &&
-            state.grid[nr][nc].category !== 'VOID'
+            nc < (curr.grid[0]?.length ?? 0) &&
+            curr.grid[nr][nc].category !== 'VOID'
           ) {
             return { row: nr, col: nc };
           }
@@ -1056,39 +1139,63 @@ export function useDungeonGame(): UseDungeonGameResult {
         return;
       }
 
-      if (isLevelUpModalOpen) return;
+      if (isLevelUpModalOpenRef.current || curr.status !== 'playing') return;
 
-      const now = performance.now();
-      if (now - lastMoveTimeRef.current < MOVEMENT_BALANCE.stepCooldownMs) {
-        return;
+      spPressedDirsRef.current = [
+        ...spPressedDirsRef.current.filter((d) => d.facing !== dir.facing),
+        dir,
+      ];
+
+      const elapsed = performance.now() - lastMoveTimeRef.current;
+      const remaining = MOVEMENT_BALANCE.stepCooldownMs - elapsed;
+
+      if (remaining <= 0) {
+        spBufferedDirRef.current = null;
+        executeSpMove(dir);
+        scheduleSpMovementLoop();
+      } else if (remaining <= MOVEMENT_BALANCE.inputBufferWindowMs) {
+        spBufferedDirRef.current = dir;
+        scheduleSpMovementLoop();
+      } else {
+        scheduleSpMovementLoop();
       }
-      lastMoveTimeRef.current = now;
-      setArmedAction(null);
+    };
 
-      setState((prev) => {
-        const next = moveHeroByDelta(prev, dRow, dCol);
-        processEvents(next);
-        return next;
-      });
+    const onKeyUp = (event: KeyboardEvent) => {
+      const dir = spKeyToDir(event.key.toLowerCase());
+      if (!dir) return;
+      spPressedDirsRef.current = spPressedDirsRef.current.filter((d) => d.facing !== dir.facing);
+      if (
+        spPressedDirsRef.current.length === 0 &&
+        !spBufferedDirRef.current &&
+        spStepLoopTimerRef.current !== null
+      ) {
+        window.clearTimeout(spStepLoopTimerRef.current);
+        spStepLoopTimerRef.current = null;
+      }
+    };
+
+    const onBlur = () => {
+      clearSpInputQueue();
     };
 
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+    };
   }, [
-    armedAction,
+    clearSpInputQueue,
+    executeSpMove,
     handleChooseCampfire,
     handleChooseStartingSupply,
-    isDeathMinimized,
-    isGameInputPaused,
-    isLevelUpModalOpen,
-    isLogDrawerOpen,
     openNewRunModal,
     processEvents,
-    state.campfireChoices,
-    state.grid,
-    state.hero.pendingLevelUps,
-    state.hero.position,
-    state.status,
+    scheduleSpMovementLoop,
+    screen,
   ]);
 
   const hero3x3TileIds = useMemo(

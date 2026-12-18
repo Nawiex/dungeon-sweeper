@@ -1,7 +1,8 @@
 import { motion } from 'framer-motion';
+import { memo } from 'react';
 import type { MouseEvent } from 'react';
 import { isTileLivingMonster } from '../engine';
-import type { ConsumableItemId, PowerupPayload, Tile } from '../engine';
+import type { ConsumableItemId, Coord, PowerupPayload, Tile } from '../engine';
 import type { ArmedActionId } from './ActionDock';
 import { MonsterSprite } from './MonsterSprite';
 import { SIGNAL_PALETTE } from './signalPalette';
@@ -26,10 +27,10 @@ interface DungeonTile2DProps {
   hasMana: boolean;
   isHovered: boolean;
   isSealedBlocked: boolean;
-  onHoverStart: () => void;
-  onHoverEnd: () => void;
-  onLeftClick: () => void;
-  onRightClick: () => void;
+  onHoverStart: (tileId: string) => void;
+  onHoverEnd: (tileId: string) => void;
+  onLeftClick: (coord: Coord) => void;
+  onRightClick: (coord: Coord) => void;
 }
 
 /** Subtle geometric Kurzgesagt runes carved into dark fog stone tiles. */
@@ -404,7 +405,7 @@ function DroppedItemIcon2D({ itemId }: { itemId: ConsumableItemId }) {
   );
 }
 
-export function DungeonTile2D({
+function DungeonTile2DInner({
   tile,
   heroPower,
   isHeroHere,
@@ -495,13 +496,16 @@ export function DungeonTile2D({
   const handleContextMenu = (event: MouseEvent<SVGGElement>) => {
     event.preventDefault();
     event.stopPropagation();
-    onRightClick();
+    onRightClick({ row: tile.row, col: tile.col });
   };
 
   const handleClick = (event: MouseEvent<SVGGElement>) => {
     event.preventDefault();
-    onLeftClick();
+    onLeftClick({ row: tile.row, col: tile.col });
   };
+
+  const handleMouseEnter = () => onHoverStart(tile.id);
+  const handleMouseLeave = () => onHoverEnd(tile.id);
 
   const isShadowHandsTarget = isHidden && isDisarmable && armedAction === 'shadow_hands';
   const isRuneSealTarget =
@@ -510,8 +514,8 @@ export function DungeonTile2D({
   return (
     <g
       transform={`translate(${x}, ${y})`}
-      onMouseEnter={onHoverStart}
-      onMouseLeave={onHoverEnd}
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={handleMouseLeave}
       onClick={handleClick}
       onContextMenu={handleContextMenu}
       style={{
@@ -835,3 +839,99 @@ export function DungeonTile2D({
     </g>
   );
 }
+
+function arePowerupsEqual(a?: PowerupPayload, b?: PowerupPayload): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.kind !== b.kind) return false;
+  if (a.kind === 'lockpicks' && b.kind === 'lockpicks') return a.amount === b.amount;
+  if (a.kind === 'passive' && b.kind === 'passive') return a.itemId === b.itemId;
+  if (a.kind === 'consumable' && b.kind === 'consumable') return a.itemId === b.itemId;
+  return false;
+}
+
+/**
+ * Hito 7.1 Strict Tile Memoization Comparator:
+ * Prevents unaffected board tiles from re-rendering when a hero steps or when server
+ * snapshots arrive, re-rendering only tiles whose coordinates, visibility, radar signal,
+ * entity, or highlight flags actually changed.
+ */
+function areTilePropsEqual(
+  prev: Readonly<DungeonTile2DProps>,
+  next: Readonly<DungeonTile2DProps>,
+): boolean {
+  if (
+    prev.isHeroHere !== next.isHeroHere ||
+    prev.isInHero3x3 !== next.isInHero3x3 ||
+    prev.isDisarmable !== next.isDisarmable ||
+    prev.isCrushingTarget !== next.isCrushingTarget ||
+    prev.isStunTarget !== next.isStunTarget ||
+    prev.isTeleportTarget !== next.isTeleportTarget ||
+    prev.isClairvoyanceTarget !== next.isClairvoyanceTarget ||
+    prev.isClericHealTarget !== next.isClericHealTarget ||
+    prev.isHovered !== next.isHovered ||
+    prev.isSealedBlocked !== next.isSealedBlocked ||
+    prev.armedAction !== next.armedAction ||
+    prev.hasLockpicks !== next.hasLockpicks ||
+    prev.hasMana !== next.hasMana ||
+    prev.onLeftClick !== next.onLeftClick ||
+    prev.onRightClick !== next.onRightClick ||
+    prev.onHoverStart !== next.onHoverStart ||
+    prev.onHoverEnd !== next.onHoverEnd
+  ) {
+    return false;
+  }
+
+  const a = prev.tile;
+  const b = next.tile;
+  if (a !== b) {
+    if (
+      a.row !== b.row ||
+      a.col !== b.col ||
+      a.visibility !== b.visibility ||
+      a.category !== b.category ||
+      a.dangerSubtype !== b.dangerSubtype ||
+      a.sealed !== b.sealed ||
+      a.disarmed !== b.disarmed ||
+      a.destroyed !== b.destroyed ||
+      a.collected !== b.collected ||
+      a.radarScanned !== b.radarScanned ||
+      a.droppedItem !== b.droppedItem ||
+      a.signals.color !== b.signals.color ||
+      a.signals.total !== b.signals.total ||
+      !arePowerupsEqual(a.powerup, b.powerup)
+    ) {
+      return false;
+    }
+
+    const ma = a.monster;
+    const mb = b.monster;
+    if (ma !== mb) {
+      if (
+        !ma ||
+        !mb ||
+        ma.definitionId !== mb.definitionId ||
+        ma.revealLevel !== mb.revealLevel ||
+        ma.power !== mb.power ||
+        ma.defeated !== mb.defeated ||
+        ma.visualId !== mb.visualId ||
+        ma.abilities.length !== mb.abilities.length
+      ) {
+        return false;
+      }
+    }
+  }
+
+  // `heroPower` only affects tiles that currently display a revealed living monster
+  const hasVisibleMonster =
+    b.visibility === 'revealed' &&
+    b.category === 'DANGER' &&
+    b.dangerSubtype === 'MONSTER' &&
+    Boolean(b.monster && !b.monster.defeated);
+  if (hasVisibleMonster && prev.heroPower !== next.heroPower) {
+    return false;
+  }
+
+  return true;
+}
+
+export const DungeonTile2D = memo(DungeonTile2DInner, areTilePropsEqual);

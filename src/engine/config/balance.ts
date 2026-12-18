@@ -36,16 +36,18 @@ export const INITIAL_PLAYER_STATS = {
 } as const;
 
 export const MOVEMENT_BALANCE = {
-  /** Minimum delay (ms) between discrete tile steps (~15% slower & deliberate). */
-  stepCooldownMs: 145,
-  /** Hero spring movement physics (~15% calmer). */
-  heroSpringStiffness: 345,
+  /** Minimum delay (ms) between discrete tile steps (snappy 125ms cadence). */
+  stepCooldownMs: 125,
+  /** Input buffer window (ms): directional presses made within this window before cooldown ends fire automatically. */
+  inputBufferWindowMs: 120,
+  /** Hero spring movement physics (~115-130ms crisp visual glide). */
+  heroSpringStiffness: 420,
   heroSpringDamping: 30,
-  heroSpringMass: 0.82,
+  heroSpringMass: 0.72,
   /** Camera spring follow physics. */
-  cameraSpringStiffness: 148,
+  cameraSpringStiffness: 165,
   cameraSpringDamping: 26,
-  cameraSpringMass: 0.92,
+  cameraSpringMass: 0.88,
 } as const;
 
 export const JOB_BALANCE = {

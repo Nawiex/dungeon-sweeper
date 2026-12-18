@@ -99,6 +99,8 @@ export function getGameSocket(): TypedGameSocket {
     socketInstance = io(url, {
       autoConnect: false,
       transports: ['websocket', 'polling'],
+      upgrade: true,
+      rememberUpgrade: true,
       reconnection: true,
       reconnectionAttempts: Infinity,
       reconnectionDelay: 800,

@@ -1017,6 +1017,64 @@ export function coopMovePlayer(
     };
   }
 
+  // Hito 7.1 Fast-Path: moving onto an already-revealed empty tile with no dropped item,
+  // no living player occupying it, and no unrevealed monster detectable in 3x3 skips
+  // full grid cloning and redundant EXIT re-evaluation for minimal server latency.
+  const canTryFastStep =
+    tile.visibility === 'revealed' &&
+    tile.category === 'EMPTY' &&
+    !tile.droppedItem;
+
+  if (canTryFastStep) {
+    const occupiedKeys = getLivingOccupiedKeys(state.party, actor.id);
+    if (occupiedKeys.has(coordKey(target))) {
+      return commitCoopState(state, actor, {}, [
+        { type: 'move_blocked', at: target, reason: 'not_adjacent' },
+      ]);
+    }
+
+    // Check if perception would reveal any hidden monster around target (read-only pre-check)
+    const effectivePer = getEffectivePerception(actor);
+    let needsPerceptionMutation = false;
+    for (let dr = -1; dr <= 1 && !needsPerceptionMutation; dr += 1) {
+      for (let dc = -1; dc <= 1; dc += 1) {
+        if (dr === 0 && dc === 0) continue;
+        const nr = target.row + dr;
+        const nc = target.col + dc;
+        const nt = state.grid[nr]?.[nc];
+        if (
+          nt &&
+          isTileLivingMonster(nt) &&
+          nt.monster &&
+          nt.monster.revealLevel !== 'full'
+        ) {
+          const diff = nt.monster.stealth - effectivePer;
+          if (diff <= 0 || (diff <= 2 && nt.monster.revealLevel === 'hidden')) {
+            needsPerceptionMutation = true;
+            break;
+          }
+        }
+      }
+    }
+
+    if (!needsPerceptionMutation) {
+      const from = { ...actor.position };
+      const nextActor: HeroState = {
+        ...actor,
+        position: target,
+        facing: nextFacing,
+        steps: actor.steps + 1,
+      };
+      const party = replaceHeroInParty(state.party, nextActor);
+      return commitCoopState(
+        state,
+        nextActor,
+        { party, turn: state.turn + 1 },
+        [{ type: 'hero_moved', from, to: target, revealedCoords: [] }],
+      );
+    }
+  }
+
   const nextGrid = cloneGrid(state.grid);
   return resolveCoopStepOntoTile(state, nextGrid, actor, target, nextFacing);
 }

@@ -12,6 +12,9 @@ import {
   getJobAbility,
   getTeleportTargets,
   getWarriorStunTargets,
+  isInBounds,
+  isTileActiveTrap,
+  isTileLivingMonster,
 } from '../engine';
 import type {
   AbilityId,
@@ -42,6 +45,35 @@ const JOB_COLOR_HEX: Record<JobId, string> = {
   MAGE: '#c084fc',
   CLERIC: '#fde047',
 };
+
+interface DirCommand {
+  dRow: number;
+  dCol: number;
+  facing: HeroFacing;
+}
+
+interface PredictedStep {
+  from: Coord;
+  to: Coord;
+  facing: HeroFacing;
+  sentAt: number;
+}
+
+const MAX_PREDICTED_STEPS = 3;
+const PREDICTION_RECONCILE_TIMEOUT_MS = 520;
+
+function keyToDir(eventKey: string): DirCommand | null {
+  const lower = eventKey.toLowerCase();
+  if (lower === 'w' || eventKey === 'ArrowUp') return { dRow: -1, dCol: 0, facing: 'UP' };
+  if (lower === 's' || eventKey === 'ArrowDown') return { dRow: 1, dCol: 0, facing: 'DOWN' };
+  if (lower === 'a' || eventKey === 'ArrowLeft') return { dRow: 0, dCol: -1, facing: 'LEFT' };
+  if (lower === 'd' || eventKey === 'ArrowRight') return { dRow: 0, dCol: 1, facing: 'RIGHT' };
+  return null;
+}
+
+function sameCoord(a: Coord, b: Coord): boolean {
+  return a.row === b.row && a.col === b.col;
+}
 
 interface UseCoopGameBridgeOptions {
   mp: UseMultiplayerLobbyResult;
@@ -110,6 +142,7 @@ export function useCoopGameBridge({
   const [isDeathMinimized, setIsDeathMinimized] = useState(false);
   const [phoenixPickerSlot, setPhoenixPickerSlot] = useState<number | null>(null);
   const [ghostSpectatePos, setGhostSpectatePos] = useState<Coord | null>(null);
+  const [predictedPos, setPredictedPos] = useState<Coord | null>(null);
 
   // FX states
   const [walkPulse, setWalkPulse] = useState(0);
@@ -133,6 +166,32 @@ export function useCoopGameBridge({
   const lastMoveTimeRef = useRef(0);
   const lastProcessedStateRef = useRef<GameState | null>(null);
   const combatTimersRef = useRef<number[]>([]);
+  // Hito 7.1: Client-side prediction queue, 1-action input buffer, and held-key continuous movement
+  const stateRef = useRef<GameState | null>(state);
+  stateRef.current = state;
+  const pendingPredictionsRef = useRef<PredictedStep[]>([]);
+  const reconcileTimerRef = useRef<number | null>(null);
+  const pressedDirsRef = useRef<DirCommand[]>([]);
+  const bufferedDirRef = useRef<DirCommand | null>(null);
+  const stepLoopTimerRef = useRef<number | null>(null);
+
+  const clearPredictions = useCallback(() => {
+    pendingPredictionsRef.current = [];
+    if (reconcileTimerRef.current !== null) {
+      window.clearTimeout(reconcileTimerRef.current);
+      reconcileTimerRef.current = null;
+    }
+    setPredictedPos(null);
+  }, []);
+
+  const clearInputQueue = useCallback(() => {
+    pressedDirsRef.current = [];
+    bufferedDirRef.current = null;
+    if (stepLoopTimerRef.current !== null) {
+      window.clearTimeout(stepLoopTimerRef.current);
+      stepLoopTimerRef.current = null;
+    }
+  }, []);
 
   const clearCombatTimers = useCallback(() => {
     for (const tid of combatTimersRef.current) {
@@ -141,7 +200,13 @@ export function useCoopGameBridge({
     combatTimersRef.current = [];
   }, []);
 
-  useEffect(() => clearCombatTimers, [clearCombatTimers]);
+  useEffect(() => {
+    return () => {
+      clearCombatTimers();
+      clearPredictions();
+      clearInputQueue();
+    };
+  }, [clearCombatTimers, clearInputQueue, clearPredictions]);
 
   // Ensure BGM is running once in coop dungeon
   useEffect(() => {
@@ -157,13 +222,15 @@ export function useCoopGameBridge({
     }
   }, [state]);
 
-  // Reset Ghost camera / death overlay when floor changes or hero revives
+  // Reset Ghost camera / death overlay / predictions when floor changes or hero revives
   useEffect(() => {
+    clearPredictions();
     if (!state) {
       setGhostSpectatePos(null);
       setIsDeathMinimized(false);
       setArmedAction(null);
       setPhoenixPickerSlot(null);
+      clearInputQueue();
       return;
     }
     if (!state.hero.isGhost && state.status !== 'lost') {
@@ -173,6 +240,7 @@ export function useCoopGameBridge({
     if (state.status !== 'playing') {
       setArmedAction(null);
       setPhoenixPickerSlot(null);
+      clearInputQueue();
       // Hito 6.2: Strictly close LevelUpModal & clear any residual combat lock on floor_cleared / lost
       if (state.status === 'floor_cleared' || state.status === 'starting_supply') {
         setIsLevelUpModalOpen(false);
@@ -180,7 +248,7 @@ export function useCoopGameBridge({
         setCombatSequence(null);
       }
     }
-  }, [clearCombatTimers, state?.floor, state?.hero.isGhost, state?.status]);
+  }, [clearCombatTimers, clearInputQueue, clearPredictions, state?.floor, state?.hero.isGhost, state?.status]);
 
   const pushFeedback = useCallback((coord: Coord, text: string, tone: FeedbackTone) => {
     const id = ++fxIdRef.current;
@@ -275,11 +343,63 @@ export function useCoopGameBridge({
     const heroJob = hero.job;
     const heroPos = hero.position;
 
+    // Hito 7.1: Authoritative Reconciliation against Client-Side Prediction Queue
+    const hasInterruptEvent = state.events.some(
+      (e) =>
+        e.type === 'combat_victory' ||
+        e.type === 'combat_bounce' ||
+        e.type === 'trap_triggered' ||
+        e.type === 'move_blocked' ||
+        e.type === 'ability_used' ||
+        e.type === 'phoenix_auto_revive' ||
+        e.type === 'hero_entered_portal' ||
+        e.type === 'floor_completed',
+    );
+
+    let wasAlreadyPredicted = false;
+    const queue = pendingPredictionsRef.current;
+
     if (
+      hasInterruptEvent ||
+      hero.isGhost ||
+      hero.atExitPortal ||
+      state.status !== 'playing' ||
+      (prev && prev.floor !== state.floor)
+    ) {
+      clearPredictions();
+    } else if (queue.length > 0) {
+      const matchIdx = queue.findIndex((p) => sameCoord(p.to, heroPos));
+      if (matchIdx !== -1) {
+        // Authoritative server confirmed our predicted step! Pop acknowledged prefix without re-triggering walk FX.
+        wasAlreadyPredicted = true;
+        const remaining = queue.slice(matchIdx + 1);
+        pendingPredictionsRef.current = remaining;
+        if (remaining.length === 0) {
+          if (reconcileTimerRef.current !== null) {
+            window.clearTimeout(reconcileTimerRef.current);
+            reconcileTimerRef.current = null;
+          }
+          setPredictedPos(null);
+        } else {
+          setPredictedPos(remaining[remaining.length - 1].to);
+        }
+      } else {
+        const prevPos = prev?.hero.position;
+        const serverMovedUnexpectedly = prevPos && !sameCoord(prevPos, heroPos);
+        const oldestAgeMs = performance.now() - queue[0].sentAt;
+        if (serverMovedUnexpectedly || oldestAgeMs > PREDICTION_RECONCILE_TIMEOUT_MS) {
+          // Server overruled prediction (e.g. another player claimed the tile) -> smoothly snap to server state
+          clearPredictions();
+        }
+      }
+    }
+
+    if (
+      !wasAlreadyPredicted &&
       prev &&
       prev.floor === state.floor &&
       !hero.isGhost &&
-      (prev.hero.position.row !== heroPos.row || prev.hero.position.col !== heroPos.col)
+      !sameCoord(prev.hero.position, heroPos)
     ) {
       setWalkPulse((p) => p + 1);
     }
@@ -287,7 +407,9 @@ export function useCoopGameBridge({
     for (const event of state.events) {
       switch (event.type) {
         case 'hero_moved':
-          triggerWalkDust(event.from);
+          if (!(wasAlreadyPredicted && sameCoord(event.to, heroPos))) {
+            triggerWalkDust(event.from);
+          }
           break;
 
         case 'trap_triggered': {
@@ -623,6 +745,7 @@ export function useCoopGameBridge({
     pushFeedback,
     startCombatSequence,
     state,
+    clearPredictions,
     triggerAreaPulse,
     triggerDisarmFx,
     triggerPhoenixBurst,
@@ -688,6 +811,138 @@ export function useCoopGameBridge({
   );
 
   const isCombatAnimating = combatSequence !== null;
+  const isCombatAnimatingRef = useRef(isCombatAnimating);
+  isCombatAnimatingRef.current = isCombatAnimating;
+  const isTutorialOpenRef = useRef(isTutorialOpen);
+  isTutorialOpenRef.current = isTutorialOpen;
+  const isLevelUpModalOpenRef = useRef(isLevelUpModalOpen);
+  isLevelUpModalOpenRef.current = isLevelUpModalOpen;
+  const isDeathMinimizedRef = useRef(isDeathMinimized);
+  isDeathMinimizedRef.current = isDeathMinimized;
+  const phoenixPickerSlotRef = useRef(phoenixPickerSlot);
+  phoenixPickerSlotRef.current = phoenixPickerSlot;
+  const armedActionRef = useRef(armedAction);
+  armedActionRef.current = armedAction;
+  const isLogDrawerOpenRef = useRef(isLogDrawerOpen);
+  isLogDrawerOpenRef.current = isLogDrawerOpen;
+
+  /**
+   * Executes one directional step with Hito 7.1 Client-Side Prediction:
+   * - If target tile is revealed, walkable, safe (no living monster/trap/EXIT), and unoccupied by
+   *   any other living player -> moves visual sprite immediately (0ms perceived latency) & plays walk FX.
+   * - For hidden tiles, combat, or EXIT -> sends authoritative move immediately & gives instant facing feedback.
+   */
+  const dispatchPredictedMove = useCallback(
+    (dir: DirCommand) => {
+      const curr = stateRef.current;
+      if (!curr || curr.status !== 'playing' || curr.hero.isGhost || curr.hero.atExitPortal) {
+        return;
+      }
+      if (isCombatAnimatingRef.current || isTutorialOpenRef.current || isLevelUpModalOpenRef.current) {
+        return;
+      }
+
+      if (armedActionRef.current !== null) {
+        setArmedAction(null);
+      }
+
+      lastMoveTimeRef.current = performance.now();
+
+      const basePos =
+        pendingPredictionsRef.current.length > 0
+          ? pendingPredictionsRef.current[pendingPredictionsRef.current.length - 1].to
+          : curr.hero.position;
+      const target: Coord = {
+        row: basePos.row + dir.dRow,
+        col: basePos.col + dir.dCol,
+      };
+      const rows = curr.grid.length;
+      const cols = curr.grid[0]?.length ?? 0;
+      if (!isInBounds(target, rows, cols)) return;
+
+      const tile = curr.grid[target.row][target.col];
+      if (tile.category === 'VOID') return;
+
+      const occupiedByLivingAlly = curr.party.some(
+        (m) => !m.isGhost && m.id !== curr.hero.id && sameCoord(m.position, target),
+      );
+
+      const canPredictVisually =
+        tile.visibility === 'revealed' &&
+        tile.category !== 'EXIT' &&
+        !isTileLivingMonster(tile) &&
+        !isTileActiveTrap(tile) &&
+        !occupiedByLivingAlly &&
+        pendingPredictionsRef.current.length < MAX_PREDICTED_STEPS;
+
+      if (canPredictVisually) {
+        pendingPredictionsRef.current.push({
+          from: basePos,
+          to: target,
+          facing: dir.facing,
+          sentAt: performance.now(),
+        });
+        setPredictedPos(target);
+        setWalkPulse((p) => p + 1);
+        triggerWalkDust(basePos);
+
+        if (reconcileTimerRef.current !== null) {
+          window.clearTimeout(reconcileTimerRef.current);
+        }
+        reconcileTimerRef.current = window.setTimeout(() => {
+          reconcileTimerRef.current = null;
+          if (pendingPredictionsRef.current.length > 0) {
+            pendingPredictionsRef.current = [];
+            setPredictedPos(null);
+          }
+        }, PREDICTION_RECONCILE_TIMEOUT_MS);
+      }
+
+      mp.sendMove(dir.dRow, dir.dCol);
+    },
+    [mp, triggerWalkDust],
+  );
+
+  const scheduleMovementLoop = useCallback(() => {
+    if (stepLoopTimerRef.current !== null) return;
+    const elapsed = performance.now() - lastMoveTimeRef.current;
+    const waitMs = Math.max(0, MOVEMENT_BALANCE.stepCooldownMs - elapsed);
+
+    stepLoopTimerRef.current = window.setTimeout(() => {
+      stepLoopTimerRef.current = null;
+      const curr = stateRef.current;
+      if (!curr || curr.status !== 'playing' || curr.hero.isGhost || curr.hero.atExitPortal) {
+        bufferedDirRef.current = null;
+        return;
+      }
+      if (
+        isCombatAnimatingRef.current ||
+        isTutorialOpenRef.current ||
+        isLevelUpModalOpenRef.current ||
+        phoenixPickerSlotRef.current !== null
+      ) {
+        return;
+      }
+
+      // 1. Prioritize 1-action Input Buffer first
+      const buffered = bufferedDirRef.current;
+      if (buffered) {
+        bufferedDirRef.current = null;
+        dispatchPredictedMove(buffered);
+        if (pressedDirsRef.current.length > 0) {
+          scheduleMovementLoop();
+        }
+        return;
+      }
+
+      // 2. Otherwise continue smoothly along the latest held key in `pressedDirs`
+      const held = pressedDirsRef.current;
+      if (held.length > 0) {
+        dispatchPredictedMove(held[held.length - 1]);
+        scheduleMovementLoop();
+      }
+    }, waitMs);
+  }, [dispatchPredictedMove]);
 
   // Actions
   const handleToggleRuneSeal = useCallback(() => {
@@ -955,11 +1210,14 @@ export function useCoopGameBridge({
     setIsDeathMinimized(false);
   }, []);
 
-  // Keyboard controls for Cooperative Multiplayer
+  // Hito 7.1: Responsive Keyboard Controls (Input Buffer + Continuous `pressedKeys` Loop + Client Prediction)
   useEffect(() => {
-    if (mp.view !== 'in_game' || !state) return undefined;
+    if (mp.view !== 'in_game') return undefined;
 
     const handleKeyDown = (event: KeyboardEvent) => {
+      const curr = stateRef.current;
+      if (!curr) return;
+
       const target = event.target as HTMLElement | null;
       if (
         target &&
@@ -968,25 +1226,25 @@ export function useCoopGameBridge({
         return;
       }
 
-      if (isTutorialOpen) return;
+      if (isTutorialOpenRef.current) return;
 
       if (event.key === 'Escape') {
-        if (phoenixPickerSlot !== null) {
+        if (phoenixPickerSlotRef.current !== null) {
           event.preventDefault();
           setPhoenixPickerSlot(null);
           return;
         }
-        if (isLevelUpModalOpen) {
+        if (isLevelUpModalOpenRef.current) {
           event.preventDefault();
           setIsLevelUpModalOpen(false);
           return;
         }
-        if (armedAction !== null) {
+        if (armedActionRef.current !== null) {
           event.preventDefault();
           setArmedAction(null);
           return;
         }
-        if (isLogDrawerOpen) {
+        if (isLogDrawerOpenRef.current) {
           event.preventDefault();
           closeLogDrawer();
         }
@@ -994,9 +1252,9 @@ export function useCoopGameBridge({
       }
 
       // Campfire hotkeys (1-3) take strict priority over LevelUpModal during floor_cleared
-      if (state.status === 'floor_cleared' && !state.hero.campfirePicked) {
+      if (curr.status === 'floor_cleared' && !curr.hero.campfirePicked) {
         const idx = Number(event.key) - 1;
-        const choices = state.hero.campfireChoices;
+        const choices = curr.hero.campfireChoices;
         if (idx >= 0 && idx < choices.length) {
           event.preventDefault();
           mp.sendCampfirePick(choices[idx].id);
@@ -1005,7 +1263,7 @@ export function useCoopGameBridge({
       }
 
       // Level Up Modal hotkeys (1-4)
-      if (state.status === 'playing' && isLevelUpModalOpen && state.hero.pendingLevelUps > 0) {
+      if (curr.status === 'playing' && isLevelUpModalOpenRef.current && curr.hero.pendingLevelUps > 0) {
         if (event.key === '1') {
           event.preventDefault();
           mp.sendLevelUp('power');
@@ -1022,102 +1280,102 @@ export function useCoopGameBridge({
         return;
       }
 
-      if (phoenixPickerSlot !== null) return;
+      if (phoenixPickerSlotRef.current !== null) return;
 
-      // Ghost free camera roaming (both during live Ghost Mode and minimized party-wipe Ghost Mode)
+      const dir = keyToDir(event.key);
+
+      // Ghost free camera roaming
       const isGhostCameraActive =
-        (state.status === 'playing' && state.hero.isGhost) ||
-        (state.status === 'lost' && isDeathMinimized);
+        (curr.status === 'playing' && curr.hero.isGhost) ||
+        (curr.status === 'lost' && isDeathMinimizedRef.current);
 
       if (isGhostCameraActive) {
-        let dRow = 0;
-        let dCol = 0;
-        const key = event.key.toLowerCase();
-        if (key === 'w' || event.key === 'ArrowUp') dRow = -1;
-        else if (key === 's' || event.key === 'ArrowDown') dRow = 1;
-        else if (key === 'a' || event.key === 'ArrowLeft') dCol = -1;
-        else if (key === 'd' || event.key === 'ArrowRight') dCol = 1;
-
-        if (dRow !== 0 || dCol !== 0) {
+        if (dir) {
           event.preventDefault();
-          setGhostSpectatePos((curr) => {
-            const base = curr ?? state.hero.position;
-            const nextRow = Math.max(0, Math.min(state.grid.length - 1, base.row + dRow));
-            const nextCol = Math.max(0, Math.min((state.grid[0]?.length ?? 1) - 1, base.col + dCol));
+          setGhostSpectatePos((prevGhost) => {
+            const base = prevGhost ?? curr.hero.position;
+            const nextRow = Math.max(0, Math.min(curr.grid.length - 1, base.row + dir.dRow));
+            const nextCol = Math.max(0, Math.min((curr.grid[0]?.length ?? 1) - 1, base.col + dir.dCol));
             return { row: nextRow, col: nextCol };
           });
         }
         return;
       }
 
-      if (state.status !== 'playing' || state.hero.atExitPortal || isCombatAnimating) return;
+      if (curr.status !== 'playing' || curr.hero.atExitPortal || isCombatAnimatingRef.current) return;
 
       // Inventory hotkeys 1..N
       if (/^[1-8]$/.test(event.key)) {
         const slotIdx = Number(event.key) - 1;
-        if (slotIdx < state.hero.inventorySlots) {
+        if (slotIdx < curr.hero.inventorySlots) {
           event.preventDefault();
           handleUseInventorySlot(slotIdx);
         }
         return;
       }
 
-      const key = event.key.toLowerCase();
-      let dRow = 0;
-      let dCol = 0;
-      let facing: HeroFacing | null = null;
-
-      if (key === 'w' || event.key === 'ArrowUp') {
-        dRow = -1;
-        facing = 'UP';
-      } else if (key === 's' || event.key === 'ArrowDown') {
-        dRow = 1;
-        facing = 'DOWN';
-      } else if (key === 'a' || event.key === 'ArrowLeft') {
-        dCol = -1;
-        facing = 'LEFT';
-      } else if (key === 'd' || event.key === 'ArrowRight') {
-        dCol = 1;
-        facing = 'RIGHT';
-      }
-
-      if (!facing) return;
+      if (!dir) return;
       event.preventDefault();
 
+      // Ignore OS key-repeat; continuous movement is driven cleanly by `pressedDirsRef`!
       if (event.repeat) return;
 
-      const now = performance.now();
-      if (now - lastMoveTimeRef.current < MOVEMENT_BALANCE.stepCooldownMs) {
-        return;
-      }
-      lastMoveTimeRef.current = now;
-
       if (event.shiftKey) {
-        mp.sendTurn(facing);
+        mp.sendTurn(dir.facing);
         return;
       }
 
-      if (armedAction !== null) {
-        setArmedAction(null);
-      }
+      // Register held direction (latest pressed takes priority)
+      pressedDirsRef.current = [
+        ...pressedDirsRef.current.filter((d) => d.facing !== dir.facing),
+        dir,
+      ];
 
-      mp.sendMove(dRow, dCol);
+      const elapsed = performance.now() - lastMoveTimeRef.current;
+      const remaining = MOVEMENT_BALANCE.stepCooldownMs - elapsed;
+
+      if (remaining <= 0) {
+        bufferedDirRef.current = null;
+        dispatchPredictedMove(dir);
+        scheduleMovementLoop();
+      } else if (remaining <= MOVEMENT_BALANCE.inputBufferWindowMs) {
+        // Store 1-action Input Buffer to execute the instant cooldown expires
+        bufferedDirRef.current = dir;
+        scheduleMovementLoop();
+      } else {
+        scheduleMovementLoop();
+      }
+    };
+
+    const handleKeyUp = (event: KeyboardEvent) => {
+      const dir = keyToDir(event.key);
+      if (!dir) return;
+      pressedDirsRef.current = pressedDirsRef.current.filter((d) => d.facing !== dir.facing);
+      if (pressedDirsRef.current.length === 0 && !bufferedDirRef.current && stepLoopTimerRef.current !== null) {
+        window.clearTimeout(stepLoopTimerRef.current);
+        stepLoopTimerRef.current = null;
+      }
+    };
+
+    const handleBlur = () => {
+      clearInputQueue();
     };
 
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('keyup', handleKeyUp);
+    window.addEventListener('blur', handleBlur);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+      window.removeEventListener('blur', handleBlur);
+    };
   }, [
-    armedAction,
+    clearInputQueue,
     closeLogDrawer,
+    dispatchPredictedMove,
     handleUseInventorySlot,
-    isCombatAnimating,
-    isDeathMinimized,
-    isLevelUpModalOpen,
-    isLogDrawerOpen,
-    isTutorialOpen,
     mp,
-    phoenixPickerSlot,
-    state,
+    scheduleMovementLoop,
   ]);
 
   const visualHeroPosition: Coord = useMemo(() => {
@@ -1129,8 +1387,11 @@ export function useCoopGameBridge({
     ) {
       return ghostSpectatePos;
     }
+    if (predictedPos && state.status === 'playing' && !state.hero.isGhost && !state.hero.atExitPortal) {
+      return predictedPos;
+    }
     return state.hero.position;
-  }, [ghostSpectatePos, isDeathMinimized, state]);
+  }, [ghostSpectatePos, isDeathMinimized, predictedPos, state]);
 
   // Keep JOB_BALANCE referenced cleanly so unused-import lint stays happy if needed
   void JOB_BALANCE;
