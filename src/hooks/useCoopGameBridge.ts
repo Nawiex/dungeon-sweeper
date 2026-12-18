@@ -75,6 +75,38 @@ function sameCoord(a: Coord, b: Coord): boolean {
   return a.row === b.row && a.col === b.col;
 }
 
+/**
+ * Hito 7.2 Tactical Anti-Suicide Brake (Multiplayer):
+ * Continuous held-key auto-advance may ONLY walk onto tiles that are ALREADY revealed,
+ * safe (no hidden tile, monster, trap, or EXIT), and unoccupied by any living ally.
+ */
+function isCoopTileSafeForAutoAdvance(
+  state: GameState,
+  basePos: Coord,
+  dir: DirCommand,
+): boolean {
+  const target: Coord = {
+    row: basePos.row + dir.dRow,
+    col: basePos.col + dir.dCol,
+  };
+  const rows = state.grid.length;
+  const cols = state.grid[0]?.length ?? 0;
+  if (!isInBounds(target, rows, cols)) return false;
+
+  const tile = state.grid[target.row][target.col];
+  if (tile.category === 'VOID' || tile.category === 'EXIT') return false;
+  if (tile.visibility !== 'revealed') return false;
+  if (isTileLivingMonster(tile) || isTileActiveTrap(tile)) return false;
+  if (tile.category === 'DANGER' && tile.dangerSubtype === 'TRAP' && !tile.disarmed && !tile.destroyed) {
+    return false;
+  }
+
+  const occupiedByAlly = state.party.some(
+    (m) => !m.isGhost && m.id !== state.hero.id && sameCoord(m.position, target),
+  );
+  return !occupiedByAlly;
+}
+
 interface UseCoopGameBridgeOptions {
   mp: UseMultiplayerLobbyResult;
   isTutorialOpen: boolean;
@@ -164,16 +196,19 @@ export function useCoopGameBridge({
 
   const fxIdRef = useRef(0);
   const lastMoveTimeRef = useRef(0);
+  const lastNetMoveSentAtRef = useRef(0);
   const lastProcessedStateRef = useRef<GameState | null>(null);
   const combatTimersRef = useRef<number[]>([]);
-  // Hito 7.1: Client-side prediction queue, 1-action input buffer, and held-key continuous movement
+  // Hito 7.1 + 7.2: Client-side prediction queue, Tactical DAS (260ms/155ms), 70ms Input Buffer & 120ms net dedup
   const stateRef = useRef<GameState | null>(state);
   stateRef.current = state;
   const pendingPredictionsRef = useRef<PredictedStep[]>([]);
   const reconcileTimerRef = useRef<number | null>(null);
   const pressedDirsRef = useRef<DirCommand[]>([]);
   const bufferedDirRef = useRef<DirCommand | null>(null);
-  const stepLoopTimerRef = useRef<number | null>(null);
+  const bufferTimerRef = useRef<number | null>(null);
+  const dasTimerRef = useRef<number | null>(null);
+  const autoRepeatTimerRef = useRef<number | null>(null);
 
   const clearPredictions = useCallback(() => {
     pendingPredictionsRef.current = [];
@@ -184,14 +219,30 @@ export function useCoopGameBridge({
     setPredictedPos(null);
   }, []);
 
-  const clearInputQueue = useCallback(() => {
-    pressedDirsRef.current = [];
-    bufferedDirRef.current = null;
-    if (stepLoopTimerRef.current !== null) {
-      window.clearTimeout(stepLoopTimerRef.current);
-      stepLoopTimerRef.current = null;
+  const stopAutoAdvanceTimers = useCallback(() => {
+    if (dasTimerRef.current !== null) {
+      window.clearTimeout(dasTimerRef.current);
+      dasTimerRef.current = null;
+    }
+    if (autoRepeatTimerRef.current !== null) {
+      window.clearTimeout(autoRepeatTimerRef.current);
+      autoRepeatTimerRef.current = null;
     }
   }, []);
+
+  const clearBuffer = useCallback(() => {
+    bufferedDirRef.current = null;
+    if (bufferTimerRef.current !== null) {
+      window.clearTimeout(bufferTimerRef.current);
+      bufferTimerRef.current = null;
+    }
+  }, []);
+
+  const clearInputQueue = useCallback(() => {
+    pressedDirsRef.current = [];
+    clearBuffer();
+    stopAutoAdvanceTimers();
+  }, [clearBuffer, stopAutoAdvanceTimers]);
 
   const clearCombatTimers = useCallback(() => {
     for (const tid of combatTimersRef.current) {
@@ -353,8 +404,23 @@ export function useCoopGameBridge({
         e.type === 'ability_used' ||
         e.type === 'phoenix_auto_revive' ||
         e.type === 'hero_entered_portal' ||
-        e.type === 'floor_completed',
+        e.type === 'floor_completed' ||
+        e.type === 'player_became_ghost',
     );
+
+    // Hito 7.2: Automatically cancel inputBuffer & brake continuous auto-advance on tactical events
+    const shouldHaltAutoAdvance =
+      hasInterruptEvent ||
+      (prev !== null && prev.floor !== state.floor) ||
+      state.events.some(
+        (e) =>
+          (e.type === 'hero_moved' && e.revealedCoords.length > 0) ||
+          e.type === 'level_up_ready',
+      );
+    if (shouldHaltAutoAdvance) {
+      clearBuffer();
+      stopAutoAdvanceTimers();
+    }
 
     let wasAlreadyPredicted = false;
     const queue = pendingPredictionsRef.current;
@@ -745,7 +811,9 @@ export function useCoopGameBridge({
     pushFeedback,
     startCombatSequence,
     state,
+    clearBuffer,
     clearPredictions,
+    stopAutoAdvanceTimers,
     triggerAreaPulse,
     triggerDisarmFx,
     triggerPhoenixBurst,
@@ -846,7 +914,13 @@ export function useCoopGameBridge({
         setArmedAction(null);
       }
 
-      lastMoveTimeRef.current = performance.now();
+      // Hito 7.2: Strict 120ms network deduplication guard preventing duplicate `game:move` emissions
+      const now = performance.now();
+      if (now - lastNetMoveSentAtRef.current < MOVEMENT_BALANCE.networkMoveMinIntervalMs) {
+        return;
+      }
+      lastMoveTimeRef.current = now;
+      lastNetMoveSentAtRef.current = now;
 
       const basePos =
         pendingPredictionsRef.current.length > 0
@@ -903,19 +977,20 @@ export function useCoopGameBridge({
     [mp, triggerWalkDust],
   );
 
-  const scheduleMovementLoop = useCallback(() => {
-    if (stepLoopTimerRef.current !== null) return;
-    const elapsed = performance.now() - lastMoveTimeRef.current;
-    const waitMs = Math.max(0, MOVEMENT_BALANCE.stepCooldownMs - elapsed);
-
-    stepLoopTimerRef.current = window.setTimeout(() => {
-      stepLoopTimerRef.current = null;
+  const scheduleAutoRepeatTick = useCallback(() => {
+    if (autoRepeatTimerRef.current !== null) {
+      window.clearTimeout(autoRepeatTimerRef.current);
+    }
+    autoRepeatTimerRef.current = window.setTimeout(() => {
+      autoRepeatTimerRef.current = null;
       const curr = stateRef.current;
-      if (!curr || curr.status !== 'playing' || curr.hero.isGhost || curr.hero.atExitPortal) {
-        bufferedDirRef.current = null;
-        return;
-      }
+      const held = pressedDirsRef.current;
       if (
+        held.length === 0 ||
+        !curr ||
+        curr.status !== 'playing' ||
+        curr.hero.isGhost ||
+        curr.hero.atExitPortal ||
         isCombatAnimatingRef.current ||
         isTutorialOpenRef.current ||
         isLevelUpModalOpenRef.current ||
@@ -924,25 +999,91 @@ export function useCoopGameBridge({
         return;
       }
 
-      // 1. Prioritize 1-action Input Buffer first
-      const buffered = bufferedDirRef.current;
-      if (buffered) {
-        bufferedDirRef.current = null;
-        dispatchPredictedMove(buffered);
-        if (pressedDirsRef.current.length > 0) {
-          scheduleMovementLoop();
-        }
+      const activeDir = held[held.length - 1];
+      const basePos =
+        pendingPredictionsRef.current.length > 0
+          ? pendingPredictionsRef.current[pendingPredictionsRef.current.length - 1].to
+          : curr.hero.position;
+
+      // Hito 7.2 Tactical Anti-Suicide Brake: NEVER auto-advance onto hidden tile, monster, trap, EXIT, or ally!
+      if (!isCoopTileSafeForAutoAdvance(curr, basePos, activeDir)) {
+        stopAutoAdvanceTimers();
         return;
       }
 
-      // 2. Otherwise continue smoothly along the latest held key in `pressedDirs`
+      dispatchPredictedMove(activeDir);
+      scheduleAutoRepeatTick();
+    }, MOVEMENT_BALANCE.autoRepeatIntervalMs);
+  }, [dispatchPredictedMove, stopAutoAdvanceTimers]);
+
+  const startDasTimer = useCallback(() => {
+    stopAutoAdvanceTimers();
+    dasTimerRef.current = window.setTimeout(() => {
+      dasTimerRef.current = null;
+      const curr = stateRef.current;
       const held = pressedDirsRef.current;
-      if (held.length > 0) {
-        dispatchPredictedMove(held[held.length - 1]);
-        scheduleMovementLoop();
+      if (
+        held.length === 0 ||
+        !curr ||
+        curr.status !== 'playing' ||
+        curr.hero.isGhost ||
+        curr.hero.atExitPortal ||
+        isCombatAnimatingRef.current ||
+        isTutorialOpenRef.current ||
+        isLevelUpModalOpenRef.current ||
+        phoenixPickerSlotRef.current !== null
+      ) {
+        return;
       }
-    }, waitMs);
-  }, [dispatchPredictedMove]);
+
+      const activeDir = held[held.length - 1];
+      const basePos =
+        pendingPredictionsRef.current.length > 0
+          ? pendingPredictionsRef.current[pendingPredictionsRef.current.length - 1].to
+          : curr.hero.position;
+
+      if (!isCoopTileSafeForAutoAdvance(curr, basePos, activeDir)) {
+        return;
+      }
+
+      dispatchPredictedMove(activeDir);
+      scheduleAutoRepeatTick();
+    }, MOVEMENT_BALANCE.dasDelayMs);
+  }, [dispatchPredictedMove, scheduleAutoRepeatTick, stopAutoAdvanceTimers]);
+
+  const scheduleBufferedMove = useCallback(
+    (waitMs: number) => {
+      if (bufferTimerRef.current !== null) {
+        window.clearTimeout(bufferTimerRef.current);
+      }
+      bufferTimerRef.current = window.setTimeout(() => {
+        bufferTimerRef.current = null;
+        const buffered = bufferedDirRef.current;
+        bufferedDirRef.current = null;
+        if (!buffered) return;
+
+        const curr = stateRef.current;
+        if (
+          !curr ||
+          curr.status !== 'playing' ||
+          curr.hero.isGhost ||
+          curr.hero.atExitPortal ||
+          isCombatAnimatingRef.current ||
+          isTutorialOpenRef.current ||
+          isLevelUpModalOpenRef.current ||
+          phoenixPickerSlotRef.current !== null
+        ) {
+          return;
+        }
+
+        dispatchPredictedMove(buffered);
+        if (pressedDirsRef.current.some((d) => d.facing === buffered.facing)) {
+          startDasTimer();
+        }
+      }, Math.max(0, waitMs));
+    },
+    [dispatchPredictedMove, startDasTimer],
+  );
 
   // Actions
   const handleToggleRuneSeal = useCallback(() => {
@@ -1210,11 +1351,12 @@ export function useCoopGameBridge({
     setIsDeathMinimized(false);
   }, []);
 
-  // Hito 7.1: Responsive Keyboard Controls (Input Buffer + Continuous `pressedKeys` Loop + Client Prediction)
+  // Hito 7.2: Tactical Keyboard Controls (Strict !e.repeat + 260ms DAS + 155ms Safe Auto-Advance + 70ms Buffer)
   useEffect(() => {
     if (mp.view !== 'in_game') return undefined;
 
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.repeat) return;
       const curr = stateRef.current;
       if (!curr) return;
 
@@ -1317,9 +1459,6 @@ export function useCoopGameBridge({
       if (!dir) return;
       event.preventDefault();
 
-      // Ignore OS key-repeat; continuous movement is driven cleanly by `pressedDirsRef`!
-      if (event.repeat) return;
-
       if (event.shiftKey) {
         mp.sendTurn(dir.facing);
         return;
@@ -1335,15 +1474,15 @@ export function useCoopGameBridge({
       const remaining = MOVEMENT_BALANCE.stepCooldownMs - elapsed;
 
       if (remaining <= 0) {
-        bufferedDirRef.current = null;
+        clearBuffer();
         dispatchPredictedMove(dir);
-        scheduleMovementLoop();
+        // Wait full 260ms DAS before engaging continuous auto-advance!
+        startDasTimer();
       } else if (remaining <= MOVEMENT_BALANCE.inputBufferWindowMs) {
-        // Store 1-action Input Buffer to execute the instant cooldown expires
+        // Fresh physical tap within last 70ms of cooldown -> buffer 1 exact step
+        stopAutoAdvanceTimers();
         bufferedDirRef.current = dir;
-        scheduleMovementLoop();
-      } else {
-        scheduleMovementLoop();
+        scheduleBufferedMove(remaining);
       }
     };
 
@@ -1351,9 +1490,11 @@ export function useCoopGameBridge({
       const dir = keyToDir(event.key);
       if (!dir) return;
       pressedDirsRef.current = pressedDirsRef.current.filter((d) => d.facing !== dir.facing);
-      if (pressedDirsRef.current.length === 0 && !bufferedDirRef.current && stepLoopTimerRef.current !== null) {
-        window.clearTimeout(stepLoopTimerRef.current);
-        stepLoopTimerRef.current = null;
+      // Hito 7.2: Immediately clear inputBuffer and stop auto-advance on key release!
+      clearBuffer();
+      stopAutoAdvanceTimers();
+      if (pressedDirsRef.current.length > 0) {
+        startDasTimer();
       }
     };
 
@@ -1370,12 +1511,15 @@ export function useCoopGameBridge({
       window.removeEventListener('blur', handleBlur);
     };
   }, [
+    clearBuffer,
     clearInputQueue,
     closeLogDrawer,
     dispatchPredictedMove,
     handleUseInventorySlot,
     mp,
-    scheduleMovementLoop,
+    scheduleBufferedMove,
+    startDasTimer,
+    stopAutoAdvanceTimers,
   ]);
 
   const visualHeroPosition: Coord = useMemo(() => {

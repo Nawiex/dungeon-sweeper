@@ -36,10 +36,16 @@ export const INITIAL_PLAYER_STATS = {
 } as const;
 
 export const MOVEMENT_BALANCE = {
-  /** Minimum delay (ms) between discrete tile steps (snappy 125ms cadence). */
+  /** Minimum delay (ms) between discrete intentional tile taps. */
   stepCooldownMs: 125,
-  /** Input buffer window (ms): directional presses made within this window before cooldown ends fire automatically. */
-  inputBufferWindowMs: 120,
+  /** Delayed Auto Shift (DAS) in ms before held-key continuous movement engages. */
+  dasDelayMs: 260,
+  /** Controlled cadence (ms) per tile during continuous held-key auto-advance over safe revealed tiles. */
+  autoRepeatIntervalMs: 155,
+  /** Input buffer window (ms): only accepts a fresh physical keydown within the last 70ms of cooldown. */
+  inputBufferWindowMs: 70,
+  /** Minimum interval (ms) between two Socket.io `game:move` emissions to prevent duplicate network steps. */
+  networkMoveMinIntervalMs: 120,
   /** Hero spring movement physics (~115-130ms crisp visual glide). */
   heroSpringStiffness: 420,
   heroSpringDamping: 30,

@@ -107,5 +107,12 @@
 
 ---
 
+### Parche 7.2: Precisión Táctica de Input (DAS 260ms, Freno Anti-Suicidio y Buffer 70ms) *(Completado)*
+- [x] **DAS (*Delayed Auto Shift*) y `!e.repeat` estricto (SP y MP):** Un toque rápido (`< 260 ms`) siempre ejecuta exactamente 1 paso; mantener presionado (`>= 260 ms`) avanza a `155 ms`/casilla y soltar limpia inmediatamente tecla activa + `inputBuffer`.
+- [x] **Freno de seguridad táctico:** El avance continuo solo camina sobre casillas ya reveladas y seguras (frena en seco antes de casillas ocultas, monstruos, trampas o `EXIT`) y cancela buffer/auto-avance al revelar casillas, recibir daño, entrar en combate, subir de nivel o cambiar de piso.
+- [x] **Ventana de buffer `70 ms` + deduplicación de red `120 ms`:** Evita dobles envíos `game:move` en `useCoopGameBridge.ts`.
+
+---
+
 ### Hito 7B: Despliegue en la Nube (Vercel + Render) *(Actual)*
 - [ ] Publicación del frontend en Vercel y del servidor autoritativo en Render/Koyeb con monitoreo continuo.

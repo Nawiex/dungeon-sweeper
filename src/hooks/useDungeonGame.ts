@@ -21,6 +21,9 @@ import {
   getJobAbility,
   getTeleportTargets,
   getWarriorStunTargets,
+  isInBounds,
+  isTileActiveTrap,
+  isTileLivingMonster,
   moveHeroByDelta,
   turnHeroFacing,
   useInventorySlot,
@@ -92,6 +95,30 @@ function spKeyToDir(lowerKey: string): SpDirCommand | null {
   if (lowerKey === 'arrowleft' || lowerKey === 'a') return { dRow: 0, dCol: -1, facing: 'LEFT' };
   if (lowerKey === 'arrowright' || lowerKey === 'd') return { dRow: 0, dCol: 1, facing: 'RIGHT' };
   return null;
+}
+
+/**
+ * Hito 7.2 Tactical Anti-Suicide Brake:
+ * Continuous held-key auto-advance may ONLY enter tiles that are ALREADY revealed and safe
+ * (never hidden tiles, monsters, traps, or EXIT). Intentional keydown is required for those.
+ */
+function isSpTileSafeForAutoAdvance(state: GameState, dir: SpDirCommand): boolean {
+  const target: Coord = {
+    row: state.hero.position.row + dir.dRow,
+    col: state.hero.position.col + dir.dCol,
+  };
+  const rows = state.grid.length;
+  const cols = state.grid[0]?.length ?? 0;
+  if (!isInBounds(target, rows, cols)) return false;
+
+  const tile = state.grid[target.row][target.col];
+  if (tile.category === 'VOID' || tile.category === 'EXIT') return false;
+  if (tile.visibility !== 'revealed') return false;
+  if (isTileLivingMonster(tile) || isTileActiveTrap(tile)) return false;
+  if (tile.category === 'DANGER' && tile.dangerSubtype === 'TRAP' && !tile.disarmed && !tile.destroyed) {
+    return false;
+  }
+  return true;
 }
 
 export interface UseDungeonGameResult {
@@ -193,21 +220,39 @@ export function useDungeonGame(): UseDungeonGameResult {
   const feedbackIdRef = useRef(0);
   const lastMoveTimeRef = useRef(0);
   const combatTimersRef = useRef<number[]>([]);
-  // Hito 7.1: 1-action Input Buffer & continuous pressedKeys loop for Single Player
+  // Hito 7.2: Tactical DAS (260ms) + Auto-Repeat (155ms) + 70ms Input Buffer for Single Player
   const spStateRef = useRef<GameState>(state);
   spStateRef.current = state;
   const spPressedDirsRef = useRef<SpDirCommand[]>([]);
   const spBufferedDirRef = useRef<SpDirCommand | null>(null);
-  const spStepLoopTimerRef = useRef<number | null>(null);
+  const spBufferTimerRef = useRef<number | null>(null);
+  const spDasTimerRef = useRef<number | null>(null);
+  const spAutoRepeatTimerRef = useRef<number | null>(null);
+
+  const stopSpAutoAdvanceTimers = useCallback(() => {
+    if (spDasTimerRef.current !== null) {
+      window.clearTimeout(spDasTimerRef.current);
+      spDasTimerRef.current = null;
+    }
+    if (spAutoRepeatTimerRef.current !== null) {
+      window.clearTimeout(spAutoRepeatTimerRef.current);
+      spAutoRepeatTimerRef.current = null;
+    }
+  }, []);
+
+  const clearSpBuffer = useCallback(() => {
+    spBufferedDirRef.current = null;
+    if (spBufferTimerRef.current !== null) {
+      window.clearTimeout(spBufferTimerRef.current);
+      spBufferTimerRef.current = null;
+    }
+  }, []);
 
   const clearSpInputQueue = useCallback(() => {
     spPressedDirsRef.current = [];
-    spBufferedDirRef.current = null;
-    if (spStepLoopTimerRef.current !== null) {
-      window.clearTimeout(spStepLoopTimerRef.current);
-      spStepLoopTimerRef.current = null;
-    }
-  }, []);
+    clearSpBuffer();
+    stopSpAutoAdvanceTimers();
+  }, [clearSpBuffer, stopSpAutoAdvanceTimers]);
 
   const isCombatAnimating = combatSequence !== null;
   const isGameInputPaused = screen !== 'playing' || isTutorialOpen || isCombatAnimating;
@@ -329,6 +374,23 @@ export function useDungeonGame(): UseDungeonGameResult {
     (next: GameState) => {
       const heroJob = next.hero.job;
       const heroPos = next.hero.position;
+
+      // Hito 7.2: Automatically clear inputBuffer & brake continuous movement on tactical events
+      const shouldHaltAutoMovement = next.events.some(
+        (ev) =>
+          (ev.type === 'hero_moved' && ev.revealedCoords.length > 0) ||
+          ev.type === 'trap_triggered' ||
+          ev.type === 'combat_victory' ||
+          ev.type === 'combat_bounce' ||
+          ev.type === 'level_up_ready' ||
+          ev.type === 'floor_completed' ||
+          ev.type === 'move_blocked' ||
+          ev.type === 'game_lost',
+      );
+      if (shouldHaltAutoMovement) {
+        clearSpBuffer();
+        stopSpAutoAdvanceTimers();
+      }
 
       for (const event of next.events) {
         switch (event.type) {
@@ -644,8 +706,10 @@ export function useDungeonGame(): UseDungeonGameResult {
       }
     },
     [
+      clearSpBuffer,
       pushFeedback,
       startCombatSequence,
+      stopSpAutoAdvanceTimers,
       triggerAreaPulse,
       triggerDisarmFx,
       triggerPowerWave,
@@ -997,42 +1061,95 @@ export function useDungeonGame(): UseDungeonGameResult {
     [processEvents],
   );
 
-  const scheduleSpMovementLoop = useCallback(() => {
-    if (spStepLoopTimerRef.current !== null) return;
-    const elapsed = performance.now() - lastMoveTimeRef.current;
-    const waitMs = Math.max(0, MOVEMENT_BALANCE.stepCooldownMs - elapsed);
-
-    spStepLoopTimerRef.current = window.setTimeout(() => {
-      spStepLoopTimerRef.current = null;
+  const scheduleSpAutoRepeatTick = useCallback(() => {
+    if (spAutoRepeatTimerRef.current !== null) {
+      window.clearTimeout(spAutoRepeatTimerRef.current);
+    }
+    spAutoRepeatTimerRef.current = window.setTimeout(() => {
+      spAutoRepeatTimerRef.current = null;
       const curr = spStateRef.current;
-      if (isGameInputPausedRef.current || isLevelUpModalOpenRef.current || curr.status !== 'playing') {
-        spBufferedDirRef.current = null;
-        return;
-      }
-
-      const buffered = spBufferedDirRef.current;
-      if (buffered) {
-        spBufferedDirRef.current = null;
-        executeSpMove(buffered);
-        if (spPressedDirsRef.current.length > 0) {
-          scheduleSpMovementLoop();
-        }
-        return;
-      }
-
       const held = spPressedDirsRef.current;
-      if (held.length > 0) {
-        executeSpMove(held[held.length - 1]);
-        scheduleSpMovementLoop();
+      if (
+        held.length === 0 ||
+        isGameInputPausedRef.current ||
+        isLevelUpModalOpenRef.current ||
+        curr.status !== 'playing'
+      ) {
+        return;
       }
-    }, waitMs);
-  }, [executeSpMove]);
 
-  // Hito 7.1: Responsive Keyboard bindings (1-action Input Buffer + continuous `pressedKeys` loop)
+      const activeDir = held[held.length - 1];
+      // Tactical Anti-Suicide Brake: NEVER auto-advance onto hidden tile, monster, trap, or EXIT!
+      if (!isSpTileSafeForAutoAdvance(curr, activeDir)) {
+        stopSpAutoAdvanceTimers();
+        return;
+      }
+
+      executeSpMove(activeDir);
+      scheduleSpAutoRepeatTick();
+    }, MOVEMENT_BALANCE.autoRepeatIntervalMs);
+  }, [executeSpMove, stopSpAutoAdvanceTimers]);
+
+  const startSpDasTimer = useCallback(() => {
+    stopSpAutoAdvanceTimers();
+    spDasTimerRef.current = window.setTimeout(() => {
+      spDasTimerRef.current = null;
+      const curr = spStateRef.current;
+      const held = spPressedDirsRef.current;
+      if (
+        held.length === 0 ||
+        isGameInputPausedRef.current ||
+        isLevelUpModalOpenRef.current ||
+        curr.status !== 'playing'
+      ) {
+        return;
+      }
+
+      const activeDir = held[held.length - 1];
+      if (!isSpTileSafeForAutoAdvance(curr, activeDir)) {
+        return;
+      }
+
+      executeSpMove(activeDir);
+      scheduleSpAutoRepeatTick();
+    }, MOVEMENT_BALANCE.dasDelayMs);
+  }, [executeSpMove, scheduleSpAutoRepeatTick, stopSpAutoAdvanceTimers]);
+
+  const scheduleSpBufferedMove = useCallback(
+    (waitMs: number) => {
+      if (spBufferTimerRef.current !== null) {
+        window.clearTimeout(spBufferTimerRef.current);
+      }
+      spBufferTimerRef.current = window.setTimeout(() => {
+        spBufferTimerRef.current = null;
+        const buffered = spBufferedDirRef.current;
+        spBufferedDirRef.current = null;
+        if (!buffered) return;
+
+        const curr = spStateRef.current;
+        if (
+          isGameInputPausedRef.current ||
+          isLevelUpModalOpenRef.current ||
+          curr.status !== 'playing'
+        ) {
+          return;
+        }
+
+        executeSpMove(buffered);
+        if (spPressedDirsRef.current.some((d) => d.facing === buffered.facing)) {
+          startSpDasTimer();
+        }
+      }, Math.max(0, waitMs));
+    },
+    [executeSpMove, startSpDasTimer],
+  );
+
+  // Hito 7.2: Tactical Keyboard bindings (Strict !e.repeat + 260ms DAS + 155ms Safe Auto-Advance + 70ms Buffer)
   useEffect(() => {
     if (screen !== 'playing') return undefined;
 
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.repeat) return;
       if (isGameInputPausedRef.current) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       const targetTag = (event.target as HTMLElement | null)?.tagName;
@@ -1112,7 +1229,6 @@ export function useDungeonGame(): UseDungeonGameResult {
       if (!dir) return;
 
       event.preventDefault();
-      if (event.repeat) return;
 
       if (event.shiftKey) {
         setState((prev) => turnHeroFacing(prev, dir.facing));
@@ -1150,14 +1266,15 @@ export function useDungeonGame(): UseDungeonGameResult {
       const remaining = MOVEMENT_BALANCE.stepCooldownMs - elapsed;
 
       if (remaining <= 0) {
-        spBufferedDirRef.current = null;
+        clearSpBuffer();
         executeSpMove(dir);
-        scheduleSpMovementLoop();
+        // Wait full 260ms DAS before enabling continuous held-key auto-advance!
+        startSpDasTimer();
       } else if (remaining <= MOVEMENT_BALANCE.inputBufferWindowMs) {
+        // Fresh physical tap inside the last 70ms of cooldown -> buffer 1 exact step
+        stopSpAutoAdvanceTimers();
         spBufferedDirRef.current = dir;
-        scheduleSpMovementLoop();
-      } else {
-        scheduleSpMovementLoop();
+        scheduleSpBufferedMove(remaining);
       }
     };
 
@@ -1165,13 +1282,11 @@ export function useDungeonGame(): UseDungeonGameResult {
       const dir = spKeyToDir(event.key.toLowerCase());
       if (!dir) return;
       spPressedDirsRef.current = spPressedDirsRef.current.filter((d) => d.facing !== dir.facing);
-      if (
-        spPressedDirsRef.current.length === 0 &&
-        !spBufferedDirRef.current &&
-        spStepLoopTimerRef.current !== null
-      ) {
-        window.clearTimeout(spStepLoopTimerRef.current);
-        spStepLoopTimerRef.current = null;
+      // Hito 7.2: Immediately clear inputBuffer and stop auto-advance on key release!
+      clearSpBuffer();
+      stopSpAutoAdvanceTimers();
+      if (spPressedDirsRef.current.length > 0) {
+        startSpDasTimer();
       }
     };
 
@@ -1188,14 +1303,17 @@ export function useDungeonGame(): UseDungeonGameResult {
       window.removeEventListener('blur', onBlur);
     };
   }, [
+    clearSpBuffer,
     clearSpInputQueue,
     executeSpMove,
     handleChooseCampfire,
     handleChooseStartingSupply,
     openNewRunModal,
     processEvents,
-    scheduleSpMovementLoop,
+    scheduleSpBufferedMove,
     screen,
+    startSpDasTimer,
+    stopSpAutoAdvanceTimers,
   ]);
 
   const hero3x3TileIds = useMemo(
