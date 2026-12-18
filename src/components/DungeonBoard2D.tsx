@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, useAnimationControls } from 'framer-motion';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   MONSTER_TRAIT_META,
@@ -200,6 +200,18 @@ export function DungeonBoard2D({
 }: DungeonBoard2DProps) {
   const [hoveredTileId, setHoveredTileId] = useState<string | null>(null);
   const [touchInspectedMonsterTileId, setTouchInspectedMonsterTileId] = useState<string | null>(null);
+  // Hotfix: 350ms anti-ghost-click guard whenever a step-triggered modal (Portal / Sealed Portal / Magic Well) mounts
+  const stepModalOpenedAtRef = useRef<number>(0);
+  const isStepModalOpen =
+    isExitConfirmOpen || isPortalSealedModalOpen || magicWellPrompt !== null;
+
+  useEffect(() => {
+    if (isStepModalOpen) {
+      stepModalOpenedAtRef.current = performance.now();
+    }
+  }, [isExitConfirmOpen, isPortalSealedModalOpen, isStepModalOpen, magicWellPrompt]);
+
+  const isWithinGhostClickGuard = () => performance.now() - stepModalOpenedAtRef.current < 350;
   const shakeControls = useAnimationControls();
 
   const handleTileHoverStart = useCallback((tileId: string) => {
@@ -1222,7 +1234,8 @@ export function DungeonBoard2D({
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
                     transition={{ duration: 0.18 }}
-                    onClick={onCancelExit}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => e.stopPropagation()}
                   >
                     <motion.div
                       className="exit-confirm-modal"
@@ -1248,14 +1261,20 @@ export function DungeonBoard2D({
                         <button
                           type="button"
                           className="menu-secondary-btn exit-stay-btn"
-                          onClick={onCancelExit}
+                          onClick={() => {
+                            if (isWithinGhostClickGuard()) return;
+                            onCancelExit();
+                          }}
                         >
                           Seguir explorando
                         </button>
                         <button
                           type="button"
                           className="primary-cta is-portal exit-go-btn"
-                          onClick={onConfirmExit}
+                          onClick={() => {
+                            if (isWithinGhostClickGuard()) return;
+                            onConfirmExit();
+                          }}
                         >
                           Descender
                         </button>
@@ -1276,7 +1295,8 @@ export function DungeonBoard2D({
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
                     transition={{ duration: 0.18 }}
-                    onClick={onClosePortalSealed}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => e.stopPropagation()}
                   >
                     <motion.div
                       className="exit-confirm-modal is-portal-sealed"
@@ -1305,7 +1325,10 @@ export function DungeonBoard2D({
                         <button
                           type="button"
                           className="menu-secondary-btn exit-stay-btn"
-                          onClick={onClosePortalSealed}
+                          onClick={() => {
+                            if (isWithinGhostClickGuard()) return;
+                            onClosePortalSealed();
+                          }}
                         >
                           Seguir explorando
                         </button>
@@ -1327,7 +1350,8 @@ export function DungeonBoard2D({
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
                     transition={{ duration: 0.18 }}
-                    onClick={onLeaveMagicWell}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => e.stopPropagation()}
                   >
                     <motion.div
                       className="exit-confirm-modal is-magic-well"
@@ -1353,14 +1377,20 @@ export function DungeonBoard2D({
                         <button
                           type="button"
                           className="menu-secondary-btn exit-stay-btn"
-                          onClick={onLeaveMagicWell}
+                          onClick={() => {
+                            if (isWithinGhostClickGuard()) return;
+                            onLeaveMagicWell();
+                          }}
                         >
                           Dejarlo
                         </button>
                         <button
                           type="button"
                           className="primary-cta is-well exit-go-btn"
-                          onClick={onDrinkMagicWell}
+                          onClick={() => {
+                            if (isWithinGhostClickGuard()) return;
+                            onDrinkMagicWell();
+                          }}
                         >
                           Beber (+{magicWellPrompt.hp} HP / +{magicWellPrompt.mana} MP)
                         </button>

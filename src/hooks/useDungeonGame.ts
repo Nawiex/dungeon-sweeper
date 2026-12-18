@@ -476,16 +476,19 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
             break;
 
           case 'hero_arrived_exit':
+            clearSpInputQueue();
             setArmedAction(null);
             setIsExitConfirmOpen(true);
             break;
 
           case 'portal_sealed_blocked':
+            clearSpInputQueue();
             setArmedAction(null);
             setIsPortalSealedModalOpen(true);
             break;
 
           case 'magic_well_arrived':
+            clearSpInputQueue();
             setArmedAction(null);
             setMagicWellPrompt({ coord: event.at, hp: event.hp, mana: event.mana });
             break;
@@ -872,6 +875,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
     },
     [
       clearSpBuffer,
+      clearSpInputQueue,
       pushFeedback,
       pushToast,
       showEdgeHint,

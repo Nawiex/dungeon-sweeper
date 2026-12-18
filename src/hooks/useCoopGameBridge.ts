@@ -343,7 +343,8 @@ export function useCoopGameBridge({
     }
   }, [state]);
 
-  // Reset Ghost camera / death overlay / predictions when floor changes or hero revives
+  // Reset Ghost camera / death overlay / predictions ONLY when floor, status, or life/portal-lock actually changes.
+  // Hotfix: NEVER close Portal / Magic Well modals due to unrelated server `room_state` / `game_state` re-syncs!
   useEffect(() => {
     clearPredictions();
     if (!state) {
@@ -362,24 +363,11 @@ export function useCoopGameBridge({
       setGhostSpectatePos(null);
       setIsDeathMinimized(false);
     }
-    if (
-      state.status !== 'playing' ||
-      state.hero.isGhost ||
-      state.hero.atExitPortal ||
-      state.grid[state.hero.position.row]?.[state.hero.position.col]?.category !== 'EXIT'
-    ) {
+    if (state.status !== 'playing' || state.hero.isGhost || state.hero.atExitPortal) {
       setIsExitConfirmOpen(false);
       setIsPortalSealedModalOpen(false);
     }
-    const standingTile = state.grid[state.hero.position.row]?.[state.hero.position.col];
-    if (
-      state.status !== 'playing' ||
-      state.hero.isGhost ||
-      !standingTile ||
-      standingTile.category !== 'MAGIC_WELL' ||
-      !standingTile.magicWell ||
-      standingTile.magicWell.used
-    ) {
+    if (state.status !== 'playing' || state.hero.isGhost) {
       setMagicWellPrompt(null);
     }
     if (state.status !== 'playing') {
@@ -398,12 +386,19 @@ export function useCoopGameBridge({
     clearInputQueue,
     clearPredictions,
     state?.floor,
-    state?.grid,
     state?.hero.atExitPortal,
     state?.hero.isGhost,
-    state?.hero.position,
     state?.status,
   ]);
+
+  // Close Magic Well prompt ONLY if the well itself was actually consumed/dried (e.g., by an ally in MP)
+  useEffect(() => {
+    if (!magicWellPrompt || !state) return;
+    const wellTile = state.grid[magicWellPrompt.coord.row]?.[magicWellPrompt.coord.col];
+    if (!wellTile || wellTile.category !== 'MAGIC_WELL' || !wellTile.magicWell || wellTile.magicWell.used) {
+      setMagicWellPrompt(null);
+    }
+  }, [magicWellPrompt, state]);
 
   const pushFeedback = useCallback((coord: Coord, text: string, tone: FeedbackTone) => {
     const id = ++fxIdRef.current;
@@ -643,18 +638,24 @@ export function useCoopGameBridge({
 
         case 'hero_arrived_exit':
           if (event.heroId === hero.id) {
+            clearInputQueue();
+            setArmedAction(null);
             setIsExitConfirmOpen(true);
           }
           break;
 
         case 'portal_sealed_blocked':
           if (event.heroId === hero.id) {
+            clearInputQueue();
+            setArmedAction(null);
             setIsPortalSealedModalOpen(true);
           }
           break;
 
         case 'magic_well_arrived':
           if (event.heroId === hero.id) {
+            clearInputQueue();
+            setArmedAction(null);
             setMagicWellPrompt({ coord: event.at, hp: event.hp, mana: event.mana });
           }
           break;

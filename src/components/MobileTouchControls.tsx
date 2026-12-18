@@ -1,4 +1,4 @@
-import type { PointerEvent } from 'react';
+import type { MouseEvent, PointerEvent, TouchEvent } from 'react';
 import type { HeroFacing } from '../engine';
 
 interface MobileTouchControlsProps {
@@ -57,6 +57,18 @@ export function MobileTouchControls({
     onDirCancel();
   };
 
+  // Hotfix: Prevent mobile browsers (iOS Safari / Chrome Android) from synthesizing a delayed ghost `click`
+  // when a step onto EXIT / Magic Well opens a fullscreen modal while the thumb is still touching the D-Pad.
+  const blockGhostTouch = (e: TouchEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+  };
+
+  const blockGhostClick = (e: MouseEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+  };
+
   return (
     <div
       className={`mobile-dpad-cluster ${dpadDisabled ? 'is-disabled' : ''}`}
@@ -72,6 +84,9 @@ export function MobileTouchControls({
           className={`dpad-btn ${btn.slotClass}`}
           disabled={dpadDisabled}
           aria-label={btn.label}
+          onTouchStart={blockGhostTouch}
+          onTouchEnd={blockGhostTouch}
+          onClick={blockGhostClick}
           onPointerDown={makeDpadPointerDown(btn.facing)}
           onPointerUp={makeDpadPointerUp(btn.facing)}
           onPointerCancel={handleDpadCancel}
