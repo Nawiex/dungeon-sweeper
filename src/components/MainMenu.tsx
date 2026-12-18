@@ -103,84 +103,90 @@ export function MainMenu({
         transition={{ type: 'spring', stiffness: 320, damping: 26 }}
         aria-label="Menú Principal de Dungeon Sweeper"
       >
-        <div className="menu-kicker-row">
-          <span className="menu-kicker-dot" />
-          <span>ROGUELIKE TÁCTICO · EXPLORACIÓN 3×3</span>
-          <span className="menu-kicker-dot" />
-        </div>
+        <div className="menu-layout-grid">
+          <div className="menu-brand-col">
+            <div className="menu-kicker-row">
+              <span className="menu-kicker-dot" />
+              <span>ROGUELIKE TÁCTICO · EXPLORACIÓN 3×3</span>
+              <span className="menu-kicker-dot" />
+            </div>
 
-        <DungeonCrestIllustration />
+            <DungeonCrestIllustration />
 
-        <h1 className="menu-title">DUNGEON SWEEPER</h1>
-        <p className="menu-subtitle">
-          Descifra señales de color, gestiona tu Maná y Ganzúas, y alcanza el portal{' '}
-          <strong className="accent-cyan">EXIT</strong> en cada piso sin caer en la oscuridad.
-        </p>
+            <h1 className="menu-title">DUNGEON SWEEPER</h1>
+            <p className="menu-subtitle">
+              Descifra señales de color, gestiona tu Maná y Ganzúas, y alcanza el portal{' '}
+              <strong className="accent-cyan">EXIT</strong> en cada piso sin caer en la oscuridad.
+            </p>
 
-        <div className="menu-pillars">
-          <div className="menu-pillar-chip">
-            <span className="mp-dot is-red" />
-            <span>Peligros y Monstruos</span>
+            <div className="menu-pillars">
+              <div className="menu-pillar-chip">
+                <span className="mp-dot is-red" />
+                <span>Peligros y Monstruos</span>
+              </div>
+              <div className="menu-pillar-chip">
+                <span className="mp-dot is-blue" />
+                <span>Portal de Salida</span>
+              </div>
+              <div className="menu-pillar-chip">
+                <span className="mp-dot is-gold" />
+                <span>Botín y 4 Clases</span>
+              </div>
+            </div>
           </div>
-          <div className="menu-pillar-chip">
-            <span className="mp-dot is-blue" />
-            <span>Portal de Salida</span>
+
+          <div className="menu-actions-col">
+            {/* Hito 6.1: Prominent Reconnect CTA when an active LAN seat is waiting */}
+            {reconnectableRoom && onReconnectRoom && (
+              <motion.button
+                type="button"
+                className="menu-reconnect-banner-btn"
+                whileHover={{ y: -2, scale: 1.01 }}
+                whileTap={{ scale: 0.98 }}
+                onClick={() => onReconnectRoom(reconnectableRoom.id)}
+              >
+                <span className="menu-reconnect-kicker">
+                  ⚡ PARTIDA ACTIVA EN LAN{remainingSec !== null ? ` · ${remainingSec}s` : ''}
+                </span>
+                <strong>Reconectar a {reconnectableRoom.name}</strong>
+              </motion.button>
+            )}
+
+            {/* Strictly 3 main options: Single Player, Multiplayer (LAN), Tutorial */}
+            <div className="menu-cta-stack">
+              <motion.button
+                type="button"
+                className="primary-cta is-portal menu-main-btn"
+                whileHover={{ y: -2, scale: 1.01 }}
+                whileTap={{ scale: 0.98 }}
+                onClick={onSinglePlayer}
+              >
+                Single Player
+              </motion.button>
+
+              <motion.button
+                type="button"
+                className="menu-lan-btn"
+                whileHover={{ y: -2, scale: 1.01 }}
+                whileTap={{ scale: 0.98 }}
+                onClick={onMultiplayer}
+              >
+                <span className="menu-lan-pill">LAN</span>
+                <span>Multiplayer (LAN)</span>
+              </motion.button>
+
+              <motion.button
+                type="button"
+                className="menu-secondary-btn"
+                whileHover={{ y: -1 }}
+                whileTap={{ scale: 0.98 }}
+                onClick={onOpenTutorial}
+              >
+                <span className="menu-q-badge">?</span>
+                <span>Tutorial</span>
+              </motion.button>
+            </div>
           </div>
-          <div className="menu-pillar-chip">
-            <span className="mp-dot is-gold" />
-            <span>Botín y 4 Clases</span>
-          </div>
-        </div>
-
-        {/* Hito 6.1: Prominent Reconnect CTA when an active LAN seat is waiting */}
-        {reconnectableRoom && onReconnectRoom && (
-          <motion.button
-            type="button"
-            className="menu-reconnect-banner-btn"
-            whileHover={{ y: -2, scale: 1.01 }}
-            whileTap={{ scale: 0.98 }}
-            onClick={() => onReconnectRoom(reconnectableRoom.id)}
-          >
-            <span className="menu-reconnect-kicker">
-              ⚡ PARTIDA ACTIVA EN LAN{remainingSec !== null ? ` · ${remainingSec}s` : ''}
-            </span>
-            <strong>Reconectar a {reconnectableRoom.name}</strong>
-          </motion.button>
-        )}
-
-        {/* Strictly 3 main options: Single Player, Multiplayer (LAN), Tutorial */}
-        <div className="menu-cta-stack">
-          <motion.button
-            type="button"
-            className="primary-cta is-portal menu-main-btn"
-            whileHover={{ y: -2, scale: 1.01 }}
-            whileTap={{ scale: 0.98 }}
-            onClick={onSinglePlayer}
-          >
-            Single Player
-          </motion.button>
-
-          <motion.button
-            type="button"
-            className="menu-lan-btn"
-            whileHover={{ y: -2, scale: 1.01 }}
-            whileTap={{ scale: 0.98 }}
-            onClick={onMultiplayer}
-          >
-            <span className="menu-lan-pill">LAN</span>
-            <span>Multiplayer (LAN)</span>
-          </motion.button>
-
-          <motion.button
-            type="button"
-            className="menu-secondary-btn"
-            whileHover={{ y: -1 }}
-            whileTap={{ scale: 0.98 }}
-            onClick={onOpenTutorial}
-          >
-            <span className="menu-q-badge">?</span>
-            <span>Tutorial</span>
-          </motion.button>
         </div>
       </motion.section>
     </motion.div>

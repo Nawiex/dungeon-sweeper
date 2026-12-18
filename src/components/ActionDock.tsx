@@ -10,8 +10,9 @@ interface ActionDockProps {
   armedAction: ArmedActionId | null;
   disabled: boolean;
   lockpickPulse: number;
-  showKeyHints?: boolean;
+  isTouchMode?: boolean;
   onToggleRuneSeal: () => void;
+  onToggleDisarmMode: () => void;
   onTriggerAbility: (abilityId: AbilityId) => void;
 }
 
@@ -209,169 +210,280 @@ export function AbilityIcon({
   }
 }
 
+/**
+ * Hito 8B Unified Radial "Patita de Gato" Action Cluster for BOTH PC and Mobile:
+ * - Big Central Pad: Runa de Exploración (1 MP, [DER] in PC, default tap mode in Touch)
+ * - Left Satellite: Disable Device / Ganzúas ([IZQ] in PC)
+ * - Top-Left Satellite: Habilidad 1 / Nv 3 ([Q] in PC)
+ * - Top-Right Satellite: Ultimate / Nv 10 ([E] in PC)
+ * - Discrete Side Emblem: Pasiva / Nv 7 (with full GameTooltip intact)
+ */
 export function ActionDock({
   hero,
   armedAction,
   disabled,
   lockpickPulse,
-  showKeyHints = true,
+  isTouchMode = false,
   onToggleRuneSeal,
+  onToggleDisarmMode,
   onTriggerAbility,
 }: ActionDockProps) {
   const jobDef = getJobDefinition(hero.job);
+  const ability1 = jobDef.abilities[0];
+  const passive = jobDef.abilities[1];
+  const ultimate = jobDef.abilities[2];
+
+  const showKeyHints = !isTouchMode;
+
   const canCastRune = !disabled && hero.mana >= 1;
   const isRuneArmed = armedAction === 'rune_seal';
+  const isRuneDefaultActive = isTouchMode ? armedAction === null || isRuneArmed : isRuneArmed;
+
+  const isDisarmArmed = armedAction === 'disable_device';
+  const canDisarm = !disabled && hero.lockpicks > 0;
+
+  const ab1Unlocked = isAbilityUnlocked(hero.job, ability1.id, hero.level);
+  const ab1HasMana = hero.mana >= ability1.manaCost;
+  const ab1Armed = armedAction === ability1.id;
+  const ab1Ready = !disabled && ab1Unlocked && ab1HasMana;
+
+  const passiveUnlocked = isAbilityUnlocked(hero.job, passive.id, hero.level);
+
+  const ultUnlocked = isAbilityUnlocked(hero.job, ultimate.id, hero.level);
+  const ultAlreadyInfused = ultimate.id === 'power_infusion' && hero.powerInfusionActive;
+  const ultHasMana = hero.mana >= ultimate.manaCost;
+  const ultArmed = armedAction === ultimate.id;
+  const ultReady = !disabled && ultUnlocked && ultHasMana && !ultAlreadyInfused;
+
+  const ab1Status = !ab1Unlocked
+    ? `Bloqueado · Se desbloquea en Nivel ${ability1.unlockLevel}`
+    : ab1Armed
+      ? 'Modo apuntado activo (Esc / Clic Der cancela)'
+      : ab1HasMana
+        ? 'Disponible para activar'
+        : `Maná insuficiente (necesitas ${ability1.manaCost} MP)`;
+
+  const ultStatus = !ultUnlocked
+    ? `Bloqueado · Se desbloquea en Nivel ${ultimate.unlockLevel}`
+    : ultAlreadyInfused
+      ? 'Buff activo durante este piso'
+      : ultArmed
+        ? 'Modo apuntado activo (Esc / Clic Der cancela)'
+        : ultHasMana
+          ? 'Disponible para activar'
+          : `Maná insuficiente (necesitas ${ultimate.manaCost} MP)`;
 
   return (
-    <section className="action-dock-overlay" aria-label="Panel de acciones y poderes">
-      {/* 1. LEFT: Disable Device (Clic Izquierdo / Ganzúas) — Hito 8A aligned with LMB */}
-      <GameTooltip
-        title="Disable Device (Ganzúas)"
-        category="action"
-        badge={`${hero.lockpicks} Ganzúa${hero.lockpicks === 1 ? '' : 's'} · Clic Izq`}
-        description="Haz Clic Izquierdo sobre cualquier casilla oculta en tu área 3×3 para desarmar trampas (+XP y despeja el paso). Si había un monstruo, lo revela sin herirte."
-        metaRows={[
-          { label: 'Atajo directo', value: 'Clic Izquierdo (3×3)', tone: 'gold' },
-          { label: 'Costo por uso', value: '1 Ganzúa', tone: hero.lockpicks > 0 ? 'gold' : 'danger' },
-        ]}
-        placement="top"
-      >
-        <motion.div
-          key={`dock-lp-${lockpickPulse}`}
-          className={`dock-btn is-disarm ${hero.lockpicks <= 0 ? 'is-empty-resource' : ''}`}
-          animate={lockpickPulse > 0 ? { scale: [1, 1.12, 1] } : undefined}
-          transition={{ duration: 0.25 }}
-          aria-label={`Disable Device (Clic Izquierdo): ${hero.lockpicks} ganzúas disponibles`}
-          tabIndex={0}
+    <section
+      className={`unified-paw-cluster ${isTouchMode ? 'is-touch-mode' : 'is-pc-mode'}`}
+      aria-label="Panel radial de acciones y habilidades"
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      {/* 1. BIG CENTRAL PAD: Runa de Exploración (1 MP · [DER] in PC / default mode in Touch) */}
+      <div className="paw-slot is-central-rune">
+        <GameTooltip
+          title="Runa de Exploración [DER]"
+          category="action"
+          badge="1 MP · Clic Der"
+          description="Haz Clic Derecho sobre cualquier casilla en tu área 3×3: revela trampas y las sella para no pisarlas, o inspecciona monstruos con +2 PER (+4 PER sobre Monstruos Sombríos)."
+          metaRows={[
+            { label: 'Atajo directo PC', value: 'Clic Derecho (3×3)', tone: 'cyan' },
+            {
+              label: 'Estado',
+              value: hero.mana >= 1 ? 'Disponible' : 'Sin Maná',
+              tone: hero.mana >= 1 ? 'success' : 'danger',
+            },
+          ]}
+          footer="También puedes pulsar este botón para entrar en modo apuntado con Clic Izquierdo."
+          placement="left"
+          disabled={isTouchMode}
         >
-          {showKeyHints && <span className="dock-key-tag">IZQ</span>}
-          <LockpickDockIcon />
-          <span className={`dock-count-badge ${hero.lockpicks <= 0 ? 'is-zero' : ''}`}>
-            {hero.lockpicks}
-          </span>
-        </motion.div>
-      </GameTooltip>
-
-      {/* 2. RIGHT: Runa de Exploración (Clic Derecho / 1 MP) — Hito 8A aligned with RMB */}
-      <GameTooltip
-        title="Runa de Exploración"
-        category="action"
-        badge="1 MP · Clic Der"
-        description="Haz Clic Derecho sobre cualquier casilla en tu área 3×3: revela trampas y las sella para no pisarlas, o inspecciona monstruos con +2 PER (+4 PER sobre Monstruos Sombríos)."
-        metaRows={[
-          { label: 'Atajo directo', value: 'Clic Derecho (3×3)', tone: 'cyan' },
-          {
-            label: 'Estado',
-            value: hero.mana >= 1 ? 'Disponible' : 'Sin Maná',
-            tone: hero.mana >= 1 ? 'success' : 'danger',
-          },
-        ]}
-        footer="También puedes hacer clic aquí para activar modo apuntado con Clic Izquierdo."
-        placement="top"
-      >
-        <motion.button
-          type="button"
-          className={`dock-btn is-rune ${isRuneArmed ? 'is-armed' : ''} ${!canCastRune ? 'is-no-mana' : ''}`}
-          disabled={!canCastRune && !isRuneArmed}
-          whileTap={canCastRune ? { scale: 0.93 } : undefined}
-          onClick={onToggleRuneSeal}
-          aria-label="Runa de Exploración (Clic Derecho)"
-        >
-          {showKeyHints && <span className="dock-key-tag">DER</span>}
-          <RuneIcon />
-          <span className="dock-cost-pill is-mp">1 MP</span>
-        </motion.button>
-      </GameTooltip>
-
-      <div className="dock-divider" aria-hidden="true" />
-
-      {/* 3, 4, 5. Job Powers: Prominent [Q] Ability 1, Passive (Nv 7), and Prominent [E] Ultimate */}
-      {jobDef.abilities.map((ab, idx) => {
-        const unlocked = isAbilityUnlocked(hero.job, ab.id, hero.level);
-        const isPassive = ab.kind === 'passive';
-        const isBasicActive = idx === 0;
-        const isUltimate = idx === 2;
-        const isHeroSkill = isBasicActive || isUltimate;
-        const hotkeyLabel = isBasicActive ? 'Q' : isUltimate ? 'E' : null;
-        const isArmed = armedAction === ab.id;
-        const alreadyInfused = ab.id === 'power_infusion' && hero.powerInfusionActive;
-        const hasMana = hero.mana >= ab.manaCost;
-        const canActivate = unlocked && !isPassive && !disabled && hasMana && !alreadyInfused;
-
-        const tierTag = idx === 0 ? 'NV 3' : idx === 1 ? 'NV 7' : 'NV 10';
-        const statusText = !unlocked
-          ? `Bloqueado · Se desbloquea en Nivel ${ab.unlockLevel}`
-          : isPassive
-            ? 'Pasiva activa permanentemente'
-            : alreadyInfused
-              ? 'Buff activo durante este piso'
-              : isArmed
-                ? 'Modo apuntado activo (Esc / Clic Der cancela)'
-                : hasMana
-                  ? 'Disponible para activar'
-                  : `Maná insuficiente (necesitas ${ab.manaCost} MP)`;
-
-        return (
-          <GameTooltip
-            key={ab.id}
-            title={hotkeyLabel ? `${ab.name} [${hotkeyLabel}]` : ab.name}
-            category={isPassive ? 'passive' : 'active'}
-            badge={!unlocked ? `Nv ${ab.unlockLevel}` : isPassive ? 'Pasivo' : `${ab.manaCost} MP`}
-            description={ab.description}
-            metaRows={[
-              ...(hotkeyLabel
-                ? [{ label: 'Atajo PC', value: `Tecla [${hotkeyLabel}]`, tone: 'cyan' as const }]
-                : []),
-              {
-                label: 'Estado',
-                value: statusText,
-                tone: !unlocked
-                  ? 'default'
-                  : isPassive || alreadyInfused
-                    ? 'gold'
-                    : hasMana
-                      ? 'cyan'
-                      : 'danger',
-              },
-            ]}
-            placement="top"
+          <motion.button
+            type="button"
+            className={`paw-btn is-central-rune ${isRuneDefaultActive ? 'is-active-mode' : ''} ${
+              !canCastRune ? 'is-no-mana' : ''
+            }`}
+            disabled={!isTouchMode && !canCastRune && !isRuneArmed}
+            whileTap={{ scale: 0.92 }}
+            onClick={onToggleRuneSeal}
+            aria-pressed={isRuneDefaultActive}
+            aria-label="Runa de Exploración (1 MP)"
           >
-            <motion.button
-              type="button"
-              className={`dock-btn is-ability ${isPassive ? 'is-passive' : 'is-active'} ${
-                isHeroSkill ? 'is-hero-skill' : ''
-              } ${isUltimate ? 'is-ultimate' : ''} ${!unlocked ? 'is-locked' : ''} ${
-                isArmed ? 'is-armed' : ''
-              } ${canActivate && !isArmed ? 'is-ready' : ''} ${
-                unlocked && !isPassive && !hasMana ? 'is-no-mana' : ''
-              } ${alreadyInfused ? 'is-infused' : ''}`}
-              disabled={!unlocked || isPassive || (!canActivate && !isArmed)}
-              whileTap={canActivate ? { scale: 0.93 } : undefined}
-              onClick={() => onTriggerAbility(ab.id)}
-              aria-label={hotkeyLabel ? `${ab.name} [Tecla ${hotkeyLabel}]` : `${ab.name} (${tierTag})`}
-            >
-              {showKeyHints && hotkeyLabel ? (
-                <span className="dock-hotkey-badge">[{hotkeyLabel}]</span>
-              ) : (
-                <span className="dock-key-tag">{tierTag}</span>
-              )}
-              <AbilityIcon abilityId={ab.id} size={isHeroSkill ? 30 : 23} />
+            {showKeyHints && <span className="paw-hotkey-badge is-mouse">[DER]</span>}
+            <RuneIcon size={30} />
+            <span className="paw-label">RUNA</span>
+            <span className={`paw-cost-pill is-mp ${hero.mana < 1 ? 'is-depleted' : ''}`}>1 MP</span>
+          </motion.button>
+        </GameTooltip>
+      </div>
 
-              {!unlocked ? (
-                <span className="dock-lock-badge">🔒 {ab.unlockLevel}</span>
-              ) : isPassive ? (
-                <span className="dock-cost-pill is-passive">PAS</span>
-              ) : alreadyInfused ? (
-                <span className="dock-cost-pill is-gold">ON</span>
-              ) : (
-                <span className={`dock-cost-pill is-mp ${!hasMana ? 'is-depleted' : ''}`}>
-                  {ab.manaCost} MP
-                </span>
-              )}
-            </motion.button>
-          </GameTooltip>
-        );
-      })}
+      {/* 2. LEFT SATELLITE: Disable Device / Ganzúas ([IZQ] in PC) */}
+      <div className="paw-slot is-sat-disarm">
+        <GameTooltip
+          title="Disable Device (Ganzúas) [IZQ]"
+          category="action"
+          badge={`${hero.lockpicks} Ganzúa${hero.lockpicks === 1 ? '' : 's'} · Clic Izq`}
+          description="Haz Clic Izquierdo sobre cualquier casilla oculta en tu área 3×3 para desarmar trampas (+XP y despeja el paso). Si había un monstruo, lo revela sin herirte."
+          metaRows={[
+            { label: 'Atajo directo PC', value: 'Clic Izquierdo (3×3)', tone: 'gold' },
+            {
+              label: 'Costo por uso',
+              value: '1 Ganzúa',
+              tone: hero.lockpicks > 0 ? 'gold' : 'danger',
+            },
+          ]}
+          footer="Pulsa aquí para resaltar las casillas desarmables adyacentes."
+          placement="left"
+          disabled={isTouchMode}
+        >
+          <motion.button
+            key={`paw-lp-${lockpickPulse}`}
+            type="button"
+            className={`paw-btn is-sat-disarm ${isDisarmArmed ? 'is-armed' : ''} ${
+              hero.lockpicks <= 0 ? 'is-empty-resource' : ''
+            }`}
+            disabled={disabled || (!canDisarm && !isDisarmArmed)}
+            animate={lockpickPulse > 0 ? { scale: [1, 1.12, 1] } : undefined}
+            whileTap={{ scale: 0.92 }}
+            onClick={onToggleDisarmMode}
+            aria-pressed={isDisarmArmed}
+            aria-label={`Disable Device (${hero.lockpicks} ganzúas)`}
+          >
+            {showKeyHints && <span className="paw-hotkey-badge is-mouse is-gold">[IZQ]</span>}
+            <LockpickDockIcon size={24} />
+            <span className={`paw-count-badge ${hero.lockpicks <= 0 ? 'is-zero' : ''}`}>
+              {hero.lockpicks}
+            </span>
+          </motion.button>
+        </GameTooltip>
+      </div>
+
+      {/* 3. TOP-LEFT ARC SATELLITE: Habilidad 1 (Nv 3 · [Q] in PC) */}
+      <div className="paw-slot is-sat-ab1">
+        <GameTooltip
+          title={`${ability1.name} [Q]`}
+          category="active"
+          badge={!ab1Unlocked ? `Nv ${ability1.unlockLevel}` : `${ability1.manaCost} MP`}
+          description={ability1.description}
+          metaRows={[
+            { label: 'Atajo PC', value: 'Tecla [Q]', tone: 'cyan' },
+            {
+              label: 'Estado',
+              value: ab1Status,
+              tone: !ab1Unlocked ? 'default' : ab1HasMana ? 'cyan' : 'danger',
+            },
+          ]}
+          placement="left"
+          disabled={isTouchMode}
+        >
+          <motion.button
+            type="button"
+            className={`paw-btn is-sat-ab1 ${!ab1Unlocked ? 'is-locked' : ''} ${
+              ab1Armed ? 'is-armed' : ''
+            } ${ab1Ready && !ab1Armed ? 'is-ready' : ''} ${
+              ab1Unlocked && !ab1HasMana ? 'is-no-mana' : ''
+            }`}
+            disabled={!ab1Unlocked || (!ab1Ready && !ab1Armed)}
+            whileTap={ab1Ready || ab1Armed ? { scale: 0.92 } : undefined}
+            onClick={() => onTriggerAbility(ability1.id)}
+            aria-pressed={ab1Armed}
+            aria-label={`${ability1.name} [Q]`}
+          >
+            {showKeyHints && <span className="paw-hotkey-badge is-ab1">[Q]</span>}
+            <AbilityIcon abilityId={ability1.id} size={26} />
+            {!ab1Unlocked ? (
+              <span className="paw-lock-badge">🔒{ability1.unlockLevel}</span>
+            ) : (
+              <span className={`paw-cost-pill is-mp ${!ab1HasMana ? 'is-depleted' : ''}`}>
+                {ability1.manaCost} MP
+              </span>
+            )}
+          </motion.button>
+        </GameTooltip>
+      </div>
+
+      {/* 4. TOP-RIGHT ARC SATELLITE: Ultimate (Nv 10 · [E] in PC, highest to avoid accidental taps) */}
+      <div className="paw-slot is-sat-ult">
+        <GameTooltip
+          title={`${ultimate.name} [E]`}
+          category="active"
+          badge={!ultUnlocked ? `Nv ${ultimate.unlockLevel}` : `${ultimate.manaCost} MP`}
+          description={ultimate.description}
+          metaRows={[
+            { label: 'Atajo PC', value: 'Tecla [E]', tone: 'gold' },
+            {
+              label: 'Estado',
+              value: ultStatus,
+              tone: !ultUnlocked
+                ? 'default'
+                : ultAlreadyInfused
+                  ? 'gold'
+                  : ultHasMana
+                    ? 'cyan'
+                    : 'danger',
+            },
+          ]}
+          placement="left"
+          disabled={isTouchMode}
+        >
+          <motion.button
+            type="button"
+            className={`paw-btn is-sat-ult ${!ultUnlocked ? 'is-locked' : ''} ${
+              ultArmed ? 'is-armed' : ''
+            } ${ultReady && !ultArmed ? 'is-ready' : ''} ${
+              ultUnlocked && !ultHasMana ? 'is-no-mana' : ''
+            } ${ultAlreadyInfused ? 'is-infused' : ''}`}
+            disabled={!ultUnlocked || (!ultReady && !ultArmed)}
+            whileTap={ultReady || ultArmed ? { scale: 0.92 } : undefined}
+            onClick={() => onTriggerAbility(ultimate.id)}
+            aria-pressed={ultArmed}
+            aria-label={`${ultimate.name} [E]`}
+          >
+            {showKeyHints && <span className="paw-hotkey-badge is-ult">[E]</span>}
+            <AbilityIcon abilityId={ultimate.id} size={26} />
+            {!ultUnlocked ? (
+              <span className="paw-lock-badge">🔒{ultimate.unlockLevel}</span>
+            ) : ultAlreadyInfused ? (
+              <span className="paw-cost-pill is-gold">ON</span>
+            ) : (
+              <span className={`paw-cost-pill is-mp ${!ultHasMana ? 'is-depleted' : ''}`}>
+                {ultimate.manaCost} MP
+              </span>
+            )}
+          </motion.button>
+        </GameTooltip>
+      </div>
+
+      {/* 5. DISCRETE PASSIVE EMBLEM (NV 7): Always visible next to the arc with tooltip intact */}
+      <div className="paw-slot is-passive-emblem">
+        <GameTooltip
+          title={passive.name}
+          category="passive"
+          badge={passiveUnlocked ? 'Pasivo Activo' : `Nv ${passive.unlockLevel}`}
+          description={passive.description}
+          metaRows={[
+            {
+              label: 'Estado',
+              value: passiveUnlocked
+                ? 'Pasiva activa permanentemente'
+                : `Bloqueado · Se desbloquea en Nivel ${passive.unlockLevel}`,
+              tone: passiveUnlocked ? 'gold' : 'default',
+            },
+          ]}
+          placement="left"
+        >
+          <button
+            type="button"
+            className={`paw-passive-badge ${passiveUnlocked ? 'is-unlocked' : 'is-locked'}`}
+            aria-label={`Pasiva Nivel ${passive.unlockLevel}: ${passive.name}`}
+          >
+            <AbilityIcon abilityId={passive.id} size={18} />
+            <span className="paw-passive-tag">
+              {passiveUnlocked ? 'PAS' : `🔒${passive.unlockLevel}`}
+            </span>
+          </button>
+        </GameTooltip>
+      </div>
     </section>
   );
 }

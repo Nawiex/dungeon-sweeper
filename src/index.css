@@ -5360,7 +5360,32 @@ body,
 }
 
 
-/* ==================== HITO 8A: PC SKILL PROMINENCE [Q]/[E] & MOBILE TOUCH CONTROLS ==================== */
+/* ==================== HITO 8A & 8B: GLOBAL RESPONSIVE SCALING, UNIFIED PAW CLUSTER, PWA & MOBILE ==================== */
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  min-height: 100dvh;
+}
+
+.app-shell.is-fullscreen-shell {
+  width: 100vw;
+  width: 100dvw;
+  height: 100vh;
+  height: 100dvh;
+  padding: 0;
+  overflow: hidden;
+}
+
+.fullscreen-dungeon-root {
+  width: 100%;
+  height: 100%;
+  width: 100dvw;
+  height: 100dvh;
+}
+
 .fullscreen-dungeon-root,
 .hud-overlay-layer,
 .stage-frame {
@@ -5370,92 +5395,145 @@ body,
   touch-action: manipulation;
 }
 
-/* Larger, prominent [Q] Ability 1 and [E] Ultimate buttons in Desktop ActionDock */
-.dock-btn.is-hero-skill {
-  width: 68px;
-  height: 68px;
-  border-radius: 17px;
-  border-width: 2px;
-}
-
-.dock-btn.is-hero-skill.is-ultimate {
-  border-color: rgba(253, 224, 71, 0.55);
-  background: linear-gradient(155deg, rgba(54, 30, 88, 0.94), rgba(20, 22, 58, 0.96));
-}
-
-.dock-btn.is-hero-skill.is-ready {
-  border-color: #38e4ff;
-  box-shadow: 0 0 18px rgba(56, 228, 255, 0.34), inset 0 0 14px rgba(56, 228, 255, 0.14);
-  animation: skillReadyPulse 2.1s ease-in-out infinite;
-}
-
-.dock-btn.is-hero-skill.is-ultimate.is-ready {
-  border-color: #fde047;
-  box-shadow: 0 0 20px rgba(253, 224, 71, 0.4), inset 0 0 14px rgba(253, 224, 71, 0.16);
-  animation: ultReadyPulse 2.1s ease-in-out infinite;
-}
-
-.dock-hotkey-badge {
-  position: absolute;
-  top: -7px;
-  left: -6px;
-  padding: 2px 6px;
-  border-radius: 7px;
-  background: #0e1330;
-  border: 1.5px solid #67e8f9;
-  color: #e0f7ff;
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 0.66rem;
-  font-weight: 900;
-  line-height: 1.1;
-  box-shadow: 0 4px 10px rgba(4, 5, 22, 0.65);
+/* ==================== NON-COLLIDING FLEXIBLE TOP BAR ==================== */
+.hud-top-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 22;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: clamp(6px, 1dvw, 14px);
+  padding:
+    max(clamp(6px, 1.3dvh, 14px), env(safe-area-inset-top))
+    max(clamp(8px, 1.3dvw, 14px), env(safe-area-inset-right))
+    0
+    max(clamp(8px, 1.3dvw, 14px), env(safe-area-inset-left));
   pointer-events: none;
 }
 
-.dock-btn.is-ultimate .dock-hotkey-badge {
-  border-color: #fde047;
-  color: #fef08a;
+.hud-top-left-slot {
+  flex: 0 0 auto;
+  pointer-events: auto;
+  min-width: 0;
 }
 
-.dock-btn.is-locked .dock-hotkey-badge,
-.dock-btn.is-no-mana .dock-hotkey-badge {
-  border-color: rgba(148, 163, 184, 0.45);
-  color: #94a3b8;
+.hud-top-center-slot {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
 }
 
-@keyframes skillReadyPulse {
-  0%, 100% {
-    box-shadow: 0 0 12px rgba(56, 228, 255, 0.28), inset 0 0 10px rgba(56, 228, 255, 0.12);
-  }
-  50% {
-    box-shadow: 0 0 24px rgba(56, 228, 255, 0.6), inset 0 0 16px rgba(56, 228, 255, 0.24);
-  }
+.hud-top-center-slot > * {
+  pointer-events: auto;
 }
 
-@keyframes ultReadyPulse {
-  0%, 100% {
-    box-shadow: 0 0 14px rgba(253, 224, 71, 0.3), inset 0 0 10px rgba(253, 224, 71, 0.14);
-  }
-  50% {
-    box-shadow: 0 0 26px rgba(253, 224, 71, 0.66), inset 0 0 18px rgba(253, 224, 71, 0.26);
-  }
+.hud-top-right-slot {
+  flex: 0 0 auto;
+  pointer-events: auto;
 }
 
-/* Touch Mode Top-Right Toggle */
-.tr-btn.is-touch-toggle.is-active {
+/* Reset legacy fixed coordinates when inside .hud-top-bar so slots can NEVER collide */
+.hud-top-bar .hud-hero-overlay,
+.hud-top-bar .top-left-hud-stack,
+.hud-top-bar .top-center-hud,
+.hud-top-bar .top-right-toolbar {
+  position: static;
+  top: auto;
+  left: auto;
+  right: auto;
+  transform: none;
+}
+
+.hud-top-bar .hud-hero-overlay,
+.hud-top-bar .top-left-hud-stack {
+  width: clamp(232px, 22dvw, 326px);
+}
+
+.hud-top-bar .top-left-hud-stack .hud-hero-overlay {
+  width: 100%;
+}
+
+.hud-top-bar .top-center-hud {
+  max-width: 100%;
+}
+
+.top-center-floor-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.legend-compact-toggle {
+  display: none;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: rgba(12, 15, 39, 0.84);
+  border: 1.4px solid rgba(126, 158, 255, 0.36);
+  backdrop-filter: blur(12px);
+  cursor: pointer;
+}
+
+.legend-compact-toggle.is-open {
+  border-color: #38e4ff;
+  background: rgba(16, 48, 78, 0.9);
+}
+
+.lct-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.armed-ability-banner.is-overlay {
+  top: clamp(46px, 8.2dvh, 84px);
+  font-size: clamp(0.7rem, 0.5rem + 0.35dvw, 0.84rem);
+  padding: clamp(5px, 0.9dvh, 8px) clamp(11px, 1.5dvw, 16px);
+}
+
+/* Touch & Fullscreen Top-Right Toggle Highlights */
+.tr-btn.is-touch-toggle.is-active,
+.tr-btn.is-fullscreen-toggle.is-active {
   border-color: #2ceaa3;
   background: rgba(12, 68, 56, 0.9);
   box-shadow: 0 0 14px rgba(44, 234, 163, 0.34);
 }
 
-/* ==================== LEFT THUMB: VIRTUAL D-PAD ==================== */
+/* Fluid Inventory Bar */
+.bottom-center-overlay {
+  bottom: max(clamp(6px, 1.4dvh, 14px), env(safe-area-inset-bottom));
+}
+
+.inventory-bar-shell.is-overlay {
+  padding: clamp(5px, 0.9dvh, 8px) clamp(7px, 1dvw, 11px);
+}
+
+.inventory-slots-row {
+  gap: clamp(5px, 0.7dvw, 9px);
+}
+
+.inv-slot {
+  width: clamp(44px, 4.8dvh + 16px, 58px);
+  height: clamp(44px, 4.8dvh + 16px, 58px);
+}
+
+/* ==================== LEFT THUMB: VIRTUAL D-PAD (TOUCH MODE ONLY) ==================== */
 .mobile-dpad-cluster {
   position: fixed;
-  left: 18px;
-  bottom: 18px;
+  left: max(clamp(10px, 1.6dvw, 20px), env(safe-area-inset-left));
+  bottom: max(clamp(10px, 1.6dvh, 18px), env(safe-area-inset-bottom));
   z-index: 28;
   width: 156px;
   height: 156px;
+  transform-origin: bottom left;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
@@ -5531,25 +5609,77 @@ body,
   margin-top: -27px;
 }
 
-/* ==================== RIGHT THUMB: RADIAL "PATITA DE GATO" CLUSTER ==================== */
-.mobile-paw-cluster {
+/* ==================== UNIFIED RADIAL "PATITA DE GATO" CLUSTER (PC & MOBILE) ==================== */
+.unified-paw-cluster {
   position: fixed;
-  right: 18px;
-  bottom: 16px;
+  right: max(clamp(12px, 1.8dvw, 24px), env(safe-area-inset-right));
+  bottom: max(clamp(12px, 1.8dvh, 22px), env(safe-area-inset-bottom));
   z-index: 28;
-  width: 178px;
-  height: 178px;
+  width: 214px;
+  height: 196px;
+  transform-origin: bottom right;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
   pointer-events: none;
 }
 
-.paw-btn {
+.paw-slot {
   position: absolute;
+  pointer-events: auto;
+}
+
+.paw-slot > .tooltip-trigger-wrap {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Radial Coordinates inside the 214x196 cluster */
+.paw-slot.is-central-rune {
+  width: 82px;
+  height: 82px;
+  right: 4px;
+  bottom: 4px;
+}
+
+.paw-slot.is-sat-disarm {
+  width: 58px;
+  height: 58px;
+  right: 104px;
+  bottom: 12px;
+}
+
+.paw-slot.is-sat-ab1 {
+  width: 62px;
+  height: 62px;
+  right: 90px;
+  bottom: 88px;
+}
+
+.paw-slot.is-sat-ult {
+  width: 62px;
+  height: 62px;
+  right: 14px;
+  bottom: 108px;
+}
+
+/* Discrete Passive (Nv 7) Emblem tucked beside the arc */
+.paw-slot.is-passive-emblem {
+  width: 44px;
+  height: 44px;
+  right: 164px;
+  bottom: 72px;
+}
+
+.paw-btn {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  padding: 0;
   border-radius: 50%;
-  border: 2px solid rgba(126, 158, 255, 0.45);
-  background: rgba(14, 18, 48, 0.78);
+  border: 2px solid rgba(126, 158, 255, 0.48);
+  background: rgba(14, 18, 48, 0.84);
   color: #f8fafc;
   display: flex;
   flex-direction: column;
@@ -5559,18 +5689,19 @@ body,
   backdrop-filter: blur(12px);
   box-shadow: 0 10px 26px rgba(4, 5, 22, 0.62);
   touch-action: none;
-  pointer-events: auto;
   cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.12s ease;
 }
 
-/* Big Central Pad (~76px): Runa de Exploración (Default board tap mode) */
+.unified-paw-cluster.is-pc-mode .paw-btn:hover:not(:disabled) {
+  border-color: rgba(103, 232, 249, 0.85);
+  background: rgba(24, 30, 74, 0.94);
+}
+
+/* Big Central Pad: Runa de Exploración */
 .paw-btn.is-central-rune {
-  width: 78px;
-  height: 78px;
-  right: 6px;
-  bottom: 6px;
-  border-color: rgba(192, 132, 252, 0.65);
-  background: linear-gradient(155deg, rgba(46, 22, 88, 0.86), rgba(16, 22, 58, 0.9));
+  border-color: rgba(192, 132, 252, 0.68);
+  background: linear-gradient(155deg, rgba(46, 22, 88, 0.88), rgba(16, 22, 58, 0.92));
 }
 
 .paw-btn.is-central-rune.is-active-mode {
@@ -5587,31 +5718,16 @@ body,
   color: #e9d5ff;
 }
 
-/* Satellite 1 (Left of big pad, ~54px): Disable Device */
+/* Left Satellite: Disable Device */
 .paw-btn.is-sat-disarm {
-  width: 54px;
-  height: 54px;
-  right: 98px;
-  bottom: 14px;
-  border-color: rgba(255, 216, 77, 0.62);
-  background: linear-gradient(155deg, rgba(64, 46, 14, 0.84), rgba(20, 22, 52, 0.9));
+  border-color: rgba(255, 216, 77, 0.65);
+  background: linear-gradient(155deg, rgba(64, 46, 14, 0.86), rgba(20, 22, 52, 0.92));
 }
 
-/* Satellite 2 (Top-Left of arc, ~56px): Habilidad 1 (Nv 3) */
-.paw-btn.is-sat-ab1 {
-  width: 56px;
-  height: 56px;
-  right: 84px;
-  bottom: 84px;
-}
-
-/* Satellite 3 (Top-Right / Highest, ~56px): Ultimate (Nv 10) */
+/* Top-Right Satellite: Ultimate */
 .paw-btn.is-sat-ult {
-  width: 56px;
-  height: 56px;
-  right: 16px;
-  bottom: 102px;
-  border-color: rgba(253, 224, 71, 0.58);
+  border-color: rgba(253, 224, 71, 0.6);
+  background: linear-gradient(155deg, rgba(54, 30, 88, 0.92), rgba(20, 22, 58, 0.94));
 }
 
 .paw-btn.is-armed {
@@ -5637,30 +5753,71 @@ body,
 }
 
 .paw-btn.is-locked {
-  opacity: 0.44;
-  filter: grayscale(0.6);
+  opacity: 0.48;
+  filter: grayscale(0.55);
   cursor: not-allowed;
 }
 
 .paw-btn.is-no-mana:not(.is-locked),
 .paw-btn.is-empty-resource {
-  opacity: 0.56;
+  opacity: 0.58;
+}
+
+/* PC Keyboard/Mouse Hotkey Badges ([DER], [IZQ], [Q], [E]) */
+.paw-hotkey-badge {
+  position: absolute;
+  top: -7px;
+  left: -5px;
+  padding: 2px 6px;
+  border-radius: 7px;
+  background: #0d1230;
+  border: 1.5px solid #67e8f9;
+  color: #e0f7ff;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.6rem;
+  font-weight: 900;
+  line-height: 1.08;
+  letter-spacing: 0.02em;
+  box-shadow: 0 4px 12px rgba(4, 5, 22, 0.72);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.paw-hotkey-badge.is-ult,
+.paw-hotkey-badge.is-gold {
+  border-color: #fde047;
+  color: #fef08a;
+}
+
+.paw-hotkey-badge.is-mouse {
+  top: -6px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.55rem;
+  padding: 1.5px 5px;
+}
+
+.paw-btn.is-locked .paw-hotkey-badge,
+.paw-btn.is-no-mana .paw-hotkey-badge {
+  border-color: rgba(148, 163, 184, 0.45);
+  color: #94a3b8;
 }
 
 .paw-cost-pill,
 .paw-lock-badge,
 .paw-count-badge {
   position: absolute;
-  bottom: -5px;
+  bottom: -6px;
   padding: 1px 6px;
   border-radius: 999px;
   font-family: 'JetBrains Mono', monospace;
   font-size: 0.58rem;
   font-weight: 900;
   background: #101436;
-  border: 1px solid rgba(168, 85, 247, 0.65);
+  border: 1px solid rgba(168, 85, 247, 0.68);
   color: #ddd6fe;
   pointer-events: none;
+  white-space: nowrap;
 }
 
 .paw-cost-pill.is-depleted {
@@ -5674,13 +5831,80 @@ body,
 }
 
 .paw-count-badge {
-  border-color: rgba(255, 216, 77, 0.72);
+  border-color: rgba(255, 216, 77, 0.74);
   color: #fde047;
 }
 
 .paw-count-badge.is-zero {
-  border-color: rgba(255, 59, 107, 0.72);
+  border-color: rgba(255, 59, 107, 0.74);
   color: #ff8da8;
+}
+
+/* Discrete Passive Nv 7 Emblem */
+.paw-passive-badge {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border-radius: 14px;
+  border: 1.6px solid rgba(253, 224, 71, 0.58);
+  background: rgba(28, 22, 54, 0.86);
+  color: #fef08a;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 8px 18px rgba(4, 5, 22, 0.56);
+  cursor: help;
+}
+
+.paw-passive-badge.is-unlocked {
+  border-color: #fde047;
+  box-shadow: 0 0 14px rgba(253, 224, 71, 0.34);
+}
+
+.paw-passive-badge.is-locked {
+  opacity: 0.52;
+  filter: grayscale(0.55);
+  border-color: rgba(148, 163, 184, 0.4);
+}
+
+.paw-passive-tag {
+  position: absolute;
+  bottom: -6px;
+  padding: 0.5px 5px;
+  border-radius: 999px;
+  background: #141234;
+  border: 1px solid rgba(253, 224, 71, 0.65);
+  color: #fef08a;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.52rem;
+  font-weight: 900;
+  pointer-events: none;
+}
+
+.paw-passive-badge.is-locked .paw-passive-tag {
+  border-color: rgba(148, 163, 184, 0.45);
+  color: #cbd5e1;
+}
+
+@keyframes skillReadyPulse {
+  0%, 100% {
+    box-shadow: 0 0 12px rgba(56, 228, 255, 0.28), inset 0 0 10px rgba(56, 228, 255, 0.12);
+  }
+  50% {
+    box-shadow: 0 0 24px rgba(56, 228, 255, 0.62), inset 0 0 16px rgba(56, 228, 255, 0.24);
+  }
+}
+
+@keyframes ultReadyPulse {
+  0%, 100% {
+    box-shadow: 0 0 14px rgba(253, 224, 71, 0.32), inset 0 0 10px rgba(253, 224, 71, 0.14);
+  }
+  50% {
+    box-shadow: 0 0 26px rgba(253, 224, 71, 0.68), inset 0 0 18px rgba(253, 224, 71, 0.26);
+  }
 }
 
 /* ==================== TOUCH INVENTORY POPOVER (USAR / SOLTAR) ==================== */
@@ -5765,122 +5989,580 @@ body,
   color: #fef08a;
 }
 
-/* ==================== MOBILE LANDSCAPE RESPONSIVE POLISH (max-height: 500px) ==================== */
-@media (max-height: 500px) {
-  .hud-hero-overlay,
-  .top-left-hud-stack {
-    top: 8px;
-    left: 8px;
-    width: 242px;
+/* ==================== MOBILE-ONLY PORTRAIT ORIENTATION BLOCKER ==================== */
+.portrait-blocker-overlay {
+  position: fixed;
+  inset: 0;
+  width: 100dvw;
+  height: 100dvh;
+  z-index: 9999;
+  padding: 24px;
+  background:
+    radial-gradient(circle at 50% 35%, rgba(56, 228, 255, 0.2), transparent 55%),
+    linear-gradient(165deg, rgba(8, 7, 24, 0.98), rgba(16, 14, 46, 0.99));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.portrait-blocker-card {
+  max-width: 340px;
+  padding: 28px 22px;
+  border-radius: 24px;
+  background: rgba(15, 19, 50, 0.92);
+  border: 1.8px solid rgba(56, 228, 255, 0.5);
+  box-shadow: 0 24px 60px rgba(2, 4, 16, 0.85);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.portrait-rotate-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.portrait-phone-glyph {
+  transform-origin: 48px 48px;
+  animation: portraitRotateHint 2.4s ease-in-out infinite;
+}
+
+@keyframes portraitRotateHint {
+  0%, 20% {
+    transform: rotate(0deg);
+  }
+  55%, 80% {
+    transform: rotate(-90deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+.portrait-kicker {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: #67e8f9;
+}
+
+.portrait-title {
+  margin: 0;
+  font-family: 'Outfit', sans-serif;
+  font-size: 1.32rem;
+  font-weight: 800;
+  line-height: 1.25;
+  color: #ffffff;
+}
+
+.portrait-desc {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.45;
+  color: #cbd5e1;
+}
+
+/* ==================== CRITICAL MODAL SCROLL & FLUID CONTAINERS (ALL MODALS) ==================== */
+.modal-fullscreen-backdrop,
+.overlay-backdrop,
+.main-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  width: 100dvw;
+  height: 100dvh;
+  padding: clamp(8px, 2dvh, 22px) clamp(10px, 2dvw, 22px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.overlay-backdrop {
+  z-index: 38;
+}
+
+.main-menu-card,
+.hero-creation-card,
+.mp-card,
+.tutorial-card,
+.levelup-modal,
+.campfire-modal,
+.overlay-card,
+.phoenix-modal-card {
+  max-height: 92dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  margin: auto;
+}
+
+.main-menu-card > *,
+.hero-creation-card > *,
+.mp-card > *,
+.tutorial-card > *,
+.levelup-modal > *,
+.campfire-modal > *,
+.overlay-card > *,
+.phoenix-modal-card > * {
+  flex-shrink: 0;
+}
+
+.log-drawer-overlay {
+  top: clamp(46px, 8dvh, 64px);
+  bottom: clamp(14px, 12dvh, 108px);
+  max-height: calc(100dvh - 64px);
+  overscroll-behavior: contain;
+}
+
+.log-entries-scroll {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.menu-layout-grid {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.menu-brand-col,
+.menu-actions-col {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+/* ==================== LARGE DESKTOP SCALING (1920x1080+) ==================== */
+@media (min-width: 1600px) and (min-height: 900px) {
+  .unified-paw-cluster {
+    transform: scale(1.14);
+  }
+
+  .hud-top-bar .hud-hero-overlay,
+  .hud-top-bar .top-left-hud-stack {
+    width: 332px;
+  }
+}
+
+/* ==================== MEDIUM LAPTOP SCALING (e.g. 1366x768) ==================== */
+@media (max-height: 760px) and (min-height: 521px) {
+  .unified-paw-cluster {
+    transform: scale(0.94);
+  }
+}
+
+/* ==================== COMPACT WIDTH / MOBILE TOP-BAR ANTI-COLLISION ==================== */
+@media (max-width: 960px), (max-height: 520px) {
+  .legend-compact-toggle {
+    display: inline-flex;
+  }
+
+  .color-legend-bar.is-overlay {
+    display: none;
+  }
+
+  .color-legend-bar.is-overlay.is-compact-open {
+    display: flex;
+    max-width: min(88dvw, 520px);
+    padding: 4px 10px;
+    gap: 7px;
+  }
+
+  .tr-btn.is-log-toggle .tr-btn-label {
+    display: none;
+  }
+}
+
+/* ==================== MOBILE LANDSCAPE COMPACT LAYOUT (max-height: 520px) ==================== */
+@media (max-height: 520px) {
+  /* Hero HUD Compact */
+  .hud-top-bar .hud-hero-overlay,
+  .hud-top-bar .top-left-hud-stack {
+    width: clamp(198px, 28dvw, 244px);
   }
 
   .hud-hero-overlay {
-    padding: 8px 9px;
-    gap: 6px;
-    border-radius: 15px;
+    padding: 7px 8px;
+    gap: 5px;
+    border-radius: 14px;
+  }
+
+  .hud-hero-top {
+    gap: 7px;
   }
 
   .hud-portrait-box {
-    width: 48px;
-    height: 48px;
-    border-radius: 13px;
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
   }
 
   .hud-portrait-img {
-    width: 40px;
-    height: 40px;
+    width: 36px;
+    height: 36px;
+  }
+
+  .hud-lvl-chip {
+    font-size: 0.56rem;
+    padding: 0.5px 6px;
+    bottom: -6px;
   }
 
   .hud-hero-name {
-    font-size: 0.84rem;
+    font-size: 0.8rem;
+  }
+
+  .hud-job-tag {
+    font-size: 0.56rem;
+    padding: 1px 5px;
+  }
+
+  .hud-hero-vitals {
+    gap: 3px;
   }
 
   .hud-bar-track {
-    height: 14px;
+    height: 13px;
+  }
+
+  .hud-bar-value {
+    font-size: 0.6rem;
+  }
+
+  .hud-stats-strip {
+    gap: 5px;
+    padding-top: 5px;
+  }
+
+  .hud-stat-chip {
+    padding: 3px 6px;
+    gap: 4px;
+    border-radius: 8px;
+  }
+
+  .hud-stat-name {
+    font-size: 0.56rem;
+  }
+
+  .hud-stat-val {
+    font-size: 0.78rem;
   }
 
   .hud-levelup-cta {
-    padding: 6px 8px;
-    font-size: 0.74rem;
+    padding: 5px 8px;
+    font-size: 0.7rem;
   }
 
   .party-mini-panel {
-    padding: 6px 8px;
-    gap: 4px;
+    padding: 5px 7px;
+    gap: 3px;
+    border-radius: 12px;
   }
 
-  .top-center-hud {
-    top: 8px;
-    padding: 4px 10px;
-    transform: translateX(-50%) scale(0.86);
-    transform-origin: top center;
+  .party-ally-portrait {
+    width: 22px;
+    height: 22px;
+  }
+
+  /* Compact Top Center & Right Controls */
+  .floor-banner.is-compact {
+    padding: 4px 12px;
+    gap: 6px;
+  }
+
+  .floor-banner.is-compact .floor-title {
+    font-size: 0.72rem;
   }
 
   .top-right-toolbar {
-    top: 8px;
-    right: 8px;
     gap: 5px;
   }
 
+  .tr-btn {
+    height: 32px;
+    padding: 0 8px;
+    border-radius: 10px;
+    font-size: 0.7rem;
+    gap: 5px;
+  }
+
+  .tr-btn.is-icon-only {
+    width: 32px;
+    padding: 0;
+  }
+
+  .tr-log-count {
+    font-size: 0.62rem;
+    padding: 0.5px 5px;
+  }
+
+  /* Compact Inventory & Controls */
   .bottom-center-overlay.is-touch-bottom {
-    bottom: 8px;
-    transform: translateX(-50%) scale(0.88);
-    transform-origin: bottom center;
+    bottom: max(6px, env(safe-area-inset-bottom));
   }
 
+  .inv-slot {
+    width: 42px;
+    height: 42px;
+    border-radius: 11px;
+  }
+
+  .inv-item-tag {
+    font-size: 0.52rem;
+  }
+
+  .controls-mini-strip {
+    display: none;
+  }
+
+  /* Compact D-Pad & Unified Paw Cluster */
   .mobile-dpad-cluster {
-    left: 10px;
+    left: max(8px, env(safe-area-inset-left));
+    bottom: max(6px, env(safe-area-inset-bottom));
+    transform: scale(0.82);
+  }
+
+  .unified-paw-cluster {
+    right: max(8px, env(safe-area-inset-right));
+    bottom: max(6px, env(safe-area-inset-bottom));
+    transform: scale(0.8);
+  }
+
+  .log-drawer-overlay {
+    top: 44px;
     bottom: 10px;
-    width: 136px;
-    height: 136px;
+    width: min(300px, 52dvw);
+    padding: 10px;
   }
 
-  .dpad-btn {
-    width: 46px;
-    height: 46px;
-    font-size: 1rem;
+  /* ==================== LANDSCAPE COMPACT MODALS (2-COLUMN & SCROLLABLE) ==================== */
+  .main-menu-card {
+    max-width: min(740px, 94dvw);
+    padding: 14px 18px;
+    gap: 10px;
+    border-radius: 20px;
   }
 
-  .dpad-btn.is-up,
-  .dpad-btn.is-down {
-    margin-left: -23px;
+  .menu-layout-grid {
+    display: grid;
+    grid-template-columns: 1.05fr 0.95fr;
+    gap: 16px;
+    align-items: center;
   }
 
-  .dpad-btn.is-left,
-  .dpad-btn.is-right {
-    margin-top: -23px;
+  .menu-brand-col {
+    align-items: flex-start;
+    text-align: left;
+    gap: 6px;
   }
 
-  .mobile-paw-cluster {
-    right: 10px;
-    bottom: 8px;
-    width: 162px;
-    height: 162px;
+  .menu-crest-svg {
+    width: 120px;
+    height: 76px;
   }
 
-  .paw-btn.is-central-rune {
-    width: 72px;
-    height: 72px;
+  .menu-title {
+    font-size: 1.48rem;
   }
 
-  .paw-btn.is-sat-disarm {
-    width: 50px;
-    height: 50px;
-    right: 88px;
-    bottom: 10px;
+  .menu-subtitle {
+    font-size: 0.76rem;
+    margin: 0;
   }
 
-  .paw-btn.is-sat-ab1 {
-    width: 52px;
-    height: 52px;
-    right: 76px;
-    bottom: 74px;
+  .menu-pillars {
+    justify-content: flex-start;
+    gap: 5px;
   }
 
-  .paw-btn.is-sat-ult {
-    width: 52px;
-    height: 52px;
-    right: 12px;
-    bottom: 92px;
+  .menu-pillar-chip {
+    padding: 3px 8px;
+    font-size: 0.64rem;
+  }
+
+  .menu-cta-stack {
+    gap: 8px;
+  }
+
+  .menu-main-btn,
+  .menu-lan-btn,
+  .menu-secondary-btn {
+    padding: 10px 14px;
+    font-size: 0.84rem;
+  }
+
+  /* Hero Creation (Single Player Setup) */
+  .hero-creation-card,
+  .hero-creation-card.is-wide {
+    max-width: min(860px, 95dvw);
+    padding: 12px 16px;
+    gap: 9px;
+    border-radius: 18px;
+  }
+
+  .creation-title {
+    font-size: 1.24rem;
+    margin: 0;
+  }
+
+  .creation-field {
+    gap: 5px;
+  }
+
+  .creation-input {
+    padding: 8px 11px;
+    font-size: 0.86rem;
+  }
+
+  .random-name-btn {
+    padding: 8px 10px;
+    font-size: 0.76rem;
+  }
+
+  .job-select-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 7px;
+  }
+
+  .job-card {
+    padding: 8px;
+    gap: 4px;
+    border-radius: 12px;
+  }
+
+  .job-card-top strong {
+    font-size: 0.82rem;
+  }
+
+  .job-bonus-pill {
+    font-size: 0.62rem;
+    padding: 2px 6px;
+  }
+
+  .job-powers-preview {
+    gap: 2px;
+  }
+
+  .job-power-line {
+    font-size: 0.64rem;
+  }
+
+  .hero-creation-card .primary-cta {
+    padding: 10px 16px;
+    font-size: 0.86rem;
+  }
+
+  /* Multiplayer Modals & Lobby */
+  .mp-card,
+  .mp-card.is-compact,
+  .mp-card.is-wide,
+  .mp-card.is-lobby {
+    max-width: min(820px, 95dvw);
+    padding: 12px 16px;
+    gap: 9px;
+    border-radius: 18px;
+  }
+
+  .mp-title {
+    font-size: 1.18rem;
+  }
+
+  .mp-subtitle {
+    font-size: 0.74rem;
+  }
+
+  .mp-player-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+  }
+
+  /* Tutorial Modal */
+  .tutorial-card {
+    max-width: min(760px, 95dvw);
+    padding: 12px 16px;
+    gap: 8px;
+    border-radius: 18px;
+  }
+
+  .tut-slide-title {
+    font-size: 1.08rem;
+  }
+
+  .tut-slide-summary {
+    font-size: 0.76rem;
+  }
+
+  .tut-svg-diagram {
+    max-height: 124px;
+  }
+
+  /* Level Up & Campfire & Game Over Modals */
+  .levelup-modal,
+  .levelup-modal.is-four-col,
+  .campfire-modal,
+  .overlay-card,
+  .phoenix-modal-card {
+    max-width: min(760px, 95dvw);
+    padding: 12px 16px;
+    gap: 8px;
+    border-radius: 18px;
+  }
+
+  .levelup-title,
+  .overlay-title {
+    font-size: 1.16rem;
+  }
+
+  .power-unlock-banner {
+    padding: 8px 10px;
+    gap: 8px;
+  }
+
+  .upgrade-card,
+  .campfire-card {
+    padding: 9px 8px;
+    gap: 4px;
+  }
+
+  .card-icon-ring {
+    width: 38px;
+    height: 38px;
+  }
+
+  .upgrade-card h3,
+  .campfire-card h3 {
+    font-size: 0.84rem;
+  }
+
+  .campfire-card p {
+    font-size: 0.68rem;
+  }
+}
+
+@media (max-height: 390px) {
+  .mobile-dpad-cluster {
+    transform: scale(0.75);
+  }
+
+  .unified-paw-cluster {
+    transform: scale(0.74);
+  }
+}
+
+@media (max-height: 520px) and (max-width: 680px) {
+  .job-select-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .mp-player-list {
+    grid-template-columns: 1fr;
   }
 }

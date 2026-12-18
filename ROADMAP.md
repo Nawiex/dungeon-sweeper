@@ -124,5 +124,16 @@
 
 ---
 
+### Hito 8B: Escalado Global Web/Móvil, Clúster "Patita de Gato" Unificado, PWA Instalable y Fullscreen/Landscape Móvil *(Completado)*
+**Objetivo:** Estandarizar el clúster radial de acciones en PC y móvil, garantizar escalado fluido sin colisiones entre `640×360` y `1920×1080+`, hacer instalable la web como PWA y forzar Fullscreen + orientación horizontal exclusivamente en dispositivos móviles.
+
+- [x] **Clúster "Patita de Gato" Unificado (`ActionDock.tsx`):** Mismo clúster radial inferior derecho en PC y móvil (Runa central + satélites Disable Device, Habilidad 1 y Ultimate + emblema discreto de Pasiva Nv 7 con tooltip intacto). En PC muestra badges `[DER]`, `[IZQ]`, `[Q]`, `[E]` y mantiene `Clic IZQ`/`Clic DER` en tablero; en móvil oculta los badges de teclado y activa la cruceta izquierda.
+- [x] **Escalado Responsivo Global (`clamp`, `dvh`, `dvw`):** Contenedor raíz en `100dvh`/`100dvw`, barra superior flexible sin superposición entre Ficha de Héroe, `PISO` y `Bitácora`, y escalado proporcional de Inventario y Patita de Gato.
+- [x] **PWA Instalable (`manifest.webmanifest`, `sw.js`, iconos `192x192` / `512x512`):** Meta tags móviles en `index.html`, Service Worker ligero que no interfiere con Socket.io, exclusión de rewrite SPA en `vercel.json` y registro automático en `main.tsx`.
+- [x] **Fullscreen + Bloqueo Vertical exclusivo de Móvil (`useMobileDisplay.ts`):** Detección estricta de dispositivo móvil real (nunca en PC), solicitud automática de Fullscreen + `landscape` al pulsar Single Player / Multiplayer o botón `⛶`, y overlay limpio **"Gira tu dispositivo a horizontal para jugar"** en orientación `portrait`.
+- [x] **Fix Crítico de Scroll y Compactación en Modales:** `max-height: 92dvh`, `overflow-y: auto` y `overscroll-behavior: contain` en todos los modales y menús, con layouts horizontales en 2 columnas para `@media (max-height: 520px)`.
+
+---
+
 ### Hito 7B: Despliegue en la Nube (Vercel + Render) *(Actual)*
 - [ ] Publicación del frontend en Vercel y del servidor autoritativo en Render/Koyeb con monitoreo continuo.

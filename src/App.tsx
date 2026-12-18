@@ -1,5 +1,5 @@
 import { AnimatePresence } from 'framer-motion';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ActionDock } from './components/ActionDock';
 import { BackgroundScene } from './components/BackgroundScene';
 import { DungeonBoard2D } from './components/DungeonBoard2D';
@@ -12,30 +12,24 @@ import { MobileTouchControls } from './components/MobileTouchControls';
 import { MultiplayerScreens } from './components/MultiplayerScreens';
 import { PartyPanelOverlay } from './components/PartyPanelOverlay';
 import { PhoenixTargetModal } from './components/PhoenixTargetModal';
+import { PortraitRotateOverlay } from './components/PortraitRotateOverlay';
 import { RunLogPanel, TopRightControls } from './components/RunLogPanel';
 import { TutorialModal } from './components/TutorialModal';
 import { useCoopGameBridge } from './hooks/useCoopGameBridge';
 import { useDungeonGame } from './hooks/useDungeonGame';
+import { detectRealMobileDevice, useMobileDisplay } from './hooks/useMobileDisplay';
 import { useMultiplayerLobby } from './hooks/useMultiplayerLobby';
 import type { UseMultiplayerLobbyResult } from './hooks/useMultiplayerLobby';
-
-function detectInitialTouchMode(): boolean {
-  if (typeof window === 'undefined') return false;
-  try {
-    const coarse = window.matchMedia?.('(pointer: coarse)').matches ?? false;
-    const hasTouch = 'ontouchstart' in window;
-    return coarse || hasTouch;
-  } catch {
-    return false;
-  }
-}
 
 interface CoopDungeonSessionProps {
   mp: UseMultiplayerLobbyResult;
   isTutorialOpen: boolean;
   isLogDrawerOpen: boolean;
   isTouchMode: boolean;
+  isRealMobile: boolean;
+  isFullscreen: boolean;
   onToggleTouchMode: () => void;
+  onToggleFullscreen: () => void;
   onToggleLog: () => void;
   onCloseLog: () => void;
   onOpenTutorial: () => void;
@@ -46,7 +40,10 @@ function CoopDungeonSession({
   isTutorialOpen,
   isLogDrawerOpen,
   isTouchMode,
+  isRealMobile,
+  isFullscreen,
   onToggleTouchMode,
+  onToggleFullscreen,
   onToggleLog,
   onCloseLog,
   onOpenTutorial,
@@ -120,31 +117,43 @@ function CoopDungeonSession({
       />
 
       <div className="hud-overlay-layer">
-        <div className="top-left-hud-stack">
-          <HeroHudOverlay
-            hero={state.hero}
-            manaPulse={coop.manaPulse}
-            onOpenLevelUp={coop.openLevelUpModal}
-          />
-          <PartyPanelOverlay
-            party={state.party}
-            localHeroId={state.hero.id}
-            roomPlayers={mp.currentRoom?.players}
-          />
+        {/* Non-colliding flexible Top Bar: Left Hero+Party, Center Floor+Legend, Right Controls */}
+        <div className="hud-top-bar">
+          <div className="hud-top-left-slot">
+            <div className="top-left-hud-stack">
+              <HeroHudOverlay
+                hero={state.hero}
+                manaPulse={coop.manaPulse}
+                onOpenLevelUp={coop.openLevelUpModal}
+              />
+              <PartyPanelOverlay
+                party={state.party}
+                localHeroId={state.hero.id}
+                roomPlayers={mp.currentRoom?.players}
+              />
+            </div>
+          </div>
+
+          <div className="hud-top-center-slot">
+            <Hud floor={state.floor} />
+          </div>
+
+          <div className="hud-top-right-slot">
+            <TopRightControls
+              logCount={state.logs.length}
+              isLogOpen={isLogDrawerOpen}
+              isMultiplayer
+              isTouchMode={isTouchMode}
+              isRealMobile={isRealMobile}
+              isFullscreen={isFullscreen}
+              onToggleTouchMode={onToggleTouchMode}
+              onToggleFullscreen={onToggleFullscreen}
+              onToggleLog={onToggleLog}
+              onOpenTutorial={onOpenTutorial}
+              onRestart={mp.abandonMatch}
+            />
+          </div>
         </div>
-
-        <Hud floor={state.floor} />
-
-        <TopRightControls
-          logCount={state.logs.length}
-          isLogOpen={isLogDrawerOpen}
-          isMultiplayer
-          isTouchMode={isTouchMode}
-          onToggleTouchMode={onToggleTouchMode}
-          onToggleLog={onToggleLog}
-          onOpenTutorial={onOpenTutorial}
-          onRestart={mp.abandonMatch}
-        />
 
         <RunLogPanel isOpen={isLogDrawerOpen} logs={state.logs} onClose={onCloseLog} />
 
@@ -168,31 +177,27 @@ function CoopDungeonSession({
           )}
         </div>
 
-        {isTouchMode ? (
+        {/* Left Virtual D-Pad shown ONLY in Touch Mode */}
+        {isTouchMode && (
           <MobileTouchControls
-            hero={state.hero}
-            armedAction={coop.armedAction}
-            disabled={actionsDisabled}
             dpadDisabled={dpadDisabled}
-            lockpickPulse={coop.lockpickPulse}
             onDirDown={coop.handleVirtualDirDown}
             onDirUp={coop.handleVirtualDirUp}
             onDirCancel={coop.handleVirtualDirCancel}
-            onSelectRuneDefault={coop.handleToggleRuneSeal}
-            onToggleDisarmMode={coop.handleToggleDisarmMode}
-            onTriggerAbility={coop.handleTriggerAbility}
-          />
-        ) : (
-          <ActionDock
-            hero={state.hero}
-            armedAction={coop.armedAction}
-            disabled={actionsDisabled}
-            lockpickPulse={coop.lockpickPulse}
-            showKeyHints
-            onToggleRuneSeal={coop.handleToggleRuneSeal}
-            onTriggerAbility={coop.handleTriggerAbility}
           />
         )}
+
+        {/* Unified Radial "Patita de Gato" Cluster for BOTH PC and Mobile */}
+        <ActionDock
+          hero={state.hero}
+          armedAction={coop.armedAction}
+          disabled={actionsDisabled}
+          lockpickPulse={coop.lockpickPulse}
+          isTouchMode={isTouchMode}
+          onToggleRuneSeal={coop.handleToggleRuneSeal}
+          onToggleDisarmMode={coop.handleToggleDisarmMode}
+          onTriggerAbility={coop.handleTriggerAbility}
+        />
       </div>
 
       <AnimatePresence>
@@ -209,10 +214,23 @@ function CoopDungeonSession({
 }
 
 export function App() {
-  const [isTouchMode, setIsTouchMode] = useState<boolean>(() => detectInitialTouchMode());
+  const mobileDisplay = useMobileDisplay();
+  const [manualTouchOverride, setManualTouchOverride] = useState<boolean | null>(null);
+  const [initialTouch] = useState<boolean>(() => detectRealMobileDevice());
+
+  const isTouchMode = manualTouchOverride ?? (mobileDisplay.isRealMobile || initialTouch);
+
+  useEffect(() => {
+    // When DevTools switches between Desktop and Mobile emulation, clear manual override only if untouched
+    if (manualTouchOverride === null) return;
+  }, [manualTouchOverride]);
+
   const toggleTouchMode = useCallback(() => {
-    setIsTouchMode((prev) => !prev);
-  }, []);
+    setManualTouchOverride((prev) => {
+      const current = prev ?? (mobileDisplay.isRealMobile || initialTouch);
+      return !current;
+    });
+  }, [initialTouch, mobileDisplay.isRealMobile]);
 
   const {
     state,
@@ -280,6 +298,17 @@ export function App() {
   const isMultiplayerOpen = mp.view !== 'closed';
   const isCoopInGame = mp.view === 'in_game' && mp.gameState !== null;
 
+  // On real mobile devices ONLY, request fullscreen + landscape when entering SP or MP
+  const handleMenuSinglePlayer = useCallback(() => {
+    mobileDisplay.requestMobileFullscreenAndLandscape();
+    openSetupFromMenu();
+  }, [mobileDisplay, openSetupFromMenu]);
+
+  const handleMenuMultiplayer = useCallback(() => {
+    mobileDisplay.requestMobileFullscreenAndLandscape();
+    mp.openMultiplayerMenu();
+  }, [mobileDisplay, mp]);
+
   const actionsDisabled =
     isMultiplayerOpen ||
     screen !== 'playing' ||
@@ -306,7 +335,10 @@ export function App() {
           isTutorialOpen={isTutorialOpen}
           isLogDrawerOpen={isLogDrawerOpen}
           isTouchMode={isTouchMode}
+          isRealMobile={mobileDisplay.isRealMobile}
+          isFullscreen={mobileDisplay.isFullscreen}
           onToggleTouchMode={toggleTouchMode}
+          onToggleFullscreen={mobileDisplay.toggleMobileFullscreen}
           onToggleLog={toggleLogDrawer}
           onCloseLog={closeLogDrawer}
           onOpenTutorial={openTutorial}
@@ -357,26 +389,42 @@ export function App() {
           {/* Floating Clean Semi-Transparent HUD Overlays */}
           {screen === 'playing' && (
             <div className="hud-overlay-layer">
-              <HeroHudOverlay
-                hero={state.hero}
-                manaPulse={manaPulse}
-                onOpenLevelUp={openLevelUpModal}
-              />
-              <Hud floor={state.floor} />
-              <TopRightControls
-                logCount={state.logs.length}
-                isLogOpen={isLogDrawerOpen}
-                isTouchMode={isTouchMode}
-                onToggleTouchMode={toggleTouchMode}
-                onToggleLog={toggleLogDrawer}
-                onOpenTutorial={openTutorial}
-                onRestart={openNewRunModal}
-              />
+              {/* Non-colliding flexible Top Bar */}
+              <div className="hud-top-bar">
+                <div className="hud-top-left-slot">
+                  <HeroHudOverlay
+                    hero={state.hero}
+                    manaPulse={manaPulse}
+                    onOpenLevelUp={openLevelUpModal}
+                  />
+                </div>
+
+                <div className="hud-top-center-slot">
+                  <Hud floor={state.floor} />
+                </div>
+
+                <div className="hud-top-right-slot">
+                  <TopRightControls
+                    logCount={state.logs.length}
+                    isLogOpen={isLogDrawerOpen}
+                    isTouchMode={isTouchMode}
+                    isRealMobile={mobileDisplay.isRealMobile}
+                    isFullscreen={mobileDisplay.isFullscreen}
+                    onToggleTouchMode={toggleTouchMode}
+                    onToggleFullscreen={mobileDisplay.toggleMobileFullscreen}
+                    onToggleLog={toggleLogDrawer}
+                    onOpenTutorial={openTutorial}
+                    onRestart={openNewRunModal}
+                  />
+                </div>
+              </div>
+
               <RunLogPanel
                 isOpen={isLogDrawerOpen}
                 logs={state.logs}
                 onClose={closeLogDrawer}
               />
+
               <div className={`bottom-center-overlay ${isTouchMode ? 'is-touch-bottom' : ''}`}>
                 <InventoryBar
                   hero={state.hero}
@@ -396,31 +444,28 @@ export function App() {
                   </div>
                 )}
               </div>
-              {isTouchMode ? (
+
+              {/* Left Virtual D-Pad shown ONLY in Touch Mode */}
+              {isTouchMode && (
                 <MobileTouchControls
-                  hero={state.hero}
-                  armedAction={armedAction}
-                  disabled={actionsDisabled}
                   dpadDisabled={spDpadDisabled}
-                  lockpickPulse={lockpickPulse}
                   onDirDown={handleVirtualDirDown}
                   onDirUp={handleVirtualDirUp}
                   onDirCancel={handleVirtualDirCancel}
-                  onSelectRuneDefault={handleToggleRuneSeal}
-                  onToggleDisarmMode={handleToggleDisarmMode}
-                  onTriggerAbility={handleTriggerAbility}
-                />
-              ) : (
-                <ActionDock
-                  hero={state.hero}
-                  armedAction={armedAction}
-                  disabled={actionsDisabled}
-                  lockpickPulse={lockpickPulse}
-                  showKeyHints
-                  onToggleRuneSeal={handleToggleRuneSeal}
-                  onTriggerAbility={handleTriggerAbility}
                 />
               )}
+
+              {/* Unified Radial "Patita de Gato" Cluster for BOTH PC and Mobile */}
+              <ActionDock
+                hero={state.hero}
+                armedAction={armedAction}
+                disabled={actionsDisabled}
+                lockpickPulse={lockpickPulse}
+                isTouchMode={isTouchMode}
+                onToggleRuneSeal={handleToggleRuneSeal}
+                onToggleDisarmMode={handleToggleDisarmMode}
+                onTriggerAbility={handleTriggerAbility}
+              />
             </div>
           )}
         </main>
@@ -430,8 +475,8 @@ export function App() {
       <AnimatePresence>
         {!isMultiplayerOpen && screen === 'menu' && (
           <MainMenu
-            onSinglePlayer={openSetupFromMenu}
-            onMultiplayer={mp.openMultiplayerMenu}
+            onSinglePlayer={handleMenuSinglePlayer}
+            onMultiplayer={handleMenuMultiplayer}
             onOpenTutorial={openTutorial}
             reconnectableRoom={mp.reconnectableRoom}
             onReconnectRoom={mp.reconnectToRoom}
@@ -459,6 +504,11 @@ export function App() {
       {/* Visual Illustrated Tutorial Modal */}
       <AnimatePresence>
         {isTutorialOpen && <TutorialModal onClose={closeTutorial} />}
+      </AnimatePresence>
+
+      {/* Mobile-Only Portrait Orientation Blocker (NEVER rendered on PC) */}
+      <AnimatePresence>
+        {mobileDisplay.shouldBlockPortrait && <PortraitRotateOverlay />}
       </AnimatePresence>
     </div>
   );

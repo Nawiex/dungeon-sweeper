@@ -9,7 +9,10 @@ interface TopRightControlsProps {
   isLogOpen: boolean;
   isMultiplayer?: boolean;
   isTouchMode?: boolean;
+  isRealMobile?: boolean;
+  isFullscreen?: boolean;
   onToggleTouchMode?: () => void;
+  onToggleFullscreen?: () => void;
   onToggleLog: () => void;
   onOpenTutorial: () => void;
   onRestart: () => void;
@@ -71,7 +74,10 @@ export function TopRightControls({
   isLogOpen,
   isMultiplayer = false,
   isTouchMode = false,
+  isRealMobile = false,
+  isFullscreen = false,
   onToggleTouchMode,
+  onToggleFullscreen,
   onToggleLog,
   onOpenTutorial,
   onRestart,
@@ -121,10 +127,25 @@ export function TopRightControls({
           aria-label="Desplegar u ocultar bitácora"
         >
           <LogBookIcon />
-          <span>Bitácora</span>
+          <span className="tr-btn-label">Bitácora</span>
           <span className="tr-log-count">{logCount}</span>
         </button>
       </GameTooltip>
+
+      {isRealMobile && onToggleFullscreen && (
+        <button
+          type="button"
+          className={`tr-btn is-icon-only is-fullscreen-toggle ${isFullscreen ? 'is-active' : ''}`}
+          onClick={onToggleFullscreen}
+          aria-pressed={isFullscreen}
+          aria-label={isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa horizontal'}
+          title={isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
+        >
+          <span aria-hidden="true" style={{ fontSize: '0.96rem', lineHeight: 1 }}>
+            ⛶
+          </span>
+        </button>
+      )}
 
       {onToggleTouchMode && (
         <GameTooltip
