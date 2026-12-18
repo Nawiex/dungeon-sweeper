@@ -13,9 +13,11 @@ import type {
   Tile,
 } from '../types';
 import {
+  createSealGuardianInstance,
   resolveFloorModifiers,
   rollMagicWellHeal,
   rollPermanentStatScroll,
+  validateFloorSolvability,
 } from './floorMechanicsSystem';
 import { computeRadarSignals } from './radarSystem';
 
@@ -490,26 +492,314 @@ export function generateOrganicDungeon(
     ...getNeighbors(startCoord, size, size, 'octagonal').map(coordKey),
   ]);
 
+  // 5b. Parche 9A.1: Resolve Floor Mechanics (0-2 Seals, Seal Guardians, Vision Obelisk, Complete/Small Secret Rooms, Chains & Magic Well)
+  const resolvedMods = resolveFloorModifiers(config.floor, config.floorConfig, rng);
+  const maxCriticalPower = DUNGEON_BALANCE.maxCriticalPathMonsterPower(config.floor);
+  const applyCoopThreatBonus =
+    config.playerCount >= MULTIPLAYER_SCALING.MP_THREAT_MIN_PLAYERS;
+  const tier1Power1Def = MONSTER_CATALOG.find((m) => m.power === 1) ?? MONSTERS_BY_TIER[1][0];
+
+  const pickGuardianDef = () => {
+    const tier = pickWeightedTier(config.floor, config.playerCount, rng);
+    const preferred = MONSTERS_BY_TIER[tier].filter((m) => m.power <= maxCriticalPower);
+    if (preferred.length > 0) return preferred[rng.nextInt(preferred.length)];
+    const fallback = MONSTER_CATALOG.filter((m) => m.power <= maxCriticalPower);
+    return fallback.length > 0 ? fallback[fallback.length - 1] : tier1Power1Def;
+  };
+
+  let portalSealsTotal = 0;
+  let guardianPlaced = false;
+  let portalHidden = false;
+  let secretSwitchCount = 0;
+  let secretRoomSealed = false;
+  let sealedRoomRect: RoomRect | null = null;
+  let secretSwitchACoord: Coord | null = null;
+
+  // Helper: check if sealing a candidate room + its entry barrier doors keeps EXIT & >= 70% of dungeon connected in Zone 0
+  const findSealableSecretRoom = (): { room: RoomRect; doors: Coord[]; interior: Coord[] } | null => {
+    const candidateRooms = rng.shuffle(
+      rooms.filter((r) => r.id !== 0 && r.id !== farthestRoom.id),
+    );
+    const totalWalkableBefore = computeBfsDistances(grid, startCoord).size;
+
+    for (const room of candidateRooms) {
+      const interior: Coord[] = [];
+      const interiorSet = new Set<string>();
+      for (let r = room.row; r < room.row + room.height; r += 1) {
+        for (let c = room.col; c < room.col + room.width; c += 1) {
+          const key = coordKey({ row: r, col: c });
+          if (protectedKeys.has(key)) {
+            interior.length = 0;
+            break;
+          }
+          interior.push({ row: r, col: c });
+          interiorSet.add(key);
+        }
+        if (interior.length === 0) break;
+      }
+      if (interior.length < 4) continue;
+
+      // Identify ALL corridor entry tiles orthogonally touching this room (1, 2, or more barrier accesses!)
+      const doorMap = new Map<string, Coord>();
+      let touchesProtected = false;
+      for (const cell of interior) {
+        for (const n of getNeighbors(cell, size, size, 'orthogonal')) {
+          const nKey = coordKey(n);
+          if (interiorSet.has(nKey)) continue;
+          if (grid[n.row][n.col].category === 'VOID') continue;
+          if (protectedKeys.has(nKey)) {
+            touchesProtected = true;
+            break;
+          }
+          doorMap.set(nKey, n);
+        }
+        if (touchesProtected) break;
+      }
+      if (touchesProtected || doorMap.size === 0) continue;
+
+      const doors = Array.from(doorMap.values());
+      const blockedSet = new Set<string>([...interiorSet, ...doorMap.keys()]);
+
+      // Verify Zone 0 connectivity via BFS with `blockedSet` treated as VOID!
+      const q: Coord[] = [startCoord];
+      const vis = new Set<string>([coordKey(startCoord)]);
+      while (q.length > 0) {
+        const curr = q.shift()!;
+        for (const n of getNeighbors(curr, size, size, 'orthogonal')) {
+          const nk = coordKey(n);
+          if (vis.has(nk) || blockedSet.has(nk)) continue;
+          if (grid[n.row][n.col].category === 'VOID') continue;
+          vis.add(nk);
+          q.push(n);
+        }
+      }
+
+      if (vis.has(coordKey(exitCoord)) && vis.size >= Math.floor(totalWalkableBefore * 0.62)) {
+        return { room, doors, interior };
+      }
+    }
+    return null;
+  };
+
+  // A. Try building a Complete Secret Room (1-2+ barriers, traps/monsters/scroll, optional chained Seal/Guardian or Switch B)
+  if (
+    resolvedMods.secretSwitch &&
+    (resolvedMods.secretRoomType === 'full' || resolvedMods.secretRoomType === 'chained')
+  ) {
+    const candidate = findSealableSecretRoom();
+    if (candidate) {
+      secretRoomSealed = true;
+      sealedRoomRect = candidate.room;
+      const groupA = 'secret-a';
+
+      // Close all barrier doors & room interior cells as VOID with `secretAnnex`
+      for (const door of candidate.doors) {
+        grid[door.row][door.col].category = 'VOID';
+        grid[door.row][door.col].secretAnnex = {
+          groupId: groupA,
+          isDoor: true,
+          hiddenCategory: 'EMPTY',
+        };
+      }
+      for (const cell of candidate.interior) {
+        grid[cell.row][cell.col].category = 'VOID';
+        grid[cell.row][cell.col].secretAnnex = {
+          groupId: groupA,
+          isDoor: false,
+          hiddenCategory: 'EMPTY',
+        };
+      }
+
+      // Populate Complete Secret Room interior!
+      const shuffledInterior = rng.shuffle(candidate.interior);
+      let cursor = 0;
+
+      // 1. Guaranteed Permanent Stat Scroll (inventory consumable!)
+      if (cursor < shuffledInterior.length) {
+        const scrollCell = shuffledInterior[cursor++];
+        grid[scrollCell.row][scrollCell.col].secretAnnex = {
+          groupId: groupA,
+          isDoor: false,
+          hiddenCategory: 'POWERUP',
+          hiddenPowerup: rollPermanentStatScroll(rng),
+        };
+      }
+
+      // 2. If chained + portal has seals, place 1 Seal inside the Complete Secret Room (Guardian or Altar!)
+      if (resolvedMods.secretRoomType === 'chained' && resolvedMods.portalSeals > 0 && cursor < shuffledInterior.length) {
+        const sealCell = shuffledInterior[cursor++];
+        if (resolvedMods.guardianSeal && !guardianPlaced) {
+          guardianPlaced = true;
+          portalSealsTotal += 1;
+          const gInst = createSealGuardianInstance(
+            pickGuardianDef(),
+            config.floor,
+            config.playerCount,
+            applyCoopThreatBonus,
+          );
+          if (gInst.power > maxCriticalPower) gInst.power = maxCriticalPower;
+          grid[sealCell.row][sealCell.col].secretAnnex = {
+            groupId: groupA,
+            isDoor: false,
+            hiddenCategory: 'DANGER',
+            hiddenDangerSubtype: 'MONSTER',
+            hiddenMonster: gInst,
+          };
+        } else {
+          portalSealsTotal += 1;
+          grid[sealCell.row][sealCell.col].secretAnnex = {
+            groupId: groupA,
+            isDoor: false,
+            hiddenCategory: 'SPECIAL',
+            hiddenSpecialFeature: {
+              kind: 'portal_seal_altar',
+              name: 'Altar de Sello',
+              activated: false,
+            },
+          };
+        }
+      }
+
+      // 3. Optional Chained Switch B inside the Complete Secret Room opening a secondary bonus Scroll alcove!
+      if (resolvedMods.secretRoomType === 'chained' && cursor < shuffledInterior.length) {
+        const interiorKeySet = new Set(candidate.interior.map(coordKey));
+        let pocketDoor: Coord | null = null;
+        let pocketChamber: Coord | null = null;
+
+        for (const cell of shuffledInterior.slice(cursor)) {
+          const ortho = getNeighbors(cell, size, size, 'orthogonal');
+          const adjVoid = ortho.find((n) => {
+            if (grid[n.row][n.col].category !== 'VOID' || grid[n.row][n.col].secretAnnex) return false;
+            const nOrtho = getNeighbors(n, size, size, 'orthogonal');
+            return nOrtho.every(
+              (nn) =>
+                interiorKeySet.has(coordKey(nn)) ||
+                (grid[nn.row][nn.col].category === 'VOID' && !grid[nn.row][nn.col].secretAnnex),
+            );
+          });
+          if (adjVoid) {
+            pocketDoor = adjVoid;
+            pocketChamber =
+              getNeighbors(adjVoid, size, size, 'orthogonal').find(
+                (n) =>
+                  grid[n.row][n.col].category === 'VOID' &&
+                  !grid[n.row][n.col].secretAnnex &&
+                  !interiorKeySet.has(coordKey(n)),
+              ) ?? null;
+            break;
+          }
+        }
+
+        if (pocketDoor) {
+          const switchBCell = shuffledInterior[cursor++];
+          const groupB = 'secret-b';
+          secretSwitchCount += 1;
+          grid[switchBCell.row][switchBCell.col].secretAnnex = {
+            groupId: groupA,
+            isDoor: false,
+            hiddenCategory: 'SPECIAL',
+            hiddenSpecialFeature: {
+              kind: 'secret_switch',
+              name: 'Interruptor Secreto II',
+              groupId: groupB,
+              activated: false,
+            },
+          };
+          if (pocketChamber) {
+            grid[pocketDoor.row][pocketDoor.col].secretAnnex = {
+              groupId: groupB,
+              isDoor: true,
+              hiddenCategory: 'EMPTY',
+            };
+            grid[pocketChamber.row][pocketChamber.col].secretAnnex = {
+              groupId: groupB,
+              isDoor: false,
+              hiddenCategory: 'POWERUP',
+              hiddenPowerup: rollPermanentStatScroll(rng),
+            };
+          } else {
+            grid[pocketDoor.row][pocketDoor.col].secretAnnex = {
+              groupId: groupB,
+              isDoor: true,
+              hiddenCategory: 'POWERUP',
+              hiddenPowerup: rollPermanentStatScroll(rng),
+            };
+          }
+        }
+      }
+
+      // 4. Add 1-2 Traps and/or 1 Monster inside the Complete Secret Room for true dungeon feel!
+      if (cursor < shuffledInterior.length) {
+        const trapCell = shuffledInterior[cursor++];
+        grid[trapCell.row][trapCell.col].secretAnnex = {
+          groupId: groupA,
+          isDoor: false,
+          hiddenCategory: 'DANGER',
+          hiddenDangerSubtype: 'TRAP',
+        };
+      }
+      if (cursor < shuffledInterior.length && !guardianPlaced) {
+        const monCell = shuffledInterior[cursor++];
+        const tier = pickWeightedTier(config.floor, config.playerCount, rng);
+        const def = MONSTERS_BY_TIER[tier][rng.nextInt(MONSTERS_BY_TIER[tier].length)];
+        const inst = createMonsterInstance(def);
+        if (applyCoopThreatBonus) {
+          inst.power += MULTIPLAYER_SCALING.MP_MONSTER_POWER_BONUS;
+          inst.stealth += MULTIPLAYER_SCALING.MP_MONSTER_STEALTH_BONUS;
+        }
+        if (inst.power > maxCriticalPower) inst.power = maxCriticalPower;
+        grid[monCell.row][monCell.col].secretAnnex = {
+          groupId: groupA,
+          isDoor: false,
+          hiddenCategory: 'DANGER',
+          hiddenDangerSubtype: 'MONSTER',
+          hiddenMonster: inst,
+        };
+      }
+    }
+  }
+
+  // Compute Zone 0 (strictly reachable tiles BEFORE any secret switch is activated!)
+  const zone0Distances = computeBfsDistances(grid, startCoord);
   const placementCandidates: Coord[] = [];
   for (let row = 0; row < size; row += 1) {
     for (let col = 0; col < size; col += 1) {
       const tile = grid[row][col];
-      if (tile.category === 'EMPTY' && !protectedKeys.has(tile.id)) {
+      if (
+        tile.category === 'EMPTY' &&
+        !protectedKeys.has(tile.id) &&
+        zone0Distances.has(tile.id)
+      ) {
         placementCandidates.push({ row, col });
       }
     }
   }
 
   const shuffled = rng.shuffle(placementCandidates);
-
-  // 5b. Hito 9A: Resolve Floor Mechanics (Magic Well, Sealed Portal, Hidden Portal, Secret Switch + Annex)
-  const resolvedMods = resolveFloorModifiers(config.floor, config.floorConfig, rng);
   const usedSpecialKeys = new Set<string>();
   const criticalObjectiveCoords: Coord[] = [exitCoord];
 
-  const pickSpecialCoord = (preferNonFarthestRoom: boolean): Coord | null => {
+  const pickZone0Coord = (preferNonFarthestRoom: boolean, requireOpenRoom = false): Coord | null => {
     const available = shuffled.filter((c) => !usedSpecialKeys.has(coordKey(c)));
     if (available.length === 0) return null;
+
+    if (requireOpenRoom) {
+      const openNonStart = available.find(
+        (c) =>
+          isCoordInsideAnyRoom(c, rooms) &&
+          !isNarrowCorridorTile(grid, c) &&
+          !(
+            c.row >= rooms[0].row &&
+            c.row < rooms[0].row + rooms[0].height &&
+            c.col >= rooms[0].col &&
+            c.col < rooms[0].col + rooms[0].width
+          ),
+      );
+      if (openNonStart) {
+        usedSpecialKeys.add(coordKey(openNonStart));
+        return openNonStart;
+      }
+    }
 
     if (preferNonFarthestRoom) {
       const inOtherRoom = available.find(
@@ -540,54 +830,50 @@ export function generateOrganicDungeon(
     return chosen;
   };
 
-  let portalSealed = false;
-  let portalHidden = false;
-  let hasSecretSwitch = false;
-
-  // Sealed Portal -> place Blue-channel Portal Key / Ritual Component in a reachable room
-  if (resolvedMods.sealedPortal) {
-    const keyCoord = pickSpecialCoord(true);
-    if (keyCoord) {
-      portalSealed = true;
-      const keyTile = grid[keyCoord.row][keyCoord.col];
-      keyTile.category = 'SPECIAL';
-      keyTile.specialFeature = {
-        kind: 'portal_key',
-        name: 'Llave Ritual',
-        collected: false,
+  // Place Switch A in Zone 0 if a Complete Secret Room was sealed above
+  if (secretRoomSealed) {
+    const swCoord = pickZone0Coord(false);
+    if (swCoord) {
+      secretSwitchACoord = swCoord;
+      secretSwitchCount += 1;
+      const swTile = grid[swCoord.row][swCoord.col];
+      swTile.category = 'SPECIAL';
+      swTile.specialFeature = {
+        kind: 'secret_switch',
+        name: 'Interruptor Secreto',
+        groupId: 'secret-a',
+        activated: false,
       };
-      criticalObjectiveCoords.push(keyCoord);
+      criticalObjectiveCoords.push(swCoord);
+    } else if (sealedRoomRect) {
+      // Safety rollback: if no Zone 0 tile was free for Switch A, unseal room so nothing is unreachable
+      for (let r = 0; r < size; r += 1) {
+        for (let c = 0; c < size; c += 1) {
+          if (grid[r][c].secretAnnex) {
+            grid[r][c].category = 'EMPTY';
+            grid[r][c].secretAnnex = undefined;
+          }
+        }
+      }
+      secretRoomSealed = false;
+      portalSealsTotal = 0;
+      guardianPlaced = false;
+      secretSwitchCount = 0;
     }
   }
 
-  // Hidden Portal -> hide EXIT until Blue-channel Arcane Compass / Crystal Eye is collected
-  if (resolvedMods.hiddenPortal) {
-    const revCoord = pickSpecialCoord(true);
-    if (revCoord) {
-      portalHidden = true;
-      grid[exitCoord.row][exitCoord.col].portalHidden = true;
-      const revTile = grid[revCoord.row][revCoord.col];
-      revTile.category = 'SPECIAL';
-      revTile.specialFeature = {
-        kind: 'portal_revealer',
-        name: 'Brújula Arcana',
-        collected: false,
-      };
-      criticalObjectiveCoords.push(revCoord);
-    }
-  }
-
-  // Secret Switch + Hidden Wall Annex (remains VOID until switch is stepped on; holds Permanent Stat Scroll)
-  if (resolvedMods.secretSwitch) {
-    const wallCandidates: Array<{ door: Coord; chamber: Coord | null }> = [];
+  // B. Small Secret Annex (2-4 cells behind a Zone 0 wall) when secretSwitch is enabled and no Complete Room was sealed
+  if (resolvedMods.secretSwitch && !secretRoomSealed) {
+    const wallCandidates: Array<{ door: Coord; chambers: Coord[] }> = [];
     for (let r = 0; r < size; r += 1) {
       for (let c = 0; c < size; c += 1) {
-        if (grid[r][c].category !== 'VOID') continue;
+        if (grid[r][c].category !== 'VOID' || grid[r][c].secretAnnex) continue;
         const door: Coord = { row: r, col: c };
         const ortho = getNeighbors(door, size, size, 'orthogonal');
-        const walkableTouch = ortho.filter((n) => grid[n.row][n.col].category !== 'VOID');
+        const walkableTouch = ortho.filter(
+          (n) => grid[n.row][n.col].category !== 'VOID' && zone0Distances.has(coordKey(n)),
+        );
         if (walkableTouch.length !== 1) continue;
-        // Avoid cluttering start sanctuary or EXIT directly
         if (
           walkableTouch.some(
             (n) =>
@@ -597,51 +883,89 @@ export function generateOrganicDungeon(
         ) {
           continue;
         }
-        // Look for an isolated VOID chamber behind `door`
-        const chamber =
-          ortho.find((n) => {
-            if (grid[n.row][n.col].category !== 'VOID') return false;
-            const cNeighbors = getNeighbors(n, size, size, 'orthogonal');
-            return cNeighbors.every(
-              (cn) =>
-                (cn.row === door.row && cn.col === door.col) ||
-                grid[cn.row][cn.col].category === 'VOID',
+        // Gather 1-3 isolated VOID chamber cells behind `door` (2-4 total cells)
+        const chambers: Coord[] = [];
+        const doorKey = coordKey(door);
+        const firstChamber = ortho.find((n) => {
+          if (grid[n.row][n.col].category !== 'VOID' || grid[n.row][n.col].secretAnnex) return false;
+          const cNeighbors = getNeighbors(n, size, size, 'orthogonal');
+          return cNeighbors.every(
+            (cn) =>
+              coordKey(cn) === doorKey ||
+              (grid[cn.row][cn.col].category === 'VOID' && !grid[cn.row][cn.col].secretAnnex),
+          );
+        });
+        if (firstChamber) {
+          chambers.push(firstChamber);
+          const taken = new Set<string>([doorKey, coordKey(firstChamber)]);
+          for (const extra of getNeighbors(firstChamber, size, size, 'orthogonal')) {
+            if (chambers.length >= 3) break;
+            const ek = coordKey(extra);
+            if (taken.has(ek)) continue;
+            if (grid[extra.row][extra.col].category !== 'VOID' || grid[extra.row][extra.col].secretAnnex) continue;
+            const eNeighbors = getNeighbors(extra, size, size, 'orthogonal');
+            const isolated = eNeighbors.every(
+              (en) =>
+                taken.has(coordKey(en)) ||
+                (grid[en.row][en.col].category === 'VOID' && !grid[en.row][en.col].secretAnnex),
             );
-          }) ?? null;
-        wallCandidates.push({ door, chamber });
+            if (isolated) {
+              chambers.push(extra);
+              taken.add(ek);
+            }
+          }
+        }
+        wallCandidates.push({ door, chambers });
       }
     }
 
-    // Prefer 2-cell annexes (door + isolated chamber), falling back cleanly to 1-cell alcove if tight
-    const twoCell = rng.shuffle(wallCandidates.filter((w) => w.chamber !== null));
-    const oneCell = rng.shuffle(wallCandidates.filter((w) => w.chamber === null));
-    const chosenAnnex = twoCell[0] ?? oneCell[0] ?? null;
+    const multiCell = rng.shuffle(wallCandidates.filter((w) => w.chambers.length >= 1));
+    const singleCell = rng.shuffle(wallCandidates.filter((w) => w.chambers.length === 0));
+    const chosenAnnex = multiCell[0] ?? singleCell[0] ?? null;
 
     if (chosenAnnex) {
-      const switchCoord = pickSpecialCoord(false);
+      const switchCoord = pickZone0Coord(false);
       if (switchCoord) {
-        hasSecretSwitch = true;
+        secretSwitchACoord = switchCoord;
+        secretSwitchCount += 1;
+        const groupA = 'secret-a';
         const switchTile = grid[switchCoord.row][switchCoord.col];
         switchTile.category = 'SPECIAL';
         switchTile.specialFeature = {
           kind: 'secret_switch',
           name: 'Interruptor Secreto',
+          groupId: groupA,
           activated: false,
         };
+        criticalObjectiveCoords.push(switchCoord);
 
         const permanentScroll = rollPermanentStatScroll(rng);
-        if (chosenAnnex.chamber) {
+        if (chosenAnnex.chambers.length > 0) {
           grid[chosenAnnex.door.row][chosenAnnex.door.col].secretAnnex = {
+            groupId: groupA,
             isDoor: true,
             hiddenCategory: 'EMPTY',
           };
-          grid[chosenAnnex.chamber.row][chosenAnnex.chamber.col].secretAnnex = {
-            isDoor: false,
-            hiddenCategory: 'POWERUP',
-            hiddenPowerup: permanentScroll,
-          };
+          const treasureIdx = chosenAnnex.chambers.length - 1;
+          for (let i = 0; i < chosenAnnex.chambers.length; i += 1) {
+            const ch = chosenAnnex.chambers[i];
+            grid[ch.row][ch.col].secretAnnex =
+              i === treasureIdx
+                ? {
+                    groupId: groupA,
+                    isDoor: false,
+                    hiddenCategory: 'POWERUP',
+                    hiddenPowerup: permanentScroll,
+                  }
+                : {
+                    groupId: groupA,
+                    isDoor: false,
+                    hiddenCategory: 'EMPTY',
+                  };
+          }
         } else {
           grid[chosenAnnex.door.row][chosenAnnex.door.col].secretAnnex = {
+            groupId: groupA,
             isDoor: true,
             hiddenCategory: 'POWERUP',
             hiddenPowerup: permanentScroll,
@@ -651,9 +975,61 @@ export function generateOrganicDungeon(
     }
   }
 
-  // Rare Magic Well (Yellow resource channel; heals HP/MP upon explicit confirmation)
+  // C. Place remaining Portal Seals (Altars & low-stealth Seal Guardians) in guaranteed Zone 0!
+  const remainingSeals = Math.max(0, resolvedMods.portalSeals - portalSealsTotal);
+  for (let s = 0; s < remainingSeals; s += 1) {
+    const placeAsGuardian = resolvedMods.guardianSeal && !guardianPlaced;
+    const sealCoord = pickZone0Coord(true, placeAsGuardian);
+    if (!sealCoord) break;
+
+    if (placeAsGuardian) {
+      guardianPlaced = true;
+      portalSealsTotal += 1;
+      const gTile = grid[sealCoord.row][sealCoord.col];
+      const gInst = createSealGuardianInstance(
+        pickGuardianDef(),
+        config.floor,
+        config.playerCount,
+        applyCoopThreatBonus,
+      );
+      if (gInst.power > maxCriticalPower) gInst.power = maxCriticalPower;
+      gTile.category = 'DANGER';
+      gTile.dangerSubtype = 'MONSTER';
+      gTile.monster = gInst;
+      criticalObjectiveCoords.push(sealCoord);
+    } else {
+      portalSealsTotal += 1;
+      const altarTile = grid[sealCoord.row][sealCoord.col];
+      altarTile.category = 'SPECIAL';
+      altarTile.specialFeature = {
+        kind: 'portal_seal_altar',
+        name: 'Altar de Sello',
+        activated: false,
+      };
+      criticalObjectiveCoords.push(sealCoord);
+    }
+  }
+
+  // D. Hidden Portal -> hide EXIT until Vision Obelisk (Blue mechanism) in Zone 0 is activated
+  if (resolvedMods.hiddenPortal) {
+    const obeliskCoord = pickZone0Coord(true);
+    if (obeliskCoord) {
+      portalHidden = true;
+      grid[exitCoord.row][exitCoord.col].portalHidden = true;
+      const obTile = grid[obeliskCoord.row][obeliskCoord.col];
+      obTile.category = 'SPECIAL';
+      obTile.specialFeature = {
+        kind: 'portal_obelisk',
+        name: 'Obelisco de Visión',
+        activated: false,
+      };
+      criticalObjectiveCoords.push(obeliskCoord);
+    }
+  }
+
+  // E. Rare Magic Well (Yellow resource channel; heals HP/MP upon explicit confirmation)
   if (resolvedMods.magicWell) {
-    const wellCoord = pickSpecialCoord(false);
+    const wellCoord = pickZone0Coord(false);
     if (wellCoord) {
       const heal = rollMagicWellHeal(rng, resolvedMods.magicWellHeal);
       const wellTile = grid[wellCoord.row][wellCoord.col];
@@ -666,6 +1042,8 @@ export function generateOrganicDungeon(
     }
   }
 
+  // Mark switch A as used for danger/powerup filtering
+  void secretSwitchACoord;
   const remainingCandidates = shuffled.filter((c) => !usedSpecialKeys.has(coordKey(c)));
 
   // 6. Place POWERUP tiles (lockpicks, passives, consumables)
@@ -709,12 +1087,8 @@ export function generateOrganicDungeon(
     (c) => !isCoordInsideAnyRoom(c, rooms) || isNarrowCorridorTile(grid, c),
   );
 
-  const tier1Power1Def = MONSTER_CATALOG.find((m) => m.power === 1) ?? MONSTERS_BY_TIER[1][0];
   let monstersPlaced = 0;
 
-  // Prefer spawning stronger monsters inside open rooms first
-  const applyCoopThreatBonus =
-    config.playerCount >= MULTIPLAYER_SCALING.MP_THREAT_MIN_PLAYERS;
   for (const coord of roomDangerCandidates) {
     const tile = grid[coord.row][coord.col];
     tile.category = 'DANGER';
@@ -735,7 +1109,6 @@ export function generateOrganicDungeon(
     }
   }
 
-  // In narrow corridors / outside rooms: NEVER allow monster with power > 1
   for (const coord of corridorDangerCandidates) {
     const tile = grid[coord.row][coord.col];
     tile.category = 'DANGER';
@@ -748,8 +1121,8 @@ export function generateOrganicDungeon(
     }
   }
 
-  // 8. BFS critical-path validation: ensure EXIT (and Key/Revealer if active) are reachable without impossible monsters
-  const maxCriticalPower = DUNGEON_BALANCE.maxCriticalPathMonsterPower(config.floor);
+  // 8. BFS critical-path & Staged Solvability Anti-Softlock Validation:
+  //    Ensures EXIT, Switch A, Vision Obelisk, Altars & Seal Guardians are ALL reachable without impossible monsters!
   const allowedDefs = MONSTER_CATALOG.filter((m) => m.power <= maxCriticalPower);
   const safestDef = allowedDefs[allowedDefs.length - 1] ?? tier1Power1Def;
 
@@ -759,10 +1132,28 @@ export function generateOrganicDungeon(
       for (const coord of fallbackPath) {
         const tile = grid[coord.row][coord.col];
         if (isTileLivingMonster(tile) && tile.monster && tile.monster.power > maxCriticalPower) {
-          const isNarrow =
-            !isCoordInsideAnyRoom(coord, rooms) || isNarrowCorridorTile(grid, coord);
-          const replacement = isNarrow ? tier1Power1Def : safestDef;
-          tile.monster = createMonsterInstance(replacement);
+          if (tile.monster.isGuardian) {
+            tile.monster.power = maxCriticalPower;
+          } else {
+            const isNarrow =
+              !isCoordInsideAnyRoom(coord, rooms) || isNarrowCorridorTile(grid, coord);
+            const replacement = isNarrow ? tier1Power1Def : safestDef;
+            tile.monster = createMonsterInstance(replacement);
+          }
+        }
+      }
+    }
+  }
+
+  // Final staged dependency check (including switched secret rooms!)
+  const solvability = validateFloorSolvability(grid, startCoord, exitCoord, maxCriticalPower);
+  if (!solvability.solvable) {
+    // Safety fallback: clamp any oversized monster inside secretAnnexes to maxCriticalPower
+    for (let r = 0; r < size; r += 1) {
+      for (let c = 0; c < size; c += 1) {
+        const mon = grid[r][c].secretAnnex?.hiddenMonster;
+        if (mon && mon.power > maxCriticalPower) {
+          mon.power = maxCriticalPower;
         }
       }
     }
@@ -771,14 +1162,19 @@ export function generateOrganicDungeon(
   // 9. Compute radar signals across all non-VOID tiles
   computeRadarSignals(grid);
 
+  const portalSealed = portalSealsTotal > 0;
   const floorMechanics: FloorMechanicsState = {
     biomeId: resolvedMods.biomeId,
     portalSealed,
+    portalSealsTotal,
+    portalSealsBroken: 0,
     portalKeyCollected: !portalSealed,
     portalHidden,
-    portalRevealed: !portalHidden,
-    hasSecretSwitch,
+    portalRevealed: false,
+    hasSecretSwitch: secretSwitchCount > 0,
     secretPassageOpened: false,
+    secretSwitchCount,
+    secretPassagesOpened: 0,
   };
 
   return {

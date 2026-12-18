@@ -455,19 +455,26 @@ export function appendEventsToLog(
             idCounter++,
             ctx,
             'perception',
-            'Portal sellado: encuentra la Llave Ritual (canal Azul) en este piso para abrirlo.',
+            `Portal sellado (${event.sealsBroken}/${event.sealsTotal} sellos rotos): activa Altares de Sello o derrota Guardianes (Azul/Morado).`,
           ),
         );
         break;
       }
 
-      case 'portal_key_collected': {
+      case 'portal_seal_broken': {
+        const how =
+          event.source === 'guardian'
+            ? `derrotó al Guardián ${event.sourceName}`
+            : `activó ${event.sourceName}`;
+        const statusTail = event.portalUnlocked
+          ? '¡todos los sellos cayeron y el portal está abierto!'
+          : `sellos rotos: ${event.sealsBroken}/${event.sealsTotal}.`;
         added.push(
           makeEntry(
             idCounter++,
             ctx,
             'loot',
-            `🗝️ ${event.heroName} recogió ${event.keyName}: ¡el portal de salida se ha desbloqueado!`,
+            `🔓 ${event.heroName} ${how} — ${statusTail}`,
           ),
         );
         break;
@@ -479,19 +486,22 @@ export function appendEventsToLog(
             idCounter++,
             ctx,
             'perception',
-            `🧭 ${event.heroName} activó ${event.revealerName}: ¡la ubicación del portal EXIT ha sido revelada!`,
+            `🌀 ${event.heroName} activó ${event.obeliskName}: ¡el portal EXIT fue revelado para todo el equipo!`,
           ),
         );
         break;
       }
 
       case 'secret_passage_opened': {
+        const roomLabel = event.isFullRoom
+          ? 'una sala secreta completa'
+          : 'un pasaje secreto en la pared';
         added.push(
           makeEntry(
             idCounter++,
             ctx,
             'perception',
-            `🔓 ${event.heroName} activó un Interruptor Secreto: ¡un pasaje oculto se abrió en la pared!`,
+            `🔓 ${event.heroName} activó un Interruptor Secreto: ¡se abrió ${roomLabel}!`,
           ),
         );
         break;
@@ -508,18 +518,6 @@ export function appendEventsToLog(
             ctx,
             'loot',
             `⛲ ${event.heroName} bebió del Pozo Mágico (${gained}). El pozo se ha secado.`,
-          ),
-        );
-        break;
-      }
-
-      case 'permanent_scroll_collected': {
-        added.push(
-          makeEntry(
-            idCounter++,
-            ctx,
-            'loot',
-            `📜 ${event.heroName} leyó ${event.scrollName} (${event.shortTag}).`,
           ),
         );
         break;

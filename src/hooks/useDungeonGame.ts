@@ -43,6 +43,10 @@ import type {
 } from '../engine';
 import type { ArmedActionId } from '../components/ActionDock';
 import type { EphemeralToast, EphemeralToastKind } from '../components/EphemeralToastFeed';
+import type {
+  FloorEventBannerData,
+  OffscreenEdgeHint,
+} from '../components/FloorEventBanner';
 import type { ActiveCombatSequence, PowerCastPulse } from '../components/HeroAvatar';
 
 export type AppScreen = 'menu' | 'setup' | 'playing';
@@ -168,6 +172,8 @@ export interface UseDungeonGameResult {
   sealedBlockedTileId: string | null;
   feedbacks: FloatingFeedback[];
   toasts: EphemeralToast[];
+  floorBanner: FloorEventBannerData | null;
+  edgeHint: OffscreenEdgeHint | null;
   isExitConfirmOpen: boolean;
   isPortalSealedModalOpen: boolean;
   magicWellPrompt: { coord: Coord; hp: number; mana: number } | null;
@@ -251,6 +257,8 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
   const [sealedBlockedTileId, setSealedBlockedTileId] = useState<string | null>(null);
   const [feedbacks, setFeedbacks] = useState<FloatingFeedback[]>([]);
   const [toasts, setToasts] = useState<EphemeralToast[]>([]);
+  const [floorBanner, setFloorBanner] = useState<FloorEventBannerData | null>(null);
+  const [edgeHint, setEdgeHint] = useState<OffscreenEdgeHint | null>(null);
 
   const feedbackIdRef = useRef(0);
   const lastMoveTimeRef = useRef(0);
@@ -335,6 +343,25 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
     window.setTimeout(() => {
       setToasts((prev) => prev.filter((item) => item.id !== id));
     }, 3000);
+  }, []);
+
+  const showFloorBanner = useCallback(
+    (icon: string, title: string, subtitle: string, tone: FloorEventBannerData['tone']) => {
+      const id = ++feedbackIdRef.current;
+      setFloorBanner({ id, icon, title, subtitle, tone });
+      window.setTimeout(() => {
+        setFloorBanner((curr) => (curr?.id === id ? null : curr));
+      }, 3200);
+    },
+    [],
+  );
+
+  const showEdgeHint = useCallback((target: Coord, label: string, tone: 'secret' | 'portal') => {
+    const id = ++feedbackIdRef.current;
+    setEdgeHint({ id, target, label, tone });
+    window.setTimeout(() => {
+      setEdgeHint((curr) => (curr?.id === id ? null : curr));
+    }, 5500);
   }, []);
 
   const triggerWalkDust = useCallback((at: Coord) => {
@@ -475,30 +502,57 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
             break;
           }
 
-          case 'portal_key_collected':
+          case 'portal_seal_broken':
             audioSystem.playSfx('floor_complete');
-            pushFeedback(event.at, `🗝️ ${event.keyName}`, 'cyan');
-            pushToast('🗝️', `¡${event.keyName} recogida! Portal desbloqueado`, 'loot');
+            pushFeedback(
+              event.at,
+              event.portalUnlocked
+                ? '🔓 ¡Portal abierto!'
+                : `🔓 Sello ${event.sealsBroken}/${event.sealsTotal}`,
+              'cyan',
+            );
+            showFloorBanner(
+              event.portalUnlocked ? '🔓' : '🛡️',
+              event.portalUnlocked
+                ? '¡PORTAL DESBLOQUEADO!'
+                : `SELLO ROTO (${event.sealsBroken}/${event.sealsTotal})`,
+              event.source === 'guardian'
+                ? `Derrotaste al Guardián ${event.sourceName}.`
+                : `Activaste el ${event.sourceName}.`,
+              event.portalUnlocked ? 'portal' : 'seal',
+            );
             break;
 
           case 'portal_revealed':
             audioSystem.playSfx('floor_complete');
             triggerAreaPulse(event.exitAt, 1, '#38e4ff');
-            pushFeedback(event.at, `🧭 ${event.revealerName}`, 'cyan');
-            pushToast('🧭', '¡Portal EXIT revelado en el mapa!', 'loot');
+            pushFeedback(event.at, `🌀 ${event.obeliskName}`, 'cyan');
+            showFloorBanner(
+              '🌀',
+              '¡PORTAL EXIT REVELADO!',
+              `${event.obeliskName} mostró la salida del piso.`,
+              'portal',
+            );
+            showEdgeHint(event.exitAt, 'Portal revelado', 'portal');
             break;
 
           case 'secret_passage_opened':
             audioSystem.playSfx('disarm_success');
             triggerAreaPulse(event.doorAt, 1, '#38e4ff');
-            pushFeedback(event.doorAt, '🔓 ¡Pasaje secreto!', 'cyan');
-            pushToast('🔓', '¡Pasaje secreto abierto en la pared!', 'power');
-            break;
-
-          case 'permanent_scroll_collected':
-            audioSystem.playSfx('floor_complete');
-            pushFeedback(event.at, `📜 ${event.shortTag}`, 'gold');
-            pushToast('📜', `${event.scrollName} (${event.shortTag})`, 'loot');
+            pushFeedback(event.doorAt, '🔓 ¡Pasaje abierto!', 'cyan');
+            showFloorBanner(
+              '🔓',
+              event.isFullRoom ? '¡SALA SECRETA ABIERTA!' : '¡PASAJE SECRETO ABIERTO!',
+              event.doorCoords.length > 1
+                ? `${event.doorCoords.length} barreras rúnicas cayeron en el piso.`
+                : 'Se abrió un acceso oculto en el muro del dungeon.',
+              'secret',
+            );
+            showEdgeHint(
+              event.doorAt,
+              event.isFullRoom ? 'Sala secreta' : 'Pasaje secreto',
+              'secret',
+            );
             break;
 
           case 'trap_triggered': {
@@ -710,7 +764,11 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
             break;
 
           case 'consumable_collected':
-            pushToast('✨', `+1 ${event.itemName}`, 'loot');
+            pushToast(
+              event.itemId.startsWith('scroll_') ? '📜' : '✨',
+              `+1 ${event.itemName}${event.itemId.startsWith('scroll_') ? ' (inventario)' : ''}`,
+              'loot',
+            );
             break;
 
           case 'inventory_full':
@@ -718,6 +776,11 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
             break;
 
           case 'consumable_used':
+            if (event.itemId.startsWith('scroll_')) {
+              audioSystem.playSfx('floor_complete');
+              triggerPowerWave(heroJob);
+              if (event.itemId === 'scroll_mana') setManaPulse((p) => p + 1);
+            }
             if (event.itemId === 'mana_potion') {
               audioSystem.playSfx('power_cast');
               setManaPulse((p) => p + 1);
@@ -811,6 +874,8 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
       clearSpBuffer,
       pushFeedback,
       pushToast,
+      showEdgeHint,
+      showFloorBanner,
       startCombatSequence,
       stopSpAutoAdvanceTimers,
       triggerAreaPulse,
@@ -927,6 +992,8 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
       setArmedAction(null);
       setFeedbacks([]);
       setToasts([]);
+      setFloorBanner(null);
+      setEdgeHint(null);
       setSealedBlockedTileId(null);
       setIsLogDrawerOpen(false);
       setIsLevelUpModalOpen(false);
@@ -1664,6 +1731,8 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
     sealedBlockedTileId,
     feedbacks,
     toasts,
+    floorBanner,
+    edgeHint,
     isExitConfirmOpen,
     isPortalSealedModalOpen,
     magicWellPrompt,

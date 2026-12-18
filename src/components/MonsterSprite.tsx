@@ -44,6 +44,7 @@ export function MonsterSprite({
   }, [monster.visualId]);
 
   const isTargeted = isCrushingTarget || isStunTarget;
+  const isGuardian = Boolean(monster.isGuardian);
 
   if (monster.revealLevel === 'shadow') {
     return (
@@ -53,6 +54,19 @@ export function MonsterSprite({
         transition={{ type: 'spring', stiffness: 420, damping: 22 }}
         pointerEvents="none"
       >
+        {/* Parche 9A.1: Electric-Blue Seal Guardian Aura visible even in Shadow (?) state! */}
+        {isGuardian && (
+          <circle
+            cx="30"
+            cy="30"
+            r="25"
+            fill="rgba(14, 165, 233, 0.22)"
+            stroke="#38e4ff"
+            strokeWidth="2.4"
+            strokeDasharray="6 3"
+          />
+        )}
+
         <circle
           cx="30"
           cy="30"
@@ -62,20 +76,24 @@ export function MonsterSprite({
               ? 'rgba(253, 224, 71, 0.24)'
               : isCrushingTarget
                 ? 'rgba(255, 59, 107, 0.25)'
-                : 'rgba(88, 28, 135, 0.24)'
+                : isGuardian
+                  ? 'rgba(14, 165, 233, 0.24)'
+                  : 'rgba(88, 28, 135, 0.24)'
           }
           stroke={
             isStunTarget
               ? '#fde047'
               : isCrushingTarget
                 ? '#ff4778'
-                : isHovered
-                  ? hasMana
-                    ? '#c084fc'
-                    : '#ff4d6d'
-                  : 'rgba(168, 85, 247, 0.42)'
+                : isGuardian
+                  ? '#38e4ff'
+                  : isHovered
+                    ? hasMana
+                      ? '#c084fc'
+                      : '#ff4d6d'
+                    : 'rgba(168, 85, 247, 0.42)'
           }
-          strokeWidth={isTargeted || isHovered ? '2.2' : '1.2'}
+          strokeWidth={isTargeted || isHovered || isGuardian ? '2.2' : '1.2'}
           strokeDasharray={isTargeted || isHovered ? '5 3' : undefined}
         />
 
@@ -86,22 +104,29 @@ export function MonsterSprite({
           <path
             d="M15 44 C13 30, 18 15, 30 14 C42 15, 47 30, 45 44 L40 41 L35 46 L30 41 L25 46 L20 41 Z"
             fill="#14102b"
-            stroke="#581c87"
+            stroke={isGuardian ? '#38e4ff' : '#581c87'}
             strokeWidth="2"
             strokeLinejoin="round"
           />
           <path
             d="M20 28 C21 20, 25 17, 30 17 C35 17, 39 20, 40 28 Z"
-            fill="#27174d"
+            fill={isGuardian ? '#0c4a6e' : '#27174d'}
             opacity="0.7"
           />
           <g className="monster-spirit-glow">
-            <ellipse cx="24" cy="29" rx="3.2" ry="2.2" fill="#e879f9" />
-            <ellipse cx="36" cy="29" rx="3.2" ry="2.2" fill="#e879f9" />
+            <ellipse cx="24" cy="29" rx="3.2" ry="2.2" fill={isGuardian ? '#38e4ff' : '#e879f9'} />
+            <ellipse cx="36" cy="29" rx="3.2" ry="2.2" fill={isGuardian ? '#38e4ff' : '#e879f9'} />
             <circle cx="24" cy="29" r="1.2" fill="#ffffff" />
             <circle cx="36" cy="29" r="1.2" fill="#ffffff" />
           </g>
         </g>
+
+        {isGuardian && (
+          <g transform="translate(12, 12)">
+            <circle cx="0" cy="0" r="8" fill="#0c4a6e" stroke="#38e4ff" strokeWidth="1.8" />
+            <polygon points="0,-4.5 4.2,0 0,4.5 -4.2,0" fill="#fde047" />
+          </g>
+        )}
 
         <g transform="translate(44, 13)">
           <rect
@@ -190,6 +215,33 @@ export function MonsterSprite({
       transition={{ type: 'spring', stiffness: 460, damping: 22 }}
       pointerEvents="none"
     >
+      {/* Parche 9A.1: Intense Electric-Blue Seal Guardian Aura & Seal Crest when fully revealed */}
+      {isGuardian && (
+        <g>
+          <circle
+            cx="30"
+            cy="30"
+            r="25"
+            fill="rgba(14, 165, 233, 0.28)"
+            stroke="#38e4ff"
+            strokeWidth="2.6"
+          />
+          <circle
+            cx="30"
+            cy="30"
+            r="21"
+            fill="none"
+            stroke="#bae6fd"
+            strokeWidth="1.2"
+            strokeDasharray="4 3"
+          />
+          <g transform="translate(11, 11)">
+            <circle cx="0" cy="0" r="8.5" fill="#082f49" stroke="#38e4ff" strokeWidth="1.9" />
+            <polygon points="0,-5 4.6,0 0,5 -4.6,0" fill="#fde047" stroke="#082f49" strokeWidth="0.6" />
+          </g>
+        </g>
+      )}
+
       {/* Warrior Golpe Demoledor / Stun targeting highlight */}
       {isStunTarget && (
         <rect

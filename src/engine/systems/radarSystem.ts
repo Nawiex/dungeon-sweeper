@@ -55,24 +55,26 @@ export function computeRadarSignals(grid: Tile[][]): void {
       let danger = 0;
       let exit = 0;
       let powerup = 0;
+      let total = 0;
 
       for (const n of neighbors) {
         const nTile = grid[n.row][n.col];
         if (nTile.category === 'VOID') continue;
 
-        if (isTileActiveDanger(nTile)) {
-          danger += 1;
-        } else if (isTileActiveBlueFeature(nTile)) {
-          exit += 1;
-        } else if (
+        const isRed = isTileActiveDanger(nTile);
+        const isBlue = isTileActiveBlueFeature(nTile);
+        const isYellow =
           (nTile.category === 'POWERUP' && !nTile.collected) ||
-          isTileActiveMagicWell(nTile)
-        ) {
-          powerup += 1;
+          isTileActiveMagicWell(nTile);
+
+        if (isRed) danger += 1;
+        if (isBlue) exit += 1;
+        if (isYellow) powerup += 1;
+        if (isRed || isBlue || isYellow) {
+          total += 1;
         }
       }
 
-      const total = danger + exit + powerup;
       tile.signals = {
         danger,
         exit,

@@ -40,6 +40,7 @@ export {
   CONSUMABLE_ITEM_IDS,
   ITEM_CATALOG,
   PASSIVE_ITEM_IDS,
+  PERMANENT_SCROLL_ITEM_IDS,
   getItemDefinition,
 } from './data/items';
 export {
@@ -150,13 +151,16 @@ export {
   isNarrowCorridorTile,
 } from './systems/dungeonGenerator';
 export {
-  applyPermanentStatScroll,
+  computeFloorAverageStealth,
+  createSealGuardianInstance,
   drinkFromMagicWell,
-  openSecretPassageInGrid,
+  openSecretGroupInGrid,
   resolveFloorModifiers,
   rollMagicWellHeal,
   rollPermanentStatScroll,
+  validateFloorSolvability,
 } from './systems/floorMechanicsSystem';
+export type { FloorSolvabilityReport } from './systems/floorMechanicsSystem';
 export {
   addConsumableToInventory,
   applyPassiveItem,
@@ -223,6 +227,7 @@ export type {
   MonsterVisualId,
   MoveBlockReason,
   PassiveItemId,
+  PermanentScrollItemId,
   PowerupPayload,
   ResolvedDungeonConfig,
   RoomRect,

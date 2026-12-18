@@ -165,6 +165,8 @@ export function dropConsumableFromSlot(
   }
   if (
     tile.category === 'EXIT' ||
+    tile.category === 'MAGIC_WELL' ||
+    tile.category === 'SPECIAL' ||
     isTileActiveDanger(tile) ||
     tile.droppedItem !== undefined ||
     (tile.category === 'POWERUP' && !tile.collected)
@@ -379,6 +381,46 @@ export function useConsumableFromSlot(
       itemId,
       itemName: def.name,
       detail: `+${amount} PER durante este piso${detNote}`,
+      detected,
+    };
+  }
+
+  if (def.effect.type === 'permanent_stat') {
+    const { stat, amount } = def.effect;
+    let nextHero: HeroState = {
+      ...hero,
+      inventory: nextInventory,
+    };
+    let detail = '';
+    let detected: DetectedMonsterEntry[] | undefined;
+
+    if (stat === 'power') {
+      nextHero = { ...nextHero, power: nextHero.power + amount };
+      detail = `+${amount} POWER permanente`;
+    } else if (stat === 'perception') {
+      nextHero = { ...nextHero, perception: nextHero.perception + amount };
+      detected = runPerceptionDetection(grid, nextHero.position, getEffectivePerception(nextHero));
+      detail = `+${amount} PERCEPCIÓN permanente`;
+    } else if (stat === 'vitality') {
+      const nextMaxHp = nextHero.maxHp + amount;
+      const nextHp = nextHero.isGhost ? nextHero.hp : Math.min(nextMaxHp, nextHero.hp + amount);
+      nextHero = { ...nextHero, maxHp: nextMaxHp, hp: nextHp };
+      detail = `+${amount} HP Máx permanente`;
+    } else {
+      const nextMaxMana = nextHero.maxMana + amount;
+      const nextMana = nextHero.isGhost
+        ? nextHero.mana
+        : Math.min(nextMaxMana, nextHero.mana + amount);
+      nextHero = { ...nextHero, maxMana: nextMaxMana, mana: nextMana };
+      detail = `+${amount} MP Máx permanente`;
+    }
+
+    return {
+      used: true,
+      hero: nextHero,
+      itemId,
+      itemName: def.name,
+      detail,
       detected,
     };
   }

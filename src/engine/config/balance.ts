@@ -159,7 +159,8 @@ export const INVENTORY_BALANCE = {
 } as const;
 
 /**
- * Hito 9A: Magic Wells & Complex Floor Mechanics balance (prepared for Hito 9B Biomes/Expeditions).
+ * Hito 9A / Parche 9A.1: Magic Wells, Seal Guardians, 2-Seal Portals & Secret Room balance
+ * (prepared for Hito 9B Biomes/Expeditions).
  */
 export const FLOOR_MECHANICS_BALANCE = {
   /** Base probability of a rare Magic Well spawning on a standard floor (scales moderately with floor). */
@@ -174,14 +175,26 @@ export const FLOOR_MECHANICS_BALANCE = {
     { hp: 1, mana: 3, weight: 7 },
     { hp: 3, mana: 3, weight: 4 },
   ] as readonly { hp: number; mana: number; weight: number }[],
-  /** Minimum floor in standard endless mode before complex Blue-channel mechanics appear. */
+  /** Anti-punishment stealth reduction for Seal Guardian monsters (floorAvg - 2, min 0). */
+  guardianStealthReduction: 2,
+  /** Floor 1: clean exploration with optional small secret annex only. */
+  floor1SmallSecretChance: 0.3,
+  /** Floors 2-3: 1 active portal mechanic (1-seal Altar/Guardian OR Hidden Portal) + optional secret area. */
   minFloorForComplexMechanics: 2,
+  /** Floors 4+: 2-seal portals & chained Switch -> Full Secret Room -> Seal/Guardian become available. */
+  minFloorForTwoSeals: 4,
   sealedPortalChance: (floor: number): number =>
-    floor < 2 ? 0 : Math.min(0.42, 0.24 + (floor - 2) * 0.045),
+    floor < 2 ? 0 : Math.min(0.48, 0.28 + (floor - 2) * 0.05),
+  twoSealsConditionalChance: (floor: number): number =>
+    floor < 4 ? 0 : Math.min(0.65, 0.42 + (floor - 4) * 0.08),
+  guardianSealConditionalChance: (floor: number): number =>
+    floor < 2 ? 0 : Math.min(0.65, 0.45 + (floor - 2) * 0.05),
   hiddenPortalChance: (floor: number): number =>
-    floor < 2 ? 0 : Math.min(0.32, 0.16 + (floor - 2) * 0.04),
+    floor < 2 ? 0 : Math.min(0.3, 0.18 + (floor - 2) * 0.03),
   secretSwitchChance: (floor: number): number =>
-    floor < 2 ? 0 : Math.min(0.45, 0.26 + (floor - 2) * 0.05),
+    floor < 2 ? 0.3 : Math.min(0.55, 0.32 + (floor - 2) * 0.06),
+  fullSecretRoomConditionalChance: (floor: number): number =>
+    floor < 2 ? 0 : floor < 4 ? 0.45 : 0.7,
 } as const;
 
 /**

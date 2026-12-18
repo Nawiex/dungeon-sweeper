@@ -46,9 +46,8 @@ import {
 } from './systems/combatSystem';
 import { generateOrganicDungeon } from './systems/dungeonGenerator';
 import {
-  applyPermanentStatScroll,
   drinkFromMagicWell,
-  openSecretPassageInGrid,
+  openSecretGroupInGrid,
 } from './systems/floorMechanicsSystem';
 import {
   addConsumableToInventory,
@@ -500,12 +499,43 @@ function resolveStepOntoTile(
     const combat = resolveMonsterCombat(baseHero, monster);
 
     if (combat.victory) {
+      const heldSeal = Boolean(monster.holdsSeal);
       monster.defeated = true;
+      monster.holdsSeal = false;
       monster.revealLevel = 'full';
       tile.visibility = 'revealed';
       tile.sealed = false;
+      tile.justUnlocked = false;
       computeRadarSignals(nextGrid);
       nextRunStats.monstersDefeated += 1;
+
+      let nextMechanics = state.floorMechanics;
+      if (heldSeal) {
+        const nextBroken = Math.min(
+          state.floorMechanics.portalSealsTotal,
+          state.floorMechanics.portalSealsBroken + 1,
+        );
+        const unlocked =
+          state.floorMechanics.portalSealsTotal > 0 &&
+          nextBroken >= state.floorMechanics.portalSealsTotal;
+        nextMechanics = {
+          ...state.floorMechanics,
+          portalSealsBroken: nextBroken,
+          portalSealed: !unlocked,
+          portalKeyCollected: unlocked,
+        };
+        events.push({
+          type: 'portal_seal_broken',
+          at: target,
+          heroId: baseHero.id,
+          heroName: baseHero.name,
+          source: 'guardian',
+          sourceName: monster.name,
+          sealsBroken: nextBroken,
+          sealsTotal: state.floorMechanics.portalSealsTotal,
+          portalUnlocked: unlocked,
+        });
+      }
 
       let nextHero: HeroState = {
         ...baseHero,
@@ -562,6 +592,7 @@ function resolveStepOntoTile(
         {
           grid: nextGrid,
           hero: nextHero,
+          floorMechanics: nextMechanics,
           runStats: nextRunStats,
           turn: state.turn + 1,
         },
@@ -718,6 +749,7 @@ function resolveStepOntoTile(
     const newlyRevealed = tile.visibility === 'hidden' ? [target] : [];
     tile.visibility = 'revealed';
     tile.sealed = false;
+    tile.justUnlocked = false;
 
     const steppedHero: HeroState = {
       ...baseHero,
@@ -728,7 +760,13 @@ function resolveStepOntoTile(
 
     events.push({ type: 'hero_moved', from, to: target, revealedCoords: newlyRevealed });
     if (state.floorMechanics.portalSealed) {
-      events.push({ type: 'portal_sealed_blocked', at: target, heroId: steppedHero.id });
+      events.push({
+        type: 'portal_sealed_blocked',
+        at: target,
+        heroId: steppedHero.id,
+        sealsBroken: state.floorMechanics.portalSealsBroken,
+        sealsTotal: state.floorMechanics.portalSealsTotal,
+      });
     } else {
       events.push({ type: 'hero_arrived_exit', at: target, heroId: steppedHero.id });
     }
@@ -807,11 +845,12 @@ function resolveStepOntoTile(
     );
   }
 
-  // 3c. Hito 9A: Blue-channel Progress & Secrets (Portal Key, Portal Revealer, Secret Switch)
+  // 3c. Parche 9A.1: Blue-channel Floor Mechanisms (Seal Altar, Vision Obelisk, Secret Switch)
   if (tile.category === 'SPECIAL' && tile.specialFeature) {
     const newlyRevealed = tile.visibility === 'hidden' ? [target] : [];
     tile.visibility = 'revealed';
     tile.sealed = false;
+    tile.justUnlocked = false;
 
     const steppedHero: HeroState = {
       ...baseHero,
@@ -823,30 +862,43 @@ function resolveStepOntoTile(
     let nextMechanics = state.floorMechanics;
     events.push({ type: 'hero_moved', from, to: target, revealedCoords: newlyRevealed });
 
-    if (tile.specialFeature.kind === 'portal_key' && !tile.specialFeature.collected) {
-      tile.specialFeature = { ...tile.specialFeature, collected: true };
+    if (tile.specialFeature.kind === 'portal_seal_altar' && !tile.specialFeature.activated) {
+      tile.specialFeature = { ...tile.specialFeature, activated: true };
       tile.collected = true;
+      const nextBroken = Math.min(
+        state.floorMechanics.portalSealsTotal,
+        state.floorMechanics.portalSealsBroken + 1,
+      );
+      const unlocked =
+        state.floorMechanics.portalSealsTotal > 0 &&
+        nextBroken >= state.floorMechanics.portalSealsTotal;
       nextMechanics = {
         ...state.floorMechanics,
-        portalSealed: false,
-        portalKeyCollected: true,
+        portalSealsBroken: nextBroken,
+        portalSealed: !unlocked,
+        portalKeyCollected: unlocked,
       };
       computeRadarSignals(nextGrid);
       events.push({
-        type: 'portal_key_collected',
+        type: 'portal_seal_broken',
         at: target,
         heroId: steppedHero.id,
         heroName: steppedHero.name,
-        keyName: tile.specialFeature.name,
+        source: 'altar',
+        sourceName: tile.specialFeature.name,
+        sealsBroken: nextBroken,
+        sealsTotal: state.floorMechanics.portalSealsTotal,
+        portalUnlocked: unlocked,
       });
-    } else if (tile.specialFeature.kind === 'portal_revealer' && !tile.specialFeature.collected) {
-      tile.specialFeature = { ...tile.specialFeature, collected: true };
+    } else if (tile.specialFeature.kind === 'portal_obelisk' && !tile.specialFeature.activated) {
+      tile.specialFeature = { ...tile.specialFeature, activated: true };
       tile.collected = true;
       const exitTile = nextGrid[state.exitCoord.row]?.[state.exitCoord.col];
       if (exitTile && exitTile.category === 'EXIT') {
         exitTile.portalHidden = false;
         exitTile.visibility = 'revealed';
         exitTile.sealed = false;
+        exitTile.justUnlocked = true;
       }
       nextMechanics = {
         ...state.floorMechanics,
@@ -860,15 +912,17 @@ function resolveStepOntoTile(
         exitAt: { ...state.exitCoord },
         heroId: steppedHero.id,
         heroName: steppedHero.name,
-        revealerName: tile.specialFeature.name,
+        obeliskName: tile.specialFeature.name,
       });
     } else if (tile.specialFeature.kind === 'secret_switch' && !tile.specialFeature.activated) {
+      const groupId = tile.specialFeature.groupId;
       tile.specialFeature = { ...tile.specialFeature, activated: true };
       tile.collected = true;
-      const opened = openSecretPassageInGrid(nextGrid);
+      const opened = openSecretGroupInGrid(nextGrid, groupId);
       nextMechanics = {
         ...state.floorMechanics,
         secretPassageOpened: true,
+        secretPassagesOpened: state.floorMechanics.secretPassagesOpened + (opened.opened ? 1 : 0),
       };
       computeRadarSignals(nextGrid);
       if (opened.opened && opened.doorAt) {
@@ -876,8 +930,10 @@ function resolveStepOntoTile(
           type: 'secret_passage_opened',
           at: target,
           doorAt: opened.doorAt,
+          doorCoords: opened.doorCoords,
           heroId: steppedHero.id,
           heroName: steppedHero.name,
+          isFullRoom: opened.isFullRoom,
           revealedCoords: opened.revealedCoords,
         });
       }
@@ -915,6 +971,7 @@ function resolveStepOntoTile(
     const newlyRevealed = tile.visibility === 'hidden' ? [target] : [];
     tile.visibility = 'revealed';
     tile.sealed = false;
+    tile.justUnlocked = false;
 
     let nextHero: HeroState = {
       ...baseHero,
@@ -951,20 +1008,6 @@ function resolveStepOntoTile(
         itemId: tile.powerup.itemId,
         itemName: def.name,
         shortTag: def.shortTag,
-      });
-    } else if (tile.powerup.kind === 'permanent_scroll') {
-      nextHero = applyPermanentStatScroll(nextHero, tile.powerup.stat);
-      tile.collected = true;
-      pickedUp = true;
-      computeRadarSignals(nextGrid);
-      events.push({
-        type: 'permanent_scroll_collected',
-        at: target,
-        heroId: nextHero.id,
-        heroName: nextHero.name,
-        stat: tile.powerup.stat,
-        scrollName: tile.powerup.name,
-        shortTag: tile.powerup.shortTag,
       });
     } else if (tile.powerup.kind === 'consumable') {
       const def = getItemDefinition(tile.powerup.itemId);
@@ -1023,6 +1066,7 @@ function resolveStepOntoTile(
   }
 
   // 5. Safe walkable tile (pick up any player-dropped item ONLY when entering from another tile)
+  tile.justUnlocked = false;
   const revealedCoords = tile.visibility === 'hidden' ? floodFillReveal(nextGrid, target) : [];
   let nextHero: HeroState = {
     ...baseHero,
@@ -1473,21 +1517,55 @@ export function activateJobAbility(
         },
       ]);
     }
+    // If expelled monster was a Seal Guardian, break its portal seal so Stun can NEVER softlock the floor!
+    const expelledTile = nextGrid[target.row]?.[target.col];
+    const expelledHeldSeal = Boolean(expelledTile?.monster?.holdsSeal);
+    if (expelledTile?.monster) {
+      expelledTile.monster.holdsSeal = false;
+    }
+    let nextMechanics = state.floorMechanics;
+    const stunEvents: GameEvent[] = [
+      {
+        type: 'ability_used',
+        abilityId,
+        abilityName: ability.name,
+        at: target,
+        detail: `Stun expulsó a ${res.monsterName} del campo de batalla (0 XP)`,
+        expelledVisualId: res.monsterVisualId,
+      },
+    ];
+    if (expelledHeldSeal) {
+      const nextBroken = Math.min(
+        state.floorMechanics.portalSealsTotal,
+        state.floorMechanics.portalSealsBroken + 1,
+      );
+      const unlocked =
+        state.floorMechanics.portalSealsTotal > 0 &&
+        nextBroken >= state.floorMechanics.portalSealsTotal;
+      nextMechanics = {
+        ...state.floorMechanics,
+        portalSealsBroken: nextBroken,
+        portalSealed: !unlocked,
+        portalKeyCollected: unlocked,
+      };
+      stunEvents.push({
+        type: 'portal_seal_broken',
+        at: target,
+        heroId: res.hero.id,
+        heroName: res.hero.name,
+        source: 'guardian',
+        sourceName: res.monsterName,
+        sealsBroken: nextBroken,
+        sealsTotal: state.floorMechanics.portalSealsTotal,
+        portalUnlocked: unlocked,
+      });
+    }
     // Recalculate radar signals immediately since the monster left the battlefield
     computeRadarSignals(nextGrid);
     return withLoggedEvents(
       state,
-      { grid: nextGrid, hero: res.hero, turn: state.turn + 1 },
-      [
-        {
-          type: 'ability_used',
-          abilityId,
-          abilityName: ability.name,
-          at: target,
-          detail: `Stun expulsó a ${res.monsterName} del campo de batalla (0 XP)`,
-          expelledVisualId: res.monsterVisualId,
-        },
-      ],
+      { grid: nextGrid, hero: res.hero, floorMechanics: nextMechanics, turn: state.turn + 1 },
+      stunEvents,
     );
   }
 

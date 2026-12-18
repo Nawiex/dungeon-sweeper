@@ -81,6 +81,32 @@ function ConsumableGlyph({ itemId }: { itemId: ConsumableItemId }) {
     );
   }
 
+  if (
+    itemId === 'scroll_power' ||
+    itemId === 'scroll_perception' ||
+    itemId === 'scroll_vitality' ||
+    itemId === 'scroll_mana'
+  ) {
+    const accent =
+      itemId === 'scroll_power'
+        ? '#ff4d79'
+        : itemId === 'scroll_perception'
+          ? '#38e4ff'
+          : itemId === 'scroll_vitality'
+            ? '#2ceaa3'
+            : '#c084fc';
+    return (
+      <svg viewBox="0 0 32 32" width="26" height="26" fill="none" aria-hidden="true">
+        <rect x="6" y="5" width="20" height="22" rx="4.5" fill="#fef3c7" stroke={accent} strokeWidth="2.2" />
+        <path d="M10 9.5 H22 M10 22.5 H22" stroke={accent} strokeWidth="1.6" strokeLinecap="round" opacity="0.7" />
+        <polygon
+          points="16,11 18,14.5 21.8,15.2 19,17.8 19.8,21.5 16,19.6 12.2,21.5 13,17.8 10.2,15.2 14,14.5"
+          fill={accent}
+        />
+      </svg>
+    );
+  }
+
   return (
     <svg viewBox="0 0 32 32" width="26" height="26" fill="none" aria-hidden="true">
       <rect x="7" y="5" width="18" height="22" rx="4" fill="#fef3c7" stroke="#f59e0b" strokeWidth="2" />

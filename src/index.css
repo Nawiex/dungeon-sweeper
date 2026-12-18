@@ -7636,3 +7636,165 @@ body,
     gap: 4px;
   }
 }
+
+/* ==================== PARCHE 9A.1: FLOOR EVENT BANNER, EDGE ARROW, GUARDIAN & SECRET GLOW ==================== */
+.hud-mechanic-badge.is-revealed {
+  border-color: rgba(56, 228, 255, 0.72);
+  color: #a5f3fc;
+  background: rgba(8, 47, 73, 0.9);
+}
+
+.gt-desc.is-guardian-note {
+  margin-top: 4px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: rgba(14, 165, 233, 0.16);
+  border: 1px solid rgba(56, 228, 255, 0.45);
+  color: #bae6fd;
+  font-size: 0.74rem;
+}
+
+@keyframes secretTilePulse {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.secret-unlocked-glow {
+  animation: secretTilePulse 1.55s ease-in-out infinite;
+}
+
+/* Prominent Floor Event Banner (~3.2s, sits cleanly above the board without snapping camera) */
+.floor-event-banner {
+  position: fixed;
+  top: calc(var(--hud-top-bar-h, 66px) + 12px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 18px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(12, 24, 62, 0.96), rgba(18, 16, 52, 0.96));
+  border: 2px solid #38e4ff;
+  box-shadow:
+    0 0 28px rgba(56, 228, 255, 0.34),
+    0 14px 32px rgba(4, 5, 22, 0.65);
+  pointer-events: none;
+  max-width: min(90vw, 440px);
+}
+
+.floor-event-banner.is-tone-seal {
+  border-color: #fde047;
+  box-shadow:
+    0 0 28px rgba(253, 224, 71, 0.32),
+    0 14px 32px rgba(4, 5, 22, 0.65);
+}
+
+.floor-event-banner.is-tone-portal {
+  border-color: #2ceaa3;
+  box-shadow:
+    0 0 28px rgba(44, 234, 163, 0.34),
+    0 14px 32px rgba(4, 5, 22, 0.65);
+}
+
+.feb-icon {
+  font-size: 1.35rem;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.feb-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.feb-title {
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.92rem;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  color: #ffffff;
+}
+
+.feb-sub {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #bae6fd;
+}
+
+/* Off-Screen Directional Edge Indicator (5.5s when secret passage / portal opens outside viewport) */
+.offscreen-edge-arrow {
+  position: fixed;
+  transform: translate(-50%, -50%);
+  z-index: 28;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(11, 20, 52, 0.94);
+  border: 1.8px solid #38e4ff;
+  color: #e0f2fe;
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.76rem;
+  font-weight: 800;
+  box-shadow:
+    0 0 18px rgba(56, 228, 255, 0.36),
+    0 8px 20px rgba(4, 5, 22, 0.58);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.offscreen-edge-arrow.is-tone-secret {
+  border-color: #fde047;
+  color: #fef9c3;
+  box-shadow:
+    0 0 18px rgba(253, 224, 71, 0.34),
+    0 8px 20px rgba(4, 5, 22, 0.58);
+}
+
+.oea-chevron {
+  display: inline-block;
+  font-size: 0.92rem;
+  line-height: 1;
+  color: #38e4ff;
+}
+
+.offscreen-edge-arrow.is-tone-secret .oea-chevron {
+  color: #fde047;
+}
+
+@media (max-height: 520px) {
+  .floor-event-banner {
+    top: 48px;
+    padding: 6px 12px;
+    gap: 8px;
+    border-radius: 12px;
+  }
+
+  .feb-icon {
+    font-size: 1.05rem;
+  }
+
+  .feb-title {
+    font-size: 0.76rem;
+  }
+
+  .feb-sub {
+    font-size: 0.64rem;
+  }
+
+  .offscreen-edge-arrow {
+    padding: 4px 9px;
+    font-size: 0.66rem;
+  }
+}

@@ -464,9 +464,9 @@ describe('RoomManager — Hito 6A (LAN Rooms, Lobby, Reconnection & Memory Clean
     manager.disposeAll();
   });
 
-  it('Hito 9A Anti-MapHack: sanitizes unrevealed Magic Wells, Keys, Hidden Portal, and closed Secret Annex walls', () => {
+  it('Hito 9A/9A.1 Anti-MapHack: sanitizes unrevealed Magic Wells, Altars, Hidden Portal, closed Complete Secret Rooms & preserves Shadow Guardian blue aura without leaking stats', () => {
     const rawState = createCoopFloor(
-      2,
+      4,
       [
         { id: 'p1', name: 'Arion', job: 'WARRIOR' },
         { id: 'p2', name: 'Lyra', job: 'MAGE' },
@@ -476,8 +476,11 @@ describe('RoomManager — Hito 6A (LAN Rooms, Lobby, Reconnection & Memory Clean
       {
         modifiers: {
           magicWell: true,
+          portalSeals: 2,
+          guardianSeal: true,
           hiddenPortal: true,
           secretSwitch: true,
+          secretRoomType: 'chained',
         },
       },
     );
@@ -485,9 +488,26 @@ describe('RoomManager — Hito 6A (LAN Rooms, Lobby, Reconnection & Memory Clean
     // Reveal the hidden EXIT tile artificially to confirm even a revealed hidden EXIT is masked as EMPTY!
     rawState.grid[rawState.exitCoord.row][rawState.exitCoord.col].visibility = 'revealed';
 
+    // Put a Zone-0 Seal Guardian in Shadow state to verify blue aura is visible while true stats stay stripped!
+    const guardianTile = rawState.grid
+      .flat()
+      .find((t) => t.category === 'DANGER' && t.monster?.isGuardian);
+    if (guardianTile && guardianTile.monster) {
+      guardianTile.visibility = 'revealed';
+      guardianTile.monster.revealLevel = 'shadow';
+    }
+
     const sanitized = sanitizeStateForPlayer(rawState, 'p1');
     expect(sanitized.exitCoord).toEqual({ row: -1, col: -1 });
     expect(sanitized.grid[rawState.exitCoord.row][rawState.exitCoord.col].category).toBe('EMPTY');
+
+    if (guardianTile) {
+      const sanGuardian = sanitized.grid[guardianTile.row][guardianTile.col].monster;
+      expect(sanGuardian?.revealLevel).toBe('shadow');
+      expect(sanGuardian?.isGuardian).toBe(true);
+      expect(sanGuardian?.power).toBe(0); // Real power stripped!
+      expect(sanGuardian?.abilities).toEqual([]); // Real traits stripped!
+    }
 
     // No VOID tile may leak `secretAnnex` metadata over WebSocket
     for (const row of sanitized.grid) {

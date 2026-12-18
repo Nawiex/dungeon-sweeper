@@ -4,6 +4,7 @@ import { ActionDock } from './components/ActionDock';
 import { BackgroundScene } from './components/BackgroundScene';
 import { DungeonBoard2D } from './components/DungeonBoard2D';
 import { EphemeralToastFeed } from './components/EphemeralToastFeed';
+import { FloorEventBanner } from './components/FloorEventBanner';
 import { HeroCreationModal } from './components/HeroCreationModal';
 import { HeroHudOverlay } from './components/HeroHudOverlay';
 import { Hud } from './components/Hud';
@@ -184,6 +185,12 @@ function CoopDungeonSession({
           </div>
         </div>
 
+        <FloorEventBanner
+          banner={coop.floorBanner}
+          edgeHint={coop.edgeHint}
+          visualHeroPosition={coop.visualHeroPosition}
+        />
+
         <EphemeralToastFeed toasts={coop.toasts} />
 
         <RunLogPanel isOpen={isLogDrawerOpen} logs={state.logs} onClose={onCloseLog} />
@@ -304,6 +311,8 @@ export function App() {
     sealedBlockedTileId,
     feedbacks,
     toasts,
+    floorBanner,
+    edgeHint,
     isExitConfirmOpen,
     isPortalSealedModalOpen,
     magicWellPrompt,
@@ -485,6 +494,12 @@ export function App() {
                   />
                 </div>
               </div>
+
+              <FloorEventBanner
+                banner={floorBanner}
+                edgeHint={edgeHint}
+                visualHeroPosition={visualHeroPosition}
+              />
 
               <EphemeralToastFeed toasts={toasts} />
 

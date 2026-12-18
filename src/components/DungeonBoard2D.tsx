@@ -436,12 +436,22 @@ export function DungeonBoard2D({
             {hoveredMonsterTile.monster.revealLevel === 'shadow' ? (
               <>
                 <div className="gt-top-row">
-                  <span className="gt-cat-pill is-cat-monster">MONSTRUO SOMBRÍO</span>
+                  <span className="gt-cat-pill is-cat-monster">
+                    {hoveredMonsterTile.monster.isGuardian
+                      ? '🛡️ GUARDIÁN SOMBRÍO'
+                      : 'MONSTRUO SOMBRÍO'}
+                  </span>
                   <span className="gt-badge">PWR ?</span>
                 </div>
-                <div className="gt-title">Presencia Oculta</div>
+                <div className="gt-title">
+                  {hoveredMonsterTile.monster.isGuardian
+                    ? 'Guardián de Sello (Sombrío)'
+                    : 'Presencia Oculta'}
+                </div>
                 <p className="gt-desc">
-                  Has detectado un enemigo en las sombras, pero su Sigilo supera tu Percepción actual.
+                  {hoveredMonsterTile.monster.isGuardian
+                    ? 'Su aura azul delata que custodia 1 sello del portal EXIT. Derrotarlo rompe el sello para todo el equipo.'
+                    : 'Has detectado un enemigo en las sombras, pero su Sigilo supera tu Percepción actual.'}
                 </p>
                 <div className="gt-meta-list">
                   <div className="gt-meta-row">
@@ -459,13 +469,20 @@ export function DungeonBoard2D({
               <>
                 <div className="gt-top-row">
                   <span className="gt-cat-pill is-cat-monster">
-                    MONSTRUO · TIER {hoveredMonsterTile.monster.tier}
+                    {hoveredMonsterTile.monster.isGuardian
+                      ? `🛡️ GUARDIÁN · TIER ${hoveredMonsterTile.monster.tier}`
+                      : `MONSTRUO · TIER ${hoveredMonsterTile.monster.tier}`}
                   </span>
                   <span className="gt-badge">
                     PWR {hoveredMonsterTile.monster.power}
                   </span>
                 </div>
                 <div className="gt-title">{hoveredMonsterTile.monster.name}</div>
+                {hoveredMonsterTile.monster.isGuardian && (
+                  <p className="gt-desc is-guardian-note">
+                    🛡️ <strong>Guardián de Sello:</strong> derrotarlo rompe 1 sello del portal para todo el equipo (sigilo reducido).
+                  </p>
+                )}
 
                 <div className="gt-meta-list">
                   <div className="gt-meta-row">
@@ -1272,13 +1289,17 @@ export function DungeonBoard2D({
                       transition={{ type: 'spring', stiffness: 380, damping: 26 }}
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <div className="overlay-kicker is-sealed">🔒 PORTAL SELLADO</div>
+                      <div className="overlay-kicker is-sealed">
+                        🔒 PORTAL SELLADO · SELLOS {state.floorMechanics.portalSealsBroken}/
+                        {state.floorMechanics.portalSealsTotal}
+                      </div>
                       <h2 className="exit-confirm-title">
-                        Portal sellado: encuentra la Llave / Componente Ritual en este piso
+                        Portal sellado: rompe los sellos restantes en este piso
                       </h2>
                       <p className="exit-confirm-sub">
-                        Sigue las pistas <strong>Azules</strong> del radar para localizar la Llave Ritual
-                        y desbloquear el descenso al siguiente nivel.
+                        Sigue las pistas <strong>Azules</strong> (Altares de Sello) y{' '}
+                        <strong>Moradas</strong> (Guardianes con aura azul) para desbloquear el
+                        descenso de todo el equipo.
                       </p>
                       <div className="exit-confirm-actions is-single">
                         <button

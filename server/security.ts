@@ -187,10 +187,10 @@ export function isValidSupplyId(value: unknown): value is CampfireSupplyId {
  * Creates a sanitized placeholder for a Shadow Monster (`revealLevel === 'shadow'`)
  * so WebSocket traffic NEVER exposes real `power`, `stealth`, `tier`, `name`, or `abilities`.
  */
-function sanitizeShadowMonster(): TileMonsterInstance {
+function sanitizeShadowMonster(source?: TileMonsterInstance): TileMonsterInstance {
   return {
     definitionId: 'shadow_unknown',
-    name: 'Monstruo Sombrío',
+    name: source?.isGuardian ? 'Guardián Sombrío' : 'Monstruo Sombrío',
     tier: 1,
     power: 0,
     stealth: 0,
@@ -202,6 +202,8 @@ function sanitizeShadowMonster(): TileMonsterInstance {
     abilities: [],
     revealLevel: 'shadow',
     defeated: false,
+    isGuardian: Boolean(source?.isGuardian),
+    holdsSeal: Boolean(source?.holdsSeal),
   };
 }
 
@@ -267,6 +269,7 @@ export function sanitizeStateForPlayer(gameState: GameState, playerId: string): 
         }
 
         // 1b. Unrevealed & unscanned hidden tile: strip category secret, trap, monster, powerup, magicWell, specialFeature, portalHidden, droppedItem & signals!
+        // Preserve `justUnlocked` outline glow on opened secret-room interior tiles (never leaking their contents!).
         return {
           id: tile.id,
           row: tile.row,
@@ -278,6 +281,7 @@ export function sanitizeStateForPlayer(gameState: GameState, playerId: string): 
           destroyed: false,
           collected: false,
           radarScanned: false,
+          justUnlocked: tile.justUnlocked ? true : undefined,
           runeVariant: tile.runeVariant,
           crackVariant: tile.crackVariant,
           signals: { ...EMPTY_SIGNAL },
@@ -285,7 +289,7 @@ export function sanitizeStateForPlayer(gameState: GameState, playerId: string): 
       }
 
       // 1c. Hito 9A Anti-MapHack: Revealed tile that actually contains an unrevealed hidden EXIT portal
-      // MUST appear as plain EMPTY floor over WebSocket until the Brújula Arcana reveals it!
+      // MUST appear as plain EMPTY floor over WebSocket until the Vision Obelisk reveals it!
       if (tile.category === 'EXIT' && tile.portalHidden) {
         return {
           ...tile,
@@ -296,7 +300,8 @@ export function sanitizeStateForPlayer(gameState: GameState, playerId: string): 
         };
       }
 
-      // 2. Revealed tile with a Shadow Monster: strip true power, stealth, name, tier & abilities!
+      // 2. Revealed tile with a Shadow Monster: strip true power, stealth, name, tier & abilities
+      //    (preserve Guardian blue aura flag for Shadow Guardians!).
       if (
         tile.category === 'DANGER' &&
         tile.dangerSubtype === 'MONSTER' &&
@@ -307,7 +312,7 @@ export function sanitizeStateForPlayer(gameState: GameState, playerId: string): 
         return {
           ...tile,
           secretAnnex: undefined,
-          monster: sanitizeShadowMonster(),
+          monster: sanitizeShadowMonster(tile.monster),
           signals: { ...tile.signals },
         };
       }

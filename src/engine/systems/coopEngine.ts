@@ -58,9 +58,8 @@ import {
 } from './combatSystem';
 import { generateOrganicDungeon } from './dungeonGenerator';
 import {
-  applyPermanentStatScroll,
   drinkFromMagicWell,
-  openSecretPassageInGrid,
+  openSecretGroupInGrid,
 } from './floorMechanicsSystem';
 import {
   addConsumableToInventory,
@@ -543,12 +542,43 @@ function resolveCoopStepOntoTile(
     const combat = resolveMonsterCombat(actor, monster);
 
     if (combat.victory) {
+      const heldSeal = Boolean(monster.holdsSeal);
       monster.defeated = true;
+      monster.holdsSeal = false;
       monster.revealLevel = 'full';
       tile.visibility = 'revealed';
       tile.sealed = false;
+      tile.justUnlocked = false;
       computeRadarSignals(nextGrid);
       nextRunStats.monstersDefeated += 1;
+
+      let nextMechanics = state.floorMechanics;
+      if (heldSeal) {
+        const nextBroken = Math.min(
+          state.floorMechanics.portalSealsTotal,
+          state.floorMechanics.portalSealsBroken + 1,
+        );
+        const unlocked =
+          state.floorMechanics.portalSealsTotal > 0 &&
+          nextBroken >= state.floorMechanics.portalSealsTotal;
+        nextMechanics = {
+          ...state.floorMechanics,
+          portalSealsBroken: nextBroken,
+          portalSealed: !unlocked,
+          portalKeyCollected: unlocked,
+        };
+        events.push({
+          type: 'portal_seal_broken',
+          at: target,
+          heroId: actor.id,
+          heroName: actor.name,
+          source: 'guardian',
+          sourceName: monster.name,
+          sealsBroken: nextBroken,
+          sealsTotal: state.floorMechanics.portalSealsTotal,
+          portalUnlocked: unlocked,
+        });
+      }
 
       const updatedActor: HeroState = {
         ...actor,
@@ -589,7 +619,13 @@ function resolveCoopStepOntoTile(
       return commitCoopState(
         state,
         finalActor,
-        { grid: nextGrid, party, runStats: nextRunStats, turn: state.turn + 1 },
+        {
+          grid: nextGrid,
+          party,
+          floorMechanics: nextMechanics,
+          runStats: nextRunStats,
+          turn: state.turn + 1,
+        },
         events,
       );
     }
@@ -773,6 +809,7 @@ function resolveCoopStepOntoTile(
     const newlyRevealed = tile.visibility === 'hidden' ? [target] : [];
     tile.visibility = 'revealed';
     tile.sealed = false;
+    tile.justUnlocked = false;
 
     const steppedActor: HeroState = {
       ...actor,
@@ -784,7 +821,13 @@ function resolveCoopStepOntoTile(
 
     events.push({ type: 'hero_moved', from, to: target, revealedCoords: newlyRevealed });
     if (state.floorMechanics.portalSealed) {
-      events.push({ type: 'portal_sealed_blocked', at: target, heroId: steppedActor.id });
+      events.push({
+        type: 'portal_sealed_blocked',
+        at: target,
+        heroId: steppedActor.id,
+        sealsBroken: state.floorMechanics.portalSealsBroken,
+        sealsTotal: state.floorMechanics.portalSealsTotal,
+      });
     } else {
       events.push({ type: 'hero_arrived_exit', at: target, heroId: steppedActor.id });
     }
@@ -867,11 +910,12 @@ function resolveCoopStepOntoTile(
     );
   }
 
-  // 3c. Hito 9A: Blue-channel Progress & Secrets (Portal Key, Portal Revealer, Secret Switch) — team-shared!
+  // 3c. Parche 9A.1: Blue-channel Floor Mechanisms (Seal Altar, Vision Obelisk, Secret Switch) — team-shared!
   if (tile.category === 'SPECIAL' && tile.specialFeature) {
     const newlyRevealed = tile.visibility === 'hidden' ? [target] : [];
     tile.visibility = 'revealed';
     tile.sealed = false;
+    tile.justUnlocked = false;
 
     const steppedActor: HeroState = {
       ...actor,
@@ -883,30 +927,43 @@ function resolveCoopStepOntoTile(
     let nextMechanics = state.floorMechanics;
     events.push({ type: 'hero_moved', from, to: target, revealedCoords: newlyRevealed });
 
-    if (tile.specialFeature.kind === 'portal_key' && !tile.specialFeature.collected) {
-      tile.specialFeature = { ...tile.specialFeature, collected: true };
+    if (tile.specialFeature.kind === 'portal_seal_altar' && !tile.specialFeature.activated) {
+      tile.specialFeature = { ...tile.specialFeature, activated: true };
       tile.collected = true;
+      const nextBroken = Math.min(
+        state.floorMechanics.portalSealsTotal,
+        state.floorMechanics.portalSealsBroken + 1,
+      );
+      const unlocked =
+        state.floorMechanics.portalSealsTotal > 0 &&
+        nextBroken >= state.floorMechanics.portalSealsTotal;
       nextMechanics = {
         ...state.floorMechanics,
-        portalSealed: false,
-        portalKeyCollected: true,
+        portalSealsBroken: nextBroken,
+        portalSealed: !unlocked,
+        portalKeyCollected: unlocked,
       };
       computeRadarSignals(nextGrid);
       events.push({
-        type: 'portal_key_collected',
+        type: 'portal_seal_broken',
         at: target,
         heroId: steppedActor.id,
         heroName: steppedActor.name,
-        keyName: tile.specialFeature.name,
+        source: 'altar',
+        sourceName: tile.specialFeature.name,
+        sealsBroken: nextBroken,
+        sealsTotal: state.floorMechanics.portalSealsTotal,
+        portalUnlocked: unlocked,
       });
-    } else if (tile.specialFeature.kind === 'portal_revealer' && !tile.specialFeature.collected) {
-      tile.specialFeature = { ...tile.specialFeature, collected: true };
+    } else if (tile.specialFeature.kind === 'portal_obelisk' && !tile.specialFeature.activated) {
+      tile.specialFeature = { ...tile.specialFeature, activated: true };
       tile.collected = true;
       const exitTile = nextGrid[state.exitCoord.row]?.[state.exitCoord.col];
       if (exitTile && exitTile.category === 'EXIT') {
         exitTile.portalHidden = false;
         exitTile.visibility = 'revealed';
         exitTile.sealed = false;
+        exitTile.justUnlocked = true;
       }
       nextMechanics = {
         ...state.floorMechanics,
@@ -920,15 +977,17 @@ function resolveCoopStepOntoTile(
         exitAt: { ...state.exitCoord },
         heroId: steppedActor.id,
         heroName: steppedActor.name,
-        revealerName: tile.specialFeature.name,
+        obeliskName: tile.specialFeature.name,
       });
     } else if (tile.specialFeature.kind === 'secret_switch' && !tile.specialFeature.activated) {
+      const groupId = tile.specialFeature.groupId;
       tile.specialFeature = { ...tile.specialFeature, activated: true };
       tile.collected = true;
-      const opened = openSecretPassageInGrid(nextGrid);
+      const opened = openSecretGroupInGrid(nextGrid, groupId);
       nextMechanics = {
         ...state.floorMechanics,
         secretPassageOpened: true,
+        secretPassagesOpened: state.floorMechanics.secretPassagesOpened + (opened.opened ? 1 : 0),
       };
       computeRadarSignals(nextGrid);
       if (opened.opened && opened.doorAt) {
@@ -936,8 +995,10 @@ function resolveCoopStepOntoTile(
           type: 'secret_passage_opened',
           at: target,
           doorAt: opened.doorAt,
+          doorCoords: opened.doorCoords,
           heroId: steppedActor.id,
           heroName: steppedActor.name,
+          isFullRoom: opened.isFullRoom,
           revealedCoords: opened.revealedCoords,
         });
       }
@@ -1012,20 +1073,6 @@ function resolveCoopStepOntoTile(
         itemId: tile.powerup.itemId,
         itemName: def.name,
         shortTag: def.shortTag,
-      });
-    } else if (tile.powerup.kind === 'permanent_scroll') {
-      nextActor = applyPermanentStatScroll(nextActor, tile.powerup.stat);
-      tile.collected = true;
-      pickedUp = true;
-      computeRadarSignals(nextGrid);
-      events.push({
-        type: 'permanent_scroll_collected',
-        at: target,
-        heroId: nextActor.id,
-        heroName: nextActor.name,
-        stat: tile.powerup.stat,
-        scrollName: tile.powerup.name,
-        shortTag: tile.powerup.shortTag,
       });
     } else {
       const def = getItemDefinition(tile.powerup.itemId);
@@ -1105,6 +1152,7 @@ function resolveCoopStepOntoTile(
   }
 
   // 5. Safe walkable tile (+ pick up player-dropped item ONLY when entering from another tile)
+  tile.justUnlocked = false;
   const revealedCoords = tile.visibility === 'hidden' ? floodFillReveal(nextGrid, target) : [];
   let nextActor: HeroState = {
     ...actor,
@@ -1216,6 +1264,7 @@ export function coopMovePlayer(
   const canTryFastStep =
     tile.visibility === 'revealed' &&
     tile.category === 'EMPTY' &&
+    !tile.justUnlocked &&
     !tile.droppedItem;
 
   if (canTryFastStep) {
@@ -1638,13 +1687,14 @@ export function coopActivateAbility(
         { type: 'ability_blocked', abilityId, at: target, reason: 'invalid_target', detail: res.detail },
       ]);
     }
-    computeRadarSignals(nextGrid);
     const party = replaceHeroInParty(state.party, res.hero);
-    return commitCoopState(
-      state,
-      res.hero,
-      { grid: nextGrid, party, turn: state.turn + 1 },
-      [
+    const expelledTile = nextGrid[target.row]?.[target.col];
+      const expelledHeldSeal = Boolean(expelledTile?.monster?.holdsSeal);
+      if (expelledTile?.monster) {
+        expelledTile.monster.holdsSeal = false;
+      }
+      let nextMechanics = state.floorMechanics;
+      const stunEvents: GameEvent[] = [
         {
           type: 'ability_used',
           abilityId,
@@ -1653,8 +1703,40 @@ export function coopActivateAbility(
           detail: `Stun expulsó a ${res.monsterName} del campo de batalla (0 XP)`,
           expelledVisualId: res.monsterVisualId,
         },
-      ],
-    );
+      ];
+      if (expelledHeldSeal) {
+        const nextBroken = Math.min(
+          state.floorMechanics.portalSealsTotal,
+          state.floorMechanics.portalSealsBroken + 1,
+        );
+        const unlocked =
+          state.floorMechanics.portalSealsTotal > 0 &&
+          nextBroken >= state.floorMechanics.portalSealsTotal;
+        nextMechanics = {
+          ...state.floorMechanics,
+          portalSealsBroken: nextBroken,
+          portalSealed: !unlocked,
+          portalKeyCollected: unlocked,
+        };
+        stunEvents.push({
+          type: 'portal_seal_broken',
+          at: target,
+          heroId: res.hero.id,
+          heroName: res.hero.name,
+          source: 'guardian',
+          sourceName: res.monsterName,
+          sealsBroken: nextBroken,
+          sealsTotal: state.floorMechanics.portalSealsTotal,
+          portalUnlocked: unlocked,
+        });
+      }
+      computeRadarSignals(nextGrid);
+      return commitCoopState(
+        state,
+        res.hero,
+        { grid: nextGrid, party, floorMechanics: nextMechanics, turn: state.turn + 1 },
+        stunEvents,
+      );
   }
 
   // Rogue Lv 3: Manos de Sombra

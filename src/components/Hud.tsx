@@ -23,13 +23,50 @@ export function Hud({
   const floorLabel = `PISO ${String(floor).padStart(2, '0')}`;
   const [compactLegendOpen, setCompactLegendOpen] = useState(false);
 
-  const mechanicBadge = floorMechanics?.portalSealed
-    ? { icon: '🔒', text: 'Portal Sellado', tone: 'is-sealed' }
-    : floorMechanics?.portalHidden
-      ? { icon: '🧭', text: 'Portal Oculto', tone: 'is-hidden' }
-      : floorMechanics?.secretPassageOpened
-        ? { icon: '🔓', text: 'Pasaje Abierto', tone: 'is-secret' }
-        : null;
+  const mechanicBadge = (() => {
+    if (!floorMechanics) return null;
+    if (floorMechanics.portalSealsTotal > 0) {
+      if (floorMechanics.portalSealed) {
+        return {
+          icon: '🔒',
+          text: `Sellos: ${floorMechanics.portalSealsBroken}/${floorMechanics.portalSealsTotal}`,
+          tone: 'is-sealed',
+          title: `Rompe los ${floorMechanics.portalSealsTotal} sellos del piso (Altares Azules o Guardianes Morados) para abrir el portal.`,
+        };
+      }
+      return {
+        icon: '🔓',
+        text: 'Portal abierto',
+        tone: 'is-secret',
+        title: 'Todos los sellos de este piso han sido rotos. El portal EXIT está abierto.',
+      };
+    }
+    if (floorMechanics.portalHidden) {
+      return {
+        icon: '❓',
+        text: 'Portal oculto',
+        tone: 'is-hidden',
+        title: 'Encuentra el Obelisco de Visión (Azul) para revelar la ubicación del portal EXIT.',
+      };
+    }
+    if (floorMechanics.portalRevealed) {
+      return {
+        icon: '🌀',
+        text: 'Portal revelado',
+        tone: 'is-revealed',
+        title: 'El Obelisco reveló la ubicación del portal EXIT para todo el equipo.',
+      };
+    }
+    if (floorMechanics.secretPassageOpened) {
+      return {
+        icon: '🔓',
+        text: 'Pasaje abierto',
+        tone: 'is-secret',
+        title: 'Un pasaje secreto ha sido desbloqueado en este piso.',
+      };
+    }
+    return null;
+  })();
 
   const pingToneClass =
     pingMs === null
@@ -50,16 +87,7 @@ export function Hud({
         </div>
 
         {mechanicBadge && (
-          <div
-            className={`hud-mechanic-badge ${mechanicBadge.tone}`}
-            title={
-              floorMechanics?.portalSealed
-                ? 'Encuentra la Llave Ritual (Azul) en este piso para abrir el portal.'
-                : floorMechanics?.portalHidden
-                  ? 'Encuentra la Brújula Arcana (Azul) para revelar el portal EXIT.'
-                  : 'Pasaje secreto abierto: explora el anexo oculto para hallar un Pergamino permanente.'
-            }
-          >
+          <div className={`hud-mechanic-badge ${mechanicBadge.tone}`} title={mechanicBadge.title}>
             <span aria-hidden="true">{mechanicBadge.icon}</span>
             <span>{mechanicBadge.text}</span>
           </div>

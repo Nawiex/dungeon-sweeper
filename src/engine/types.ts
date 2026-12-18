@@ -70,12 +70,18 @@ export type TileCategory =
 export type BiomeId = 'standard' | 'haunted_castle' | 'swamp' | 'fairy_forest';
 
 export interface FloorModifiers {
-  /** Portal starts sealed until the party collects the Portal Key / Ritual Component on this floor. */
+  /** Legacy shorthand: `true` sets `portalSeals = 1` when `portalSeals` is omitted. */
   sealedPortal?: boolean;
-  /** Portal starts hidden (invisible & inactive) until the party collects the Arcane Compass revealer. */
+  /** Parche 9A.1: Number of seals locking the EXIT portal (0, 1, or 2). */
+  portalSeals?: 0 | 1 | 2;
+  /** Parche 9A.1: When true (and portalSeals >= 1), assigns a Seal Guardian monster to hold one seal. */
+  guardianSeal?: boolean;
+  /** Portal starts hidden (invisible & inactive) until the party activates the Vision Obelisk. */
   hiddenPortal?: boolean;
-  /** Spawns a Secret Switch that opens a hidden wall annex containing a Permanent Stat Scroll. */
+  /** Spawns a Secret Switch that opens hidden runic barriers. */
   secretSwitch?: boolean;
+  /** Parche 9A.1: Secret area size/complexity ('small' annex, 'full' room, or 'chained' room holding a seal/switch). */
+  secretRoomType?: 'small' | 'full' | 'chained';
   /** Spawns a rare Magic Well (+HP/+MP confirmation tile) on this floor. */
   magicWell?: boolean;
   /** Optional explicit HP/MP values for Magic Well (useful for custom biomes or deterministic tests). */
@@ -92,11 +98,18 @@ export interface FloorConfig {
 export interface FloorMechanicsState {
   biomeId: BiomeId;
   portalSealed: boolean;
+  /** Total seals required to unlock the EXIT portal on this floor (0, 1, or 2). */
+  portalSealsTotal: number;
+  /** Seals already broken by Altars or defeating Seal Guardians. */
+  portalSealsBroken: number;
+  /** Backwards-compatible alias: true once all required seals are broken (or portalSealsTotal === 0). */
   portalKeyCollected: boolean;
   portalHidden: boolean;
   portalRevealed: boolean;
   hasSecretSwitch: boolean;
   secretPassageOpened: boolean;
+  secretSwitchCount: number;
+  secretPassagesOpened: number;
 }
 
 export interface MagicWellState {
@@ -106,14 +119,18 @@ export interface MagicWellState {
 }
 
 export type SpecialFeatureState =
-  | { kind: 'portal_key'; name: string; collected: boolean }
-  | { kind: 'portal_revealer'; name: string; collected: boolean }
-  | { kind: 'secret_switch'; name: string; activated: boolean };
+  | { kind: 'portal_seal_altar'; name: string; activated: boolean }
+  | { kind: 'portal_obelisk'; name: string; activated: boolean }
+  | { kind: 'secret_switch'; name: string; groupId: string; activated: boolean };
 
 export interface SecretAnnexCell {
+  groupId: string;
   isDoor: boolean;
-  hiddenCategory: 'EMPTY' | 'POWERUP';
+  hiddenCategory: 'EMPTY' | 'POWERUP' | 'DANGER' | 'SPECIAL';
+  hiddenDangerSubtype?: DangerSubtype;
+  hiddenMonster?: TileMonsterInstance;
   hiddenPowerup?: PowerupPayload;
+  hiddenSpecialFeature?: SpecialFeatureState;
 }
 
 export type DangerSubtype = 'TRAP' | 'MONSTER';
@@ -188,9 +205,19 @@ export interface TileMonsterInstance {
   abilities: MonsterTrait[];
   revealLevel: MonsterRevealLevel;
   defeated: boolean;
+  /** Parche 9A.1: True if this monster is a Seal Guardian (blue aura, lower stealth, purple radar). */
+  isGuardian?: boolean;
+  /** Parche 9A.1: True while this living Guardian still holds an unbroken portal seal. */
+  holdsSeal?: boolean;
 }
 
 export type PassiveItemId = 'arcane_shield' | 'magic_pouch';
+
+export type PermanentScrollItemId =
+  | 'scroll_power'
+  | 'scroll_perception'
+  | 'scroll_vitality'
+  | 'scroll_mana';
 
 export type ConsumableItemId =
   | 'health_potion'
@@ -198,7 +225,8 @@ export type ConsumableItemId =
   | 'radar_scroll'
   | 'power_elixir'
   | 'clarity_elixir'
-  | 'phoenix_scroll';
+  | 'phoenix_scroll'
+  | PermanentScrollItemId;
 
 export type ItemId = PassiveItemId | ConsumableItemId;
 
@@ -212,7 +240,8 @@ export type ItemEffect =
   | { type: 'radar_scan'; radius: number }
   | { type: 'temp_power_floor'; amount: number }
   | { type: 'temp_perception_floor'; amount: number }
-  | { type: 'phoenix_revive'; reviveHp: number; reviveMana: number };
+  | { type: 'phoenix_revive'; reviveHp: number; reviveMana: number }
+  | { type: 'permanent_stat'; stat: LevelUpChoice; amount: number };
 
 export interface ItemDefinition {
   id: ItemId;
@@ -226,8 +255,7 @@ export interface ItemDefinition {
 export type PowerupPayload =
   | { kind: 'lockpicks'; amount: number }
   | { kind: 'passive'; itemId: PassiveItemId }
-  | { kind: 'consumable'; itemId: ConsumableItemId }
-  | { kind: 'permanent_scroll'; stat: LevelUpChoice; name: string; shortTag: string };
+  | { kind: 'consumable'; itemId: ConsumableItemId };
 
 export interface Tile {
   id: string;
@@ -239,12 +267,14 @@ export interface Tile {
   powerup?: PowerupPayload;
   /** Hito 9A: Rare Magic Well recovery tile (emits YELLOW radar signal while unused). */
   magicWell?: MagicWellState;
-  /** Hito 9A: Blue-channel progress/secret entity (portal key, portal revealer, or secret switch). */
+  /** Hito 9A/9A.1: Blue-channel floor mechanism (Seal Altar, Vision Obelisk, or Secret Switch). */
   specialFeature?: SpecialFeatureState;
   /** Hito 9A: True on EXIT tile while hiddenPortal modifier is active and unrevealed. */
   portalHidden?: boolean;
-  /** Hito 9A: Stored ONLY on closed VOID wall cells belonging to an unopened secret annex (stripped by server sanitizer). */
+  /** Hito 9A/9A.1: Stored ONLY on closed VOID wall cells belonging to an unopened secret barrier/room (stripped by server sanitizer). */
   secretAnnex?: SecretAnnexCell;
+  /** Parche 9A.1: Persistent cyan-gold highlight glow on newly unlocked secret passage tiles until entered/revealed. */
+  justUnlocked?: boolean;
   /** Hito 6B: Player-dropped consumable item (separate entity that NEVER affects yellow radar counts). */
   droppedItem?: ConsumableItemId;
   visibility: TileVisibility;
@@ -554,22 +584,34 @@ export type GameEvent =
   | { type: 'starting_supply_chosen'; supplyId: CampfireSupplyId; supplyName: string; detail: string }
   | { type: 'campfire_supply_chosen'; supplyId: CampfireSupplyId; supplyName: string; detail: string }
   | { type: 'hero_arrived_exit'; at: Coord; heroId: string }
-  | { type: 'portal_sealed_blocked'; at: Coord; heroId: string }
-  | { type: 'portal_key_collected'; at: Coord; heroId: string; heroName: string; keyName: string }
+  | { type: 'portal_sealed_blocked'; at: Coord; heroId: string; sealsBroken: number; sealsTotal: number }
+  | {
+      type: 'portal_seal_broken';
+      at: Coord;
+      heroId: string;
+      heroName: string;
+      source: 'altar' | 'guardian';
+      sourceName: string;
+      sealsBroken: number;
+      sealsTotal: number;
+      portalUnlocked: boolean;
+    }
   | {
       type: 'portal_revealed';
       at: Coord;
       exitAt: Coord;
       heroId: string;
       heroName: string;
-      revealerName: string;
+      obeliskName: string;
     }
   | {
       type: 'secret_passage_opened';
       at: Coord;
       doorAt: Coord;
+      doorCoords: Coord[];
       heroId: string;
       heroName: string;
+      isFullRoom: boolean;
       revealedCoords: Coord[];
     }
   | {
@@ -588,15 +630,6 @@ export type GameEvent =
       manaRestored: number;
       wellHp: number;
       wellMana: number;
-    }
-  | {
-      type: 'permanent_scroll_collected';
-      at: Coord;
-      heroId: string;
-      heroName: string;
-      stat: LevelUpChoice;
-      scrollName: string;
-      shortTag: string;
     }
   | { type: 'move_blocked'; at: Coord; reason: MoveBlockReason }
   | {

@@ -106,8 +106,17 @@ export function cloneGrid(grid: readonly (readonly Tile[])[]): Tile[][] {
       secretAnnex: tile.secretAnnex
         ? {
             ...tile.secretAnnex,
+            hiddenMonster: tile.secretAnnex.hiddenMonster
+              ? {
+                  ...tile.secretAnnex.hiddenMonster,
+                  abilities: [...tile.secretAnnex.hiddenMonster.abilities],
+                }
+              : undefined,
             hiddenPowerup: tile.secretAnnex.hiddenPowerup
               ? { ...tile.secretAnnex.hiddenPowerup }
+              : undefined,
+            hiddenSpecialFeature: tile.secretAnnex.hiddenSpecialFeature
+              ? { ...tile.secretAnnex.hiddenSpecialFeature }
               : undefined,
           }
         : undefined,
@@ -124,10 +133,11 @@ export function isTileActiveBlueFeature(tile: Tile): boolean {
     return !tile.portalHidden;
   }
   if (tile.category === 'SPECIAL' && tile.specialFeature) {
-    if (tile.specialFeature.kind === 'secret_switch') {
-      return !tile.specialFeature.activated;
-    }
-    return !tile.specialFeature.collected;
+    return !tile.specialFeature.activated;
+  }
+  // Parche 9A.1: Living Seal Guardian emits Blue alongside Red -> naturally Purple!
+  if (isTileLivingMonster(tile) && tile.monster?.holdsSeal) {
+    return true;
   }
   return false;
 }
@@ -166,6 +176,7 @@ export function floodFillReveal(grid: Tile[][], start: Coord): Coord[] {
 
     tile.visibility = 'revealed';
     tile.sealed = false;
+    tile.justUnlocked = false;
     revealedCoords.push(current);
 
     if (tile.signals.total === 0) {

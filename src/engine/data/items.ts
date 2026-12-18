@@ -1,5 +1,11 @@
 import { INVENTORY_BALANCE, JOB_BALANCE, PHOENIX_BALANCE } from '../config/balance';
-import type { ConsumableItemId, ItemDefinition, ItemId, PassiveItemId } from '../types';
+import type {
+  ConsumableItemId,
+  ItemDefinition,
+  ItemId,
+  PassiveItemId,
+  PermanentScrollItemId,
+} from '../types';
 
 /**
  * Declarative item catalog separating instant Passives from Inventory Consumables.
@@ -80,11 +86,52 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
       reviveMana: PHOENIX_BALANCE.reviveMana,
     },
   },
+  // Parche 9A.1: Secret Room Permanent Stat Scrolls (stored in inventory; usable anytime or droppable for allies)
+  scroll_power: {
+    id: 'scroll_power',
+    name: 'Pergamino de Poder',
+    kind: 'consumable',
+    shortTag: '+1 PWR perm.',
+    description: 'Tesoro secreto: al usarlo otorga +1 POWER permanente para toda la run. Puedes soltarlo para compartirlo con un aliado.',
+    effect: { type: 'permanent_stat', stat: 'power', amount: 1 },
+  },
+  scroll_perception: {
+    id: 'scroll_perception',
+    name: 'Pergamino de Percepción',
+    kind: 'consumable',
+    shortTag: '+1 PER perm.',
+    description: 'Tesoro secreto: al usarlo otorga +1 PERCEPCIÓN permanente para toda la run y escanea tu área 3×3.',
+    effect: { type: 'permanent_stat', stat: 'perception', amount: 1 },
+  },
+  scroll_vitality: {
+    id: 'scroll_vitality',
+    name: 'Pergamino de Vitalidad',
+    kind: 'consumable',
+    shortTag: '+1 HP Máx perm.',
+    description: 'Tesoro secreto: al usarlo otorga +1 HP Máximo permanente y restaura +1 HP al instante.',
+    effect: { type: 'permanent_stat', stat: 'vitality', amount: 1 },
+  },
+  scroll_mana: {
+    id: 'scroll_mana',
+    name: 'Pergamino de Maná',
+    kind: 'consumable',
+    shortTag: '+1 MP Máx perm.',
+    description: 'Tesoro secreto: al usarlo otorga +1 Maná Máximo permanente y recupera +1 Maná al instante.',
+    effect: { type: 'permanent_stat', stat: 'mana', amount: 1 },
+  },
 };
 
 export const PASSIVE_ITEM_IDS: readonly PassiveItemId[] = [
   'arcane_shield',
   'magic_pouch',
+];
+
+/** Exclusive Secret Room Permanent Stat Scrolls (stored in inventory like normal consumables). */
+export const PERMANENT_SCROLL_ITEM_IDS: readonly PermanentScrollItemId[] = [
+  'scroll_power',
+  'scroll_perception',
+  'scroll_vitality',
+  'scroll_mana',
 ];
 
 /** Standard consumable pool (normal frequency). */
@@ -99,6 +146,7 @@ export const COMMON_CONSUMABLE_ITEM_IDS: readonly ConsumableItemId[] = [
 export const CONSUMABLE_ITEM_IDS: readonly ConsumableItemId[] = [
   ...COMMON_CONSUMABLE_ITEM_IDS,
   'phoenix_scroll',
+  ...PERMANENT_SCROLL_ITEM_IDS,
 ];
 
 export function getItemDefinition(id: ItemId): ItemDefinition {

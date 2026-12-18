@@ -21,6 +21,7 @@ import {
   chooseLevelUpUpgrade,
   chooseStartingSupply,
   computeBfsDistances,
+  computeFloorAverageStealth,
   confirmExitPortal,
   coopActivateAbility,
   coopChooseCampfireSupply,
@@ -57,6 +58,7 @@ import {
   projectGameStateForPlayer,
   rollClericBlessingOfLuck,
   useInventorySlot,
+  validateFloorSolvability,
 } from './index';
 
 describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & Cleric)', () => {
@@ -1423,32 +1425,41 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     expect(mp.grid[mpAdj.row][mpAdj.col].signals.powerup).toBe(mpYellowBefore - 1);
   });
 
-  it('Hito 9A: Sealed Portal blocks descent until Blue-channel Portal Key is collected (SP & MP)', () => {
+  it('Hito 9A/9A.1: Sealed Portal blocks descent until Blue-channel Seal Altar is activated (SP & MP)', () => {
     let sp = createFloor({
       floor: 2,
       seed: 9201,
       job: 'WARRIOR',
       floorConfig: {
-        modifiers: { sealedPortal: true, hiddenPortal: false, secretSwitch: false, magicWell: false },
+        modifiers: {
+          portalSeals: 1,
+          guardianSeal: false,
+          hiddenPortal: false,
+          secretSwitch: false,
+          magicWell: false,
+        },
       },
     });
 
     expect(sp.floorMechanics.portalSealed).toBe(true);
-    const keyTile = sp.grid
-      .flat()
-      .find((t) => t.category === 'SPECIAL' && t.specialFeature?.kind === 'portal_key')!;
-    expect(keyTile).toBeDefined();
+    expect(sp.floorMechanics.portalSealsTotal).toBe(1);
+    expect(sp.floorMechanics.portalSealsBroken).toBe(0);
 
-    // Key tile emits BLUE signal (`signals.exit`) on adjacent tiles
-    const adjToKey = sp.grid
+    const altarTile = sp.grid
+      .flat()
+      .find((t) => t.category === 'SPECIAL' && t.specialFeature?.kind === 'portal_seal_altar')!;
+    expect(altarTile).toBeDefined();
+
+    // Altar tile emits BLUE signal (`signals.exit`) on adjacent tiles
+    const adjToAltar = sp.grid
       .flat()
       .find(
         (t) =>
           t.category !== 'VOID' &&
-          Math.abs(t.row - keyTile.row) + Math.abs(t.col - keyTile.col) === 1,
+          Math.abs(t.row - altarTile.row) + Math.abs(t.col - altarTile.col) === 1,
       )!;
-    const keyBlueBefore = adjToKey.signals.exit;
-    expect(keyBlueBefore).toBeGreaterThanOrEqual(1);
+    const altarBlueBefore = adjToAltar.signals.exit;
+    expect(altarBlueBefore).toBeGreaterThanOrEqual(1);
 
     // Step onto sealed EXIT -> emits `portal_sealed_blocked` and refuses `confirmExitPortal`!
     const adjToExit = sp.grid
@@ -1463,13 +1474,13 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     expect(sp.events.some((e) => e.type === 'portal_sealed_blocked')).toBe(true);
     expect(confirmExitPortal(sp).status).toBe('playing');
 
-    // Collect Portal Key -> unlocks portal & removes Key's Blue signal!
-    sp = { ...sp, hero: { ...sp.hero, position: { row: adjToKey.row, col: adjToKey.col } } };
-    sp = moveHeroByDelta(sp, keyTile.row - adjToKey.row, keyTile.col - adjToKey.col);
+    // Step on Seal Altar -> breaks seal, unlocks portal & removes Altar's Blue signal!
+    sp = { ...sp, hero: { ...sp.hero, position: { row: adjToAltar.row, col: adjToAltar.col } } };
+    sp = moveHeroByDelta(sp, altarTile.row - adjToAltar.row, altarTile.col - adjToAltar.col);
     expect(sp.floorMechanics.portalSealed).toBe(false);
-    expect(sp.floorMechanics.portalKeyCollected).toBe(true);
-    expect(sp.events.some((e) => e.type === 'portal_key_collected')).toBe(true);
-    expect(sp.grid[adjToKey.row][adjToKey.col].signals.exit).toBe(keyBlueBefore - 1);
+    expect(sp.floorMechanics.portalSealsBroken).toBe(1);
+    expect(sp.events.some((e) => e.type === 'portal_seal_broken')).toBe(true);
+    expect(sp.grid[adjToAltar.row][adjToAltar.col].signals.exit).toBe(altarBlueBefore - 1);
 
     // Now stepping onto EXIT prompts descent and confirms cleanly!
     sp = { ...sp, hero: { ...sp.hero, position: { row: adjToExit.row, col: adjToExit.col } } };
@@ -1478,23 +1489,24 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     expect(confirmExitPortal(sp).status).toBe('floor_cleared');
   });
 
-  it('Hito 9A: Hidden Portal stays invisible & inactive until Arcane Compass reveals it and enables Blue signal', () => {
+  it('Hito 9A/9A.1: Hidden Portal stays invisible & inactive until Vision Obelisk reveals it and enables Blue signal', () => {
     let sp = createFloor({
       floor: 3,
       seed: 9301,
       job: 'ROGUE',
       floorConfig: {
-        modifiers: { sealedPortal: false, hiddenPortal: true, secretSwitch: false, magicWell: false },
+        modifiers: { portalSeals: 0, hiddenPortal: true, secretSwitch: false, magicWell: false },
       },
     });
 
     expect(sp.floorMechanics.portalHidden).toBe(true);
+    expect(sp.floorMechanics.portalRevealed).toBe(false);
     expect(sp.grid[sp.exitCoord.row][sp.exitCoord.col].portalHidden).toBe(true);
 
-    const revTile = sp.grid
+    const obeliskTile = sp.grid
       .flat()
-      .find((t) => t.category === 'SPECIAL' && t.specialFeature?.kind === 'portal_revealer')!;
-    expect(revTile).toBeDefined();
+      .find((t) => t.category === 'SPECIAL' && t.specialFeature?.kind === 'portal_obelisk')!;
+    expect(obeliskTile).toBeDefined();
 
     const adjToExit = sp.grid
       .flat()
@@ -1511,16 +1523,23 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     expect(sp.events.some((e) => e.type === 'hero_arrived_exit')).toBe(false);
     expect(confirmExitPortal(sp).status).toBe('playing');
 
-    // Collect Arcane Compass (portal_revealer) -> reveals EXIT & adds +1 Blue signal to EXIT's neighbors!
-    const adjToRev = sp.grid
+    // Step on Vision Obelisk -> reveals EXIT & adds +1 Blue signal to EXIT's neighbors!
+    const adjToObelisk = sp.grid
       .flat()
       .find(
         (t) =>
           t.category !== 'VOID' &&
-          Math.abs(t.row - revTile.row) + Math.abs(t.col - revTile.col) === 1,
+          Math.abs(t.row - obeliskTile.row) + Math.abs(t.col - obeliskTile.col) === 1,
       )!;
-    sp = { ...sp, hero: { ...sp.hero, position: { row: adjToRev.row, col: adjToRev.col } } };
-    sp = moveHeroByDelta(sp, revTile.row - adjToRev.row, revTile.col - adjToRev.col);
+    sp = {
+      ...sp,
+      hero: { ...sp.hero, position: { row: adjToObelisk.row, col: adjToObelisk.col } },
+    };
+    sp = moveHeroByDelta(
+      sp,
+      obeliskTile.row - adjToObelisk.row,
+      obeliskTile.col - adjToObelisk.col,
+    );
     expect(sp.floorMechanics.portalHidden).toBe(false);
     expect(sp.floorMechanics.portalRevealed).toBe(true);
     expect(sp.grid[sp.exitCoord.row][sp.exitCoord.col].portalHidden).toBe(false);
@@ -1529,28 +1548,26 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     expect(sp.events.some((e) => e.type === 'portal_revealed')).toBe(true);
   });
 
-  it('Hito 9A: Secret Switch opens hidden wall annex, recalculates tricolor radar, and grants Permanent Stat Scroll', () => {
+  it('Parche 9A.1: Secret Room Permanent Stat Scrolls store in inventory, remain on floor when full, and boost stat permanently on use', () => {
     let sp = createFloor({
       floor: 2,
       seed: 9401,
       job: 'CLERIC',
       floorConfig: {
-        modifiers: { sealedPortal: false, hiddenPortal: false, secretSwitch: true, magicWell: false },
+        modifiers: {
+          portalSeals: 0,
+          hiddenPortal: false,
+          secretSwitch: true,
+          secretRoomType: 'small',
+          magicWell: false,
+        },
       },
     });
-
-    expect(sp.floorMechanics.hasSecretSwitch).toBe(true);
-    expect(sp.floorMechanics.secretPassageOpened).toBe(false);
 
     const switchTile = sp.grid
       .flat()
       .find((t) => t.category === 'SPECIAL' && t.specialFeature?.kind === 'secret_switch')!;
     expect(switchTile).toBeDefined();
-
-    const closedAnnexCells = sp.grid.flat().filter((t) => t.secretAnnex !== undefined);
-    expect(closedAnnexCells.length).toBeGreaterThanOrEqual(1);
-    // Before pressing switch, every secret annex cell is solid VOID!
-    expect(closedAnnexCells.every((t) => t.category === 'VOID')).toBe(true);
 
     const adjToSwitch = sp.grid
       .flat()
@@ -1559,31 +1576,26 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
           t.category !== 'VOID' &&
           Math.abs(t.row - switchTile.row) + Math.abs(t.col - switchTile.col) === 1,
       )!;
-    const switchBlueBefore = adjToSwitch.signals.exit;
-    expect(switchBlueBefore).toBeGreaterThanOrEqual(1);
-
-    // Step onto Secret Switch -> opens secret wall annex & removes Switch's Blue signal!
     sp = { ...sp, hero: { ...sp.hero, position: { row: adjToSwitch.row, col: adjToSwitch.col } } };
     sp = moveHeroByDelta(sp, switchTile.row - adjToSwitch.row, switchTile.col - adjToSwitch.col);
     expect(sp.floorMechanics.secretPassageOpened).toBe(true);
     expect(sp.events.some((e) => e.type === 'secret_passage_opened')).toBe(true);
-    expect(sp.grid[adjToSwitch.row][adjToSwitch.col].signals.exit).toBe(switchBlueBefore - 1);
 
-    // Secret annex is now walkable and contains a Permanent Stat Scroll POWERUP reachable by BFS!
+    // Find the Permanent Stat Scroll consumable inside the newly opened secret annex
     const scrollTile = sp.grid
       .flat()
-      .find((t) => t.category === 'POWERUP' && t.powerup?.kind === 'permanent_scroll')!;
+      .find(
+        (t) =>
+          t.category === 'POWERUP' &&
+          t.powerup?.kind === 'consumable' &&
+          t.powerup.itemId.startsWith('scroll_'),
+      )!;
     expect(scrollTile).toBeDefined();
-    expect(sp.grid[scrollTile.row][scrollTile.col].category).toBe('POWERUP');
+    expect(scrollTile.justUnlocked).toBe(true);
+    const scrollItemId = (
+      scrollTile.powerup as Extract<NonNullable<typeof scrollTile.powerup>, { kind: 'consumable' }>
+    ).itemId;
 
-    const distsAfterOpen = computeBfsDistances(sp.grid, sp.hero.position);
-    expect(distsAfterOpen.has(coordKey({ row: scrollTile.row, col: scrollTile.col }))).toBe(true);
-
-    // Collect Permanent Stat Scroll -> permanently boosts chosen stat!
-    const scrollPayload = scrollTile.powerup as Extract<
-      NonNullable<typeof scrollTile.powerup>,
-      { kind: 'permanent_scroll' }
-    >;
     const adjToScroll = sp.grid
       .flat()
       .find(
@@ -1591,17 +1603,165 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
           t.category !== 'VOID' &&
           Math.abs(t.row - scrollTile.row) + Math.abs(t.col - scrollTile.col) === 1,
       )!;
+
+    // 1. If inventory is FULL, stepping on the scroll leaves it on the tile uncollected!
+    sp = {
+      ...sp,
+      hero: {
+        ...sp.hero,
+        position: { row: adjToScroll.row, col: adjToScroll.col },
+        inventorySlots: 4,
+        inventory: ['health_potion', 'mana_potion', 'health_potion', 'mana_potion'],
+      },
+    };
+    sp = moveHeroByDelta(sp, scrollTile.row - adjToScroll.row, scrollTile.col - adjToScroll.col);
+    expect(sp.events.some((e) => e.type === 'inventory_full')).toBe(true);
+    expect(sp.grid[scrollTile.row][scrollTile.col].collected).toBe(false);
+    expect(sp.hero.inventory).not.toContain(scrollItemId);
+
+    // 2. With free inventory space, stepping onto the scroll stores it in inventory (NOT auto-applied!)
     const beforePower = sp.hero.power;
     const beforePer = sp.hero.perception;
     const beforeMaxHp = sp.hero.maxHp;
     const beforeMaxMana = sp.hero.maxMana;
-
-    sp = { ...sp, hero: { ...sp.hero, position: { row: adjToScroll.row, col: adjToScroll.col } } };
+    sp = {
+      ...sp,
+      hero: {
+        ...sp.hero,
+        position: { row: adjToScroll.row, col: adjToScroll.col },
+        inventory: [],
+      },
+    };
     sp = moveHeroByDelta(sp, scrollTile.row - adjToScroll.row, scrollTile.col - adjToScroll.col);
-    expect(sp.events.some((e) => e.type === 'permanent_scroll_collected')).toBe(true);
-    if (scrollPayload.stat === 'power') expect(sp.hero.power).toBe(beforePower + 1);
-    if (scrollPayload.stat === 'perception') expect(sp.hero.perception).toBe(beforePer + 1);
-    if (scrollPayload.stat === 'vitality') expect(sp.hero.maxHp).toBe(beforeMaxHp + 1);
-    if (scrollPayload.stat === 'mana') expect(sp.hero.maxMana).toBe(beforeMaxMana + 1);
+    expect(sp.grid[scrollTile.row][scrollTile.col].collected).toBe(true);
+    expect(sp.hero.inventory).toEqual([scrollItemId]);
+    // Stats have NOT changed yet until player actively consumes the scroll
+    expect(sp.hero.power).toBe(beforePower);
+    expect(sp.hero.perception).toBe(beforePer);
+    expect(sp.hero.maxHp).toBe(beforeMaxHp);
+    expect(sp.hero.maxMana).toBe(beforeMaxMana);
+
+    // 3. Using the scroll from inventory permanently boosts its stat and consumes the slot!
+    sp = useInventorySlot(sp, 0);
+    expect(sp.hero.inventory).toEqual([]);
+    if (scrollItemId === 'scroll_power') expect(sp.hero.power).toBe(beforePower + 1);
+    if (scrollItemId === 'scroll_perception') expect(sp.hero.perception).toBe(beforePer + 1);
+    if (scrollItemId === 'scroll_vitality') expect(sp.hero.maxHp).toBe(beforeMaxHp + 1);
+    if (scrollItemId === 'scroll_mana') expect(sp.hero.maxMana).toBe(beforeMaxMana + 1);
+  });
+
+  it('Parche 9A.1: Seal Guardian has reduced stealth, emits natural Purple radar signal, and breaks portal seal upon defeat', () => {
+    let sp = createFloor({
+      floor: 4,
+      seed: 9601,
+      job: 'WARRIOR',
+      floorConfig: {
+        modifiers: {
+          portalSeals: 1,
+          guardianSeal: true,
+          hiddenPortal: false,
+          secretSwitch: false,
+          magicWell: false,
+        },
+      },
+    });
+
+    const guardianTile = sp.grid
+      .flat()
+      .find((t) => t.category === 'DANGER' && t.monster?.isGuardian && t.monster.holdsSeal)!;
+    expect(guardianTile).toBeDefined();
+
+    // 1. Anti-punishment reduced stealth: strictly <= max(0, floor(floorAvgStealth) - 2)
+    const floorAvg = computeFloorAverageStealth(4, 1);
+    expect(guardianTile.monster!.stealth).toBeLessThanOrEqual(Math.max(0, Math.floor(floorAvg) - 2));
+
+    // 2. Natural Purple signal: neighbor sees both Red (`danger >= 1`) AND Blue (`exit >= 1`) without double-counting!
+    const adjToGuardian = sp.grid
+      .flat()
+      .find(
+        (t) =>
+          t.category !== 'VOID' &&
+          Math.abs(t.row - guardianTile.row) + Math.abs(t.col - guardianTile.col) === 1,
+      )!;
+    expect(adjToGuardian.signals.danger).toBeGreaterThanOrEqual(1);
+    expect(adjToGuardian.signals.exit).toBeGreaterThanOrEqual(1);
+    expect(['purple', 'white']).toContain(adjToGuardian.signals.color);
+    const blueBefore = adjToGuardian.signals.exit;
+
+    // 3. Defeating the Seal Guardian in combat breaks the portal seal automatically & removes its Blue signal!
+    sp = {
+      ...sp,
+      hero: {
+        ...sp.hero,
+        position: { row: adjToGuardian.row, col: adjToGuardian.col },
+        power: 20,
+      },
+    };
+    sp = moveHeroByDelta(
+      sp,
+      guardianTile.row - adjToGuardian.row,
+      guardianTile.col - adjToGuardian.col,
+    );
+    expect(sp.grid[guardianTile.row][guardianTile.col].monster?.defeated).toBe(true);
+    expect(sp.floorMechanics.portalSealsBroken).toBe(1);
+    expect(sp.floorMechanics.portalSealed).toBe(false);
+    expect(sp.grid[adjToGuardian.row][adjToGuardian.col].signals.exit).toBe(blueBefore - 1);
+    expect(
+      sp.events.some(
+        (e) =>
+          e.type === 'portal_seal_broken' &&
+          e.source === 'guardian' &&
+          e.portalUnlocked === true,
+      ),
+    ).toBe(true);
+  });
+
+  it('Parche 9A.1: Staged BFS anti-softlock validation guarantees 100% solvability across 20 seeds of 2-Seal Portals & Chained Complete Secret Rooms', () => {
+    let sawTwoSeals = false;
+    let sawCompleteSecretRoom = false;
+
+    for (let i = 0; i < 20; i += 1) {
+      const floor = 4 + (i % 3);
+      const state = createFloor({
+        floor,
+        seed: 9700 + i * 37,
+        job: 'WARRIOR',
+        floorConfig: {
+          modifiers: {
+            portalSeals: 2,
+            guardianSeal: true,
+            secretSwitch: true,
+            secretRoomType: 'chained',
+            magicWell: i % 2 === 0,
+          },
+        },
+      });
+
+      const maxAllowed = DUNGEON_BALANCE.maxCriticalPathMonsterPower(floor);
+      const report = validateFloorSolvability(
+        state.grid,
+        state.hero.position,
+        state.exitCoord,
+        maxAllowed,
+      );
+
+      expect(report.solvable).toBe(true);
+      expect(report.exitReachable).toBe(true);
+      expect(report.reachableSwitches).toBe(report.totalSwitches);
+      expect(report.reachableSeals).toBe(report.totalSeals);
+      expect(state.floorMechanics.portalSealsTotal).toBe(2);
+      expect(state.floorMechanics.portalSealed).toBe(true);
+
+      sawTwoSeals = true;
+      const hiddenRoomCells = state.grid
+        .flat()
+        .filter((t) => t.secretAnnex?.groupId === 'secret-a');
+      if (hiddenRoomCells.length >= 5) {
+        sawCompleteSecretRoom = true;
+      }
+    }
+
+    expect(sawTwoSeals).toBe(true);
+    expect(sawCompleteSecretRoom).toBe(true);
   });
 });

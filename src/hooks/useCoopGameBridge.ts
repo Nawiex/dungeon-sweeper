@@ -30,6 +30,10 @@ import type {
 } from '../engine';
 import type { ArmedActionId } from '../components/ActionDock';
 import type { EphemeralToast, EphemeralToastKind } from '../components/EphemeralToastFeed';
+import type {
+  FloorEventBannerData,
+  OffscreenEdgeHint,
+} from '../components/FloorEventBanner';
 import type { ActiveCombatSequence, PowerCastPulse } from '../components/HeroAvatar';
 import type {
   AreaPulseFx,
@@ -177,6 +181,8 @@ export interface UseCoopGameBridgeResult {
   sealedBlockedTileId: string | null;
   feedbacks: FloatingFeedback[];
   toasts: EphemeralToast[];
+  floorBanner: FloorEventBannerData | null;
+  edgeHint: OffscreenEdgeHint | null;
   isExitConfirmOpen: boolean;
   isPortalSealedModalOpen: boolean;
   magicWellPrompt: { coord: Coord; hp: number; mana: number } | null;
@@ -251,6 +257,8 @@ export function useCoopGameBridge({
   const [sealedBlockedTileId, setSealedBlockedTileId] = useState<string | null>(null);
   const [feedbacks, setFeedbacks] = useState<FloatingFeedback[]>([]);
   const [toasts, setToasts] = useState<EphemeralToast[]>([]);
+  const [floorBanner, setFloorBanner] = useState<FloorEventBannerData | null>(null);
+  const [edgeHint, setEdgeHint] = useState<OffscreenEdgeHint | null>(null);
 
   const fxIdRef = useRef(0);
   const lastMoveTimeRef = useRef(0);
@@ -413,6 +421,25 @@ export function useCoopGameBridge({
     }, 3000);
   }, []);
 
+  const showFloorBanner = useCallback(
+    (icon: string, title: string, subtitle: string, tone: FloorEventBannerData['tone']) => {
+      const id = ++fxIdRef.current;
+      setFloorBanner({ id, icon, title, subtitle, tone });
+      window.setTimeout(() => {
+        setFloorBanner((curr) => (curr?.id === id ? null : curr));
+      }, 3200);
+    },
+    [],
+  );
+
+  const showEdgeHint = useCallback((target: Coord, label: string, tone: 'secret' | 'portal') => {
+    const id = ++fxIdRef.current;
+    setEdgeHint({ id, target, label, tone });
+    window.setTimeout(() => {
+      setEdgeHint((curr) => (curr?.id === id ? null : curr));
+    }, 5500);
+  }, []);
+
   const triggerAreaPulse = useCallback((center: Coord, radius: number, color: string) => {
     const id = ++fxIdRef.current;
     setAreaPulse({ id, center, radius, color });
@@ -510,7 +537,7 @@ export function useCoopGameBridge({
         e.type === 'hero_arrived_exit' ||
         e.type === 'portal_sealed_blocked' ||
         e.type === 'magic_well_arrived' ||
-        e.type === 'portal_key_collected' ||
+        e.type === 'portal_seal_broken' ||
         e.type === 'portal_revealed' ||
         e.type === 'secret_passage_opened' ||
         e.type === 'hero_entered_portal' ||
@@ -644,30 +671,55 @@ export function useCoopGameBridge({
           break;
         }
 
-        case 'portal_key_collected':
+        case 'portal_seal_broken':
           audioSystem.playSfx('floor_complete');
-          pushFeedback(event.at, `🗝️ ${event.keyName}`, 'cyan');
-          pushToast('🗝️', `${event.heroName} recogió ${event.keyName} · ¡Portal abierto!`, 'loot');
+          pushFeedback(
+            event.at,
+            event.portalUnlocked
+              ? '🔓 ¡Portal abierto!'
+              : `🔓 Sello ${event.sealsBroken}/${event.sealsTotal}`,
+            'cyan',
+          );
+          showFloorBanner(
+            event.portalUnlocked ? '🔓' : '🛡️',
+            event.portalUnlocked
+              ? '¡PORTAL DESBLOQUEADO!'
+              : `SELLO ROTO (${event.sealsBroken}/${event.sealsTotal})`,
+            event.source === 'guardian'
+              ? `${event.heroName} derrotó al Guardián ${event.sourceName}.`
+              : `${event.heroName} activó ${event.sourceName}.`,
+            event.portalUnlocked ? 'portal' : 'seal',
+          );
           break;
 
         case 'portal_revealed':
           audioSystem.playSfx('floor_complete');
           triggerAreaPulse(event.exitAt, 1, '#38e4ff');
-          pushFeedback(event.at, `🧭 ${event.revealerName}`, 'cyan');
-          pushToast('🧭', `${event.heroName} reveló el portal EXIT`, 'loot');
+          pushFeedback(event.at, `🌀 ${event.obeliskName}`, 'cyan');
+          showFloorBanner(
+            '🌀',
+            '¡PORTAL EXIT REVELADO!',
+            `${event.heroName} activó ${event.obeliskName}.`,
+            'portal',
+          );
+          showEdgeHint(event.exitAt, 'Portal revelado', 'portal');
           break;
 
         case 'secret_passage_opened':
           audioSystem.playSfx('disarm_success');
           triggerAreaPulse(event.doorAt, 1, '#38e4ff');
-          pushFeedback(event.doorAt, '🔓 ¡Pasaje secreto!', 'cyan');
-          pushToast('🔓', `${event.heroName} abrió un pasaje secreto`, 'power');
-          break;
-
-        case 'permanent_scroll_collected':
-          audioSystem.playSfx('floor_complete');
-          pushFeedback(event.at, `📜 ${event.shortTag}`, 'gold');
-          pushToast('📜', `${event.heroName}: ${event.scrollName} (${event.shortTag})`, 'loot');
+          pushFeedback(event.doorAt, '🔓 ¡Pasaje abierto!', 'cyan');
+          showFloorBanner(
+            '🔓',
+            event.isFullRoom ? '¡SALA SECRETA ABIERTA!' : '¡PASAJE SECRETO ABIERTO!',
+            `${event.heroName} activó un interruptor secreto.`,
+            'secret',
+          );
+          showEdgeHint(
+            event.doorAt,
+            event.isFullRoom ? 'Sala secreta' : 'Pasaje secreto',
+            'secret',
+          );
           break;
 
         case 'trap_triggered': {
@@ -918,19 +970,27 @@ export function useCoopGameBridge({
           break;
 
         case 'consumable_collected':
-          pushToast('✨', `+1 ${event.itemName}`, 'loot');
+          pushToast(
+            event.itemId.startsWith('scroll_') ? '📜' : '✨',
+            `+1 ${event.itemName}${event.itemId.startsWith('scroll_') ? ' (inventario)' : ''}`,
+            'loot',
+          );
           break;
 
         case 'consumable_used':
-          audioSystem.playSfx('power_cast');
+          audioSystem.playSfx(event.itemId.startsWith('scroll_') ? 'floor_complete' : 'power_cast');
           if (event.itemId === 'radar_scroll' || event.itemId === 'clarity_elixir') {
             triggerAreaPulse(event.at, 1, '#38e4ff');
-          } else if (event.itemId === 'mana_potion') {
+          } else if (event.itemId === 'mana_potion' || event.itemId === 'scroll_mana') {
             setManaPulse((p) => p + 1);
-          } else if (event.itemId === 'power_elixir') {
+          } else if (event.itemId === 'power_elixir' || event.itemId.startsWith('scroll_')) {
             triggerPowerWave(heroJob);
           }
-          pushToast('🧪', `${event.itemName} (${event.detail})`, 'consume');
+          pushToast(
+            event.itemId.startsWith('scroll_') ? '📜' : '🧪',
+            `${event.itemName} (${event.detail})`,
+            event.itemId.startsWith('scroll_') ? 'loot' : 'consume',
+          );
           break;
 
         case 'consumable_blocked':
@@ -1028,6 +1088,8 @@ export function useCoopGameBridge({
   }, [
     pushFeedback,
     pushToast,
+    showEdgeHint,
+    showFloorBanner,
     startCombatSequence,
     state,
     clearBuffer,
@@ -2048,6 +2110,8 @@ export function useCoopGameBridge({
     sealedBlockedTileId,
     feedbacks,
     toasts,
+    floorBanner,
+    edgeHint,
     isExitConfirmOpen,
     isPortalSealedModalOpen,
     magicWellPrompt,

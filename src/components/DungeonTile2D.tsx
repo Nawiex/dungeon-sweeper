@@ -395,7 +395,7 @@ function MagicWell2D({
   );
 }
 
-/** Hito 9A: Kurzgesagt Blue-channel progress & secrets (Portal Key, Arcane Compass, Secret Switch). */
+/** Parche 9A.1: Kurzgesagt Blue-channel Floor Mechanisms (Seal Altar, Vision Obelisk, Secret Switch). */
 function SpecialFeature2D({
   feature,
   lowPerfMode,
@@ -403,50 +403,63 @@ function SpecialFeature2D({
   feature: SpecialFeatureState;
   lowPerfMode: boolean;
 }) {
-  if (feature.kind === 'portal_key') {
-    if (feature.collected) return null;
+  if (feature.kind === 'portal_seal_altar') {
+    const active = !feature.activated;
     return (
-      <g transform="translate(30, 28)" pointerEvents="none">
+      <g transform="translate(30, 29)" pointerEvents="none">
         <circle
           cx="0"
           cy="0"
-          r="17"
-          fill="rgba(14, 165, 233, 0.26)"
-          stroke="#38e4ff"
-          strokeWidth="1.8"
-          filter={lowPerfMode ? undefined : 'url(#blueGlow)'}
+          r="18"
+          fill={active ? 'rgba(14, 165, 233, 0.28)' : 'rgba(51, 65, 85, 0.25)'}
+          stroke={active ? '#38e4ff' : '#64748b'}
+          strokeWidth={active ? '2' : '1.4'}
+          filter={active && !lowPerfMode ? 'url(#blueGlow)' : undefined}
         />
-        <g transform="rotate(-35)">
-          <circle cx="-6" cy="0" r="5.2" fill="#0284c7" stroke="#e0f2fe" strokeWidth="2" />
-          <circle cx="-6" cy="0" r="1.8" fill="#fde047" />
-          <path
-            d="M-0.5 0 L13 0 M7 0 L7 4.5 M11 0 L11 3.8"
-            stroke="#e0f2fe"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-          />
-        </g>
+        {/* Pedestal + floating Seal Diamond */}
+        <rect
+          x="-11"
+          y="3"
+          width="22"
+          height="9"
+          rx="3"
+          fill={active ? '#0c4a6e' : '#1e293b'}
+          stroke={active ? '#7dd3fc' : '#475569'}
+          strokeWidth="1.6"
+        />
+        <polygon
+          points="0,-13 8.5,-3 0,6 -8.5,-3"
+          fill={active ? '#38e4ff' : '#334155'}
+          stroke={active ? '#fde047' : '#64748b'}
+          strokeWidth="1.8"
+          opacity={active ? 1 : 0.65}
+        />
+        {active && <circle cx="0" cy="-3" r="2.6" fill="#ffffff" />}
       </g>
     );
   }
 
-  if (feature.kind === 'portal_revealer') {
-    if (feature.collected) return null;
+  if (feature.kind === 'portal_obelisk') {
+    const active = !feature.activated;
     return (
-      <g transform="translate(30, 28)" pointerEvents="none">
+      <g transform="translate(30, 29)" pointerEvents="none">
         <circle
           cx="0"
           cy="0"
-          r="17"
-          fill="rgba(14, 165, 233, 0.26)"
-          stroke="#38e4ff"
-          strokeWidth="1.8"
-          filter={lowPerfMode ? undefined : 'url(#blueGlow)'}
+          r="18"
+          fill={active ? 'rgba(14, 165, 233, 0.28)' : 'rgba(44, 234, 163, 0.14)'}
+          stroke={active ? '#38e4ff' : '#2ceaa3'}
+          strokeWidth={active ? '2' : '1.4'}
+          filter={active && !lowPerfMode ? 'url(#blueGlow)' : undefined}
         />
-        <circle cx="0" cy="0" r="11" fill="#0c4a6e" stroke="#7dd3fc" strokeWidth="1.8" />
-        <polygon points="0,-8.5 3.5,0 0,2.5 -3.5,0" fill="#fde047" />
-        <polygon points="0,8.5 3.5,0 0,-2.5 -3.5,0" fill="#38e4ff" />
-        <circle cx="0" cy="0" r="2" fill="#ffffff" />
+        <polygon
+          points="0,-16 8,10 -8,10"
+          fill={active ? '#0284c7' : '#1e293b'}
+          stroke={active ? '#e0f2fe' : '#64748b'}
+          strokeWidth="1.8"
+          strokeLinejoin="round"
+        />
+        <circle cx="0" cy="-2" r="3.4" fill={active ? '#fde047' : '#2ceaa3'} />
       </g>
     );
   }
@@ -559,13 +572,37 @@ function PowerupIcon2D({
           <path d="M0 -2 C2.2 0.5, 3 3, 0 5.5 C-3 3, -2.2 0.5, 0 -2 Z" fill="#fde047" />
         </g>
       )}
-      {payload.kind === 'permanent_scroll' && (
-        <g>
-          <rect x="-9" y="-10" width="18" height="20" rx="4" fill="#fef3c7" stroke="#a855f7" strokeWidth="2.2" />
-          <path d="M-6 -6 H6 M-6 6 H6" stroke="#c084fc" strokeWidth="1.8" strokeLinecap="round" />
-          <polygon points="0,-4.5 1.8,-1.2 5.2,-0.6 2.6,1.6 3.3,5 0,3.2 -3.3,5 -2.6,1.6 -5.2,-0.6 -1.8,-1.2" fill="#f59e0b" />
-        </g>
-      )}
+      {payload.kind === 'consumable' &&
+        (payload.itemId === 'scroll_power' ||
+          payload.itemId === 'scroll_perception' ||
+          payload.itemId === 'scroll_vitality' ||
+          payload.itemId === 'scroll_mana') && (
+          <g>
+            <rect
+              x="-9"
+              y="-10"
+              width="18"
+              height="20"
+              rx="4"
+              fill="#fef3c7"
+              stroke={
+                payload.itemId === 'scroll_power'
+                  ? '#ff4d79'
+                  : payload.itemId === 'scroll_perception'
+                    ? '#38e4ff'
+                    : payload.itemId === 'scroll_vitality'
+                      ? '#2ceaa3'
+                      : '#a855f7'
+              }
+              strokeWidth="2.2"
+            />
+            <path d="M-6 -6 H6 M-6 6 H6" stroke="#c084fc" strokeWidth="1.5" strokeLinecap="round" />
+            <polygon
+              points="0,-4.5 1.8,-1.2 5.2,-0.6 2.6,1.6 3.3,5 0,3.2 -3.3,5 -2.6,1.6 -5.2,-0.6 -1.8,-1.2"
+              fill="#f59e0b"
+            />
+          </g>
+        )}
     </>
   );
 
@@ -642,6 +679,15 @@ function DroppedItemIcon2D({ itemId }: { itemId: ConsumableItemId }) {
             <path d="M0 -2 C2.2 0.5, 3 3, 0 5.5 C-3 3, -2.2 0.5, 0 -2 Z" fill="#fde047" />
           </g>
         )}
+        {(itemId === 'scroll_power' ||
+          itemId === 'scroll_perception' ||
+          itemId === 'scroll_vitality' ||
+          itemId === 'scroll_mana') && (
+          <g>
+            <rect x="-9" y="-10" width="18" height="20" rx="4" fill="#fef3c7" stroke="#a855f7" strokeWidth="2" />
+            <polygon points="0,-4.5 1.8,-1.2 5.2,-0.6 2.6,1.6 3.3,5 0,3.2 -3.3,5 -2.6,1.6 -5.2,-0.6 -1.8,-1.2" fill="#f59e0b" />
+          </g>
+        )}
       </g>
     </g>
   );
@@ -680,10 +726,7 @@ function DungeonTile2DInner({
   const isRevealedMagicWell =
     !isHidden && tile.category === 'MAGIC_WELL' && tile.magicWell !== undefined;
   const isRevealedSpecial =
-    !isHidden &&
-    tile.category === 'SPECIAL' &&
-    tile.specialFeature !== undefined &&
-    (tile.specialFeature.kind === 'secret_switch' || !tile.specialFeature.collected);
+    !isHidden && tile.category === 'SPECIAL' && tile.specialFeature !== undefined;
   const isRevealedPowerup =
     !isHidden && tile.category === 'POWERUP' && !tile.collected && tile.powerup !== undefined;
   const isRevealedMonster = !isHidden && isTileLivingMonster(tile) && tile.monster !== undefined;
@@ -741,7 +784,7 @@ function DungeonTile2DInner({
     !isRevealedExit &&
     !isRevealedPowerup &&
     !isRevealedMagicWell &&
-    !(isRevealedSpecial && tile.specialFeature?.kind !== 'secret_switch') &&
+    !isRevealedSpecial &&
     !isRevealedMonster &&
     !isPostMortemTrap;
 
@@ -819,6 +862,23 @@ function DungeonTile2DInner({
           strokeWidth="1"
           pointerEvents="none"
         />
+
+        {/* Parche 9A.1: Persistent cyan-gold highlight glow on newly unlocked secret passage / room tiles */}
+        {tile.justUnlocked && (
+          <rect
+            x="1.5"
+            y="1.5"
+            width={TILE_SIZE - 3}
+            height={TILE_SIZE - 8}
+            rx="9"
+            fill={isHidden ? 'rgba(56, 228, 255, 0.16)' : 'rgba(253, 224, 71, 0.18)'}
+            stroke={isHidden ? '#38e4ff' : '#fde047'}
+            strokeWidth="2.4"
+            strokeDasharray={isHidden ? '6 3' : undefined}
+            className="secret-unlocked-glow"
+            pointerEvents="none"
+          />
+        )}
 
         {/* Revealed floor stone hairline cracks */}
         {!isHidden && !isRevealedExit && <StoneCracks variant={tile.crackVariant} />}
@@ -1143,7 +1203,6 @@ function arePowerupsEqual(a?: PowerupPayload, b?: PowerupPayload): boolean {
   if (a.kind === 'lockpicks' && b.kind === 'lockpicks') return a.amount === b.amount;
   if (a.kind === 'passive' && b.kind === 'passive') return a.itemId === b.itemId;
   if (a.kind === 'consumable' && b.kind === 'consumable') return a.itemId === b.itemId;
-  if (a.kind === 'permanent_scroll' && b.kind === 'permanent_scroll') return a.stat === b.stat;
   return false;
 }
 
@@ -1156,13 +1215,7 @@ function areMagicWellsEqual(a?: MagicWellState, b?: MagicWellState): boolean {
 function areSpecialFeaturesEqual(a?: SpecialFeatureState, b?: SpecialFeatureState): boolean {
   if (a === b) return true;
   if (!a || !b || a.kind !== b.kind) return false;
-  if (a.kind === 'secret_switch' && b.kind === 'secret_switch') {
-    return a.activated === b.activated;
-  }
-  if (a.kind !== 'secret_switch' && b.kind !== 'secret_switch') {
-    return a.collected === b.collected;
-  }
-  return false;
+  return a.activated === b.activated;
 }
 
 /**
@@ -1215,6 +1268,7 @@ function areTilePropsEqual(
       a.radarScanned !== b.radarScanned ||
       a.droppedItem !== b.droppedItem ||
       a.portalHidden !== b.portalHidden ||
+      a.justUnlocked !== b.justUnlocked ||
       a.signals.color !== b.signals.color ||
       a.signals.total !== b.signals.total ||
       !arePowerupsEqual(a.powerup, b.powerup) ||
@@ -1235,6 +1289,8 @@ function areTilePropsEqual(
         ma.power !== mb.power ||
         ma.defeated !== mb.defeated ||
         ma.visualId !== mb.visualId ||
+        ma.isGuardian !== mb.isGuardian ||
+        ma.holdsSeal !== mb.holdsSeal ||
         ma.abilities.length !== mb.abilities.length
       ) {
         return false;
