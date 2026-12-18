@@ -129,102 +129,102 @@ export interface Translations {
 const ABILITIES_ES: Record<AbilityId, LocalizedAbilityCopy> = {
   crushing_blow: {
     name: 'Golpe Demoledor',
-    shortDesc: 'Reduce -1 PWR permanente a un monstruo adyacente.',
+    shortDesc: '-1 PWR permanente a un monstruo en 3×3',
   },
   warrior_vigor: {
     name: 'Vigor del Guerrero',
-    shortDesc: 'Cura +1 HP automáticamente al completar cada piso.',
+    shortDesc: 'Cura +1 HP al completar cada piso',
   },
   warrior_stun: {
     name: 'Aturdir',
-    shortDesc: 'Expulsa a un monstruo en 3×3 despejando su casilla.',
+    shortDesc: 'Expulsa a un monstruo en 3×3 (0 XP)',
   },
   shadow_hands: {
     name: 'Manos de Sombra',
-    shortDesc: 'Desarma una trampa en 3×3 sin gastar ganzúas.',
+    shortDesc: 'Desarma trampas en 3×3 sin gastar ganzúa',
   },
   trap_master: {
     name: 'Maestro Trampero',
-    shortDesc: 'Otorga +3 XP extra por cada trampa desarmada.',
+    shortDesc: 'Otorga +3 XP extra por trampa desarmada',
   },
   rogue_sweep: {
     name: 'Barrido',
-    shortDesc: 'Revela y escanea amenazas ocultas en el área 3×3.',
+    shortDesc: 'Escanea peligros en 3×3 con +2 PER',
   },
   mage_clairvoyance: {
     name: 'Clarividencia',
-    shortDesc: 'Explora una casilla a distancia dentro de un área 7×7.',
+    shortDesc: 'Explora una casilla a distancia (7×7)',
   },
   arcane_siphon: {
     name: 'Sifón Arcano',
-    shortDesc: 'Recupera +1 MP automáticamente al completar cada piso.',
+    shortDesc: 'Recupera +1 MP al completar cada piso',
   },
   mage_teleport: {
     name: 'Teletransporte',
-    shortDesc: 'Salta a cualquier baldosa transitable en un área 5×5.',
+    shortDesc: 'Salta a una casilla libre en 5×5',
   },
   cleric_heal: {
     name: 'Curar',
-    shortDesc: 'Restaura +2 HP a ti o a un aliado dentro de 3×3.',
+    shortDesc: 'Cura +2 HP a ti o un aliado en 3×3',
   },
   blessing_of_luck: {
     name: 'Bendición de Suerte',
-    shortDesc: '25% de probabilidad de botín extra al recoger mejoras.',
+    shortDesc: '25% de botín extra para el equipo',
   },
   power_infusion: {
     name: 'Infusión de Poder',
-    shortDesc: 'Otorga +1 PWR a todo el equipo durante el piso actual.',
+    shortDesc: '+1 PWR a todo el equipo en el piso',
   },
 };
 
 const ABILITIES_EN: Record<AbilityId, LocalizedAbilityCopy> = {
   crushing_blow: {
     name: 'Crushing Blow',
-    shortDesc: 'Permanently reduces an adjacent monster’s PWR by 1.',
+    shortDesc: '-1 permanent PWR to a monster in 3×3',
   },
   warrior_vigor: {
     name: "Warrior's Vigor",
-    shortDesc: 'Automatically heals +1 HP upon clearing each floor.',
+    shortDesc: 'Heals +1 HP upon clearing each floor',
   },
   warrior_stun: {
     name: 'Stun',
-    shortDesc: 'Expels a monster within 3×3 to clear the path.',
+    shortDesc: 'Expels a monster in 3×3 (0 XP)',
   },
   shadow_hands: {
     name: 'Shadow Hands',
-    shortDesc: 'Disarms a trap within 3×3 without spending a lockpick.',
+    shortDesc: 'Disarms traps in 3×3 without lockpicks',
   },
   trap_master: {
     name: 'Trap Master',
-    shortDesc: 'Grants +3 bonus XP for every disarmed trap.',
+    shortDesc: '+3 bonus XP per disarmed trap',
   },
   rogue_sweep: {
     name: 'Sweep',
-    shortDesc: 'Scans and reveals hidden hazards across the 3×3 area.',
+    shortDesc: 'Scans 3×3 hazards with +2 PER',
   },
   mage_clairvoyance: {
     name: 'Clairvoyance',
-    shortDesc: 'Remotely scouts any tile within a 7×7 radius.',
+    shortDesc: 'Scouts a distant tile within 7×7',
   },
   arcane_siphon: {
     name: 'Arcane Siphon',
-    shortDesc: 'Automatically restores +1 MP upon clearing each floor.',
+    shortDesc: 'Restores +1 MP upon clearing each floor',
   },
   mage_teleport: {
     name: 'Teleport',
-    shortDesc: 'Blinks to any walkable tile within a 5×5 grid.',
+    shortDesc: 'Blinks to any open tile in 5×5',
   },
   cleric_heal: {
     name: 'Heal',
-    shortDesc: 'Restores +2 HP to yourself or an ally within 3×3.',
+    shortDesc: 'Heals +2 HP to self or ally in 3×3',
   },
   blessing_of_luck: {
     name: 'Blessing of Luck',
-    shortDesc: '25% chance to gain bonus loot on pickup.',
+    shortDesc: '25% chance for bonus party loot',
   },
   power_infusion: {
     name: 'Power Infusion',
-    shortDesc: 'Grants +1 PWR to the entire party for the current floor.',
+    shortDesc: '+1 PWR to the whole party this floor',
   },
 };
 
@@ -251,7 +251,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       randomBtnTitle: 'Generar nombre aleatorio',
       chooseClassLabel: 'Elige tu Clase',
       startExpedition: 'Iniciar Expedición',
-      enterHint: '(Enter)',
+      enterHint: 'Enter',
     },
     mp: {
       menuAriaLabel: 'Menú Multijugador',
@@ -384,7 +384,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       randomBtnTitle: 'Roll random name',
       chooseClassLabel: 'Choose Your Class',
       startExpedition: 'Start Expedition',
-      enterHint: '(Enter)',
+      enterHint: 'Enter',
     },
     mp: {
       menuAriaLabel: 'Multiplayer Menu',

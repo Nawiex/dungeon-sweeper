@@ -7915,15 +7915,16 @@ body,
   line-height: 0.94;
   letter-spacing: 0.03em;
   text-transform: uppercase;
-  color: #dff8ff;
-  text-shadow: 0 4px 0 #100926;
+  color: #f4f9ff;
 }
 
 .menu-wordmark span {
-  background: linear-gradient(180deg, #ffffff 0%, #c6f3ff 56%, #74ddff 100%);
+  display: block;
+  background: linear-gradient(180deg, #ffffff 0%, #dcf8ff 54%, #7ce8ff 100%);
   -webkit-background-clip: text;
+  background-clip: text;
   -webkit-text-fill-color: transparent;
-  filter: drop-shadow(0 3px 0 #120b2d);
+  filter: drop-shadow(0 4px 0 #0b081a) drop-shadow(0 -1px 0 #0b081a);
 }
 
 .menu-btn-column {
@@ -8179,11 +8180,17 @@ body,
   transform: none !important;
 }
 
-.cta-key-hint {
+.cta-kbd-tag {
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(7, 20, 36, 0.16);
+  border: 1px solid rgba(7, 20, 36, 0.34);
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.78em;
-  font-weight: 700;
-  opacity: 0.78;
+  font-size: 0.72rem;
+  font-weight: 800;
+  line-height: 1.15;
+  color: #071424;
+  letter-spacing: 0.02em;
 }
 
 .is-flat-panel .creation-input {
@@ -8316,58 +8323,66 @@ body,
   white-space: nowrap;
 }
 
-.job-summary-strip {
+.job-summary-grid {
   width: 100%;
-  padding: 9px 12px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   border-radius: 12px;
-  background: rgba(11, 12, 34, 0.92);
+  background: rgba(11, 12, 34, 0.94);
   border: 1px solid rgba(132, 148, 224, 0.24);
-  border-left: 3.5px solid #38e4ff;
+  border-top: 2.5px solid #38e4ff;
   text-align: left;
+}
+
+.job-summary-grid.is-warrior {
+  border-top-color: #ff4778;
+}
+
+.job-summary-grid.is-rogue {
+  border-top-color: #2ceaa3;
+}
+
+.job-summary-grid.is-mage {
+  border-top-color: #a855f7;
+}
+
+.job-summary-grid.is-cleric {
+  border-top-color: #fde047;
+}
+
+.job-summary-col {
+  padding: 9px 11px;
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
 }
 
-.job-summary-strip.is-warrior {
-  border-left-color: #ff4778;
+.job-summary-col + .job-summary-col {
+  border-left: 1px solid rgba(132, 148, 224, 0.18);
 }
 
-.job-summary-strip.is-rogue {
-  border-left-color: #2ceaa3;
-}
-
-.job-summary-strip.is-mage {
-  border-left-color: #a855f7;
-}
-
-.job-summary-strip.is-cleric {
-  border-left-color: #fde047;
-}
-
-.job-summary-role {
-  margin: 0;
-  font-size: 0.78rem;
-  line-height: 1.38;
-  color: #e2e8f0;
-}
-
-.job-summary-role strong {
-  color: #ffffff;
-}
-
-.job-summary-abilities {
+.job-summary-col-head {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  font-size: 0.7rem;
-  line-height: 1.35;
-  color: #a6b4db;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
 }
 
-.job-summary-ability-item b {
-  color: #d6e4ff;
-  font-weight: 700;
+.job-summary-col-head strong {
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.job-summary-col-desc {
+  font-size: 0.71rem;
+  line-height: 1.32;
+  color: #b4c2e6;
 }
 
 /* --- C/D/E/F. Multiplayer Screens (Clean, Flat, URL-Free) --- */
@@ -8909,18 +8924,22 @@ body,
     padding: 1px 5px;
   }
 
-  .job-summary-strip {
-    padding: 6px 10px;
+  .job-summary-col {
+    padding: 6px 8px;
     gap: 2px;
   }
 
-  .job-summary-role {
+  .job-summary-col-head strong {
     font-size: 0.7rem;
   }
 
-  .job-summary-abilities {
+  .job-summary-col-desc {
     font-size: 0.63rem;
-    gap: 2px 10px;
+    line-height: 1.25;
+  }
+
+  .cta-kbd-tag {
+    display: none;
   }
 
   .flat-cta {

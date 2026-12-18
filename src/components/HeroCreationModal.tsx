@@ -157,27 +157,28 @@ export function HeroCreationModal({
           </div>
         </div>
 
-        {/* Dynamic Class Role & Abilities Summary Strip */}
-        <div className={`job-summary-strip is-${selectedJob.toLowerCase()}`}>
-          <p className="job-summary-role">
-            <strong>{selectedCopy.name}:</strong> {selectedCopy.roleSummary}
-          </p>
-          <div className="job-summary-abilities">
-            {selectedJobDef.abilities.map((ab) => (
-              <span key={ab.id} className="job-summary-ability-item">
-                <b>
-                  {t.levelPrefix} {ab.unlockLevel} {selectedCopy.abilities[ab.id].name}:
-                </b>{' '}
-                {selectedCopy.abilities[ab.id].shortDesc}
-              </span>
-            ))}
-          </div>
+        {/* Clean 3-Column Selected Class Ability Breakdown (1 column per skill: Lv 2, Lv 4, Lv 7) */}
+        <div className={`job-summary-grid is-${selectedJob.toLowerCase()}`}>
+          {selectedJobDef.abilities.map((ab) => {
+            const copy = selectedCopy.abilities[ab.id];
+            return (
+              <div key={ab.id} className="job-summary-col">
+                <div className="job-summary-col-head">
+                  <span className="jp-lvl">
+                    {t.levelPrefix} {ab.unlockLevel}
+                  </span>
+                  <strong>{copy.name}</strong>
+                </div>
+                <span className="job-summary-col-desc">{copy.shortDesc}</span>
+              </div>
+            );
+          })}
         </div>
 
-        {/* Clean Solid Cyan CTA (no outer glow; (Enter) hidden on touch devices) */}
+        {/* Clean Solid Cyan CTA (no outer glow; subtle desktop-only Enter keycap badge) */}
         <button type="submit" className="flat-cta is-cyan">
-          {t.setup.startExpedition}
-          {!isTouchMode && <span className="cta-key-hint"> {t.setup.enterHint}</span>}
+          <span>{t.setup.startExpedition}</span>
+          {!isTouchMode && <kbd className="cta-kbd-tag">{t.setup.enterHint}</kbd>}
         </button>
       </motion.form>
     </motion.div>
