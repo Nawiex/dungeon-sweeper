@@ -463,4 +463,42 @@ describe('RoomManager — Hito 6A (LAN Rooms, Lobby, Reconnection & Memory Clean
 
     manager.disposeAll();
   });
+
+  it('Hito 9A Anti-MapHack: sanitizes unrevealed Magic Wells, Keys, Hidden Portal, and closed Secret Annex walls', () => {
+    const rawState = createCoopFloor(
+      2,
+      [
+        { id: 'p1', name: 'Arion', job: 'WARRIOR' },
+        { id: 'p2', name: 'Lyra', job: 'MAGE' },
+      ],
+      9501,
+      undefined,
+      {
+        modifiers: {
+          magicWell: true,
+          hiddenPortal: true,
+          secretSwitch: true,
+        },
+      },
+    );
+
+    // Reveal the hidden EXIT tile artificially to confirm even a revealed hidden EXIT is masked as EMPTY!
+    rawState.grid[rawState.exitCoord.row][rawState.exitCoord.col].visibility = 'revealed';
+
+    const sanitized = sanitizeStateForPlayer(rawState, 'p1');
+    expect(sanitized.exitCoord).toEqual({ row: -1, col: -1 });
+    expect(sanitized.grid[rawState.exitCoord.row][rawState.exitCoord.col].category).toBe('EMPTY');
+
+    // No VOID tile may leak `secretAnnex` metadata over WebSocket
+    for (const row of sanitized.grid) {
+      for (const tile of row) {
+        expect(tile.secretAnnex).toBeUndefined();
+        if (tile.visibility === 'hidden' && tile.category !== 'VOID') {
+          expect(tile.magicWell).toBeUndefined();
+          expect(tile.specialFeature).toBeUndefined();
+          expect(tile.portalHidden).toBeUndefined();
+        }
+      }
+    }
+  });
 });

@@ -80,7 +80,7 @@ export function inspectTileWithPerception(
 
 export interface RuneSealHiddenResult {
   outcome: 'safe_revealed' | 'trap_revealed' | 'shadow';
-  revealedCategory?: 'EMPTY' | 'POWERUP' | 'EXIT';
+  revealedCategory?: 'EMPTY' | 'POWERUP' | 'EXIT' | 'MAGIC_WELL' | 'SPECIAL';
   revealedCoords?: Coord[];
 }
 
@@ -115,13 +115,33 @@ export function inspectHiddenTileWithRuneSeal(
     };
   }
 
-  // Layer 1: Safe tile (EXIT, POWERUP, or EMPTY) -> permanently revealed immediately
-  if (tile.category === 'EXIT') {
+  // Layer 1: Safe tile (visible EXIT, SPECIAL, MAGIC_WELL, POWERUP, or EMPTY) -> permanently revealed immediately
+  if (tile.category === 'EXIT' && !tile.portalHidden) {
     tile.visibility = 'revealed';
     tile.sealed = false;
     return {
       outcome: 'safe_revealed',
       revealedCategory: 'EXIT',
+      revealedCoords: [target],
+    };
+  }
+
+  if (tile.category === 'SPECIAL' && tile.specialFeature) {
+    tile.visibility = 'revealed';
+    tile.sealed = false;
+    return {
+      outcome: 'safe_revealed',
+      revealedCategory: 'SPECIAL',
+      revealedCoords: [target],
+    };
+  }
+
+  if (tile.category === 'MAGIC_WELL' && tile.magicWell) {
+    tile.visibility = 'revealed';
+    tile.sealed = false;
+    return {
+      outcome: 'safe_revealed',
+      revealedCategory: 'MAGIC_WELL',
       revealedCoords: [target],
     };
   }

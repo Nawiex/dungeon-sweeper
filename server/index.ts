@@ -452,6 +452,18 @@ io.on('connection', (socket) => {
     }
   });
 
+  socket.on('game:drink_magic_well', (payload) => {
+    if (!checkRateLimit()) return;
+    const roomId = sanitizeRoomCode(payload?.roomId);
+    const sessionId = sanitizeSessionId(payload?.sessionId);
+    if (!roomId || !sessionId) return;
+    const dims = roomManager.getGridDimensions(roomId);
+    if (!dims || !isValidCoordPayload(payload?.coord, dims.rows, dims.cols)) return;
+    if (roomManager.gameDrinkMagicWell(roomId, sessionId, payload.coord)) {
+      broadcastGameStateToRoom(roomId);
+    }
+  });
+
   socket.on('game:return_to_lobby', (payload, ack) => {
     if (!checkRateLimit(ack)) return;
     const roomId = sanitizeRoomCode(payload?.roomId);

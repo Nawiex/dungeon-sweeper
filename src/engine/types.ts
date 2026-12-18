@@ -58,7 +58,63 @@ export interface JobDefinition {
   abilities: readonly [JobAbilityDefinition, JobAbilityDefinition, JobAbilityDefinition];
 }
 
-export type TileCategory = 'VOID' | 'EMPTY' | 'DANGER' | 'EXIT' | 'POWERUP';
+export type TileCategory =
+  | 'VOID'
+  | 'EMPTY'
+  | 'DANGER'
+  | 'EXIT'
+  | 'POWERUP'
+  | 'MAGIC_WELL'
+  | 'SPECIAL';
+
+export type BiomeId = 'standard' | 'haunted_castle' | 'swamp' | 'fairy_forest';
+
+export interface FloorModifiers {
+  /** Portal starts sealed until the party collects the Portal Key / Ritual Component on this floor. */
+  sealedPortal?: boolean;
+  /** Portal starts hidden (invisible & inactive) until the party collects the Arcane Compass revealer. */
+  hiddenPortal?: boolean;
+  /** Spawns a Secret Switch that opens a hidden wall annex containing a Permanent Stat Scroll. */
+  secretSwitch?: boolean;
+  /** Spawns a rare Magic Well (+HP/+MP confirmation tile) on this floor. */
+  magicWell?: boolean;
+  /** Optional explicit HP/MP values for Magic Well (useful for custom biomes or deterministic tests). */
+  magicWellHeal?: { hp: number; mana: number };
+}
+
+export interface FloorConfig {
+  biomeId?: BiomeId;
+  expeditionId?: string;
+  totalFloors?: number;
+  modifiers?: FloorModifiers;
+}
+
+export interface FloorMechanicsState {
+  biomeId: BiomeId;
+  portalSealed: boolean;
+  portalKeyCollected: boolean;
+  portalHidden: boolean;
+  portalRevealed: boolean;
+  hasSecretSwitch: boolean;
+  secretPassageOpened: boolean;
+}
+
+export interface MagicWellState {
+  hp: number;
+  mana: number;
+  used: boolean;
+}
+
+export type SpecialFeatureState =
+  | { kind: 'portal_key'; name: string; collected: boolean }
+  | { kind: 'portal_revealer'; name: string; collected: boolean }
+  | { kind: 'secret_switch'; name: string; activated: boolean };
+
+export interface SecretAnnexCell {
+  isDoor: boolean;
+  hiddenCategory: 'EMPTY' | 'POWERUP';
+  hiddenPowerup?: PowerupPayload;
+}
 
 export type DangerSubtype = 'TRAP' | 'MONSTER';
 
@@ -170,7 +226,8 @@ export interface ItemDefinition {
 export type PowerupPayload =
   | { kind: 'lockpicks'; amount: number }
   | { kind: 'passive'; itemId: PassiveItemId }
-  | { kind: 'consumable'; itemId: ConsumableItemId };
+  | { kind: 'consumable'; itemId: ConsumableItemId }
+  | { kind: 'permanent_scroll'; stat: LevelUpChoice; name: string; shortTag: string };
 
 export interface Tile {
   id: string;
@@ -180,6 +237,14 @@ export interface Tile {
   dangerSubtype?: DangerSubtype;
   monster?: TileMonsterInstance;
   powerup?: PowerupPayload;
+  /** Hito 9A: Rare Magic Well recovery tile (emits YELLOW radar signal while unused). */
+  magicWell?: MagicWellState;
+  /** Hito 9A: Blue-channel progress/secret entity (portal key, portal revealer, or secret switch). */
+  specialFeature?: SpecialFeatureState;
+  /** Hito 9A: True on EXIT tile while hiddenPortal modifier is active and unrevealed. */
+  portalHidden?: boolean;
+  /** Hito 9A: Stored ONLY on closed VOID wall cells belonging to an unopened secret annex (stripped by server sanitizer). */
+  secretAnnex?: SecretAnnexCell;
   /** Hito 6B: Player-dropped consumable item (separate entity that NEVER affects yellow radar counts). */
   droppedItem?: ConsumableItemId;
   visibility: TileVisibility;
@@ -299,6 +364,8 @@ export interface DungeonConfig {
   playerCount?: number;
   /** When true on Floor 1, starts in 'starting_supply' modal (1 of 3 non-heal rewards). */
   withStartingSupply?: boolean;
+  /** Hito 9A: Optional biome/expedition modifiers for complex floor generation. */
+  floorConfig?: FloorConfig;
 }
 
 export interface ResolvedDungeonConfig extends Omit<DungeonConfig, 'heroName' | 'job'> {
@@ -306,6 +373,7 @@ export interface ResolvedDungeonConfig extends Omit<DungeonConfig, 'heroName' | 
   job: JobId;
   seed: number;
   playerCount: number;
+  floorConfig?: FloorConfig;
 }
 
 export type MoveBlockReason =
@@ -410,7 +478,7 @@ export type GameEvent =
       mode: 'inspect_hidden' | 'inspect_shadow';
       manaSpent: number;
       outcome: 'safe_revealed' | 'trap_revealed' | 'shadow' | 'full';
-      revealedCategory?: 'EMPTY' | 'POWERUP' | 'EXIT';
+      revealedCategory?: 'EMPTY' | 'POWERUP' | 'EXIT' | 'MAGIC_WELL' | 'SPECIAL';
       revealedCoords?: Coord[];
       monsterName?: string;
       power?: number;
@@ -486,6 +554,50 @@ export type GameEvent =
   | { type: 'starting_supply_chosen'; supplyId: CampfireSupplyId; supplyName: string; detail: string }
   | { type: 'campfire_supply_chosen'; supplyId: CampfireSupplyId; supplyName: string; detail: string }
   | { type: 'hero_arrived_exit'; at: Coord; heroId: string }
+  | { type: 'portal_sealed_blocked'; at: Coord; heroId: string }
+  | { type: 'portal_key_collected'; at: Coord; heroId: string; heroName: string; keyName: string }
+  | {
+      type: 'portal_revealed';
+      at: Coord;
+      exitAt: Coord;
+      heroId: string;
+      heroName: string;
+      revealerName: string;
+    }
+  | {
+      type: 'secret_passage_opened';
+      at: Coord;
+      doorAt: Coord;
+      heroId: string;
+      heroName: string;
+      revealedCoords: Coord[];
+    }
+  | {
+      type: 'magic_well_arrived';
+      at: Coord;
+      heroId: string;
+      hp: number;
+      mana: number;
+    }
+  | {
+      type: 'magic_well_drunk';
+      at: Coord;
+      heroId: string;
+      heroName: string;
+      hpRestored: number;
+      manaRestored: number;
+      wellHp: number;
+      wellMana: number;
+    }
+  | {
+      type: 'permanent_scroll_collected';
+      at: Coord;
+      heroId: string;
+      heroName: string;
+      stat: LevelUpChoice;
+      scrollName: string;
+      shortTag: string;
+    }
   | { type: 'move_blocked'; at: Coord; reason: MoveBlockReason }
   | {
       type: 'floor_completed';
@@ -503,6 +615,8 @@ export interface GameState {
   grid: Tile[][];
   rooms: RoomRect[];
   exitCoord: Coord;
+  /** Hito 9A: Synchronized complex floor state (sealed/hidden portal, secret passage, biome). */
+  floorMechanics: FloorMechanicsState;
   hero: HeroState;
   /** Hito 6B: All party heroes (length 1 in SP, 1..4 in MP). `hero` mirrors the local/primary hero. */
   party: HeroState[];

@@ -1,15 +1,20 @@
-import { getNeighbors, isTileActiveDanger } from '../grid';
+import {
+  getNeighbors,
+  isTileActiveBlueFeature,
+  isTileActiveDanger,
+  isTileActiveMagicWell,
+} from '../grid';
 import type { SignalColor, Tile } from '../types';
 
 /**
- * Resolves the primary/secondary/white signal color from adjacent counts:
- * - Red: DANGER (both TRAP & MONSTER) only
- * - Blue: EXIT only
- * - Yellow: POWERUP only
- * - Orange: DANGER + POWERUP
- * - Purple: DANGER + EXIT
- * - Green: EXIT + POWERUP
- * - White: DANGER + EXIT + POWERUP
+ * Resolves the primary/secondary/white signal color from adjacent counts (Hito 9A):
+ * - Red: Peligros (TRAP & MONSTER)
+ * - Blue: Progreso y Secretos (visible EXIT, Portal Key, Portal Revealer, Secret Switch)
+ * - Yellow: Recursos (uncollected POWERUP & active MAGIC_WELL)
+ * - Orange: Red + Yellow
+ * - Purple: Red + Blue
+ * - Green: Blue + Yellow
+ * - White: Red + Blue + Yellow
  */
 export function resolveSignalColor(
   dangerCount: number,
@@ -32,8 +37,7 @@ export function resolveSignalColor(
 
 /**
  * Computes color-mixed clues on every non-VOID tile using the 8 surrounding
- * valid neighbors (ignoring VOID).
- * Both active TRAPs and living MONSTERs contribute equally to RED danger counts.
+ * valid neighbors (ignoring VOID and unopened secret-annex walls).
  */
 export function computeRadarSignals(grid: Tile[][]): void {
   const rows = grid.length;
@@ -58,9 +62,12 @@ export function computeRadarSignals(grid: Tile[][]): void {
 
         if (isTileActiveDanger(nTile)) {
           danger += 1;
-        } else if (nTile.category === 'EXIT') {
+        } else if (isTileActiveBlueFeature(nTile)) {
           exit += 1;
-        } else if (nTile.category === 'POWERUP' && !nTile.collected) {
+        } else if (
+          (nTile.category === 'POWERUP' && !nTile.collected) ||
+          isTileActiveMagicWell(nTile)
+        ) {
           powerup += 1;
         }
       }

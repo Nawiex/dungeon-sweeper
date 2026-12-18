@@ -46,6 +46,11 @@ import {
 } from './systems/combatSystem';
 import { generateOrganicDungeon } from './systems/dungeonGenerator';
 import {
+  applyPermanentStatScroll,
+  drinkFromMagicWell,
+  openSecretPassageInGrid,
+} from './systems/floorMechanicsSystem';
+import {
   addConsumableToInventory,
   applyPassiveItem,
   dropConsumableFromSlot,
@@ -155,6 +160,7 @@ function resolveDungeonConfig(partial?: Partial<DungeonConfig>): ResolvedDungeon
     heroName: normalizeHeroName(partial?.heroName),
     job: partial?.job ?? INITIAL_PLAYER_STATS.defaultJob,
     seed: rng.seed,
+    floorConfig: partial?.floorConfig,
   };
 }
 
@@ -217,9 +223,14 @@ function revealAllPoisOnPermadeath(grid: Tile[][]): void {
       if (
         tile.category === 'DANGER' ||
         tile.category === 'EXIT' ||
-        tile.category === 'POWERUP'
+        tile.category === 'POWERUP' ||
+        tile.category === 'MAGIC_WELL' ||
+        tile.category === 'SPECIAL'
       ) {
         tile.visibility = 'revealed';
+        if (tile.category === 'EXIT') {
+          tile.portalHidden = false;
+        }
         if (tile.monster) {
           tile.monster.revealLevel = 'full';
         }
@@ -283,7 +294,10 @@ export function createFloor(
   const config = resolveDungeonConfig(partialConfig);
   const rng = createSeededRNG(config.seed);
 
-  const { grid, rooms, startCoord, exitCoord } = generateOrganicDungeon(config, rng);
+  const { grid, rooms, startCoord, exitCoord, floorMechanics } = generateOrganicDungeon(
+    config,
+    rng,
+  );
   const revealedCoords = floodFillReveal(grid, startCoord);
 
   if (grid[startCoord.row][startCoord.col].visibility === 'hidden') {
@@ -363,6 +377,7 @@ export function createFloor(
     grid,
     rooms,
     exitCoord,
+    floorMechanics,
     hero,
     party: [hero],
     playerCount: config.playerCount,
@@ -695,8 +710,11 @@ function resolveStepOntoTile(
     );
   }
 
-  // 3. EXIT Portal (Hito 8F): step onto EXIT and prompt confirmation modal before descending!
-  if (tile.category === 'EXIT') {
+  // 3. EXIT Portal (Hito 8F / 9A):
+  //    - If portalHidden is active, treat as plain floor (falls through to safe reveal).
+  //    - If portalSealed is active, emit `portal_sealed_blocked` (modal warns without Descender CTA).
+  //    - Otherwise prompt confirmation modal before descending!
+  if (tile.category === 'EXIT' && !tile.portalHidden) {
     const newlyRevealed = tile.visibility === 'hidden' ? [target] : [];
     tile.visibility = 'revealed';
     tile.sealed = false;
@@ -709,7 +727,11 @@ function resolveStepOntoTile(
     };
 
     events.push({ type: 'hero_moved', from, to: target, revealedCoords: newlyRevealed });
-    events.push({ type: 'hero_arrived_exit', at: target, heroId: steppedHero.id });
+    if (state.floorMechanics.portalSealed) {
+      events.push({ type: 'portal_sealed_blocked', at: target, heroId: steppedHero.id });
+    } else {
+      events.push({ type: 'hero_arrived_exit', at: target, heroId: steppedHero.id });
+    }
 
     const detected = runPerceptionDetection(
       nextGrid,
@@ -731,6 +753,157 @@ function resolveStepOntoTile(
       {
         grid: nextGrid,
         hero: steppedHero,
+        turn: state.turn + 1,
+      },
+      events,
+    );
+  }
+
+  // 3b. Hito 9A: Rare Magic Well (Yellow channel) -> reveal and prompt Drink / Leave confirmation!
+  if (tile.category === 'MAGIC_WELL' && tile.magicWell && !tile.magicWell.used) {
+    const newlyRevealed = tile.visibility === 'hidden' ? [target] : [];
+    tile.visibility = 'revealed';
+    tile.sealed = false;
+
+    const steppedHero: HeroState = {
+      ...baseHero,
+      position: { ...target },
+      facing: nextFacing,
+      steps: baseHero.steps + 1,
+    };
+
+    events.push({ type: 'hero_moved', from, to: target, revealedCoords: newlyRevealed });
+    events.push({
+      type: 'magic_well_arrived',
+      at: target,
+      heroId: steppedHero.id,
+      hp: tile.magicWell.hp,
+      mana: tile.magicWell.mana,
+    });
+
+    const detected = runPerceptionDetection(
+      nextGrid,
+      steppedHero.position,
+      getEffectivePerception(steppedHero),
+    );
+    for (const d of detected) {
+      events.push({
+        type: 'monster_detected',
+        at: d.at,
+        level: d.level,
+        monsterName: d.monsterName,
+        power: d.power,
+      });
+    }
+
+    return withLoggedEvents(
+      state,
+      {
+        grid: nextGrid,
+        hero: steppedHero,
+        turn: state.turn + 1,
+      },
+      events,
+    );
+  }
+
+  // 3c. Hito 9A: Blue-channel Progress & Secrets (Portal Key, Portal Revealer, Secret Switch)
+  if (tile.category === 'SPECIAL' && tile.specialFeature) {
+    const newlyRevealed = tile.visibility === 'hidden' ? [target] : [];
+    tile.visibility = 'revealed';
+    tile.sealed = false;
+
+    const steppedHero: HeroState = {
+      ...baseHero,
+      position: { ...target },
+      facing: nextFacing,
+      steps: baseHero.steps + 1,
+    };
+
+    let nextMechanics = state.floorMechanics;
+    events.push({ type: 'hero_moved', from, to: target, revealedCoords: newlyRevealed });
+
+    if (tile.specialFeature.kind === 'portal_key' && !tile.specialFeature.collected) {
+      tile.specialFeature = { ...tile.specialFeature, collected: true };
+      tile.collected = true;
+      nextMechanics = {
+        ...state.floorMechanics,
+        portalSealed: false,
+        portalKeyCollected: true,
+      };
+      computeRadarSignals(nextGrid);
+      events.push({
+        type: 'portal_key_collected',
+        at: target,
+        heroId: steppedHero.id,
+        heroName: steppedHero.name,
+        keyName: tile.specialFeature.name,
+      });
+    } else if (tile.specialFeature.kind === 'portal_revealer' && !tile.specialFeature.collected) {
+      tile.specialFeature = { ...tile.specialFeature, collected: true };
+      tile.collected = true;
+      const exitTile = nextGrid[state.exitCoord.row]?.[state.exitCoord.col];
+      if (exitTile && exitTile.category === 'EXIT') {
+        exitTile.portalHidden = false;
+        exitTile.visibility = 'revealed';
+        exitTile.sealed = false;
+      }
+      nextMechanics = {
+        ...state.floorMechanics,
+        portalHidden: false,
+        portalRevealed: true,
+      };
+      computeRadarSignals(nextGrid);
+      events.push({
+        type: 'portal_revealed',
+        at: target,
+        exitAt: { ...state.exitCoord },
+        heroId: steppedHero.id,
+        heroName: steppedHero.name,
+        revealerName: tile.specialFeature.name,
+      });
+    } else if (tile.specialFeature.kind === 'secret_switch' && !tile.specialFeature.activated) {
+      tile.specialFeature = { ...tile.specialFeature, activated: true };
+      tile.collected = true;
+      const opened = openSecretPassageInGrid(nextGrid);
+      nextMechanics = {
+        ...state.floorMechanics,
+        secretPassageOpened: true,
+      };
+      computeRadarSignals(nextGrid);
+      if (opened.opened && opened.doorAt) {
+        events.push({
+          type: 'secret_passage_opened',
+          at: target,
+          doorAt: opened.doorAt,
+          heroId: steppedHero.id,
+          heroName: steppedHero.name,
+          revealedCoords: opened.revealedCoords,
+        });
+      }
+    }
+
+    const detected = runPerceptionDetection(
+      nextGrid,
+      steppedHero.position,
+      getEffectivePerception(steppedHero),
+    );
+    for (const d of detected) {
+      events.push({
+        type: 'monster_detected',
+        at: d.at,
+        level: d.level,
+        monsterName: d.monsterName,
+        power: d.power,
+      });
+    }
+
+    return withLoggedEvents(
+      state,
+      {
+        grid: nextGrid,
+        hero: steppedHero,
+        floorMechanics: nextMechanics,
         turn: state.turn + 1,
       },
       events,
@@ -778,6 +951,20 @@ function resolveStepOntoTile(
         itemId: tile.powerup.itemId,
         itemName: def.name,
         shortTag: def.shortTag,
+      });
+    } else if (tile.powerup.kind === 'permanent_scroll') {
+      nextHero = applyPermanentStatScroll(nextHero, tile.powerup.stat);
+      tile.collected = true;
+      pickedUp = true;
+      computeRadarSignals(nextGrid);
+      events.push({
+        type: 'permanent_scroll_collected',
+        at: target,
+        heroId: nextHero.id,
+        heroName: nextHero.name,
+        stat: tile.powerup.stat,
+        scrollName: tile.powerup.name,
+        shortTag: tile.powerup.shortTag,
       });
     } else if (tile.powerup.kind === 'consumable') {
       const def = getItemDefinition(tile.powerup.itemId);
@@ -1663,9 +1850,10 @@ export const toggleRuneSeal = castRuneSeal;
  */
 export function confirmExitPortal(state: GameState): GameState {
   if (state.status !== 'playing' || state.hero.isGhost) return state;
+  if (state.floorMechanics.portalSealed || state.floorMechanics.portalHidden) return state;
   const pos = state.hero.position;
   const tile = state.grid[pos.row]?.[pos.col];
-  if (!tile || tile.category !== 'EXIT') return state;
+  if (!tile || tile.category !== 'EXIT' || tile.portalHidden) return state;
 
   const events: GameEvent[] = [];
   const xpGained = getFloorClearXp(state.floor);
@@ -1712,6 +1900,50 @@ export function confirmExitPortal(state: GameState): GameState {
       turn: state.turn + 1,
     },
     events,
+  );
+}
+
+/**
+ * Hito 9A: Drinks from the active Magic Well the hero is currently standing on.
+ * Restores HP/MP up to max, dries the well, and recalculates radar signals (removes Yellow signal).
+ */
+export function drinkMagicWell(state: GameState, targetCoord?: Coord): GameState {
+  if (state.status !== 'playing' || state.hero.isGhost) return state;
+  const coord = targetCoord ?? state.hero.position;
+  if (coord.row !== state.hero.position.row || coord.col !== state.hero.position.col) {
+    return state;
+  }
+
+  const nextGrid = cloneGrid(state.grid);
+  const tile = nextGrid[coord.row]?.[coord.col];
+  if (!tile || tile.category !== 'MAGIC_WELL' || !tile.magicWell || tile.magicWell.used) {
+    return state;
+  }
+
+  const result = drinkFromMagicWell(state.hero, tile);
+  if (!result.ok) return state;
+
+  computeRadarSignals(nextGrid);
+
+  return withLoggedEvents(
+    state,
+    {
+      grid: nextGrid,
+      hero: result.hero,
+      turn: state.turn + 1,
+    },
+    [
+      {
+        type: 'magic_well_drunk',
+        at: coord,
+        heroId: result.hero.id,
+        heroName: result.hero.name,
+        hpRestored: result.hpRestored,
+        manaRestored: result.manaRestored,
+        wellHp: result.wellHp,
+        wellMana: result.wellMana,
+      },
+    ],
   );
 }
 

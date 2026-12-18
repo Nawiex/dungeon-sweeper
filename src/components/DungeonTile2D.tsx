@@ -2,7 +2,14 @@ import { motion } from 'framer-motion';
 import { memo } from 'react';
 import type { MouseEvent } from 'react';
 import { isTileLivingMonster } from '../engine';
-import type { ConsumableItemId, Coord, PowerupPayload, Tile } from '../engine';
+import type {
+  ConsumableItemId,
+  Coord,
+  MagicWellState,
+  PowerupPayload,
+  SpecialFeatureState,
+  Tile,
+} from '../engine';
 import type { ArmedActionId } from './ActionDock';
 import { MonsterSprite } from './MonsterSprite';
 import { SIGNAL_PALETTE } from './signalPalette';
@@ -29,6 +36,7 @@ interface DungeonTile2DProps {
   hasMana: boolean;
   isHovered: boolean;
   isSealedBlocked: boolean;
+  portalSealed?: boolean;
   lowPerfMode?: boolean;
   onHoverStart: (tileId: string) => void;
   onHoverEnd: (tileId: string) => void;
@@ -244,8 +252,14 @@ function DisarmHoverCue({ hasLockpicks }: { hasLockpicks: boolean }) {
   );
 }
 
-/** Radiant Electric Blue EXIT Portal in top-down view. */
-function ExitPortal2D({ lowPerfMode }: { lowPerfMode: boolean }) {
+/** Radiant Electric Blue EXIT Portal in top-down view (with golden/crimson rune seal lock when sealed). */
+function ExitPortal2D({
+  lowPerfMode,
+  portalSealed = false,
+}: {
+  lowPerfMode: boolean;
+  portalSealed?: boolean;
+}) {
   return (
     <g transform="translate(30, 29)" pointerEvents="none">
       <circle
@@ -253,31 +267,213 @@ function ExitPortal2D({ lowPerfMode }: { lowPerfMode: boolean }) {
         cy="0"
         r="22"
         fill="url(#exitPortalGrad)"
+        opacity={portalSealed ? 0.62 : 1}
         filter={lowPerfMode ? undefined : 'url(#blueGlow)'}
       />
       {lowPerfMode ? (
         <path
           d="M0 -16 C10 -16, 15 -7, 11 4 C8 12, -4 14, -10 7 C-14 1, -10 -10, -1 -10 C5 -10, 7 -3, 2 1"
           fill="none"
-          stroke="#cffafe"
+          stroke={portalSealed ? '#93c5fd' : '#cffafe'}
           strokeWidth="2.8"
           strokeLinecap="round"
         />
       ) : (
         <motion.g
-          animate={{ rotate: 360 }}
+          animate={{ rotate: portalSealed ? 0 : 360 }}
           transition={{ duration: 5.5, repeat: Infinity, ease: 'linear' }}
         >
           <path
             d="M0 -16 C10 -16, 15 -7, 11 4 C8 12, -4 14, -10 7 C-14 1, -10 -10, -1 -10 C5 -10, 7 -3, 2 1"
             fill="none"
-            stroke="#cffafe"
+            stroke={portalSealed ? '#93c5fd' : '#cffafe'}
             strokeWidth="2.8"
             strokeLinecap="round"
           />
         </motion.g>
       )}
       <circle cx="0" cy="0" r="4.5" fill="#ffffff" />
+
+      {/* Hito 9A: Geometric rune chains + padlock badge when EXIT is sealed */}
+      {portalSealed && (
+        <g>
+          <path
+            d="M-16 -12 L16 12 M16 -12 L-16 12"
+            stroke="#fbbf24"
+            strokeWidth="2.4"
+            strokeDasharray="4 2.5"
+            strokeLinecap="round"
+          />
+          <circle
+            cx="0"
+            cy="0"
+            r="17"
+            fill="none"
+            stroke="#ff4d79"
+            strokeWidth="2"
+            strokeDasharray="5 3"
+          />
+          <rect
+            x="-7"
+            y="-1"
+            width="14"
+            height="11"
+            rx="3"
+            fill="#1e1b4b"
+            stroke="#fde047"
+            strokeWidth="1.8"
+          />
+          <path
+            d="M-4 -1 V-5 C-4 -8.2, 4 -8.2, 4 -5 V-1"
+            fill="none"
+            stroke="#fde047"
+            strokeWidth="2"
+            strokeLinecap="round"
+          />
+          <circle cx="0" cy="4.2" r="1.6" fill="#fde047" />
+        </g>
+      )}
+    </g>
+  );
+}
+
+/** Hito 9A: Kurzgesagt Magic Well (Yellow channel resource: glowing arcane basin when active, dry stone when used). */
+function MagicWell2D({
+  well,
+  lowPerfMode,
+}: {
+  well: MagicWellState;
+  lowPerfMode: boolean;
+}) {
+  if (well.used) {
+    return (
+      <g transform="translate(30, 29)" opacity="0.7" pointerEvents="none">
+        <ellipse cx="0" cy="2" rx="16" ry="12" fill="#334155" stroke="#64748b" strokeWidth="2" />
+        <ellipse cx="0" cy="2" rx="10.5" ry="7" fill="#0f172a" stroke="#475569" strokeWidth="1.2" />
+        <path d="M-5 2 L4 -1 M-2 5 L5 3" stroke="#475569" strokeWidth="1.3" strokeLinecap="round" />
+      </g>
+    );
+  }
+
+  return (
+    <g transform="translate(30, 28)" pointerEvents="none">
+      <circle
+        cx="0"
+        cy="0"
+        r="19"
+        fill="rgba(253, 224, 71, 0.22)"
+        stroke="#fde047"
+        strokeWidth="1.6"
+        filter={lowPerfMode ? undefined : 'url(#goldGlow)'}
+      />
+      <ellipse cx="0" cy="3" rx="16" ry="11.5" fill="#1e293b" stroke="#fbbf24" strokeWidth="2" />
+      <ellipse cx="0" cy="2" rx="11.5" ry="7.5" fill="#06b6d4" stroke="#a5f3fc" strokeWidth="1.4" />
+      <ellipse cx="-2" cy="0.5" rx="5.5" ry="2.8" fill="#67e8f9" opacity="0.85" />
+      <circle cx="5" cy="4" r="1.8" fill="#fef08a" />
+      <rect
+        x="-17"
+        y="-22"
+        width="34"
+        height="13"
+        rx="6"
+        fill="#13163c"
+        stroke="#fde047"
+        strokeWidth="1.2"
+      />
+      <text
+        x="0"
+        y="-12.5"
+        textAnchor="middle"
+        fontFamily="'JetBrains Mono', monospace"
+        fontWeight="800"
+        fontSize="8.2"
+        fill="#fef08a"
+      >
+        +{well.hp}/+{well.mana}
+      </text>
+    </g>
+  );
+}
+
+/** Hito 9A: Kurzgesagt Blue-channel progress & secrets (Portal Key, Arcane Compass, Secret Switch). */
+function SpecialFeature2D({
+  feature,
+  lowPerfMode,
+}: {
+  feature: SpecialFeatureState;
+  lowPerfMode: boolean;
+}) {
+  if (feature.kind === 'portal_key') {
+    if (feature.collected) return null;
+    return (
+      <g transform="translate(30, 28)" pointerEvents="none">
+        <circle
+          cx="0"
+          cy="0"
+          r="17"
+          fill="rgba(14, 165, 233, 0.26)"
+          stroke="#38e4ff"
+          strokeWidth="1.8"
+          filter={lowPerfMode ? undefined : 'url(#blueGlow)'}
+        />
+        <g transform="rotate(-35)">
+          <circle cx="-6" cy="0" r="5.2" fill="#0284c7" stroke="#e0f2fe" strokeWidth="2" />
+          <circle cx="-6" cy="0" r="1.8" fill="#fde047" />
+          <path
+            d="M-0.5 0 L13 0 M7 0 L7 4.5 M11 0 L11 3.8"
+            stroke="#e0f2fe"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+          />
+        </g>
+      </g>
+    );
+  }
+
+  if (feature.kind === 'portal_revealer') {
+    if (feature.collected) return null;
+    return (
+      <g transform="translate(30, 28)" pointerEvents="none">
+        <circle
+          cx="0"
+          cy="0"
+          r="17"
+          fill="rgba(14, 165, 233, 0.26)"
+          stroke="#38e4ff"
+          strokeWidth="1.8"
+          filter={lowPerfMode ? undefined : 'url(#blueGlow)'}
+        />
+        <circle cx="0" cy="0" r="11" fill="#0c4a6e" stroke="#7dd3fc" strokeWidth="1.8" />
+        <polygon points="0,-8.5 3.5,0 0,2.5 -3.5,0" fill="#fde047" />
+        <polygon points="0,8.5 3.5,0 0,-2.5 -3.5,0" fill="#38e4ff" />
+        <circle cx="0" cy="0" r="2" fill="#ffffff" />
+      </g>
+    );
+  }
+
+  // secret_switch
+  const active = !feature.activated;
+  return (
+    <g transform="translate(30, 29)" pointerEvents="none">
+      <rect
+        x="-14"
+        y="-14"
+        width="28"
+        height="28"
+        rx="7"
+        fill={active ? '#0c4a6e' : '#1e293b'}
+        stroke={active ? '#38e4ff' : '#64748b'}
+        strokeWidth="2"
+        filter={active && !lowPerfMode ? 'url(#blueGlow)' : undefined}
+      />
+      <polygon
+        points="0,-8 8,0 0,8 -8,0"
+        fill={active ? '#38e4ff' : '#2ceaa3'}
+        stroke="#e0f2fe"
+        strokeWidth="1.4"
+        opacity={active ? 1 : 0.72}
+      />
+      <circle cx="0" cy="0" r="2.6" fill={active ? '#ffffff' : '#0f172a'} />
     </g>
   );
 }
@@ -361,6 +557,13 @@ function PowerupIcon2D({
           <rect x="-8" y="-9" width="16" height="18" rx="3.5" fill="#fff7ed" stroke="#f97316" strokeWidth="2" />
           <path d="M0 -6 C4 -2, 6 2, 0 7 C-6 2, -4 -2, 0 -6 Z" fill="#ff3b6b" />
           <path d="M0 -2 C2.2 0.5, 3 3, 0 5.5 C-3 3, -2.2 0.5, 0 -2 Z" fill="#fde047" />
+        </g>
+      )}
+      {payload.kind === 'permanent_scroll' && (
+        <g>
+          <rect x="-9" y="-10" width="18" height="20" rx="4" fill="#fef3c7" stroke="#a855f7" strokeWidth="2.2" />
+          <path d="M-6 -6 H6 M-6 6 H6" stroke="#c084fc" strokeWidth="1.8" strokeLinecap="round" />
+          <polygon points="0,-4.5 1.8,-1.2 5.2,-0.6 2.6,1.6 3.3,5 0,3.2 -3.3,5 -2.6,1.6 -5.2,-0.6 -1.8,-1.2" fill="#f59e0b" />
         </g>
       )}
     </>
@@ -461,6 +664,7 @@ function DungeonTile2DInner({
   hasMana,
   isHovered,
   isSealedBlocked,
+  portalSealed = false,
   lowPerfMode = false,
   onHoverStart,
   onHoverEnd,
@@ -472,7 +676,14 @@ function DungeonTile2DInner({
   const isHidden = tile.visibility === 'hidden';
   const isCheckerEven = (tile.row + tile.col) % 2 === 0;
 
-  const isRevealedExit = !isHidden && tile.category === 'EXIT';
+  const isRevealedExit = !isHidden && tile.category === 'EXIT' && !tile.portalHidden;
+  const isRevealedMagicWell =
+    !isHidden && tile.category === 'MAGIC_WELL' && tile.magicWell !== undefined;
+  const isRevealedSpecial =
+    !isHidden &&
+    tile.category === 'SPECIAL' &&
+    tile.specialFeature !== undefined &&
+    (tile.specialFeature.kind === 'secret_switch' || !tile.specialFeature.collected);
   const isRevealedPowerup =
     !isHidden && tile.category === 'POWERUP' && !tile.collected && tile.powerup !== undefined;
   const isRevealedMonster = !isHidden && isTileLivingMonster(tile) && tile.monster !== undefined;
@@ -529,6 +740,8 @@ function DungeonTile2DInner({
     signalColor !== 'none' &&
     !isRevealedExit &&
     !isRevealedPowerup &&
+    !isRevealedMagicWell &&
+    !(isRevealedSpecial && tile.specialFeature?.kind !== 'secret_switch') &&
     !isRevealedMonster &&
     !isPostMortemTrap;
 
@@ -861,16 +1074,28 @@ function DungeonTile2DInner({
           </g>
         )}
 
-        {/* Revealed Uncollected POWERUP */}
+        {/* Revealed Uncollected POWERUP (including Secret Room Permanent Stat Scrolls) */}
         {isRevealedPowerup && tile.powerup && (
           <PowerupIcon2D payload={tile.powerup} lowPerfMode={lowPerfMode} />
+        )}
+
+        {/* Hito 9A: Revealed Magic Well (active or dry) */}
+        {isRevealedMagicWell && tile.magicWell && (
+          <MagicWell2D well={tile.magicWell} lowPerfMode={lowPerfMode} />
+        )}
+
+        {/* Hito 9A: Revealed Blue-channel Progress / Secret Entity */}
+        {isRevealedSpecial && tile.specialFeature && (
+          <SpecialFeature2D feature={tile.specialFeature} lowPerfMode={lowPerfMode} />
         )}
 
         {/* Player-Dropped Consumable Item on Floor (Hito 6B) */}
         {!isHidden && tile.droppedItem && <DroppedItemIcon2D itemId={tile.droppedItem} />}
 
-        {/* Revealed EXIT Portal */}
-        {isRevealedExit && <ExitPortal2D lowPerfMode={lowPerfMode} />}
+        {/* Revealed EXIT Portal (with rune seal lock overlay when sealed) */}
+        {isRevealedExit && (
+          <ExitPortal2D lowPerfMode={lowPerfMode} portalSealed={portalSealed} />
+        )}
     </>
   );
 
@@ -918,6 +1143,25 @@ function arePowerupsEqual(a?: PowerupPayload, b?: PowerupPayload): boolean {
   if (a.kind === 'lockpicks' && b.kind === 'lockpicks') return a.amount === b.amount;
   if (a.kind === 'passive' && b.kind === 'passive') return a.itemId === b.itemId;
   if (a.kind === 'consumable' && b.kind === 'consumable') return a.itemId === b.itemId;
+  if (a.kind === 'permanent_scroll' && b.kind === 'permanent_scroll') return a.stat === b.stat;
+  return false;
+}
+
+function areMagicWellsEqual(a?: MagicWellState, b?: MagicWellState): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return a.hp === b.hp && a.mana === b.mana && a.used === b.used;
+}
+
+function areSpecialFeaturesEqual(a?: SpecialFeatureState, b?: SpecialFeatureState): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.kind !== b.kind) return false;
+  if (a.kind === 'secret_switch' && b.kind === 'secret_switch') {
+    return a.activated === b.activated;
+  }
+  if (a.kind !== 'secret_switch' && b.kind !== 'secret_switch') {
+    return a.collected === b.collected;
+  }
   return false;
 }
 
@@ -970,9 +1214,12 @@ function areTilePropsEqual(
       a.collected !== b.collected ||
       a.radarScanned !== b.radarScanned ||
       a.droppedItem !== b.droppedItem ||
+      a.portalHidden !== b.portalHidden ||
       a.signals.color !== b.signals.color ||
       a.signals.total !== b.signals.total ||
-      !arePowerupsEqual(a.powerup, b.powerup)
+      !arePowerupsEqual(a.powerup, b.powerup) ||
+      !areMagicWellsEqual(a.magicWell, b.magicWell) ||
+      !areSpecialFeaturesEqual(a.specialFeature, b.specialFeature)
     ) {
       return false;
     }
@@ -993,6 +1240,10 @@ function areTilePropsEqual(
         return false;
       }
     }
+  }
+
+  if (b.category === 'EXIT' && prev.portalSealed !== next.portalSealed) {
+    return false;
   }
 
   // `heroPower` only affects tiles that currently display a revealed living monster

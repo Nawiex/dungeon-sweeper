@@ -171,6 +171,28 @@
 - [x] **Feedback Efímero en 2 Capas (`EphemeralToastFeed.tsx` + números flotantes):** Números flotantes (`-X HP`, `+X XP`, `~1.2 s`) sobre el sprite + mini-feed de píldoras efímeras (`3 s`, máx. 3 visibles) para botín recogido, ítems consumidos y poderes activados.
 - [x] **Confirmaciones Anti-Accidente (`FloorOverlay.tsx`, `DungeonBoard2D.tsx`, `gameEngine.ts`, `coopEngine.ts`, `/server`):** Las tarjetas de Suministro se seleccionan y confirman con botón **`Elegir`**; pisar el portal **`EXIT`** abre un modal compacto (**`Descender`** / **`Seguir explorando`**) tanto en Single Player como en Multiplayer (`game:confirm_exit`).
 - [x] **Balance de Economía de Maná y Salud (`balance.ts`, `abilitySystem.ts`, `progressionSystem.ts`):** La recuperación de fin de piso restaura **`+2 HP y +2 MP`**; al subir de nivel se recupera **`+2 MP`** (y `+2 HP`) como bono base, y elegir **`+1 MP máx`** o **`+1 HP máx`** suma inmediatamente **`+1`** actual adicional sobre el nuevo máximo.
+- [x] **Parche 8F.1 — Progresión Acelerada de Jobs (`2 / 4 / 7`):** Requisitos de desbloqueo de todas las clases centralizados en `JOB_BALANCE.abilityUnlockLevels` (`tier1: 2`, `tier2: 4`, `tier3: 7`), actualizando automáticamente Habilidad 1 (`Q` en Nv 2), Pasiva (Nv 4) y Ultimate (`E` en Nv 7) en `/src/engine`, `/server`, Patita de Gato (`🔒2`, `🔒4`, `🔒7`, `PASIVA NV 4`), celebraciones `LEVEL UP!` / `¡NUEVO!`, Selección de Clase, tooltips, Tutorial y tests unitarios.
+
+---
+
+### Hito 9A: Pozos Mágicos, Mecánicas de Piso Complejo y Base para Expediciones/Biomas *(Completado)*
+**Objetivo:** Introducir recursos raros de recuperación con decisión táctica, enriquecer el canal Azul del radar con 3 mecánicas de piso sincronizadas en red, y dejar preparada la arquitectura `FloorConfig` / `FloorModifiers` para las Expediciones y Biomas del Hito 9B.
+
+- [x] **Semántica del Radar Tricolor (`radarSystem.ts`, `signalPalette.ts`, `Hud.tsx`, `TutorialModal.tsx`):**
+  - **Rojo:** Peligro (monstruos y trampas).
+  - **Amarillo:** Recursos (ítems, power-ups y **Pozos Mágicos**).
+  - **Azul:** Progreso y Secretos (**Portal EXIT**, **Llaves / Componentes Rituales**, **Brújula Arcana** e **Interruptores secretos**).
+- [x] **Pozos Mágicos (`MAGIC_WELL`, `floorMechanicsSystem.ts`, `game:drink_magic_well`):** Recurso raro con combinaciones `1–3` HP/MP (siendo `+3/+3` la más rara), señal Amarilla mientras está activo, sprite vectorial estilo Kurzgesagt (activo/seco) y modal de confirmación **`Beber`** / **`Dejarlo`** sincronizado en SP y MP.
+- [x] **Mecánicas de Piso Complejo (`FloorConfig` / `FloorModifiers` en `dungeonGenerator.ts`):**
+  - **Portal Sellado (`sealedPortal`):** El portal aparece con cadenas/candado y su modal bloquea el descenso hasta recoger la **Llave Ritual** (Azul) compartida por el equipo.
+  - **Portal Oculto (`hiddenPortal`):** El portal permanece oculto e inactivo (sanitizado anti-maphack) hasta encontrar la **Brújula Arcana** (Azul), revelando su posición y señal Azul en todo el tablero.
+  - **Interruptor Secreto (`secretSwitch`):** Al pisarlo abre un anexo oculto en el muro (`VOID → caminable`), recalcula el radar tricolor y revela un **Pergamino de stat permanente** (`+1 Power`, `+1 Percepción`, `+1 HP máx` o `+1 MP máx`).
+- [x] **Integración progresiva y Anti-MapHack (`/server/security.ts`):** Probabilidades moderadas desde Piso 2+ en modo estándar y sanitización estricta ocultando llaves, pozos, portal oculto y anexos secretos (`secretAnnex`) antes de revelarse.
+
+---
+
+### Hito 9B: Expediciones, Biomas y Pisos Finitos *(Siguiente)*
+- [ ] Campañas/biomas con ambientación propia (Castillo Embrujado, Pantano, Bosque de las Hadas) usando `FloorConfig` / `FloorModifiers`.
 
 ---
 

@@ -1,20 +1,35 @@
 import { useState } from 'react';
+import type { FloorMechanicsState } from '../engine';
 import { COLOR_LEGEND_ITEMS } from './signalPalette';
 
 interface HudProps {
   floor: number;
+  floorMechanics?: FloorMechanicsState;
   isMultiplayer?: boolean;
   pingMs?: number | null;
 }
 
 /**
- * Compact top-center floating HUD overlay: Floor indicator + MP Latency badge + 7-color radar legend.
+ * Compact top-center floating HUD overlay: Floor indicator + Active Floor Mechanic pill + MP Latency badge + 7-color radar legend.
  * On low-height mobile screens, the legend collapses behind a compact dot-strip button
  * so PISO never collides with the Hero HUD or Top-Right toolbar.
  */
-export function Hud({ floor, isMultiplayer = false, pingMs = null }: HudProps) {
+export function Hud({
+  floor,
+  floorMechanics,
+  isMultiplayer = false,
+  pingMs = null,
+}: HudProps) {
   const floorLabel = `PISO ${String(floor).padStart(2, '0')}`;
   const [compactLegendOpen, setCompactLegendOpen] = useState(false);
+
+  const mechanicBadge = floorMechanics?.portalSealed
+    ? { icon: '🔒', text: 'Portal Sellado', tone: 'is-sealed' }
+    : floorMechanics?.portalHidden
+      ? { icon: '🧭', text: 'Portal Oculto', tone: 'is-hidden' }
+      : floorMechanics?.secretPassageOpened
+        ? { icon: '🔓', text: 'Pasaje Abierto', tone: 'is-secret' }
+        : null;
 
   const pingToneClass =
     pingMs === null
@@ -33,6 +48,22 @@ export function Hud({ floor, isMultiplayer = false, pingMs = null }: HudProps) {
           <span className="floor-title">{floorLabel}</span>
           <span className="floor-dot" />
         </div>
+
+        {mechanicBadge && (
+          <div
+            className={`hud-mechanic-badge ${mechanicBadge.tone}`}
+            title={
+              floorMechanics?.portalSealed
+                ? 'Encuentra la Llave Ritual (Azul) en este piso para abrir el portal.'
+                : floorMechanics?.portalHidden
+                  ? 'Encuentra la Brújula Arcana (Azul) para revelar el portal EXIT.'
+                  : 'Pasaje secreto abierto: explora el anexo oculto para hallar un Pergamino permanente.'
+            }
+          >
+            <span aria-hidden="true">{mechanicBadge.icon}</span>
+            <span>{mechanicBadge.text}</span>
+          </div>
+        )}
 
         {/* Hito 8D: Real-time Multiplayer Latency Indicator (Verde <100ms, Amarillo 100-190ms, Rojo >=190ms) */}
         {isMultiplayer && (
@@ -55,8 +86,8 @@ export function Hud({ floor, isMultiplayer = false, pingMs = null }: HudProps) {
           title="Leyenda de colores del radar"
         >
           <span className="lct-dot" style={{ backgroundColor: '#ff3366' }} />
-          <span className="lct-dot" style={{ backgroundColor: '#38e4ff' }} />
           <span className="lct-dot" style={{ backgroundColor: '#ffd84d' }} />
+          <span className="lct-dot" style={{ backgroundColor: '#38e4ff' }} />
         </button>
       </div>
 

@@ -13,6 +13,7 @@ import {
   confirmExitPortal,
   createFloor,
   disableDevice,
+  drinkMagicWell,
   dropInventorySlot,
   getClairvoyanceTargets,
   getClericHealTargets,
@@ -115,7 +116,14 @@ function isSpTileSafeForAutoAdvance(state: GameState, dir: SpDirCommand): boolea
   if (!isInBounds(target, rows, cols)) return false;
 
   const tile = state.grid[target.row][target.col];
-  if (tile.category === 'VOID' || tile.category === 'EXIT') return false;
+  if (
+    tile.category === 'VOID' ||
+    (tile.category === 'EXIT' && !tile.portalHidden) ||
+    (tile.category === 'MAGIC_WELL' && tile.magicWell && !tile.magicWell.used) ||
+    tile.category === 'SPECIAL'
+  ) {
+    return false;
+  }
   if (tile.visibility !== 'revealed') return false;
   if (isTileLivingMonster(tile) || isTileActiveTrap(tile)) return false;
   if (tile.category === 'DANGER' && tile.dangerSubtype === 'TRAP' && !tile.disarmed && !tile.destroyed) {
@@ -161,6 +169,8 @@ export interface UseDungeonGameResult {
   feedbacks: FloatingFeedback[];
   toasts: EphemeralToast[];
   isExitConfirmOpen: boolean;
+  isPortalSealedModalOpen: boolean;
+  magicWellPrompt: { coord: Coord; hp: number; mana: number } | null;
   openSetupFromMenu: () => void;
   returnToMenu: () => void;
   openTutorial: () => void;
@@ -189,6 +199,9 @@ export interface UseDungeonGameResult {
   handleChooseCampfire: (supplyId: CampfireSupplyId) => void;
   handleConfirmExit: () => void;
   handleCancelExit: () => void;
+  handleClosePortalSealed: () => void;
+  handleDrinkMagicWell: () => void;
+  handleLeaveMagicWell: () => void;
 }
 
 export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
@@ -199,6 +212,12 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
   const [isLogDrawerOpen, setIsLogDrawerOpen] = useState<boolean>(false);
   const [isLevelUpModalOpen, setIsLevelUpModalOpen] = useState<boolean>(false);
   const [isExitConfirmOpen, setIsExitConfirmOpen] = useState<boolean>(false);
+  const [isPortalSealedModalOpen, setIsPortalSealedModalOpen] = useState<boolean>(false);
+  const [magicWellPrompt, setMagicWellPrompt] = useState<{
+    coord: Coord;
+    hp: number;
+    mana: number;
+  } | null>(null);
   const [isDeathMinimized, setIsDeathMinimized] = useState<boolean>(false);
   const [ghostSpectatePos, setGhostSpectatePos] = useState<Coord | null>(null);
   const [lastHeroName, setLastHeroName] = useState<string>(
@@ -272,7 +291,12 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
 
   const isCombatAnimating = combatSequence !== null;
   const isGameInputPaused =
-    screen !== 'playing' || isTutorialOpen || isCombatAnimating || isExitConfirmOpen;
+    screen !== 'playing' ||
+    isTutorialOpen ||
+    isCombatAnimating ||
+    isExitConfirmOpen ||
+    isPortalSealedModalOpen ||
+    magicWellPrompt !== null;
 
   const visualHeroPosition: Coord =
     state.status === 'lost' && isDeathMinimized && ghostSpectatePos
@@ -427,6 +451,54 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
           case 'hero_arrived_exit':
             setArmedAction(null);
             setIsExitConfirmOpen(true);
+            break;
+
+          case 'portal_sealed_blocked':
+            setArmedAction(null);
+            setIsPortalSealedModalOpen(true);
+            break;
+
+          case 'magic_well_arrived':
+            setArmedAction(null);
+            setMagicWellPrompt({ coord: event.at, hp: event.hp, mana: event.mana });
+            break;
+
+          case 'magic_well_drunk': {
+            audioSystem.playSfx('power_cast');
+            setManaPulse((p) => p + 1);
+            const recParts: string[] = [];
+            if (event.hpRestored > 0) recParts.push(`+${event.hpRestored} HP`);
+            if (event.manaRestored > 0) recParts.push(`+${event.manaRestored} MP`);
+            const detail = recParts.length > 0 ? recParts.join(' · ') : 'Al máximo';
+            pushFeedback(event.at, `⛲ ${detail}`, 'gold');
+            pushToast('⛲', `Pozo Mágico: ${detail}`, 'loot');
+            break;
+          }
+
+          case 'portal_key_collected':
+            audioSystem.playSfx('floor_complete');
+            pushFeedback(event.at, `🗝️ ${event.keyName}`, 'cyan');
+            pushToast('🗝️', `¡${event.keyName} recogida! Portal desbloqueado`, 'loot');
+            break;
+
+          case 'portal_revealed':
+            audioSystem.playSfx('floor_complete');
+            triggerAreaPulse(event.exitAt, 1, '#38e4ff');
+            pushFeedback(event.at, `🧭 ${event.revealerName}`, 'cyan');
+            pushToast('🧭', '¡Portal EXIT revelado en el mapa!', 'loot');
+            break;
+
+          case 'secret_passage_opened':
+            audioSystem.playSfx('disarm_success');
+            triggerAreaPulse(event.doorAt, 1, '#38e4ff');
+            pushFeedback(event.doorAt, '🔓 ¡Pasaje secreto!', 'cyan');
+            pushToast('🔓', '¡Pasaje secreto abierto en la pared!', 'power');
+            break;
+
+          case 'permanent_scroll_collected':
+            audioSystem.playSfx('floor_complete');
+            pushFeedback(event.at, `📜 ${event.shortTag}`, 'gold');
+            pushToast('📜', `${event.scrollName} (${event.shortTag})`, 'loot');
             break;
 
           case 'trap_triggered': {
@@ -803,10 +875,14 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
     if (state.status === 'floor_cleared' || state.status === 'starting_supply') {
       setIsLevelUpModalOpen(false);
       setIsExitConfirmOpen(false);
+      setIsPortalSealedModalOpen(false);
+      setMagicWellPrompt(null);
       clearCombatLock();
       setArmedAction(null);
     } else if (state.status !== 'playing') {
       setIsExitConfirmOpen(false);
+      setIsPortalSealedModalOpen(false);
+      setMagicWellPrompt(null);
     }
   }, [clearCombatLock, state.status]);
 
@@ -855,6 +931,8 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
       setIsLogDrawerOpen(false);
       setIsLevelUpModalOpen(false);
       setIsExitConfirmOpen(false);
+      setIsPortalSealedModalOpen(false);
+      setMagicWellPrompt(null);
       setIsDeathMinimized(false);
       setGhostSpectatePos(null);
       setScreen('playing');
@@ -890,6 +968,27 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
 
   const handleCancelExit = useCallback(() => {
     setIsExitConfirmOpen(false);
+  }, []);
+
+  const handleClosePortalSealed = useCallback(() => {
+    setIsPortalSealedModalOpen(false);
+  }, []);
+
+  const handleDrinkMagicWell = useCallback(() => {
+    const prompt = magicWellPrompt;
+    setMagicWellPrompt(null);
+    setArmedAction(null);
+    clearSpInputQueue();
+    if (!prompt) return;
+    setState((prev) => {
+      const next = drinkMagicWell(prev, prompt.coord);
+      processEvents(next);
+      return next;
+    });
+  }, [clearSpInputQueue, magicWellPrompt, processEvents]);
+
+  const handleLeaveMagicWell = useCallback(() => {
+    setMagicWellPrompt(null);
   }, []);
 
   const handleCancelArmedAction = useCallback(() => {
@@ -1140,6 +1239,10 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
   isLevelUpModalOpenRef.current = isLevelUpModalOpen;
   const isExitConfirmOpenRef = useRef(isExitConfirmOpen);
   isExitConfirmOpenRef.current = isExitConfirmOpen;
+  const isPortalSealedModalOpenRef = useRef(isPortalSealedModalOpen);
+  isPortalSealedModalOpenRef.current = isPortalSealedModalOpen;
+  const magicWellPromptRef = useRef(magicWellPrompt);
+  magicWellPromptRef.current = magicWellPrompt;
   const isDeathMinimizedRef = useRef(isDeathMinimized);
   isDeathMinimizedRef.current = isDeathMinimized;
   const isLogDrawerOpenRef = useRef(isLogDrawerOpen);
@@ -1348,10 +1451,12 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.repeat) return;
-      if (isExitConfirmOpenRef.current) {
+      if (isExitConfirmOpenRef.current || isPortalSealedModalOpenRef.current || magicWellPromptRef.current) {
         if (event.key === 'Escape') {
           event.preventDefault();
           setIsExitConfirmOpen(false);
+          setIsPortalSealedModalOpen(false);
+          setMagicWellPrompt(null);
         }
         return;
       }
@@ -1560,6 +1665,8 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
     feedbacks,
     toasts,
     isExitConfirmOpen,
+    isPortalSealedModalOpen,
+    magicWellPrompt,
     openSetupFromMenu,
     returnToMenu,
     openTutorial,
@@ -1588,5 +1695,8 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
     handleChooseCampfire,
     handleConfirmExit,
     handleCancelExit,
+    handleClosePortalSealed,
+    handleDrinkMagicWell,
+    handleLeaveMagicWell,
   };
 }

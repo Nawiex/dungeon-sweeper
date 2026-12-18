@@ -115,7 +115,14 @@ function isCoopTileSafeForAutoAdvance(
   if (!isInBounds(target, rows, cols)) return false;
 
   const tile = state.grid[target.row][target.col];
-  if (tile.category === 'VOID' || tile.category === 'EXIT') return false;
+  if (
+    tile.category === 'VOID' ||
+    (tile.category === 'EXIT' && !tile.portalHidden) ||
+    (tile.category === 'MAGIC_WELL' && tile.magicWell && !tile.magicWell.used) ||
+    tile.category === 'SPECIAL'
+  ) {
+    return false;
+  }
   if (tile.visibility !== 'revealed') return false;
   if (isTileLivingMonster(tile) || isTileActiveTrap(tile)) return false;
   if (tile.category === 'DANGER' && tile.dangerSubtype === 'TRAP' && !tile.disarmed && !tile.destroyed) {
@@ -171,6 +178,8 @@ export interface UseCoopGameBridgeResult {
   feedbacks: FloatingFeedback[];
   toasts: EphemeralToast[];
   isExitConfirmOpen: boolean;
+  isPortalSealedModalOpen: boolean;
+  magicWellPrompt: { coord: Coord; hp: number; mana: number } | null;
   openLevelUpModal: () => void;
   closeLevelUpModal: () => void;
   minimizeDeathOverlay: () => void;
@@ -192,6 +201,9 @@ export interface UseCoopGameBridgeResult {
   handleChooseCampfire: (supplyId: CampfireSupplyId) => void;
   handleConfirmExit: () => void;
   handleCancelExit: () => void;
+  handleClosePortalSealed: () => void;
+  handleDrinkMagicWell: () => void;
+  handleLeaveMagicWell: () => void;
 }
 
 export function useCoopGameBridge({
@@ -208,6 +220,12 @@ export function useCoopGameBridge({
   const [armedAction, setArmedAction] = useState<ArmedActionId | null>(null);
   const [isLevelUpModalOpen, setIsLevelUpModalOpen] = useState(false);
   const [isExitConfirmOpen, setIsExitConfirmOpen] = useState(false);
+  const [isPortalSealedModalOpen, setIsPortalSealedModalOpen] = useState(false);
+  const [magicWellPrompt, setMagicWellPrompt] = useState<{
+    coord: Coord;
+    hp: number;
+    mana: number;
+  } | null>(null);
   const [isDeathMinimized, setIsDeathMinimized] = useState(false);
   const [phoenixPickerSlot, setPhoenixPickerSlot] = useState<number | null>(null);
   const [ghostSpectatePos, setGhostSpectatePos] = useState<Coord | null>(null);
@@ -324,6 +342,8 @@ export function useCoopGameBridge({
       setGhostSpectatePos(null);
       setIsDeathMinimized(false);
       setIsExitConfirmOpen(false);
+      setIsPortalSealedModalOpen(false);
+      setMagicWellPrompt(null);
       setArmedAction(null);
       setPhoenixPickerSlot(null);
       setToasts([]);
@@ -341,6 +361,18 @@ export function useCoopGameBridge({
       state.grid[state.hero.position.row]?.[state.hero.position.col]?.category !== 'EXIT'
     ) {
       setIsExitConfirmOpen(false);
+      setIsPortalSealedModalOpen(false);
+    }
+    const standingTile = state.grid[state.hero.position.row]?.[state.hero.position.col];
+    if (
+      state.status !== 'playing' ||
+      state.hero.isGhost ||
+      !standingTile ||
+      standingTile.category !== 'MAGIC_WELL' ||
+      !standingTile.magicWell ||
+      standingTile.magicWell.used
+    ) {
+      setMagicWellPrompt(null);
     }
     if (state.status !== 'playing') {
       setArmedAction(null);
@@ -476,6 +508,11 @@ export function useCoopGameBridge({
         e.type === 'ability_used' ||
         e.type === 'phoenix_auto_revive' ||
         e.type === 'hero_arrived_exit' ||
+        e.type === 'portal_sealed_blocked' ||
+        e.type === 'magic_well_arrived' ||
+        e.type === 'portal_key_collected' ||
+        e.type === 'portal_revealed' ||
+        e.type === 'secret_passage_opened' ||
         e.type === 'hero_entered_portal' ||
         e.type === 'floor_completed' ||
         e.type === 'player_became_ghost',
@@ -581,6 +618,56 @@ export function useCoopGameBridge({
           if (event.heroId === hero.id) {
             setIsExitConfirmOpen(true);
           }
+          break;
+
+        case 'portal_sealed_blocked':
+          if (event.heroId === hero.id) {
+            setIsPortalSealedModalOpen(true);
+          }
+          break;
+
+        case 'magic_well_arrived':
+          if (event.heroId === hero.id) {
+            setMagicWellPrompt({ coord: event.at, hp: event.hp, mana: event.mana });
+          }
+          break;
+
+        case 'magic_well_drunk': {
+          audioSystem.playSfx('power_cast');
+          if (event.heroId === hero.id) setManaPulse((p) => p + 1);
+          const recParts: string[] = [];
+          if (event.hpRestored > 0) recParts.push(`+${event.hpRestored} HP`);
+          if (event.manaRestored > 0) recParts.push(`+${event.manaRestored} MP`);
+          const detail = recParts.length > 0 ? recParts.join(' · ') : 'Al máximo';
+          pushFeedback(event.at, `⛲ ${detail}`, 'gold');
+          pushToast('⛲', `${event.heroName} bebió del Pozo (${detail})`, 'loot');
+          break;
+        }
+
+        case 'portal_key_collected':
+          audioSystem.playSfx('floor_complete');
+          pushFeedback(event.at, `🗝️ ${event.keyName}`, 'cyan');
+          pushToast('🗝️', `${event.heroName} recogió ${event.keyName} · ¡Portal abierto!`, 'loot');
+          break;
+
+        case 'portal_revealed':
+          audioSystem.playSfx('floor_complete');
+          triggerAreaPulse(event.exitAt, 1, '#38e4ff');
+          pushFeedback(event.at, `🧭 ${event.revealerName}`, 'cyan');
+          pushToast('🧭', `${event.heroName} reveló el portal EXIT`, 'loot');
+          break;
+
+        case 'secret_passage_opened':
+          audioSystem.playSfx('disarm_success');
+          triggerAreaPulse(event.doorAt, 1, '#38e4ff');
+          pushFeedback(event.doorAt, '🔓 ¡Pasaje secreto!', 'cyan');
+          pushToast('🔓', `${event.heroName} abrió un pasaje secreto`, 'power');
+          break;
+
+        case 'permanent_scroll_collected':
+          audioSystem.playSfx('floor_complete');
+          pushFeedback(event.at, `📜 ${event.shortTag}`, 'gold');
+          pushToast('📜', `${event.heroName}: ${event.scrollName} (${event.shortTag})`, 'loot');
           break;
 
         case 'trap_triggered': {
@@ -1026,6 +1113,10 @@ export function useCoopGameBridge({
   isLevelUpModalOpenRef.current = isLevelUpModalOpen;
   const isExitConfirmOpenRef = useRef(isExitConfirmOpen);
   isExitConfirmOpenRef.current = isExitConfirmOpen;
+  const isPortalSealedModalOpenRef = useRef(isPortalSealedModalOpen);
+  isPortalSealedModalOpenRef.current = isPortalSealedModalOpen;
+  const magicWellPromptRef = useRef(magicWellPrompt);
+  magicWellPromptRef.current = magicWellPrompt;
   const isDeathMinimizedRef = useRef(isDeathMinimized);
   isDeathMinimizedRef.current = isDeathMinimized;
   const phoenixPickerSlotRef = useRef(phoenixPickerSlot);
@@ -1051,7 +1142,9 @@ export function useCoopGameBridge({
         isCombatAnimatingRef.current ||
         isTutorialOpenRef.current ||
         isLevelUpModalOpenRef.current ||
-        isExitConfirmOpenRef.current
+        isExitConfirmOpenRef.current ||
+        isPortalSealedModalOpenRef.current ||
+        magicWellPromptRef.current !== null
       ) {
         return;
       }
@@ -1107,7 +1200,7 @@ export function useCoopGameBridge({
 
       const canPredictVisually =
         tile.visibility === 'revealed' &&
-        tile.category !== 'EXIT' &&
+        tile.category === 'EMPTY' &&
         !isTileLivingMonster(tile) &&
         !isTileActiveTrap(tile) &&
         !occupiedByLivingAlly &&
@@ -1160,6 +1253,8 @@ export function useCoopGameBridge({
         isTutorialOpenRef.current ||
         isLevelUpModalOpenRef.current ||
         isExitConfirmOpenRef.current ||
+        isPortalSealedModalOpenRef.current ||
+        magicWellPromptRef.current !== null ||
         phoenixPickerSlotRef.current !== null
       ) {
         return;
@@ -1198,6 +1293,8 @@ export function useCoopGameBridge({
         isTutorialOpenRef.current ||
         isLevelUpModalOpenRef.current ||
         isExitConfirmOpenRef.current ||
+        isPortalSealedModalOpenRef.current ||
+        magicWellPromptRef.current !== null ||
         phoenixPickerSlotRef.current !== null
       ) {
         return;
@@ -1262,6 +1359,23 @@ export function useCoopGameBridge({
 
   const handleCancelExit = useCallback(() => {
     setIsExitConfirmOpen(false);
+  }, []);
+
+  const handleClosePortalSealed = useCallback(() => {
+    setIsPortalSealedModalOpen(false);
+  }, []);
+
+  const handleDrinkMagicWell = useCallback(() => {
+    const prompt = magicWellPrompt;
+    setMagicWellPrompt(null);
+    setArmedAction(null);
+    clearInputQueue();
+    if (!prompt) return;
+    mp.sendDrinkMagicWell(prompt.coord);
+  }, [clearInputQueue, magicWellPrompt, mp]);
+
+  const handleLeaveMagicWell = useCallback(() => {
+    setMagicWellPrompt(null);
   }, []);
 
   const handleCancelArmedAction = useCallback(() => {
@@ -1653,6 +1767,8 @@ export function useCoopGameBridge({
         isTutorialOpenRef.current ||
         isLevelUpModalOpenRef.current ||
         isExitConfirmOpenRef.current ||
+        isPortalSealedModalOpenRef.current ||
+        magicWellPromptRef.current !== null ||
         phoenixPickerSlotRef.current !== null ||
         performance.now() < rollbackLockUntilRef.current
       ) {
@@ -1738,9 +1854,15 @@ export function useCoopGameBridge({
       if (isTutorialOpenRef.current) return;
 
       if (event.key === 'Escape') {
-        if (isExitConfirmOpenRef.current) {
+        if (
+          isExitConfirmOpenRef.current ||
+          isPortalSealedModalOpenRef.current ||
+          magicWellPromptRef.current !== null
+        ) {
           event.preventDefault();
           setIsExitConfirmOpen(false);
+          setIsPortalSealedModalOpen(false);
+          setMagicWellPrompt(null);
           return;
         }
         if (phoenixPickerSlotRef.current !== null) {
@@ -1765,7 +1887,13 @@ export function useCoopGameBridge({
         return;
       }
 
-      if (isExitConfirmOpenRef.current) return;
+      if (
+        isExitConfirmOpenRef.current ||
+        isPortalSealedModalOpenRef.current ||
+        magicWellPromptRef.current !== null
+      ) {
+        return;
+      }
 
       // Campfire hotkeys (1-3 select, Enter confirms) are handled by FloorOverlay
       if (curr.status === 'floor_cleared' && !curr.hero.campfirePicked) {
@@ -1921,6 +2049,8 @@ export function useCoopGameBridge({
     feedbacks,
     toasts,
     isExitConfirmOpen,
+    isPortalSealedModalOpen,
+    magicWellPrompt,
     openLevelUpModal,
     closeLevelUpModal,
     minimizeDeathOverlay,
@@ -1942,5 +2072,8 @@ export function useCoopGameBridge({
     handleChooseCampfire,
     handleConfirmExit,
     handleCancelExit,
+    handleClosePortalSealed,
+    handleDrinkMagicWell,
+    handleLeaveMagicWell,
   };
 }

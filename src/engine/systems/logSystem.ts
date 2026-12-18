@@ -139,9 +139,13 @@ export function appendEventsToLog(
             const label =
               event.revealedCategory === 'EXIT'
                 ? 'el portal de Salida (EXIT)'
-                : event.revealedCategory === 'POWERUP'
-                  ? 'un botín seguro'
-                  : 'una casilla segura';
+                : event.revealedCategory === 'MAGIC_WELL'
+                  ? 'un Pozo Mágico'
+                  : event.revealedCategory === 'SPECIAL'
+                    ? 'un mecanismo arcano (Azul)'
+                    : event.revealedCategory === 'POWERUP'
+                      ? 'un botín seguro'
+                      : 'una casilla segura';
             added.push(
               makeEntry(
                 idCounter++,
@@ -440,6 +444,82 @@ export function appendEventsToLog(
             ctx,
             'loot',
             `Hoguera: ${event.supplyName} (${event.detail}).`,
+          ),
+        );
+        break;
+      }
+
+      case 'portal_sealed_blocked': {
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'perception',
+            'Portal sellado: encuentra la Llave Ritual (canal Azul) en este piso para abrirlo.',
+          ),
+        );
+        break;
+      }
+
+      case 'portal_key_collected': {
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'loot',
+            `🗝️ ${event.heroName} recogió ${event.keyName}: ¡el portal de salida se ha desbloqueado!`,
+          ),
+        );
+        break;
+      }
+
+      case 'portal_revealed': {
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'perception',
+            `🧭 ${event.heroName} activó ${event.revealerName}: ¡la ubicación del portal EXIT ha sido revelada!`,
+          ),
+        );
+        break;
+      }
+
+      case 'secret_passage_opened': {
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'perception',
+            `🔓 ${event.heroName} activó un Interruptor Secreto: ¡un pasaje oculto se abrió en la pared!`,
+          ),
+        );
+        break;
+      }
+
+      case 'magic_well_drunk': {
+        const parts: string[] = [];
+        if (event.hpRestored > 0) parts.push(`+${event.hpRestored} HP`);
+        if (event.manaRestored > 0) parts.push(`+${event.manaRestored} MP`);
+        const gained = parts.length > 0 ? parts.join(' y ') : 'ya estabas al máximo';
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'loot',
+            `⛲ ${event.heroName} bebió del Pozo Mágico (${gained}). El pozo se ha secado.`,
+          ),
+        );
+        break;
+      }
+
+      case 'permanent_scroll_collected': {
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'loot',
+            `📜 ${event.heroName} leyó ${event.scrollName} (${event.shortTag}).`,
           ),
         );
         break;

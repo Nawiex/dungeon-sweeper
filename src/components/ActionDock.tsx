@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
-import { getJobAbility, getJobDefinition, isAbilityUnlocked } from '../engine';
+import { JOB_BALANCE, getJobAbility, getJobDefinition, isAbilityUnlocked } from '../engine';
 import type { AbilityId, HeroState } from '../engine';
 import { GameTooltip } from './GameTooltip';
 
@@ -232,9 +232,9 @@ export function AbilityIcon({
  * Hito 8B/8C Unified Radial "Patita de Gato" Action Cluster for BOTH PC and Mobile:
  * - Big Central Pad: Runa de Exploración (1 MP, [DER] in PC, default tap mode in Touch)
  * - Left Satellite: Disable Device / Ganzúas ([IZQ] in PC)
- * - Top-Left Satellite: Habilidad 1 / Nv 3 ([Q] in PC)
- * - Top-Right Satellite: Ultimate / Nv 10 ([E] in PC)
- * - Discrete Side Emblem: Pasiva / Nv 7 (with full GameTooltip / touch popover)
+ * - Top-Left Satellite: Habilidad 1 / Nv 2 ([Q] in PC)
+ * - Top-Right Satellite: Ultimate / Nv 7 ([E] in PC)
+ * - Discrete Side Emblem: Pasiva / Nv 4 (with full GameTooltip / touch popover)
  * - Hito 8C: Celebratory "¡NUEVO!" glow on newly unlocked skills + Mobile Contextual Targeting
  *   Banner (with Cancelar) + 350ms Long-Press inspection without triggering skills.
  */
@@ -258,7 +258,7 @@ export function ActionDock({
 
   const showKeyHints = !isTouchMode;
 
-  // Track newly unlocked abilities (Levels 3, 7, 10) for radiant "¡NUEVO!" HUD celebration
+  // Track newly unlocked abilities (Levels 2, 4, 7 — read dynamically from JOB_BALANCE) for radiant "¡NUEVO!" HUD celebration
   const [newlyUnlockedIds, setNewlyUnlockedIds] = useState<Set<AbilityId>>(() => new Set());
   const prevHeroSnapRef = useRef<{ id: string; job: HeroState['job']; level: number }>({
     id: hero.id,
@@ -308,7 +308,7 @@ export function ActionDock({
     }
   }, [armedAction, dismissNewBadge]);
 
-  // Mobile Touch Mode: Popover for locked skills, Passive Nv 7, and 350ms Long-Press inspection
+  // Mobile Touch Mode: Popover for locked skills, Passive Nv 4, and 350ms Long-Press inspection
   const [touchInspectCard, setTouchInspectCard] = useState<TouchInspectCard | null>(null);
   const clusterRef = useRef<HTMLElement | null>(null);
   const inspectPopoverRef = useRef<HTMLDivElement | null>(null);
@@ -459,7 +459,7 @@ export function ActionDock({
   const passiveInspectCard: TouchInspectCard = {
     id: passive.id,
     title: passive.name,
-    categoryLabel: 'PASIVA NV 7',
+    categoryLabel: `PASIVA NV ${passive.unlockLevel}`,
     badge: passiveUnlocked ? 'Activa' : `Nv ${passive.unlockLevel}`,
     description: passive.description,
     status: passiveUnlocked
@@ -528,7 +528,10 @@ export function ActionDock({
           costBadge: `${ab.manaCost} MP`,
           effect: ab.description,
           instruction: 'Toca una casilla resaltada',
-          tone: ab.unlockLevel >= 10 ? ('gold' as const) : ('cyan' as const),
+          tone:
+            ab.unlockLevel >= JOB_BALANCE.abilityUnlockLevels.tier3
+              ? ('gold' as const)
+              : ('cyan' as const),
         };
       }
     }
@@ -732,7 +735,7 @@ export function ActionDock({
           </GameTooltip>
         </div>
 
-        {/* 3. TOP-LEFT ARC SATELLITE: Habilidad 1 (Nv 3 · [Q] in PC) */}
+        {/* 3. TOP-LEFT ARC SATELLITE: Habilidad 1 (Nv 2 · [Q] in PC) */}
         <div className="paw-slot is-sat-ab1">
           <GameTooltip
             title={`${ability1.name} [Q]`}
@@ -794,7 +797,7 @@ export function ActionDock({
           </GameTooltip>
         </div>
 
-        {/* 4. TOP-RIGHT ARC SATELLITE: Ultimate (Nv 10 · [E] in PC, highest to avoid accidental taps) */}
+        {/* 4. TOP-RIGHT ARC SATELLITE: Ultimate (Nv 7 · [E] in PC, highest to avoid accidental taps) */}
         <div className="paw-slot is-sat-ult">
           <GameTooltip
             title={`${ultimate.name} [E]`}
@@ -864,7 +867,7 @@ export function ActionDock({
           </GameTooltip>
         </div>
 
-        {/* 5. DISCRETE PASSIVE EMBLEM (NV 7): Always visible next to the arc with tooltip & touch popover */}
+        {/* 5. DISCRETE PASSIVE EMBLEM (NV 4): Always visible next to the arc with tooltip & touch popover */}
         <div className="paw-slot is-passive-emblem">
           <GameTooltip
             title={passive.name}

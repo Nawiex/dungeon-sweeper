@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useState } from 'react';
+import { JOB_BALANCE } from '../engine';
 
 interface TutorialModalProps {
   onClose: () => void;
@@ -133,15 +134,15 @@ function RadarColorDiagram() {
           <span className="tut-mix-heading">COLORES PRIMARIOS</span>
           <div className="tut-mix-row">
             <span className="tut-pill is-red">ROJO</span>
-            <span>Peligro (Trampa o Monstruo)</span>
-          </div>
-          <div className="tut-mix-row">
-            <span className="tut-pill is-blue">AZUL</span>
-            <span>Portal de Salida (EXIT)</span>
+            <span>Peligro (monstruos y trampas)</span>
           </div>
           <div className="tut-mix-row">
             <span className="tut-pill is-yellow">AMARILLO</span>
-            <span>Botín / Ítem / Ganzúas</span>
+            <span>Recursos (ítems, power-ups y Pozos Mágicos)</span>
+          </div>
+          <div className="tut-mix-row">
+            <span className="tut-pill is-blue">AZUL</span>
+            <span>Progreso y Secretos (Portal EXIT, Llaves e Interruptores)</span>
           </div>
         </div>
 
@@ -267,6 +268,8 @@ function CombatPerceptionDiagram() {
 
 /** Slide 5: Jobs, Unlock Levels & Mana Economy. */
 function JobsPowersDiagram() {
+  const { tier1, tier2, tier3 } = JOB_BALANCE.abilityUnlockLevels;
+
   return (
     <div className="tut-jobs-layout">
       <div className="tut-job-chips-4">
@@ -290,27 +293,28 @@ function JobsPowersDiagram() {
 
       <div className="tut-timeline">
         <div className="tut-tl-node">
-          <span className="tut-tl-lvl">NV 3</span>
+          <span className="tut-tl-lvl">NV {tier1}</span>
           <strong>Poder Básico</strong>
           <small>Activo · 1 MP</small>
         </div>
         <div className="tut-tl-line" />
         <div className="tut-tl-node is-passive">
-          <span className="tut-tl-lvl">NV 7</span>
+          <span className="tut-tl-lvl">NV {tier2}</span>
           <strong>Pasiva de Clase</strong>
           <small>Siempre activa</small>
         </div>
         <div className="tut-tl-line" />
         <div className="tut-tl-node is-ult">
-          <span className="tut-tl-lvl">NV 10</span>
+          <span className="tut-tl-lvl">NV {tier3}</span>
           <strong>Ultimate</strong>
           <small>Activo · 2 MP</small>
         </div>
       </div>
 
       <div className="tut-mana-callout">
-        <strong>Economía de Maná:</strong> El Maná solo se recarga al <strong>subir de nivel</strong> o usando{' '}
-        <strong>Pociones de Maná</strong> (y el Mago Nv 7 recupera +1 MP al cambiar de piso).
+        <strong>Economía de Maná:</strong> El Maná solo se recarga al <strong>subir de nivel</strong>, en la{' '}
+        <strong>Hoguera (+2 HP / +2 MP)</strong> o usando <strong>Pociones de Maná</strong> (y el Mago Nv {tier2}{' '}
+        recupera +1 MP al cambiar de piso).
       </div>
     </div>
   );
@@ -353,8 +357,7 @@ const SLIDES: TutorialSlide[] = [
     id: 'jobs',
     tag: '5 / 5 · PROGRESIÓN',
     title: '4 Clases y Poderes por Nivel',
-    summary:
-      'Al subir de nivel eliges +1 directo a POWER, PERCEPCIÓN, HP o MANÁ, y desbloqueas las habilidades exclusivas de tu clase en los niveles 3, 7 y 10.',
+    summary: `Al subir de nivel eliges +1 directo a POWER, PERCEPCIÓN, HP o MANÁ, y desbloqueas las habilidades exclusivas de tu clase en los niveles ${JOB_BALANCE.abilityUnlockLevels.tier1}, ${JOB_BALANCE.abilityUnlockLevels.tier2} y ${JOB_BALANCE.abilityUnlockLevels.tier3}.`,
     renderVisual: () => <JobsPowersDiagram />,
   },
 ];

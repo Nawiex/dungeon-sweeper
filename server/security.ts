@@ -225,9 +225,21 @@ export function sanitizeStateForPlayer(gameState: GameState, playerId: string): 
 
   const sanitizedGrid: Tile[][] = projected.grid.map((row) =>
     row.map((tile): Tile => {
+      // Hito 9A Anti-MapHack: NEVER leak `secretAnnex` metadata on unopened VOID walls!
       if (tile.category === 'VOID') {
         return {
-          ...tile,
+          id: tile.id,
+          row: tile.row,
+          col: tile.col,
+          category: 'VOID',
+          visibility: 'hidden',
+          sealed: false,
+          disarmed: false,
+          destroyed: false,
+          collected: false,
+          radarScanned: false,
+          runeVariant: tile.runeVariant,
+          crackVariant: tile.crackVariant,
           signals: { ...EMPTY_SIGNAL },
         };
       }
@@ -254,7 +266,7 @@ export function sanitizeStateForPlayer(gameState: GameState, playerId: string): 
           };
         }
 
-        // 1b. Unrevealed & unscanned hidden tile: strip category secret, trap, monster, powerup, droppedItem & signals!
+        // 1b. Unrevealed & unscanned hidden tile: strip category secret, trap, monster, powerup, magicWell, specialFeature, portalHidden, droppedItem & signals!
         return {
           id: tile.id,
           row: tile.row,
@@ -272,6 +284,18 @@ export function sanitizeStateForPlayer(gameState: GameState, playerId: string): 
         };
       }
 
+      // 1c. Hito 9A Anti-MapHack: Revealed tile that actually contains an unrevealed hidden EXIT portal
+      // MUST appear as plain EMPTY floor over WebSocket until the Brújula Arcana reveals it!
+      if (tile.category === 'EXIT' && tile.portalHidden) {
+        return {
+          ...tile,
+          category: 'EMPTY',
+          portalHidden: undefined,
+          secretAnnex: undefined,
+          signals: { ...tile.signals },
+        };
+      }
+
       // 2. Revealed tile with a Shadow Monster: strip true power, stealth, name, tier & abilities!
       if (
         tile.category === 'DANGER' &&
@@ -282,24 +306,30 @@ export function sanitizeStateForPlayer(gameState: GameState, playerId: string): 
       ) {
         return {
           ...tile,
+          secretAnnex: undefined,
           monster: sanitizeShadowMonster(),
           signals: { ...tile.signals },
         };
       }
 
-      // 3. Fully revealed tile (safe, exit, powerup, disarmed trap, or fully detected monster)
+      // 3. Fully revealed tile (safe, visible exit, powerup, magic well, special feature, disarmed trap, or fully detected monster)
       return {
         ...tile,
+        secretAnnex: undefined,
         monster: tile.monster ? { ...tile.monster, abilities: [...tile.monster.abilities] } : undefined,
         powerup: tile.powerup ? { ...tile.powerup } : undefined,
+        magicWell: tile.magicWell ? { ...tile.magicWell } : undefined,
+        specialFeature: tile.specialFeature ? { ...tile.specialFeature } : undefined,
         signals: { ...tile.signals },
       };
     }),
   );
 
-  // Hide exitCoord until the EXIT tile has actually been revealed!
+  // Hide exitCoord until the EXIT tile is revealed AND no longer hidden by `hiddenPortal`!
   const exitTile = projected.grid[projected.exitCoord.row]?.[projected.exitCoord.col];
-  const isExitRevealed = Boolean(exitTile && exitTile.visibility === 'revealed');
+  const isExitRevealed = Boolean(
+    exitTile && exitTile.visibility === 'revealed' && !exitTile.portalHidden,
+  );
 
   return {
     ...projected,

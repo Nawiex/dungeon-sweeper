@@ -7559,3 +7559,80 @@ body,
     font-size: 0.76rem !important;
   }
 }
+
+/* ==================== HITO 9A: MAGIC WELLS, COMPLEX FLOOR MECHANICS & MODALS ==================== */
+.hud-mechanic-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: rgba(12, 15, 39, 0.9);
+  border: 1.4px solid rgba(56, 228, 255, 0.5);
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.7rem;
+  font-weight: 800;
+  color: #a5f3fc;
+  white-space: nowrap;
+  box-shadow: 0 6px 16px rgba(4, 5, 22, 0.42);
+}
+
+.hud-mechanic-badge.is-sealed {
+  border-color: rgba(251, 191, 36, 0.65);
+  color: #fef08a;
+  background: rgba(58, 30, 12, 0.88);
+}
+
+.hud-mechanic-badge.is-hidden {
+  border-color: rgba(56, 228, 255, 0.65);
+  color: #bae6fd;
+  background: rgba(12, 42, 74, 0.9);
+}
+
+.hud-mechanic-badge.is-secret {
+  border-color: rgba(44, 234, 163, 0.65);
+  color: #a7f3d0;
+  background: rgba(10, 52, 44, 0.88);
+}
+
+.exit-confirm-modal.is-portal-sealed {
+  border-color: rgba(251, 191, 36, 0.72);
+  box-shadow:
+    0 0 34px rgba(251, 191, 36, 0.2),
+    0 24px 60px rgba(3, 4, 18, 0.78);
+}
+
+.exit-confirm-modal.is-magic-well {
+  border-color: rgba(253, 224, 71, 0.75);
+  box-shadow:
+    0 0 36px rgba(253, 224, 71, 0.22),
+    0 24px 60px rgba(3, 4, 18, 0.78);
+}
+
+.overlay-kicker.is-sealed {
+  color: #fde047;
+}
+
+.overlay-kicker.is-gold {
+  color: #fef08a;
+}
+
+.exit-confirm-actions.is-single {
+  grid-template-columns: 1fr;
+}
+
+.primary-cta.is-well {
+  background: linear-gradient(135deg, #f59e0b 0%, #eab308 45%, #38e4ff 100%);
+  color: #0d1230;
+  font-weight: 900;
+}
+
+@media (max-height: 520px) {
+  .hud-mechanic-badge {
+    height: 24px;
+    padding: 0 7px;
+    font-size: 0.62rem;
+    gap: 4px;
+  }
+}

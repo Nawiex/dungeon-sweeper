@@ -6,6 +6,7 @@ import {
   coopChooseLevelUp,
   coopConfirmExitPortal,
   coopDisableDevice,
+  coopDrinkMagicWell,
   coopDropInventorySlot,
   coopMovePlayer,
   coopRemovePlayer,
@@ -759,6 +760,12 @@ export class RoomManager {
   public gameConfirmExit(roomId: string, sessionId: string): boolean {
     return this.mutateGame(roomId, sessionId, (state) =>
       coopConfirmExitPortal(state, sessionId),
+    );
+  }
+
+  public gameDrinkMagicWell(roomId: string, sessionId: string, coord: Coord): boolean {
+    return this.mutateGame(roomId, sessionId, (state) =>
+      coopDrinkMagicWell(state, sessionId, coord),
     );
   }
 

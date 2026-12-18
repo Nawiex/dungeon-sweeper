@@ -166,6 +166,12 @@ export interface ClientToServerEvents {
     roomId: string;
     sessionId: string;
   }) => void;
+  /** Hito 9A: Confirms drinking from an active Magic Well the player is standing on. */
+  'game:drink_magic_well': (payload: {
+    roomId: string;
+    sessionId: string;
+    coord: Coord;
+  }) => void;
   'game:return_to_lobby': (
     payload: { roomId: string; sessionId: string },
     ack?: (res: AckResult<RoomState>) => void,

@@ -68,6 +68,8 @@ interface DungeonBoard2DProps {
   isLogOpen?: boolean;
   lowPerfMode?: boolean;
   isExitConfirmOpen?: boolean;
+  isPortalSealedModalOpen?: boolean;
+  magicWellPrompt?: { coord: Coord; hp: number; mana: number } | null;
   suppressModals?: boolean;
   onTileLeftClick: (coord: Coord) => void;
   onTileRightClick: (coord: Coord) => void;
@@ -77,6 +79,9 @@ interface DungeonBoard2DProps {
   onChooseCampfire: (supplyId: CampfireSupplyId) => void;
   onConfirmExit?: () => void;
   onCancelExit?: () => void;
+  onClosePortalSealed?: () => void;
+  onDrinkMagicWell?: () => void;
+  onLeaveMagicWell?: () => void;
   onMinimizeDeath?: () => void;
   onRestoreDeath?: () => void;
   onRestartRun: () => void;
@@ -175,6 +180,8 @@ export function DungeonBoard2D({
   isLogOpen = false,
   lowPerfMode = false,
   isExitConfirmOpen = false,
+  isPortalSealedModalOpen = false,
+  magicWellPrompt = null,
   suppressModals = false,
   onTileLeftClick,
   onTileRightClick,
@@ -184,6 +191,9 @@ export function DungeonBoard2D({
   onChooseCampfire,
   onConfirmExit,
   onCancelExit,
+  onClosePortalSealed,
+  onDrinkMagicWell,
+  onLeaveMagicWell,
   onMinimizeDeath,
   onRestoreDeath,
   onRestartRun,
@@ -620,6 +630,7 @@ export function DungeonBoard2D({
                   hasMana={state.hero.mana > 0}
                   isHovered={hoveredTileId === tile.id}
                   isSealedBlocked={sealedBlockedTileId === tile.id}
+                  portalSealed={state.floorMechanics.portalSealed}
                   lowPerfMode={lowPerfMode}
                   onHoverStart={handleTileHoverStart}
                   onHoverEnd={handleTileHoverEnd}
@@ -1238,9 +1249,112 @@ export function DungeonBoard2D({
             </AnimatePresence>
 
             <AnimatePresence>
+              {isPortalSealedModalOpen &&
+                state.status === 'playing' &&
+                !state.hero.isGhost &&
+                onClosePortalSealed && (
+                  <motion.div
+                    className="overlay-backdrop"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.18 }}
+                    onClick={onClosePortalSealed}
+                  >
+                    <motion.div
+                      className="exit-confirm-modal is-portal-sealed"
+                      role="dialog"
+                      aria-modal="true"
+                      aria-label="Portal sellado"
+                      initial={{ scale: 0.9, y: 14, opacity: 0 }}
+                      animate={{ scale: 1, y: 0, opacity: 1 }}
+                      exit={{ scale: 0.94, opacity: 0 }}
+                      transition={{ type: 'spring', stiffness: 380, damping: 26 }}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div className="overlay-kicker is-sealed">🔒 PORTAL SELLADO</div>
+                      <h2 className="exit-confirm-title">
+                        Portal sellado: encuentra la Llave / Componente Ritual en este piso
+                      </h2>
+                      <p className="exit-confirm-sub">
+                        Sigue las pistas <strong>Azules</strong> del radar para localizar la Llave Ritual
+                        y desbloquear el descenso al siguiente nivel.
+                      </p>
+                      <div className="exit-confirm-actions is-single">
+                        <button
+                          type="button"
+                          className="menu-secondary-btn exit-stay-btn"
+                          onClick={onClosePortalSealed}
+                        >
+                          Seguir explorando
+                        </button>
+                      </div>
+                    </motion.div>
+                  </motion.div>
+                )}
+            </AnimatePresence>
+
+            <AnimatePresence>
+              {magicWellPrompt &&
+                state.status === 'playing' &&
+                !state.hero.isGhost &&
+                onDrinkMagicWell &&
+                onLeaveMagicWell && (
+                  <motion.div
+                    className="overlay-backdrop"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.18 }}
+                    onClick={onLeaveMagicWell}
+                  >
+                    <motion.div
+                      className="exit-confirm-modal is-magic-well"
+                      role="dialog"
+                      aria-modal="true"
+                      aria-label="Confirmar Pozo Mágico"
+                      initial={{ scale: 0.9, y: 14, opacity: 0 }}
+                      animate={{ scale: 1, y: 0, opacity: 1 }}
+                      exit={{ scale: 0.94, opacity: 0 }}
+                      transition={{ type: 'spring', stiffness: 380, damping: 26 }}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div className="overlay-kicker is-gold">⛲ POZO MÁGICO · RECURSO RARO</div>
+                      <h2 className="exit-confirm-title">
+                        Pozo Mágico — Recupera +{magicWellPrompt.hp} HP y +{magicWellPrompt.mana} MP. ¿Beber del pozo?
+                      </h2>
+                      <p className="exit-confirm-sub">
+                        {isMultiplayer
+                          ? 'Beber seca el pozo para todo el equipo. Puedes dejarlo intacto para un aliado herido o volver más tarde.'
+                          : 'Beber consume el pozo permanentemente. Si estás lleno, puedes dejarlo intacto para volver más tarde.'}
+                      </p>
+                      <div className="exit-confirm-actions">
+                        <button
+                          type="button"
+                          className="menu-secondary-btn exit-stay-btn"
+                          onClick={onLeaveMagicWell}
+                        >
+                          Dejarlo
+                        </button>
+                        <button
+                          type="button"
+                          className="primary-cta is-well exit-go-btn"
+                          onClick={onDrinkMagicWell}
+                        >
+                          Beber (+{magicWellPrompt.hp} HP / +{magicWellPrompt.mana} MP)
+                        </button>
+                      </div>
+                    </motion.div>
+                  </motion.div>
+                )}
+            </AnimatePresence>
+
+            <AnimatePresence>
               {state.status !== 'starting_supply' &&
                 state.status !== 'floor_cleared' &&
                 !isExitConfirmOpen &&
+                !isPortalSealedModalOpen &&
+                !magicWellPrompt &&
                 !combatSequence &&
                 state.status === 'playing' &&
                 isLevelUpModalOpen &&

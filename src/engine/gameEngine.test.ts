@@ -26,6 +26,7 @@ import {
   coopChooseCampfireSupply,
   coopChooseLevelUp,
   coopConfirmExitPortal,
+  coopDrinkMagicWell,
   coopDropInventorySlot,
   coopMovePlayer,
   coopRemovePlayer,
@@ -36,6 +37,7 @@ import {
   createMonsterInstance,
   createSeededRNG,
   disableDevice,
+  drinkMagicWell,
   dropInventorySlot,
   executeClericHeal,
   executePowerInfusion,
@@ -179,34 +181,50 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     expect(rogue.hero.xp).toBe(8); // (2 + floor 3) + Rogue Lv7 bonus 3 = 8 XP!
   });
 
-  it('enforces Mage Lv 3 Clarividencia (7x7 remote reveal + 3x3 perception) & Lv 10 Teleport (5x5)', () => {
+  it('enforces Mage Lv 2 Clarividencia (7x7 remote reveal + 3x3 perception), Lv 4 Sifón Arcano & Lv 7 Teleport (5x5)', () => {
     const mageDef = getJobDefinition('MAGE');
     expect(mageDef.abilities.map((a) => `${a.unlockLevel}:${a.id}`)).toEqual([
-      '3:mage_clairvoyance',
-      '7:arcane_siphon',
-      '10:mage_teleport',
+      '2:mage_clairvoyance',
+      '4:arcane_siphon',
+      '7:mage_teleport',
     ]);
 
     let state = createFloor({ floor: 1, seed: 314, job: 'MAGE' });
+    // Exact unlock progression: Lv 2 -> Clarividencia, Lv 4 -> Sifón Arcano, Lv 7 -> Teleport
+    const lv2 = grantXp({ ...state.hero, hp: 1, mana: 0 }, 9); // Lv 1 -> 2
+    expect(lv2.hero.level).toBe(2);
+    expect(lv2.unlockedAbilities.map((a) => a.id)).toEqual(['mage_clairvoyance']);
+
+    const lv4 = grantXp({ ...state.hero, hp: 1, mana: 0 }, 9 + 20 + 35); // Lv 1 -> 4
+    expect(lv4.hero.level).toBe(4);
+    expect(lv4.unlockedAbilities.map((a) => a.id)).toEqual([
+      'mage_clairvoyance',
+      'arcane_siphon',
+    ]);
+
+    const lv7 = grantXp(lv4.hero, 54 + 77 + 104); // Lv 4 -> 7
+    expect(lv7.hero.level).toBe(7);
+    expect(lv7.unlockedAbilities.map((a) => a.id)).toEqual(['mage_teleport']);
+
     const lv3 = grantXp({ ...state.hero, hp: 1, mana: 0 }, 9 + 20); // Lv 1 -> 2 -> 3
     expect(lv3.hero.level).toBe(3);
     expect(lv3.hero.mana).toBe(0); // Hito 6.2: no full refill on grantXp; fixed +2 HP / +2 MP on level claim
     expect(lv3.hero.pendingLevelUpLevels).toEqual([2, 3]);
     expect(lv3.unlockedAbilities.map((a) => a.id)).toEqual(['mage_clairvoyance']);
 
-    // Verify multi-level queue shifts exact levels & applies +2 HP / +2 MP once per claimed level
+    // Verify multi-level queue shifts exact levels & applies +2 HP / +2 MP (+1 stat bonus on HP/MP) once per claimed level
     let multi = { ...state, hero: lv3.hero };
-    expect(multi.hero.pendingLevelUpLevels[0]).toBe(2);
+    expect(multi.hero.pendingLevelUpLevels[0]).toBe(2); // Lv 2 unlock banner displays here!
     multi = chooseLevelUpUpgrade(multi, 'power');
     expect(multi.hero.hp).toBe(3); // 1 + 2 = 3 (capped at maxHp 3)
     expect(multi.hero.mana).toBe(2); // 0 + 2 = 2
-    expect(multi.hero.pendingLevelUpLevels[0]).toBe(3); // Lv 3 unlock banner displays here!
+    expect(multi.hero.pendingLevelUpLevels[0]).toBe(3);
     multi = chooseLevelUpUpgrade(multi, 'mana');
     expect(multi.hero.maxMana).toBe(5); // 4 + 1 = 5
     expect(multi.hero.mana).toBe(5); // Hito 8F: 2 + 2 base + 1 mana stat = 5 (capped at 5)
     expect(multi.hero.pendingLevelUpLevels).toEqual([]);
 
-    state = { ...state, hero: { ...multi.hero, level: 10, hp: 3, mana: 4, pendingLevelUps: 0 } };
+    state = { ...state, hero: { ...multi.hero, level: 7, hp: 3, mana: 4, pendingLevelUps: 0 } };
     const { row, col } = state.hero.position;
     const remoteSafe = { row: row - 3, col: col + 2 }; // Distance 3 inside 7x7!
     const monsterNextToRemote = { row: remoteSafe.row, col: remoteSafe.col + 1 };
@@ -344,6 +362,13 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     // Verify EXIT floor-clear XP (`floor * 3`) triggers Level-Up cleanly BEFORE Campfire choice!
     let lvUp = {
       ...floor2,
+      floorMechanics: {
+        ...floor2.floorMechanics,
+        portalSealed: false,
+        portalKeyCollected: true,
+        portalHidden: false,
+        portalRevealed: true,
+      },
       hero: {
         ...floor2.hero,
         level: 2,
@@ -355,6 +380,7 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     };
     const exitCoord = { row: lvUp.hero.position.row - 1, col: lvUp.hero.position.col };
     lvUp.grid[exitCoord.row][exitCoord.col].category = 'EXIT';
+    lvUp.grid[exitCoord.row][exitCoord.col].portalHidden = false;
     // Hito 8F: Stepping onto EXIT prompts confirmation first (stays playing until confirmExitPortal)
     lvUp = moveHeroByDelta(lvUp, -1, 0);
     expect(lvUp.status).toBe('playing');
@@ -418,20 +444,18 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     expect(sawTier5).toBe(true);
   });
 
-  it('enforces 2-Mana cost on all Lv 10 Ultimates and Warrior Stun expulsion (0 XP + radar recalculation)', () => {
+  it('enforces 2 / 4 / 7 Job unlock progression, 2-Mana cost on Lv 7 Ultimates, and Warrior Stun expulsion (0 XP + radar recalculation)', () => {
+    expect(JOB_BALANCE.abilityUnlockLevels).toEqual({ tier1: 2, tier2: 4, tier3: 7 });
     expect(JOB_BALANCE.ULTIMATE_MANA_COST).toBe(2);
     for (const jobId of ['WARRIOR', 'ROGUE', 'MAGE', 'CLERIC'] as const) {
-      const ult = getJobDefinition(jobId).abilities[2];
-      expect(ult.unlockLevel).toBe(10);
+      const [ab1, passive, ult] = getJobDefinition(jobId).abilities;
+      expect(ab1.unlockLevel).toBe(2);
+      expect(passive.unlockLevel).toBe(4);
+      expect(ult.unlockLevel).toBe(7);
       expect(ult.manaCost).toBe(2);
     }
 
     let warrior = createFloor({ floor: 1, seed: 2026, job: 'WARRIOR' });
-    warrior = {
-      ...warrior,
-      hero: { ...warrior.hero, level: 10, mana: 1, xp: 0 },
-    };
-
     const { row, col } = warrior.hero.position;
     const adjMonster = { row, col: col + 1 };
     const titan = MONSTER_CATALOG.find((m) => m.id === 'eclipse_titan')!;
@@ -442,6 +466,22 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
       revealLevel: 'shadow',
     };
     warrior.grid[adjMonster.row][adjMonster.col].visibility = 'revealed';
+
+    // Ultimate blocked at Lv 6 (unlocks at Lv 7)
+    const lv6Blocked = activateJobAbility(
+      { ...warrior, hero: { ...warrior.hero, level: 6, mana: 3, xp: 0 } },
+      'warrior_stun',
+      adjMonster,
+    );
+    expect(lv6Blocked.events[0]).toMatchObject({
+      type: 'ability_blocked',
+      reason: 'locked',
+    });
+
+    warrior = {
+      ...warrior,
+      hero: { ...warrior.hero, level: 7, mana: 1, xp: 0 },
+    };
 
     // Recompute initial danger count on hero's tile
     const targets = getWarriorStunTargets(warrior);
@@ -1277,5 +1317,291 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     expect(floor2.floor).toBe(2);
     expect(floor2.hero.hp).toBe(3); // 1 + 2 = 3
     expect(floor2.hero.mana).toBe(3); // 1 + 2 = 3
+  });
+
+  it('Hito 9A: Magic Well emits Yellow radar, supports Leave vs Drink (SP & MP), and removes Yellow signal once dry', () => {
+    let sp = createFloor({
+      floor: 2,
+      seed: 9101,
+      job: 'MAGE',
+      floorConfig: {
+        modifiers: {
+          magicWell: true,
+          magicWellHeal: { hp: 3, mana: 3 },
+          sealedPortal: false,
+          hiddenPortal: false,
+          secretSwitch: false,
+        },
+      },
+    });
+
+    const wellTile = sp.grid.flat().find((t) => t.category === 'MAGIC_WELL')!;
+    expect(wellTile).toBeDefined();
+    expect(wellTile.magicWell).toEqual({ hp: 3, mana: 3, used: false });
+
+    // Pick an adjacent walkable tile next to the Magic Well to observe Yellow radar count
+    const adjToWell = sp.grid
+      .flat()
+      .find(
+        (t) =>
+          t.category !== 'VOID' &&
+          Math.abs(t.row - wellTile.row) + Math.abs(t.col - wellTile.col) === 1,
+      )!;
+    expect(adjToWell).toBeDefined();
+    const yellowBefore = adjToWell.signals.powerup;
+    expect(yellowBefore).toBeGreaterThanOrEqual(1);
+
+    // Move hero onto the Magic Well (injure HP & MP first)
+    sp = {
+      ...sp,
+      hero: {
+        ...sp.hero,
+        position: { row: adjToWell.row, col: adjToWell.col },
+        hp: 1,
+        maxHp: 4,
+        mana: 1,
+        maxMana: 4,
+      },
+    };
+    sp.grid[adjToWell.row][adjToWell.col].visibility = 'revealed';
+
+    const dRow = wellTile.row - adjToWell.row;
+    const dCol = wellTile.col - adjToWell.col;
+    sp = moveHeroByDelta(sp, dRow, dCol);
+
+    // Stepping on Magic Well emits `magic_well_arrived` WITHOUT auto-consuming ("Dejarlo" leaves well intact!)
+    expect(sp.events.some((e) => e.type === 'magic_well_arrived')).toBe(true);
+    expect(sp.grid[wellTile.row][wellTile.col].magicWell?.used).toBe(false);
+    expect(sp.hero.hp).toBe(1);
+    expect(sp.hero.mana).toBe(1);
+    expect(sp.grid[adjToWell.row][adjToWell.col].signals.powerup).toBe(yellowBefore);
+
+    // Explicit "Beber" restores +3 HP / +3 MP capped at max, dries well, and drops Yellow count by 1!
+    sp = drinkMagicWell(sp, { row: wellTile.row, col: wellTile.col });
+    expect(sp.hero.hp).toBe(4);
+    expect(sp.hero.mana).toBe(4);
+    expect(sp.grid[wellTile.row][wellTile.col].magicWell?.used).toBe(true);
+    expect(sp.grid[adjToWell.row][adjToWell.col].signals.powerup).toBe(yellowBefore - 1);
+    expect(sp.events.some((e) => e.type === 'magic_well_drunk')).toBe(true);
+
+    // Cooperative sync: P1 drinks -> P2 sees well dried & Yellow count reduced
+    let mp = createCoopFloor(
+      2,
+      [
+        { id: 'p1', name: 'Arion', job: 'WARRIOR' },
+        { id: 'p2', name: 'Lyra', job: 'MAGE' },
+      ],
+      9102,
+      undefined,
+      { modifiers: { magicWell: true, magicWellHeal: { hp: 2, mana: 2 }, sealedPortal: false, hiddenPortal: false, secretSwitch: false } },
+    );
+    const mpWell = mp.grid.flat().find((t) => t.category === 'MAGIC_WELL')!;
+    const mpAdj = mp.grid
+      .flat()
+      .find(
+        (t) =>
+          t.category !== 'VOID' &&
+          Math.abs(t.row - mpWell.row) + Math.abs(t.col - mpWell.col) === 1,
+      )!;
+    const mpYellowBefore = mpAdj.signals.powerup;
+    mp = {
+      ...mp,
+      party: mp.party.map((m) =>
+        m.id === 'p1'
+          ? { ...m, position: { row: mpAdj.row, col: mpAdj.col }, hp: 1, maxHp: 3, mana: 1, maxMana: 3 }
+          : m,
+      ),
+    };
+    mp = coopMovePlayer(mp, 'p1', mpWell.row - mpAdj.row, mpWell.col - mpAdj.col);
+    expect(mp.events.some((e) => e.type === 'magic_well_arrived')).toBe(true);
+    expect(mp.grid[mpWell.row][mpWell.col].magicWell?.used).toBe(false);
+
+    mp = coopDrinkMagicWell(mp, 'p1', { row: mpWell.row, col: mpWell.col });
+    expect(mp.party.find((m) => m.id === 'p1')?.hp).toBe(3);
+    expect(mp.party.find((m) => m.id === 'p1')?.mana).toBe(3);
+    expect(mp.grid[mpWell.row][mpWell.col].magicWell?.used).toBe(true);
+    expect(mp.grid[mpAdj.row][mpAdj.col].signals.powerup).toBe(mpYellowBefore - 1);
+  });
+
+  it('Hito 9A: Sealed Portal blocks descent until Blue-channel Portal Key is collected (SP & MP)', () => {
+    let sp = createFloor({
+      floor: 2,
+      seed: 9201,
+      job: 'WARRIOR',
+      floorConfig: {
+        modifiers: { sealedPortal: true, hiddenPortal: false, secretSwitch: false, magicWell: false },
+      },
+    });
+
+    expect(sp.floorMechanics.portalSealed).toBe(true);
+    const keyTile = sp.grid
+      .flat()
+      .find((t) => t.category === 'SPECIAL' && t.specialFeature?.kind === 'portal_key')!;
+    expect(keyTile).toBeDefined();
+
+    // Key tile emits BLUE signal (`signals.exit`) on adjacent tiles
+    const adjToKey = sp.grid
+      .flat()
+      .find(
+        (t) =>
+          t.category !== 'VOID' &&
+          Math.abs(t.row - keyTile.row) + Math.abs(t.col - keyTile.col) === 1,
+      )!;
+    const keyBlueBefore = adjToKey.signals.exit;
+    expect(keyBlueBefore).toBeGreaterThanOrEqual(1);
+
+    // Step onto sealed EXIT -> emits `portal_sealed_blocked` and refuses `confirmExitPortal`!
+    const adjToExit = sp.grid
+      .flat()
+      .find(
+        (t) =>
+          t.category !== 'VOID' &&
+          Math.abs(t.row - sp.exitCoord.row) + Math.abs(t.col - sp.exitCoord.col) === 1,
+      )!;
+    sp = { ...sp, hero: { ...sp.hero, position: { row: adjToExit.row, col: adjToExit.col } } };
+    sp = moveHeroByDelta(sp, sp.exitCoord.row - adjToExit.row, sp.exitCoord.col - adjToExit.col);
+    expect(sp.events.some((e) => e.type === 'portal_sealed_blocked')).toBe(true);
+    expect(confirmExitPortal(sp).status).toBe('playing');
+
+    // Collect Portal Key -> unlocks portal & removes Key's Blue signal!
+    sp = { ...sp, hero: { ...sp.hero, position: { row: adjToKey.row, col: adjToKey.col } } };
+    sp = moveHeroByDelta(sp, keyTile.row - adjToKey.row, keyTile.col - adjToKey.col);
+    expect(sp.floorMechanics.portalSealed).toBe(false);
+    expect(sp.floorMechanics.portalKeyCollected).toBe(true);
+    expect(sp.events.some((e) => e.type === 'portal_key_collected')).toBe(true);
+    expect(sp.grid[adjToKey.row][adjToKey.col].signals.exit).toBe(keyBlueBefore - 1);
+
+    // Now stepping onto EXIT prompts descent and confirms cleanly!
+    sp = { ...sp, hero: { ...sp.hero, position: { row: adjToExit.row, col: adjToExit.col } } };
+    sp = moveHeroByDelta(sp, sp.exitCoord.row - adjToExit.row, sp.exitCoord.col - adjToExit.col);
+    expect(sp.events.some((e) => e.type === 'hero_arrived_exit')).toBe(true);
+    expect(confirmExitPortal(sp).status).toBe('floor_cleared');
+  });
+
+  it('Hito 9A: Hidden Portal stays invisible & inactive until Arcane Compass reveals it and enables Blue signal', () => {
+    let sp = createFloor({
+      floor: 3,
+      seed: 9301,
+      job: 'ROGUE',
+      floorConfig: {
+        modifiers: { sealedPortal: false, hiddenPortal: true, secretSwitch: false, magicWell: false },
+      },
+    });
+
+    expect(sp.floorMechanics.portalHidden).toBe(true);
+    expect(sp.grid[sp.exitCoord.row][sp.exitCoord.col].portalHidden).toBe(true);
+
+    const revTile = sp.grid
+      .flat()
+      .find((t) => t.category === 'SPECIAL' && t.specialFeature?.kind === 'portal_revealer')!;
+    expect(revTile).toBeDefined();
+
+    const adjToExit = sp.grid
+      .flat()
+      .find(
+        (t) =>
+          t.category !== 'VOID' &&
+          Math.abs(t.row - sp.exitCoord.row) + Math.abs(t.col - sp.exitCoord.col) === 1,
+      )!;
+    const exitBlueBefore = adjToExit.signals.exit;
+
+    // Walking over hidden EXIT does NOT emit `hero_arrived_exit` and cannot confirm descent!
+    sp = { ...sp, hero: { ...sp.hero, position: { row: adjToExit.row, col: adjToExit.col } } };
+    sp = moveHeroByDelta(sp, sp.exitCoord.row - adjToExit.row, sp.exitCoord.col - adjToExit.col);
+    expect(sp.events.some((e) => e.type === 'hero_arrived_exit')).toBe(false);
+    expect(confirmExitPortal(sp).status).toBe('playing');
+
+    // Collect Arcane Compass (portal_revealer) -> reveals EXIT & adds +1 Blue signal to EXIT's neighbors!
+    const adjToRev = sp.grid
+      .flat()
+      .find(
+        (t) =>
+          t.category !== 'VOID' &&
+          Math.abs(t.row - revTile.row) + Math.abs(t.col - revTile.col) === 1,
+      )!;
+    sp = { ...sp, hero: { ...sp.hero, position: { row: adjToRev.row, col: adjToRev.col } } };
+    sp = moveHeroByDelta(sp, revTile.row - adjToRev.row, revTile.col - adjToRev.col);
+    expect(sp.floorMechanics.portalHidden).toBe(false);
+    expect(sp.floorMechanics.portalRevealed).toBe(true);
+    expect(sp.grid[sp.exitCoord.row][sp.exitCoord.col].portalHidden).toBe(false);
+    expect(sp.grid[sp.exitCoord.row][sp.exitCoord.col].visibility).toBe('revealed');
+    expect(sp.grid[adjToExit.row][adjToExit.col].signals.exit).toBe(exitBlueBefore + 1);
+    expect(sp.events.some((e) => e.type === 'portal_revealed')).toBe(true);
+  });
+
+  it('Hito 9A: Secret Switch opens hidden wall annex, recalculates tricolor radar, and grants Permanent Stat Scroll', () => {
+    let sp = createFloor({
+      floor: 2,
+      seed: 9401,
+      job: 'CLERIC',
+      floorConfig: {
+        modifiers: { sealedPortal: false, hiddenPortal: false, secretSwitch: true, magicWell: false },
+      },
+    });
+
+    expect(sp.floorMechanics.hasSecretSwitch).toBe(true);
+    expect(sp.floorMechanics.secretPassageOpened).toBe(false);
+
+    const switchTile = sp.grid
+      .flat()
+      .find((t) => t.category === 'SPECIAL' && t.specialFeature?.kind === 'secret_switch')!;
+    expect(switchTile).toBeDefined();
+
+    const closedAnnexCells = sp.grid.flat().filter((t) => t.secretAnnex !== undefined);
+    expect(closedAnnexCells.length).toBeGreaterThanOrEqual(1);
+    // Before pressing switch, every secret annex cell is solid VOID!
+    expect(closedAnnexCells.every((t) => t.category === 'VOID')).toBe(true);
+
+    const adjToSwitch = sp.grid
+      .flat()
+      .find(
+        (t) =>
+          t.category !== 'VOID' &&
+          Math.abs(t.row - switchTile.row) + Math.abs(t.col - switchTile.col) === 1,
+      )!;
+    const switchBlueBefore = adjToSwitch.signals.exit;
+    expect(switchBlueBefore).toBeGreaterThanOrEqual(1);
+
+    // Step onto Secret Switch -> opens secret wall annex & removes Switch's Blue signal!
+    sp = { ...sp, hero: { ...sp.hero, position: { row: adjToSwitch.row, col: adjToSwitch.col } } };
+    sp = moveHeroByDelta(sp, switchTile.row - adjToSwitch.row, switchTile.col - adjToSwitch.col);
+    expect(sp.floorMechanics.secretPassageOpened).toBe(true);
+    expect(sp.events.some((e) => e.type === 'secret_passage_opened')).toBe(true);
+    expect(sp.grid[adjToSwitch.row][adjToSwitch.col].signals.exit).toBe(switchBlueBefore - 1);
+
+    // Secret annex is now walkable and contains a Permanent Stat Scroll POWERUP reachable by BFS!
+    const scrollTile = sp.grid
+      .flat()
+      .find((t) => t.category === 'POWERUP' && t.powerup?.kind === 'permanent_scroll')!;
+    expect(scrollTile).toBeDefined();
+    expect(sp.grid[scrollTile.row][scrollTile.col].category).toBe('POWERUP');
+
+    const distsAfterOpen = computeBfsDistances(sp.grid, sp.hero.position);
+    expect(distsAfterOpen.has(coordKey({ row: scrollTile.row, col: scrollTile.col }))).toBe(true);
+
+    // Collect Permanent Stat Scroll -> permanently boosts chosen stat!
+    const scrollPayload = scrollTile.powerup as Extract<
+      NonNullable<typeof scrollTile.powerup>,
+      { kind: 'permanent_scroll' }
+    >;
+    const adjToScroll = sp.grid
+      .flat()
+      .find(
+        (t) =>
+          t.category !== 'VOID' &&
+          Math.abs(t.row - scrollTile.row) + Math.abs(t.col - scrollTile.col) === 1,
+      )!;
+    const beforePower = sp.hero.power;
+    const beforePer = sp.hero.perception;
+    const beforeMaxHp = sp.hero.maxHp;
+    const beforeMaxMana = sp.hero.maxMana;
+
+    sp = { ...sp, hero: { ...sp.hero, position: { row: adjToScroll.row, col: adjToScroll.col } } };
+    sp = moveHeroByDelta(sp, scrollTile.row - adjToScroll.row, scrollTile.col - adjToScroll.col);
+    expect(sp.events.some((e) => e.type === 'permanent_scroll_collected')).toBe(true);
+    if (scrollPayload.stat === 'power') expect(sp.hero.power).toBe(beforePower + 1);
+    if (scrollPayload.stat === 'perception') expect(sp.hero.perception).toBe(beforePer + 1);
+    if (scrollPayload.stat === 'vitality') expect(sp.hero.maxHp).toBe(beforeMaxHp + 1);
+    if (scrollPayload.stat === 'mana') expect(sp.hero.maxMana).toBe(beforeMaxMana + 1);
   });
 });

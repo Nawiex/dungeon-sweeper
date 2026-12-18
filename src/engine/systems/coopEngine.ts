@@ -23,6 +23,7 @@ import type {
   AbilityId,
   CampfireSupplyId,
   Coord,
+  FloorConfig,
   GameEvent,
   GameState,
   HeroFacing,
@@ -56,6 +57,11 @@ import {
   resolveMonsterCombat,
 } from './combatSystem';
 import { generateOrganicDungeon } from './dungeonGenerator';
+import {
+  applyPermanentStatScroll,
+  drinkFromMagicWell,
+  openSecretPassageInGrid,
+} from './floorMechanicsSystem';
 import {
   addConsumableToInventory,
   applyPassiveItem,
@@ -98,6 +104,7 @@ function resolveCoopConfig(
   playerCount: number,
   primary: CoopPlayerInit,
   seed?: number,
+  floorConfig?: FloorConfig,
 ): ResolvedDungeonConfig {
   const safeFloor = Math.max(1, Math.floor(floor));
   const safePlayers = clamp(Math.floor(playerCount), 1, 4);
@@ -151,6 +158,7 @@ function resolveCoopConfig(
     heroName: primary.name,
     job: primary.job,
     seed: rng.seed,
+    floorConfig,
   };
 }
 
@@ -160,9 +168,12 @@ function revealAllPoisOnPartyWipe(grid: Tile[][]): void {
       if (
         tile.category === 'DANGER' ||
         tile.category === 'EXIT' ||
-        tile.category === 'POWERUP'
+        tile.category === 'POWERUP' ||
+        tile.category === 'MAGIC_WELL' ||
+        tile.category === 'SPECIAL'
       ) {
         tile.visibility = 'revealed';
+        if (tile.category === 'EXIT') tile.portalHidden = false;
         if (tile.monster) tile.monster.revealLevel = 'full';
       }
     }
@@ -347,16 +358,17 @@ export function createCoopFloor(
   players: readonly CoopPlayerInit[],
   seed?: number,
   carryOver?: CoopCarryOverData,
+  floorConfig?: FloorConfig,
 ): GameState {
   const safePlayers: readonly CoopPlayerInit[] =
     players.length > 0
       ? players.slice(0, 4)
       : [{ id: 'player-1', name: 'Aventurero', job: 'WARRIOR' }];
 
-  const config = resolveCoopConfig(floor, safePlayers.length, safePlayers[0], seed);
+  const config = resolveCoopConfig(floor, safePlayers.length, safePlayers[0], seed, floorConfig);
   const rng = createSeededRNG(config.seed);
 
-  const { grid, rooms, startCoord, startSpawns, exitCoord } = generateOrganicDungeon(
+  const { grid, rooms, startCoord, startSpawns, exitCoord, floorMechanics } = generateOrganicDungeon(
     config,
     rng,
   );
@@ -472,6 +484,7 @@ export function createCoopFloor(
     grid,
     rooms,
     exitCoord,
+    floorMechanics,
     hero: primary,
     party,
     playerCount: party.length,
@@ -514,9 +527,10 @@ function resolveCoopStepOntoTile(
   const nextRunStats: RunStats = { ...state.runStats };
   let party = replaceHeroInParty(state.party, actor);
 
-  // Anti-collision: two living players may NEVER occupy the same tile EXCEPT the EXIT portal!
+  // Anti-collision: two living players may NEVER occupy the same tile EXCEPT the visible EXIT portal!
   const occupiedKeys = getLivingOccupiedKeys(party, actor.id);
-  if (tile.category !== 'EXIT' && occupiedKeys.has(coordKey(target))) {
+  const isVisibleExit = tile.category === 'EXIT' && !tile.portalHidden;
+  if (!isVisibleExit && occupiedKeys.has(coordKey(target))) {
     return commitCoopState(state, actor, {}, [
       ...events,
       { type: 'move_blocked', at: target, reason: 'not_adjacent' },
@@ -751,8 +765,11 @@ function resolveCoopStepOntoTile(
     );
   }
 
-  // 3. EXIT Portal (Hito 8F): allow standing on EXIT & prompt confirmation before locking ready to descend
-  if (tile.category === 'EXIT') {
+  // 3. EXIT Portal (Hito 8F / 9A):
+  //    - If portalHidden, falls through to plain floor reveal.
+  //    - If portalSealed, emits `portal_sealed_blocked` (no Descender button until Key is collected).
+  //    - Otherwise prompts confirmation before locking ready to descend.
+  if (tile.category === 'EXIT' && !tile.portalHidden) {
     const newlyRevealed = tile.visibility === 'hidden' ? [target] : [];
     tile.visibility = 'revealed';
     tile.sealed = false;
@@ -766,7 +783,11 @@ function resolveCoopStepOntoTile(
     };
 
     events.push({ type: 'hero_moved', from, to: target, revealedCoords: newlyRevealed });
-    events.push({ type: 'hero_arrived_exit', at: target, heroId: steppedActor.id });
+    if (state.floorMechanics.portalSealed) {
+      events.push({ type: 'portal_sealed_blocked', at: target, heroId: steppedActor.id });
+    } else {
+      events.push({ type: 'hero_arrived_exit', at: target, heroId: steppedActor.id });
+    }
     party = replaceHeroInParty(party, steppedActor);
 
     const detected = runPerceptionDetection(
@@ -790,6 +811,161 @@ function resolveCoopStepOntoTile(
       {
         grid: nextGrid,
         party,
+        turn: state.turn + 1,
+      },
+      events,
+    );
+  }
+
+  // 3b. Hito 9A: Rare Magic Well (Yellow channel) -> reveal and prompt Drink / Leave confirmation!
+  if (tile.category === 'MAGIC_WELL' && tile.magicWell && !tile.magicWell.used) {
+    const newlyRevealed = tile.visibility === 'hidden' ? [target] : [];
+    tile.visibility = 'revealed';
+    tile.sealed = false;
+
+    const steppedActor: HeroState = {
+      ...actor,
+      position: { ...target },
+      facing: nextFacing,
+      steps: actor.steps + 1,
+    };
+
+    events.push({ type: 'hero_moved', from, to: target, revealedCoords: newlyRevealed });
+    events.push({
+      type: 'magic_well_arrived',
+      at: target,
+      heroId: steppedActor.id,
+      hp: tile.magicWell.hp,
+      mana: tile.magicWell.mana,
+    });
+    party = replaceHeroInParty(party, steppedActor);
+
+    const detected = runPerceptionDetection(
+      nextGrid,
+      steppedActor.position,
+      getEffectivePerception(steppedActor),
+    );
+    for (const d of detected) {
+      events.push({
+        type: 'monster_detected',
+        at: d.at,
+        level: d.level,
+        monsterName: d.monsterName,
+        power: d.power,
+      });
+    }
+
+    return commitCoopState(
+      state,
+      steppedActor,
+      {
+        grid: nextGrid,
+        party,
+        turn: state.turn + 1,
+      },
+      events,
+    );
+  }
+
+  // 3c. Hito 9A: Blue-channel Progress & Secrets (Portal Key, Portal Revealer, Secret Switch) — team-shared!
+  if (tile.category === 'SPECIAL' && tile.specialFeature) {
+    const newlyRevealed = tile.visibility === 'hidden' ? [target] : [];
+    tile.visibility = 'revealed';
+    tile.sealed = false;
+
+    const steppedActor: HeroState = {
+      ...actor,
+      position: { ...target },
+      facing: nextFacing,
+      steps: actor.steps + 1,
+    };
+
+    let nextMechanics = state.floorMechanics;
+    events.push({ type: 'hero_moved', from, to: target, revealedCoords: newlyRevealed });
+
+    if (tile.specialFeature.kind === 'portal_key' && !tile.specialFeature.collected) {
+      tile.specialFeature = { ...tile.specialFeature, collected: true };
+      tile.collected = true;
+      nextMechanics = {
+        ...state.floorMechanics,
+        portalSealed: false,
+        portalKeyCollected: true,
+      };
+      computeRadarSignals(nextGrid);
+      events.push({
+        type: 'portal_key_collected',
+        at: target,
+        heroId: steppedActor.id,
+        heroName: steppedActor.name,
+        keyName: tile.specialFeature.name,
+      });
+    } else if (tile.specialFeature.kind === 'portal_revealer' && !tile.specialFeature.collected) {
+      tile.specialFeature = { ...tile.specialFeature, collected: true };
+      tile.collected = true;
+      const exitTile = nextGrid[state.exitCoord.row]?.[state.exitCoord.col];
+      if (exitTile && exitTile.category === 'EXIT') {
+        exitTile.portalHidden = false;
+        exitTile.visibility = 'revealed';
+        exitTile.sealed = false;
+      }
+      nextMechanics = {
+        ...state.floorMechanics,
+        portalHidden: false,
+        portalRevealed: true,
+      };
+      computeRadarSignals(nextGrid);
+      events.push({
+        type: 'portal_revealed',
+        at: target,
+        exitAt: { ...state.exitCoord },
+        heroId: steppedActor.id,
+        heroName: steppedActor.name,
+        revealerName: tile.specialFeature.name,
+      });
+    } else if (tile.specialFeature.kind === 'secret_switch' && !tile.specialFeature.activated) {
+      tile.specialFeature = { ...tile.specialFeature, activated: true };
+      tile.collected = true;
+      const opened = openSecretPassageInGrid(nextGrid);
+      nextMechanics = {
+        ...state.floorMechanics,
+        secretPassageOpened: true,
+      };
+      computeRadarSignals(nextGrid);
+      if (opened.opened && opened.doorAt) {
+        events.push({
+          type: 'secret_passage_opened',
+          at: target,
+          doorAt: opened.doorAt,
+          heroId: steppedActor.id,
+          heroName: steppedActor.name,
+          revealedCoords: opened.revealedCoords,
+        });
+      }
+    }
+
+    party = replaceHeroInParty(party, steppedActor);
+    const detected = runPerceptionDetection(
+      nextGrid,
+      steppedActor.position,
+      getEffectivePerception(steppedActor),
+    );
+    for (const d of detected) {
+      events.push({
+        type: 'monster_detected',
+        at: d.at,
+        level: d.level,
+        monsterName: d.monsterName,
+        power: d.power,
+      });
+    }
+
+    return commitCoopState(
+      state,
+      steppedActor,
+      {
+        grid: nextGrid,
+        party,
+        floorMechanics: nextMechanics,
         turn: state.turn + 1,
       },
       events,
@@ -836,6 +1012,20 @@ function resolveCoopStepOntoTile(
         itemId: tile.powerup.itemId,
         itemName: def.name,
         shortTag: def.shortTag,
+      });
+    } else if (tile.powerup.kind === 'permanent_scroll') {
+      nextActor = applyPermanentStatScroll(nextActor, tile.powerup.stat);
+      tile.collected = true;
+      pickedUp = true;
+      computeRadarSignals(nextGrid);
+      events.push({
+        type: 'permanent_scroll_collected',
+        at: target,
+        heroId: nextActor.id,
+        heroName: nextActor.name,
+        stat: tile.powerup.stat,
+        scrollName: tile.powerup.name,
+        shortTag: tile.powerup.shortTag,
       });
     } else {
       const def = getItemDefinition(tile.powerup.itemId);
@@ -1084,12 +1274,13 @@ export function coopMovePlayer(
 
 export function coopConfirmExitPortal(state: GameState, playerId: string): GameState {
   if (state.status !== 'playing') return state;
+  if (state.floorMechanics.portalSealed || state.floorMechanics.portalHidden) return state;
   const actor = state.party.find((m) => m.id === playerId);
   if (!actor || actor.isGhost || actor.atExitPortal) return state;
 
   const pos = actor.position;
   const tile = state.grid[pos.row]?.[pos.col];
-  if (!tile || tile.category !== 'EXIT') return state;
+  if (!tile || tile.category !== 'EXIT' || tile.portalHidden) return state;
 
   const confirmedActor: HeroState = { ...actor, atExitPortal: true };
   const party = replaceHeroInParty(state.party, confirmedActor);
@@ -1117,6 +1308,59 @@ export function coopConfirmExitPortal(state: GameState, playerId: string): GameS
       turn: state.turn + 1,
     },
     events,
+  );
+}
+
+/**
+ * Hito 9A MP: Authoritatively drinks from an active Magic Well the player is standing on.
+ * Synchronizes the dry well (`used = true`) and updated Yellow radar signals for all players.
+ */
+export function coopDrinkMagicWell(
+  state: GameState,
+  playerId: string,
+  targetCoord?: Coord,
+): GameState {
+  if (state.status !== 'playing') return state;
+  const actor = state.party.find((m) => m.id === playerId);
+  if (!actor || actor.isGhost || actor.atExitPortal) return state;
+
+  const coord = targetCoord ?? actor.position;
+  if (coord.row !== actor.position.row || coord.col !== actor.position.col) {
+    return state;
+  }
+
+  const nextGrid = cloneGrid(state.grid);
+  const tile = nextGrid[coord.row]?.[coord.col];
+  if (!tile || tile.category !== 'MAGIC_WELL' || !tile.magicWell || tile.magicWell.used) {
+    return state;
+  }
+
+  const result = drinkFromMagicWell(actor, tile);
+  if (!result.ok) return state;
+
+  computeRadarSignals(nextGrid);
+  const party = replaceHeroInParty(state.party, result.hero);
+
+  return commitCoopState(
+    state,
+    result.hero,
+    {
+      grid: nextGrid,
+      party,
+      turn: state.turn + 1,
+    },
+    [
+      {
+        type: 'magic_well_drunk',
+        at: coord,
+        heroId: result.hero.id,
+        heroName: result.hero.name,
+        hpRestored: result.hpRestored,
+        manaRestored: result.manaRestored,
+        wellHp: result.wellHp,
+        wellMana: result.wellMana,
+      },
+    ],
   );
 }
 

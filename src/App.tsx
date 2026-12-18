@@ -65,6 +65,8 @@ function CoopDungeonSession({
     isTutorialOpen ||
     coop.isCombatAnimating ||
     coop.isExitConfirmOpen ||
+    coop.isPortalSealedModalOpen ||
+    coop.magicWellPrompt !== null ||
     state.status !== 'playing' ||
     state.hero.isGhost ||
     state.hero.atExitPortal;
@@ -74,6 +76,8 @@ function CoopDungeonSession({
     coop.isCombatAnimating ||
     coop.isLevelUpModalOpen ||
     coop.isExitConfirmOpen ||
+    coop.isPortalSealedModalOpen ||
+    coop.magicWellPrompt !== null ||
     coop.phoenixPickerSlot !== null ||
     (state.status === 'playing' && state.hero.atExitPortal) ||
     (state.status !== 'playing' && !(state.status === 'lost' && coop.isDeathMinimized));
@@ -113,6 +117,8 @@ function CoopDungeonSession({
         isDeathMinimized={coop.isDeathMinimized}
         isLogOpen={isLogDrawerOpen}
         isExitConfirmOpen={coop.isExitConfirmOpen}
+        isPortalSealedModalOpen={coop.isPortalSealedModalOpen}
+        magicWellPrompt={coop.magicWellPrompt}
         isTouchMode={isTouchMode}
         lowPerfMode={isRealMobile || isTouchMode}
         onTileLeftClick={coop.handleTileLeftClick}
@@ -123,6 +129,9 @@ function CoopDungeonSession({
         onChooseCampfire={coop.handleChooseCampfire}
         onConfirmExit={coop.handleConfirmExit}
         onCancelExit={coop.handleCancelExit}
+        onClosePortalSealed={coop.handleClosePortalSealed}
+        onDrinkMagicWell={coop.handleDrinkMagicWell}
+        onLeaveMagicWell={coop.handleLeaveMagicWell}
         onMinimizeDeath={coop.minimizeDeathOverlay}
         onRestoreDeath={coop.restoreDeathOverlay}
         onRestartRun={mp.isHost ? mp.returnToLobby : mp.leaveRoom}
@@ -150,7 +159,12 @@ function CoopDungeonSession({
           </div>
 
           <div className="hud-top-center-slot">
-            <Hud floor={state.floor} isMultiplayer pingMs={mp.pingMs} />
+            <Hud
+              floor={state.floor}
+              floorMechanics={state.floorMechanics}
+              isMultiplayer
+              pingMs={mp.pingMs}
+            />
           </div>
 
           <div className="hud-top-right-slot">
@@ -291,6 +305,8 @@ export function App() {
     feedbacks,
     toasts,
     isExitConfirmOpen,
+    isPortalSealedModalOpen,
+    magicWellPrompt,
     openSetupFromMenu,
     returnToMenu,
     openTutorial,
@@ -319,6 +335,9 @@ export function App() {
     handleChooseCampfire,
     handleConfirmExit,
     handleCancelExit,
+    handleClosePortalSealed,
+    handleDrinkMagicWell,
+    handleLeaveMagicWell,
   } = useDungeonGame(isTouchMode);
 
   const mp = useMultiplayerLobby();
@@ -342,6 +361,8 @@ export function App() {
     isTutorialOpen ||
     isCombatAnimating ||
     isExitConfirmOpen ||
+    isPortalSealedModalOpen ||
+    magicWellPrompt !== null ||
     state.status !== 'playing';
 
   const spDpadDisabled =
@@ -351,6 +372,8 @@ export function App() {
     isCombatAnimating ||
     isLevelUpModalOpen ||
     isExitConfirmOpen ||
+    isPortalSealedModalOpen ||
+    magicWellPrompt !== null ||
     (state.status !== 'playing' && !(state.status === 'lost' && isDeathMinimized));
 
   return (
@@ -406,6 +429,8 @@ export function App() {
             isDeathMinimized={isDeathMinimized}
             isLogOpen={isLogDrawerOpen}
             isExitConfirmOpen={isExitConfirmOpen}
+            isPortalSealedModalOpen={isPortalSealedModalOpen}
+            magicWellPrompt={magicWellPrompt}
             suppressModals={screen !== 'playing'}
             isTouchMode={isTouchMode}
             lowPerfMode={mobileDisplay.isRealMobile || isTouchMode}
@@ -417,6 +442,9 @@ export function App() {
             onChooseCampfire={handleChooseCampfire}
             onConfirmExit={handleConfirmExit}
             onCancelExit={handleCancelExit}
+            onClosePortalSealed={handleClosePortalSealed}
+            onDrinkMagicWell={handleDrinkMagicWell}
+            onLeaveMagicWell={handleLeaveMagicWell}
             onMinimizeDeath={minimizeDeathOverlay}
             onRestoreDeath={restoreDeathOverlay}
             onRestartRun={openNewRunModal}
@@ -439,7 +467,7 @@ export function App() {
                 </div>
 
                 <div className="hud-top-center-slot">
-                  <Hud floor={state.floor} />
+                  <Hud floor={state.floor} floorMechanics={state.floorMechanics} />
                 </div>
 
                 <div className="hud-top-right-slot">

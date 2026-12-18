@@ -151,7 +151,7 @@ export function LevelUpModal({
           )}
         </div>
 
-        {/* Highlighted Kurzgesagt Celebratory Skill Unlock Banner (Levels 3, 7, 10) */}
+        {/* Highlighted Kurzgesagt Celebratory Skill Unlock Banner (Levels 2, 4, 7 — read from JOB_BALANCE) */}
         {unlockedAbility && (
           <motion.div
             key={`unlock-${unlockedAbility.id}`}

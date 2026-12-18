@@ -6,7 +6,7 @@ const ACTIVE_COST = JOB_BALANCE.activeAbilityManaCost;
 const ULTIMATE_COST = JOB_BALANCE.ULTIMATE_MANA_COST;
 
 /**
- * Declarative 4-Job catalog with starting bonuses and level-unlocked powers (Lv 3, 7, 10).
+ * Declarative 4-Job catalog with starting bonuses and level-unlocked powers (Lv 2, 4, 7).
  */
 export const JOB_CATALOG: Record<JobId, JobDefinition> = {
   WARRIOR: {

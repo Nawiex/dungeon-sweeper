@@ -12,30 +12,30 @@ export const SIGNAL_PALETTE: Record<Exclude<SignalColor, 'none'>, SignalVisualSt
     stroke: '#4f071a',
     label: 'Peligro',
   },
-  blue: {
-    fill: '#0ea5e9',
-    stroke: '#082f49',
-    label: 'Salida',
-  },
   yellow: {
     fill: '#ffe135',
     stroke: '#523400',
-    label: 'Power-up',
+    label: 'Recursos',
+  },
+  blue: {
+    fill: '#0ea5e9',
+    stroke: '#082f49',
+    label: 'Progreso',
   },
   orange: {
     fill: '#ff7b00',
     stroke: '#4d1f00',
-    label: 'Peligro+Power',
+    label: 'Peligro+Rec',
   },
   purple: {
     fill: '#a855f7',
     stroke: '#320a5c',
-    label: 'Peligro+Salida',
+    label: 'Peligro+Prog',
   },
   green: {
     fill: '#10d97d',
     stroke: '#043d23',
-    label: 'Salida+Power',
+    label: 'Prog+Rec',
   },
   white: {
     fill: '#ffffff',

@@ -57,39 +57,39 @@ export const MOVEMENT_BALANCE = {
 } as const;
 
 export const JOB_BALANCE = {
-  /** Automatic power unlock levels for every Job (Tier 1, Tier 2, Tier 3). */
+  /** Automatic power unlock levels for every Job (Tier 1 Active, Tier 2 Passive, Tier 3 Ultimate). */
   abilityUnlockLevels: {
-    tier1: 3,
-    tier2: 7,
-    tier3: 10,
+    tier1: 2,
+    tier2: 4,
+    tier3: 7,
   },
-  /** Mana cost for Lv 3 basic active Job powers. */
+  /** Mana cost for Lv 2 basic active Job powers. */
   activeAbilityManaCost: 1,
-  /** Mana cost for Lv 10 Ultimate Job powers (Stun, Sweep, Teleport, Power Infusion). */
+  /** Mana cost for Lv 7 Ultimate Job powers (Stun, Sweep, Teleport, Power Infusion). */
   ULTIMATE_MANA_COST: 2,
   /** Hard cap for blue temporary Shield hearts (Escudo Rúnico, Escudo Arcano, Hoguera). */
   MAX_SHIELD: 3,
-  /** Warrior Lv 3 (Golpe Demoledor): permanent POWER reduction in 3x3 (rebalanced to -1). */
+  /** Warrior Lv 2 (Golpe Demoledor): permanent POWER reduction in 3x3 (rebalanced to -1). */
   crushingBlowPowerReduction: 1,
-  /** Warrior Lv 7 (Vigor del Guerrero): automatic HP healed upon clearing a floor. */
+  /** Warrior Lv 4 (Vigor del Guerrero): automatic HP healed upon clearing a floor. */
   warriorVigorFloorHeal: 1,
-  /** Rogue Lv 7 (Maestro Trampero): extra bonus XP added to base trap disarm XP ((2 + floor) + 3). */
+  /** Rogue Lv 4 (Maestro Trampero): extra bonus XP added to base trap disarm XP ((2 + floor) + 3). */
   ROGUE_TRAP_BONUS_XP: 3,
-  /** Rogue Lv 10 (Sweep): scan radius (1 => 3x3) and perception bonus. */
+  /** Rogue Lv 7 (Sweep): scan radius (1 => 3x3) and perception bonus. */
   rogueSweepRadius: 1,
   rogueSweepPerceptionBonus: 2,
-  /** Mage Lv 3 (Clarividencia): Chebyshev radius for 7x7 remote exploration (radius 3 => 7x7). */
+  /** Mage Lv 2 (Clarividencia): Chebyshev radius for 7x7 remote exploration (radius 3 => 7x7). */
   CLAIRVOYANCE_RADIUS: 3,
-  /** Mage Lv 7 (Sifón Arcano): Mana recovered automatically upon completing a floor. */
+  /** Mage Lv 4 (Sifón Arcano): Mana recovered automatically upon completing a floor. */
   mageSiphonFloorMana: 1,
-  /** Mage Lv 10 (Teleport): Chebyshev radius for 5x5 target grid (radius 2 => 5x5). */
+  /** Mage Lv 7 (Teleport): Chebyshev radius for 5x5 target grid (radius 2 => 5x5). */
   TELEPORT_RADIUS: 2,
-  /** Cleric Lv 3 (Heal): HP restored to an ally (or self) within 3x3. */
+  /** Cleric Lv 2 (Heal): HP restored to an ally (or self) within 3x3. */
   clericHealAmount: 2,
   clericHealRadius: 1,
-  /** Cleric Lv 7 (Blessing of Luck): 25% chance for bonus loot on POWERUP pickup. */
+  /** Cleric Lv 4 (Blessing of Luck): 25% chance for bonus loot on POWERUP pickup. */
   CLERIC_LUCK_CHANCE: 0.25,
-  /** Cleric Lv 10 (Power Infusion): temporary +1 POWER for all party members for the current floor. */
+  /** Cleric Lv 7 (Power Infusion): temporary +1 POWER for all party members for the current floor. */
   powerInfusionBonus: 1,
   POWER_INFUSION_STACKABLE: false,
 } as const;
@@ -156,6 +156,32 @@ export const INVENTORY_BALANCE = {
   TEMP_POWER_ITEM_BONUS: 1,
   /** Elixir de Claridad: temporary +PERCEPTION for the current floor (+ immediate 3x3 scan). */
   TEMP_PERCEPTION_ITEM_BONUS: 2,
+} as const;
+
+/**
+ * Hito 9A: Magic Wells & Complex Floor Mechanics balance (prepared for Hito 9B Biomes/Expeditions).
+ */
+export const FLOOR_MECHANICS_BALANCE = {
+  /** Base probability of a rare Magic Well spawning on a standard floor (scales moderately with floor). */
+  magicWellBaseChance: 0.28,
+  magicWellMaxChance: 0.45,
+  /** Weighted HP/MP recovery presets for Magic Wells (1..3 combinations; +3/+3 is rarest). */
+  magicWellPresets: [
+    { hp: 1, mana: 2, weight: 28 },
+    { hp: 2, mana: 1, weight: 28 },
+    { hp: 2, mana: 2, weight: 26 },
+    { hp: 3, mana: 1, weight: 7 },
+    { hp: 1, mana: 3, weight: 7 },
+    { hp: 3, mana: 3, weight: 4 },
+  ] as readonly { hp: number; mana: number; weight: number }[],
+  /** Minimum floor in standard endless mode before complex Blue-channel mechanics appear. */
+  minFloorForComplexMechanics: 2,
+  sealedPortalChance: (floor: number): number =>
+    floor < 2 ? 0 : Math.min(0.42, 0.24 + (floor - 2) * 0.045),
+  hiddenPortalChance: (floor: number): number =>
+    floor < 2 ? 0 : Math.min(0.32, 0.16 + (floor - 2) * 0.04),
+  secretSwitchChance: (floor: number): number =>
+    floor < 2 ? 0 : Math.min(0.45, 0.26 + (floor - 2) * 0.05),
 } as const;
 
 /**
