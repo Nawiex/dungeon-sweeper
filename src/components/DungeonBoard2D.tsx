@@ -46,6 +46,7 @@ interface DungeonBoard2DProps {
   walkPulse: number;
   walkDustFx: WalkDustFx | null;
   damagePulse: number;
+  rollbackPulse?: number;
   clashShakePulse: number;
   shieldBreakPulse: number;
   powerCastPulse: PowerCastPulse | null;
@@ -59,6 +60,8 @@ interface DungeonBoard2DProps {
   feedbacks: FloatingFeedback[];
   isLevelUpModalOpen: boolean;
   isDeathMinimized?: boolean;
+  isTouchMode?: boolean;
+  lowPerfMode?: boolean;
   onTileLeftClick: (coord: Coord) => void;
   onTileRightClick: (coord: Coord) => void;
   onChooseLevelUp: (choice: LevelUpChoice) => void;
@@ -144,6 +147,7 @@ export function DungeonBoard2D({
   walkPulse,
   walkDustFx,
   damagePulse,
+  rollbackPulse = 0,
   clashShakePulse,
   shieldBreakPulse,
   powerCastPulse,
@@ -157,6 +161,8 @@ export function DungeonBoard2D({
   feedbacks,
   isLevelUpModalOpen,
   isDeathMinimized = false,
+  isTouchMode = false,
+  lowPerfMode = false,
   onTileLeftClick,
   onTileRightClick,
   onChooseLevelUp,
@@ -241,9 +247,9 @@ export function DungeonBoard2D({
       aria-label="Tablero cenital 2D del dungeon"
       onContextMenu={(e) => e.preventDefault()}
     >
-      {/* Armed Targeted Power Banner */}
+      {/* Armed Targeted Power Banner (Desktop PC; Touch Mode uses rich contextual banner in ActionDock) */}
       <AnimatePresence>
-        {armedAction && !combatSequence && (
+        {!isTouchMode && armedAction && !combatSequence && (
           <motion.div
             className="armed-ability-banner is-overlay"
             initial={{ y: -14, opacity: 0 }}
@@ -456,13 +462,15 @@ export function DungeonBoard2D({
           </filter>
         </defs>
 
-        {/* Smooth spring 2D top-down camera centered on visualHeroPosition */}
+        {/* Smooth GPU-accelerated 2D top-down camera centered on visualHeroPosition */}
         <motion.g
           initial={false}
           animate={{
             x: -heroCenterX,
             y: -heroCenterY,
           }}
+          transformTemplate={({ x, y }) => `translate3d(${x ?? 0}, ${y ?? 0}, 0)`}
+          style={{ willChange: 'transform' }}
           transition={{
             type: 'spring',
             stiffness: MOVEMENT_BALANCE.cameraSpringStiffness,
@@ -517,6 +525,7 @@ export function DungeonBoard2D({
                   hasMana={state.hero.mana > 0}
                   isHovered={hoveredTileId === tile.id}
                   isSealedBlocked={sealedBlockedTileId === tile.id}
+                  lowPerfMode={lowPerfMode}
                   onHoverStart={handleTileHoverStart}
                   onHoverEnd={handleTileHoverEnd}
                   onLeftClick={onTileLeftClick}
@@ -775,6 +784,7 @@ export function DungeonBoard2D({
             hasShield={!state.hero.isGhost && state.hero.shield > 0}
             walkPulse={walkPulse}
             damagePulse={damagePulse}
+            rollbackPulse={rollbackPulse}
             shieldBreakPulse={shieldBreakPulse}
             powerCastPulse={powerCastPulse}
             combatSequence={combatSequence}
@@ -782,6 +792,7 @@ export function DungeonBoard2D({
             isDefeated={state.status === 'lost' && !isDeathMinimized}
             isGhost={state.hero.isGhost || (state.status === 'lost' && isDeathMinimized)}
             nameTag={isMultiplayer ? state.hero.name : undefined}
+            showTorchlight={!lowPerfMode}
           />
 
           {/* Hito 6.1: Multi-player EXIT Portal Occupants Badge (clear count & initials when 1+ inside) */}
@@ -1024,6 +1035,7 @@ export function DungeonBoard2D({
           state.hero.pendingLevelUps > 0 && (
             <LevelUpModal
               hero={state.hero}
+              isTouchMode={isTouchMode}
               onChoose={onChooseLevelUp}
               onClose={onCloseLevelUp}
             />

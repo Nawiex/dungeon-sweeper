@@ -411,4 +411,56 @@ describe('RoomManager — Hito 6A (LAN Rooms, Lobby, Reconnection & Memory Clean
 
     manager.disposeAll();
   });
+
+  it('Hito 8D: tracks per-player moveSeq and acknowledges rejected collision moves in 1 RTT via lastProcessedMoveSeq', () => {
+    const manager = new RoomManager();
+    const created = manager.createRoom('host-seq', 's1', 'Arion', 'Sala Ping');
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const roomId = created.data.room.id;
+
+    expect(manager.joinRoom(roomId, 'ally-seq', 's2', 'Lyra').ok).toBe(true);
+    expect(manager.setPlayerReady(roomId, 'host-seq', true).ok).toBe(true);
+    expect(manager.setPlayerReady(roomId, 'ally-seq', true).ok).toBe(true);
+
+    const started = manager.startMatch(roomId, 'host-seq');
+    expect(started.ok).toBe(true);
+    if (!started.ok) return;
+
+    const p1Choice = started.data.players.find((p) => p.sessionId === 'host-seq')!.startingSupplyChoices[0].id;
+    const p2Choice = started.data.players.find((p) => p.sessionId === 'ally-seq')!.startingSupplyChoices[0].id;
+    expect(manager.selectStartingSupply(roomId, 'host-seq', p1Choice).ok).toBe(true);
+    expect(manager.selectStartingSupply(roomId, 'ally-seq', p2Choice).ok).toBe(true);
+
+    const initialHostState = manager.getSanitizedGameState(roomId, 'host-seq');
+    const initialAllyState = manager.getSanitizedGameState(roomId, 'ally-seq');
+    expect(initialHostState?.lastProcessedMoveSeq).toBe(0);
+    expect(initialAllyState?.lastProcessedMoveSeq).toBe(0);
+
+    // Try walking host directly into ally's occupied tile (or out of bounds) with moveSeq=1
+    const hostPos = initialHostState!.hero.position;
+    const allyPos = initialAllyState!.hero.position;
+    const dRowToAlly = allyPos.row - hostPos.row;
+    const dColToAlly = allyPos.col - hostPos.col;
+    const isOrthogonallyAdjacent = Math.abs(dRowToAlly) + Math.abs(dColToAlly) === 1;
+
+    if (isOrthogonallyAdjacent) {
+      // Direct collision with ally -> rejected by server, yet ackRejected=true and lastProcessedMoveSeq advances to 1!
+      const collisionRes = manager.gameMoveWithSeq(roomId, 'host-seq', dRowToAlly, dColToAlly, 1);
+      expect(collisionRes.changed).toBe(false);
+      expect(collisionRes.ackRejected).toBe(true);
+    } else {
+      // Otherwise test an invalid/blocked step or valid step
+      const res = manager.gameMoveWithSeq(roomId, 'host-seq', 0, 1, 1);
+      expect(res.changed || res.ackRejected).toBe(true);
+    }
+
+    const afterHostState = manager.getSanitizedGameState(roomId, 'host-seq');
+    const afterAllyState = manager.getSanitizedGameState(roomId, 'ally-seq');
+    expect(afterHostState?.lastProcessedMoveSeq).toBe(1);
+    // Ally's sequence counter remains completely independent (still 0)
+    expect(afterAllyState?.lastProcessedMoveSeq).toBe(0);
+
+    manager.disposeAll();
+  });
 });

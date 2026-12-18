@@ -27,6 +27,7 @@ interface DungeonTile2DProps {
   hasMana: boolean;
   isHovered: boolean;
   isSealedBlocked: boolean;
+  lowPerfMode?: boolean;
   onHoverStart: (tileId: string) => void;
   onHoverEnd: (tileId: string) => void;
   onLeftClick: (coord: Coord) => void;
@@ -127,7 +128,7 @@ function StoneCracks({ variant }: { variant: number }) {
 }
 
 /** Sello Rúnico (right-click): geometric crimson rune seal. */
-function RuneSeal2D({ pulse }: { pulse: boolean }) {
+function RuneSeal2D({ pulse, lowPerfMode }: { pulse: boolean; lowPerfMode: boolean }) {
   return (
     <motion.g
       initial={{ scale: 0.3, opacity: 0 }}
@@ -143,7 +144,7 @@ function RuneSeal2D({ pulse }: { pulse: boolean }) {
         fill="rgba(255, 43, 89, 0.2)"
         stroke="#ff3366"
         strokeWidth="2.8"
-        filter="url(#redGlow)"
+        filter={lowPerfMode ? undefined : 'url(#redGlow)'}
       />
       <polygon
         points="0,-11 11,0 0,11 -11,0"
@@ -242,14 +243,17 @@ function DisarmHoverCue({ hasLockpicks }: { hasLockpicks: boolean }) {
 }
 
 /** Radiant Electric Blue EXIT Portal in top-down view. */
-function ExitPortal2D() {
+function ExitPortal2D({ lowPerfMode }: { lowPerfMode: boolean }) {
   return (
     <g transform="translate(30, 29)" pointerEvents="none">
-      <circle cx="0" cy="0" r="22" fill="url(#exitPortalGrad)" filter="url(#blueGlow)" />
-      <motion.g
-        animate={{ rotate: 360 }}
-        transition={{ duration: 5.5, repeat: Infinity, ease: 'linear' }}
-      >
+      <circle
+        cx="0"
+        cy="0"
+        r="22"
+        fill="url(#exitPortalGrad)"
+        filter={lowPerfMode ? undefined : 'url(#blueGlow)'}
+      />
+      {lowPerfMode ? (
         <path
           d="M0 -16 C10 -16, 15 -7, 11 4 C8 12, -4 14, -10 7 C-14 1, -10 -10, -1 -10 C5 -10, 7 -3, 2 1"
           fill="none"
@@ -257,22 +261,35 @@ function ExitPortal2D() {
           strokeWidth="2.8"
           strokeLinecap="round"
         />
-      </motion.g>
+      ) : (
+        <motion.g
+          animate={{ rotate: 360 }}
+          transition={{ duration: 5.5, repeat: Infinity, ease: 'linear' }}
+        >
+          <path
+            d="M0 -16 C10 -16, 15 -7, 11 4 C8 12, -4 14, -10 7 C-14 1, -10 -10, -1 -10 C5 -10, 7 -3, 2 1"
+            fill="none"
+            stroke="#cffafe"
+            strokeWidth="2.8"
+            strokeLinecap="round"
+          />
+        </motion.g>
+      )}
       <circle cx="0" cy="0" r="4.5" fill="#ffffff" />
     </g>
   );
 }
 
 /** Revealed uncollected POWERUP icon (lockpicks, passive relic, or consumable). */
-function PowerupIcon2D({ payload }: { payload: PowerupPayload }) {
-  return (
-    <motion.g
-      animate={{ y: [0, -3, 0] }}
-      transition={{ duration: 1.9, repeat: Infinity, ease: 'easeInOut' }}
-      transform="translate(30, 28)"
-      filter="url(#goldGlow)"
-      pointerEvents="none"
-    >
+function PowerupIcon2D({
+  payload,
+  lowPerfMode,
+}: {
+  payload: PowerupPayload;
+  lowPerfMode: boolean;
+}) {
+  const inner = (
+    <>
       <circle cx="0" cy="0" r="16" fill="rgba(250, 204, 21, 0.24)" stroke="#fde047" strokeWidth="1.8" />
       {payload.kind === 'lockpicks' && (
         <g transform="translate(-8, 0)">
@@ -344,6 +361,26 @@ function PowerupIcon2D({ payload }: { payload: PowerupPayload }) {
           <path d="M0 -2 C2.2 0.5, 3 3, 0 5.5 C-3 3, -2.2 0.5, 0 -2 Z" fill="#fde047" />
         </g>
       )}
+    </>
+  );
+
+  if (lowPerfMode) {
+    return (
+      <g transform="translate(30, 28)" pointerEvents="none">
+        {inner}
+      </g>
+    );
+  }
+
+  return (
+    <motion.g
+      animate={{ y: [0, -3, 0] }}
+      transition={{ duration: 1.9, repeat: Infinity, ease: 'easeInOut' }}
+      transform="translate(30, 28)"
+      filter="url(#goldGlow)"
+      pointerEvents="none"
+    >
+      {inner}
     </motion.g>
   );
 }
@@ -421,6 +458,7 @@ function DungeonTile2DInner({
   hasMana,
   isHovered,
   isSealedBlocked,
+  lowPerfMode = false,
   onHoverStart,
   onHoverEnd,
   onLeftClick,
@@ -512,33 +550,8 @@ function DungeonTile2DInner({
   const isRuneSealTarget =
     armedAction === 'rune_seal' && isInHero3x3 && (isHidden || isShadowMonster);
 
-  return (
-    <g
-      transform={`translate(${x}, ${y})`}
-      onMouseEnter={handleMouseEnter}
-      onMouseLeave={handleMouseLeave}
-      onClick={handleClick}
-      onContextMenu={handleContextMenu}
-      style={{
-        cursor:
-          isTeleportTarget || isClairvoyanceTarget || isClericHealTarget || isRuneSealTarget
-            ? 'pointer'
-            : isCrushingTarget || isStunTarget
-              ? 'crosshair'
-              : isHidden
-                ? isDisarmable
-                  ? 'pointer'
-                  : 'default'
-                : isShadowMonster && isInHero3x3
-                  ? 'context-menu'
-                  : 'default',
-      }}
-    >
-      <motion.g
-        initial={false}
-        animate={{ y: isHidden && isHovered ? -2.5 : 0 }}
-        transition={{ type: 'spring', stiffness: 450, damping: 28 }}
-      >
+  const tileInnerContent = (
+    <>
         {/* 3D Bottom Thickness Lip */}
         <rect
           x="0"
@@ -606,7 +619,7 @@ function DungeonTile2DInner({
 
         {/* Sello Rúnico (right-click): compact corner lock badge when trap is already revealed, full center seal otherwise */}
         {isHidden && tile.sealed && !showRadarSignature && (
-          <RuneSeal2D pulse={isSealedBlocked} />
+          <RuneSeal2D pulse={isSealedBlocked} lowPerfMode={lowPerfMode} />
         )}
         {isHidden && tile.sealed && showRadarSignature && (
           <motion.g
@@ -800,7 +813,7 @@ function DungeonTile2DInner({
                 cy={isHeroHere ? 14 : 28}
                 r={isHeroHere ? 9 : 14}
                 fill="rgba(22, 24, 68, 0.72)"
-                filter="url(#whiteGlow)"
+                filter={lowPerfMode ? undefined : 'url(#whiteGlow)'}
               />
             )}
             <text
@@ -846,14 +859,52 @@ function DungeonTile2DInner({
         )}
 
         {/* Revealed Uncollected POWERUP */}
-        {isRevealedPowerup && tile.powerup && <PowerupIcon2D payload={tile.powerup} />}
+        {isRevealedPowerup && tile.powerup && (
+          <PowerupIcon2D payload={tile.powerup} lowPerfMode={lowPerfMode} />
+        )}
 
         {/* Player-Dropped Consumable Item on Floor (Hito 6B) */}
         {!isHidden && tile.droppedItem && <DroppedItemIcon2D itemId={tile.droppedItem} />}
 
         {/* Revealed EXIT Portal */}
-        {isRevealedExit && <ExitPortal2D />}
-      </motion.g>
+        {isRevealedExit && <ExitPortal2D lowPerfMode={lowPerfMode} />}
+    </>
+  );
+
+  return (
+    <g
+      className="dungeon-tile-group"
+      transform={`translate(${x}, ${y})`}
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={handleMouseLeave}
+      onClick={handleClick}
+      onContextMenu={handleContextMenu}
+      style={{
+        cursor:
+          isTeleportTarget || isClairvoyanceTarget || isClericHealTarget || isRuneSealTarget
+            ? 'pointer'
+            : isCrushingTarget || isStunTarget
+              ? 'crosshair'
+              : isHidden
+                ? isDisarmable
+                  ? 'pointer'
+                  : 'default'
+                : isShadowMonster && isInHero3x3
+                  ? 'context-menu'
+                  : 'default',
+      }}
+    >
+      {lowPerfMode ? (
+        <g>{tileInnerContent}</g>
+      ) : (
+        <motion.g
+          initial={false}
+          animate={{ y: isHidden && isHovered ? -2.5 : 0 }}
+          transition={{ type: 'spring', stiffness: 450, damping: 28 }}
+        >
+          {tileInnerContent}
+        </motion.g>
+      )}
     </g>
   );
 }
@@ -888,6 +939,7 @@ function areTilePropsEqual(
     prev.isClericHealTarget !== next.isClericHealTarget ||
     prev.isHovered !== next.isHovered ||
     prev.isSealedBlocked !== next.isSealedBlocked ||
+    prev.lowPerfMode !== next.lowPerfMode ||
     prev.armedAction !== next.armedAction ||
     prev.hasLockpicks !== next.hasLockpicks ||
     prev.hasMana !== next.hasMana ||

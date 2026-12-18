@@ -132,6 +132,15 @@ io.on('connection', (socket) => {
     return false;
   };
 
+  // Hito 8D: Lightweight RTT ping/pong probe (responds immediately, excluded from gameplay rate limit)
+  socket.on('client:ping', (payload) => {
+    const sentAt =
+      typeof payload?.sentAt === 'number' && Number.isFinite(payload.sentAt)
+        ? payload.sentAt
+        : Date.now();
+    socket.emit('server:pong', { sentAt, serverTime: Date.now() });
+  });
+
   socket.on('rooms:list', (payload, ack) => {
     if (!checkRateLimit(ack)) return;
     const sessionId = sanitizeSessionId(payload?.sessionId);
@@ -314,8 +323,21 @@ io.on('connection', (socket) => {
     const roomId = sanitizeRoomCode(payload?.roomId);
     const sessionId = sanitizeSessionId(payload?.sessionId);
     if (!roomId || !sessionId || !isValidMoveDelta(payload?.dRow, payload?.dCol)) return;
-    if (roomManager.gameMove(roomId, sessionId, payload.dRow, payload.dCol)) {
+    const moveSeq =
+      typeof payload?.moveSeq === 'number' &&
+      Number.isSafeInteger(payload.moveSeq) &&
+      payload.moveSeq >= 0
+        ? payload.moveSeq
+        : undefined;
+    const res = roomManager.gameMoveWithSeq(roomId, sessionId, payload.dRow, payload.dCol, moveSeq);
+    if (res.changed) {
       broadcastGameStateToRoom(roomId);
+    } else if (res.ackRejected) {
+      // Send sanitized state with updated `lastProcessedMoveSeq` back to mover so rollback resolves in 1 RTT
+      const sanitized = roomManager.getSanitizedGameState(roomId, sessionId);
+      if (sanitized) {
+        socket.emit('game:state', sanitized);
+      }
     }
   });
 

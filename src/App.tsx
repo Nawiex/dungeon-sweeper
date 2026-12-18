@@ -17,6 +17,7 @@ import { RunLogPanel, TopRightControls } from './components/RunLogPanel';
 import { TutorialModal } from './components/TutorialModal';
 import { useCoopGameBridge } from './hooks/useCoopGameBridge';
 import { useDungeonGame } from './hooks/useDungeonGame';
+import { useHudScale } from './hooks/useHudScale';
 import { detectRealMobileDevice, useMobileDisplay } from './hooks/useMobileDisplay';
 import { useMultiplayerLobby } from './hooks/useMultiplayerLobby';
 import type { UseMultiplayerLobbyResult } from './hooks/useMultiplayerLobby';
@@ -92,6 +93,7 @@ function CoopDungeonSession({
         walkPulse={coop.walkPulse}
         walkDustFx={coop.walkDustFx}
         damagePulse={coop.damagePulse}
+        rollbackPulse={coop.rollbackPulse}
         clashShakePulse={coop.clashShakePulse}
         shieldBreakPulse={coop.shieldBreakPulse}
         powerCastPulse={coop.powerCastPulse}
@@ -105,6 +107,8 @@ function CoopDungeonSession({
         feedbacks={coop.feedbacks}
         isLevelUpModalOpen={coop.isLevelUpModalOpen}
         isDeathMinimized={coop.isDeathMinimized}
+        isTouchMode={isTouchMode}
+        lowPerfMode={isRealMobile || isTouchMode}
         onTileLeftClick={coop.handleTileLeftClick}
         onTileRightClick={coop.handleTileRightClick}
         onChooseLevelUp={coop.handleChooseLevelUp}
@@ -135,7 +139,7 @@ function CoopDungeonSession({
           </div>
 
           <div className="hud-top-center-slot">
-            <Hud floor={state.floor} />
+            <Hud floor={state.floor} isMultiplayer pingMs={mp.pingMs} />
           </div>
 
           <div className="hud-top-right-slot">
@@ -194,9 +198,11 @@ function CoopDungeonSession({
           disabled={actionsDisabled}
           lockpickPulse={coop.lockpickPulse}
           isTouchMode={isTouchMode}
+          isLevelUpModalOpen={coop.isLevelUpModalOpen}
           onToggleRuneSeal={coop.handleToggleRuneSeal}
           onToggleDisarmMode={coop.handleToggleDisarmMode}
           onTriggerAbility={coop.handleTriggerAbility}
+          onCancelArmedAction={coop.handleToggleRuneSeal}
         />
       </div>
 
@@ -214,6 +220,7 @@ function CoopDungeonSession({
 }
 
 export function App() {
+  useHudScale();
   const mobileDisplay = useMobileDisplay();
   const [manualTouchOverride, setManualTouchOverride] = useState<boolean | null>(null);
   const [initialTouch] = useState<boolean>(() => detectRealMobileDevice());
@@ -375,6 +382,8 @@ export function App() {
             feedbacks={feedbacks}
             isLevelUpModalOpen={isLevelUpModalOpen}
             isDeathMinimized={isDeathMinimized}
+            isTouchMode={isTouchMode}
+            lowPerfMode={mobileDisplay.isRealMobile || isTouchMode}
             onTileLeftClick={handleTileLeftClick}
             onTileRightClick={handleTileRightClick}
             onChooseLevelUp={handleChooseLevelUp}
@@ -462,9 +471,11 @@ export function App() {
                 disabled={actionsDisabled}
                 lockpickPulse={lockpickPulse}
                 isTouchMode={isTouchMode}
+                isLevelUpModalOpen={isLevelUpModalOpen}
                 onToggleRuneSeal={handleToggleRuneSeal}
                 onToggleDisarmMode={handleToggleDisarmMode}
                 onTriggerAbility={handleTriggerAbility}
+                onCancelArmedAction={handleToggleRuneSeal}
               />
             </div>
           )}

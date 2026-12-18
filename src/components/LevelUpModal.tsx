@@ -8,6 +8,7 @@ import type { AbilityId, HeroState, LevelUpChoice } from '../engine';
 
 interface LevelUpModalProps {
   hero: HeroState;
+  isTouchMode?: boolean;
   onChoose: (choice: LevelUpChoice) => void;
   onClose?: () => void;
 }
@@ -83,13 +84,20 @@ function AbilityUnlockIcon({ abilityId }: { abilityId: AbilityId }) {
   }
 }
 
-export function LevelUpModal({ hero, onChoose, onClose }: LevelUpModalProps) {
+export function LevelUpModal({
+  hero,
+  isTouchMode = false,
+  onChoose,
+  onClose,
+}: LevelUpModalProps) {
   // Exact level represented by this modal (supports multi-level queues accurately)
   const displayLevel = hero.pendingLevelUpLevels[0] ?? hero.level;
   const jobDef = getJobDefinition(hero.job);
-  const unlockedAbility = jobDef.abilities.find(
+  const unlockedIdx = jobDef.abilities.findIndex(
     (ability) => ability.unlockLevel === displayLevel,
   );
+  const unlockedAbility = unlockedIdx >= 0 ? jobDef.abilities[unlockedIdx] : undefined;
+  const unlockedHotkey = unlockedIdx === 0 ? 'Q' : unlockedIdx === 2 ? 'E' : null;
 
   return (
     <motion.div
@@ -143,31 +151,37 @@ export function LevelUpModal({ hero, onChoose, onClose }: LevelUpModalProps) {
           )}
         </div>
 
-        {/* Highlighted Kurzgesagt Power Unlock Banner when reaching unlockLevel (3, 7, or 10) */}
+        {/* Highlighted Kurzgesagt Celebratory Skill Unlock Banner (Levels 3, 7, 10) */}
         {unlockedAbility && (
           <motion.div
             key={`unlock-${unlockedAbility.id}`}
-            className="power-unlock-banner"
-            initial={{ scale: 0.9, opacity: 0, y: -8 }}
+            className="power-unlock-banner is-celebration"
+            initial={{ scale: 0.88, opacity: 0, y: -10 }}
             animate={{ scale: 1, opacity: 1, y: 0 }}
-            transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 22 }}
           >
-            <div className="unlock-icon-badge">
+            <div className="unlock-shimmer-sweep" aria-hidden="true" />
+            <div className="unlock-icon-badge is-large">
               <AbilityUnlockIcon abilityId={unlockedAbility.id} />
             </div>
 
             <div className="unlock-content">
               <div className="unlock-top-row">
-                <span className="unlock-kicker">★ ¡NUEVO PODER DESBLOQUEADO!</span>
-                <span
-                  className={`unlock-type-pill ${
-                    unlockedAbility.kind === 'active' ? 'is-active' : 'is-passive'
-                  }`}
-                >
-                  {unlockedAbility.kind === 'active'
-                    ? `Activo · ${unlockedAbility.manaCost} Maná`
-                    : 'Pasivo'}
-                </span>
+                <span className="unlock-kicker">★ ¡NUEVA HABILIDAD DESBLOQUEADA!</span>
+                <div className="unlock-pills-group">
+                  {!isTouchMode && unlockedHotkey && (
+                    <span className="unlock-hotkey-pill">Tecla [{unlockedHotkey}]</span>
+                  )}
+                  <span
+                    className={`unlock-type-pill ${
+                      unlockedAbility.kind === 'active' ? 'is-active' : 'is-passive'
+                    }`}
+                  >
+                    {unlockedAbility.kind === 'active'
+                      ? `Activo · ${unlockedAbility.manaCost} Maná`
+                      : 'Pasivo'}
+                  </span>
+                </div>
               </div>
               <div className="unlock-name-row">
                 <strong>{unlockedAbility.name}</strong>

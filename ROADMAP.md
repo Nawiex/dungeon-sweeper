@@ -135,5 +135,24 @@
 
 ---
 
+### Hito 8C: Pulido de UI — Autoescalado Global `--hud-scale`, Suministros 3 Columnas, Alerta de Nueva Habilidad y Tooltips Táctiles *(Completado)*
+**Objetivo:** Perfeccionar la ergonomía visual en pantallas de escritorio grandes y móviles horizontales sin deformar el tablero del dungeon.
+
+- [x] **Recompensa de Piso (Suministros) en 3 Columnas Horizontales en Móvil:** `.campfire-grid` se mantiene en 3 columnas lado a lado en móvil horizontal (`800×360`, `667×375`) con paddings y tipografía compactos para verse completas de un vistazo sin scroll.
+- [x] **Celebración al Desbloquear Nueva Habilidad (Nv 3, 7 y 10):** Bloque dorado/brillante **`¡NUEVA HABILIDAD DESBLOQUEADA!`** con ícono grande y atajo `[Q]`/`[E]` en `LevelUpModal.tsx`, seguido de destello llamativo y badge **`¡NUEVO!`** sobre el botón recién desbloqueado en la Patita de Gato hasta que el jugador la usa o interactúa con ella.
+- [x] **Autoescalado Global `--hud-scale` (`useHudScale.ts`):** Variable CSS calculada dinámicamente según el viewport que escala proporcionalmente la Patita de Gato (+35%–45% mayor presencia en Desktop), Tarjeta de Héroe, Barra Superior e Inventario en `1366×768`, `1920×1080` y `2560×1440+` sin escalar ni deformar el mapa.
+- [x] **Tooltips Táctiles en la Patita de Gato (`ActionDock.tsx`):** Banner contextual flotante con nombre, costo, efecto, *"Toca una casilla resaltada"* y botón **`Cancelar`** al apuntar en modo táctil; popover informativo al tocar habilidades bloqueadas/sin Maná o la Pasiva Nv 7; y **long-press (~350 ms)** en cualquier botón para inspeccionar su tooltip completo sin disparar la habilidad.
+
+---
+
+### Hito 8D: Rendimiento Gráfico Móvil, Indicador de Ping (`ms`) y Reconciliación Dinámica Anti-Desync *(Completado)*
+**Objetivo:** Eliminar caídas de FPS en celulares (SP y MP), visibilizar la latencia de red en Multiplayer y erradicar tirones (*rubber-banding*) y errores tras colisiones entre jugadores.
+
+- [x] **Perfil de Rendimiento Gráfico Ligero en Móvil (`index.css`, `DungeonTile2D.tsx`, `DungeonBoard2D.tsx`):** Desactivación automática de `backdrop-filter: blur(...)` en móvil/táctil (sustituido por fondos oscuros semitransparentes de bajo costo), simplificación de filtros SVG `feGaussianBlur` y sombras en casillas, `contain: layout style paint` por casilla, `React.memo` estricto y desplazamiento GPU exclusivo con `translate3d(...)`.
+- [x] **Indicador de Latencia (`ms`) en Multiplayer (`socketClient.ts`, `server/index.ts`, `useMultiplayerLobby.ts`, `Hud.tsx`):** Ping ligero cada `3s` (`client:ping` → `server:pong`) con suavizado EMA y badge discreto `● XX ms` en barra superior (solo MP) con semáforo verde (`< 100 ms`), amarillo (`100–190 ms`) y rojo (`>= 190 ms`).
+- [x] **Reconciliación `moveSeq`, Ritmo Dinámico y Freno Anti-Desync (`server/roomManager.ts`, `useCoopGameBridge.ts`, `HeroAvatar.tsx`):** Secuencia `moveSeq` / `lastProcessedMoveSeq` ignorando estados antiguos del servidor, ritmo continuo dinámico (`Math.min(260, Math.max(155, pingMs + 45))` ms y `maxInFlightMoves = 1` cuando `pingMs >= 110`), y freno de seguridad ante rollback/colisión (limpieza de `inputBuffer` y `pressedKeys`, micro-bloqueo de `160 ms` y sacudida/destello breve en el héroe).
+
+---
+
 ### Hito 7B: Despliegue en la Nube (Vercel + Render) *(Actual)*
 - [ ] Publicación del frontend en Vercel y del servidor autoritativo en Render/Koyeb con monitoreo continuo.

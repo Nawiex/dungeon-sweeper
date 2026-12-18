@@ -6566,3 +6566,745 @@ body,
     grid-template-columns: 1fr;
   }
 }
+
+/* ==================== HITO 8C: GLOBAL --hud-scale, 3-COL SUPPLIES, NEW SKILL ALERT & TOUCH TOOLTIPS ==================== */
+:root {
+  --hud-scale: 1;
+}
+
+/* 1. Larger, Prominent Unified "Patita de Gato" Base Geometry (+35%–45% Desktop Presence) */
+.unified-paw-cluster {
+  width: 280px;
+  height: 256px;
+  right: max(clamp(12px, 1.8dvw, 26px), env(safe-area-inset-right));
+  bottom: max(clamp(12px, 1.8dvh, 24px), env(safe-area-inset-bottom));
+  transform: scale(var(--hud-scale));
+  transform-origin: bottom right;
+}
+
+.paw-slot.is-central-rune {
+  width: 106px;
+  height: 106px;
+  right: 4px;
+  bottom: 4px;
+}
+
+.paw-slot.is-sat-disarm {
+  width: 74px;
+  height: 74px;
+  right: 132px;
+  bottom: 14px;
+}
+
+.paw-slot.is-sat-ab1 {
+  width: 78px;
+  height: 78px;
+  right: 116px;
+  bottom: 112px;
+}
+
+.paw-slot.is-sat-ult {
+  width: 78px;
+  height: 78px;
+  right: 18px;
+  bottom: 138px;
+}
+
+.paw-slot.is-passive-emblem {
+  width: 54px;
+  height: 54px;
+  right: 210px;
+  bottom: 92px;
+}
+
+.paw-label {
+  font-size: 0.62rem;
+}
+
+.paw-hotkey-badge {
+  top: -8px;
+  left: -6px;
+  padding: 2.5px 7px;
+  font-size: 0.68rem;
+}
+
+.paw-hotkey-badge.is-mouse {
+  top: -7px;
+  font-size: 0.62rem;
+  padding: 2px 6px;
+}
+
+.paw-cost-pill,
+.paw-lock-badge,
+.paw-count-badge {
+  bottom: -7px;
+  padding: 1.5px 7px;
+  font-size: 0.66rem;
+}
+
+.paw-passive-tag {
+  bottom: -7px;
+  padding: 1px 6px;
+  font-size: 0.58rem;
+}
+
+/* Global Proportional Desktop Scaling driven by --hud-scale (Map/Board NEVER scaled) */
+@media (min-height: 521px) {
+  .hud-top-left-slot {
+    transform: scale(var(--hud-scale));
+    transform-origin: top left;
+  }
+
+  .hud-top-center-slot {
+    transform: scale(calc(0.92 + (var(--hud-scale) - 1) * 0.55));
+    transform-origin: top center;
+  }
+
+  .hud-top-right-slot {
+    transform: scale(calc(0.94 + (var(--hud-scale) - 1) * 0.6));
+    transform-origin: top right;
+  }
+
+  .bottom-center-overlay {
+    transform: translateX(-50%) scale(calc(0.96 + (var(--hud-scale) - 1) * 0.65));
+    transform-origin: bottom center;
+  }
+
+  /* Override old fixed-breakpoint paw transforms so dynamic --hud-scale rules cleanly */
+  .unified-paw-cluster {
+    transform: scale(var(--hud-scale));
+  }
+
+  /* Keep slide-over Bitácora cleanly above the larger Desktop Patita de Gato */
+  .log-drawer-overlay {
+    top: calc(56px * var(--hud-scale) + 12px);
+    bottom: calc(256px * var(--hud-scale) + 34px);
+    max-height: none;
+  }
+}
+
+/* Mobile Landscape Scaling using dynamic --hud-scale without colliding with Hero HUD or Inventory */
+@media (max-height: 520px) {
+  .unified-paw-cluster {
+    right: max(8px, env(safe-area-inset-right));
+    bottom: max(6px, env(safe-area-inset-bottom));
+    transform: scale(calc(var(--hud-scale) * 0.74));
+  }
+
+  .mobile-dpad-cluster {
+    transform: scale(calc(var(--hud-scale) * 1.02));
+  }
+}
+
+@media (max-height: 390px) {
+  .unified-paw-cluster {
+    transform: scale(calc(var(--hud-scale) * 0.72));
+  }
+
+  .mobile-dpad-cluster {
+    transform: scale(calc(var(--hud-scale) * 0.96));
+  }
+}
+
+/* 2. 3-Column Horizontal Floor Supply Modal (and 4-Column Level Up) in Mobile Landscape */
+@media (orientation: landscape) and (max-width: 900px), (max-height: 520px) {
+  .campfire-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 8px;
+  }
+
+  .levelup-cards-grid.is-four {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 7px;
+  }
+}
+
+@media (max-height: 520px) {
+  .campfire-modal {
+    max-width: min(780px, 95dvw);
+    padding: 10px 14px 12px;
+    gap: 6px;
+    border-radius: 18px;
+  }
+
+  .campfire-modal .overlay-kicker {
+    font-size: 0.62rem;
+    letter-spacing: 0.08em;
+  }
+
+  .campfire-modal .overlay-title {
+    font-size: 1.04rem;
+    margin: 0;
+  }
+
+  .campfire-modal .overlay-subtitle {
+    font-size: 0.7rem;
+    line-height: 1.25;
+    margin: 0;
+  }
+
+  .campfire-modal .floor-xp-reward-pill {
+    padding: 3px 10px;
+    font-size: 0.68rem;
+  }
+
+  .campfire-grid {
+    margin-top: 2px;
+    gap: 8px;
+  }
+
+  .campfire-card {
+    padding: 10px 8px 9px;
+    border-radius: 13px;
+    gap: 4px;
+    min-height: 0;
+  }
+
+  .campfire-card .card-key {
+    font-size: 0.58rem;
+    top: 5px;
+    left: 6px;
+  }
+
+  .campfire-tag {
+    padding: 2px 7px;
+    font-size: 0.64rem;
+  }
+
+  .campfire-card h3 {
+    font-size: 0.8rem;
+    line-height: 1.15;
+    margin: 0;
+  }
+
+  .campfire-card p {
+    font-size: 0.64rem;
+    line-height: 1.25;
+  }
+}
+
+/* 3. Celebratory New Skill Unlock (LevelUpModal + "¡NUEVO!" Badge on Patita de Gato) */
+.power-unlock-banner.is-celebration {
+  position: relative;
+  overflow: hidden;
+  border: 2px solid #fde047;
+  background: linear-gradient(135deg, rgba(64, 42, 10, 0.94), rgba(34, 24, 78, 0.96));
+  box-shadow:
+    0 0 28px rgba(253, 224, 71, 0.34),
+    inset 0 0 18px rgba(253, 224, 71, 0.16);
+}
+
+.unlock-shimmer-sweep {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    110deg,
+    transparent 20%,
+    rgba(253, 224, 71, 0.22) 48%,
+    rgba(56, 228, 255, 0.18) 54%,
+    transparent 80%
+  );
+  transform: translateX(-100%);
+  animation: unlockShimmer 2.6s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes unlockShimmer {
+  0% {
+    transform: translateX(-120%);
+  }
+  55%, 100% {
+    transform: translateX(130%);
+  }
+}
+
+.unlock-icon-badge.is-large {
+  width: 54px;
+  height: 54px;
+  border-radius: 15px;
+  border: 2px solid rgba(253, 224, 71, 0.82);
+  background: radial-gradient(circle, rgba(253, 224, 71, 0.24), rgba(16, 20, 52, 0.95));
+  box-shadow: 0 0 18px rgba(253, 224, 71, 0.42);
+}
+
+.unlock-pills-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.unlock-hotkey-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(14, 20, 54, 0.92);
+  border: 1.4px solid #67e8f9;
+  color: #e0f7ff;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.66rem;
+  font-weight: 900;
+}
+
+/* Radiant HUD "¡NUEVO!" Alert on Patita de Gato */
+.paw-btn.is-newly-unlocked,
+.paw-passive-badge.is-newly-unlocked {
+  border-width: 2.8px;
+  border-color: #fde047 !important;
+  animation: newSkillFlare 1.15s ease-in-out infinite !important;
+}
+
+@keyframes newSkillFlare {
+  0%, 100% {
+    box-shadow:
+      0 0 0 3px rgba(253, 224, 71, 0.35),
+      0 0 22px rgba(253, 224, 71, 0.72),
+      inset 0 0 16px rgba(253, 224, 71, 0.25);
+  }
+  50% {
+    box-shadow:
+      0 0 0 8px rgba(56, 228, 255, 0.36),
+      0 0 36px rgba(253, 224, 71, 0.96),
+      inset 0 0 22px rgba(253, 224, 71, 0.44);
+  }
+}
+
+.paw-new-badge {
+  position: absolute;
+  top: -15px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #f59e0b 0%, #fde047 100%);
+  border: 1.5px solid #ffffff;
+  color: #1a1204;
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.58rem;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+  box-shadow: 0 4px 14px rgba(253, 224, 71, 0.72);
+  pointer-events: none;
+  z-index: 4;
+  animation: newBadgeBounce 1.1s ease-in-out infinite;
+}
+
+.paw-new-badge.is-mini {
+  top: -13px;
+  padding: 1.5px 6px;
+  font-size: 0.5rem;
+}
+
+@keyframes newBadgeBounce {
+  0%, 100% {
+    transform: translateX(-50%) translateY(0);
+  }
+  50% {
+    transform: translateX(-50%) translateY(-4px);
+  }
+}
+
+/* 4. Mobile Touch Contextual Targeting Banner & Long-Press / Locked Inspection Popover */
+.touch-targeting-banner {
+  position: fixed;
+  left: 50%;
+  bottom: max(clamp(68px, 18dvh, 96px), calc(66px + env(safe-area-inset-bottom)));
+  transform: translateX(-50%);
+  z-index: 32;
+  width: min(440px, calc(100dvw - 260px));
+  min-width: 240px;
+  padding: 8px 11px;
+  border-radius: 15px;
+  background: rgba(11, 16, 44, 0.94);
+  border: 1.6px solid rgba(56, 228, 255, 0.72);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 14px 34px rgba(3, 5, 20, 0.78), 0 0 18px rgba(56, 228, 255, 0.24);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  pointer-events: auto;
+}
+
+.touch-targeting-banner.is-tone-gold {
+  border-color: rgba(253, 224, 71, 0.8);
+  box-shadow: 0 14px 34px rgba(3, 5, 20, 0.78), 0 0 18px rgba(253, 224, 71, 0.24);
+}
+
+.touch-targeting-banner.is-tone-violet {
+  border-color: rgba(192, 132, 252, 0.82);
+  box-shadow: 0 14px 34px rgba(3, 5, 20, 0.78), 0 0 18px rgba(192, 132, 252, 0.26);
+}
+
+.ttb-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ttb-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.ttb-title {
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.ttb-cost {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(139, 92, 246, 0.28);
+  border: 1px solid rgba(192, 132, 252, 0.65);
+  color: #e9d5ff;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.62rem;
+  font-weight: 800;
+}
+
+.touch-targeting-banner.is-tone-gold .ttb-cost {
+  background: rgba(253, 224, 71, 0.18);
+  border-color: rgba(253, 224, 71, 0.7);
+  color: #fef08a;
+}
+
+.ttb-hint {
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: #7ae7ff;
+}
+
+.ttb-desc {
+  margin: 0;
+  font-size: 0.65rem;
+  line-height: 1.28;
+  color: #cbd5e1;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.ttb-cancel-btn {
+  flex-shrink: 0;
+  padding: 7px 11px;
+  border-radius: 10px;
+  background: rgba(88, 18, 42, 0.92);
+  border: 1.4px solid rgba(255, 92, 138, 0.75);
+  color: #ffd6e0;
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.72rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.ttb-cancel-btn:active {
+  transform: scale(0.94);
+}
+
+/* Long-press / Locked / Passive Touch Inspect Popover (fixed 1:1 unscaled readability) */
+.touch-paw-inspect-popover {
+  position: fixed;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(168px, calc(158px + env(safe-area-inset-bottom)));
+  width: min(268px, calc(100dvw - 24px));
+  padding: 10px 12px;
+  border-radius: 15px;
+  background: rgba(11, 15, 42, 0.97);
+  border: 1.8px solid rgba(56, 228, 255, 0.72);
+  box-shadow: 0 18px 42px rgba(2, 4, 18, 0.88);
+  pointer-events: auto;
+  z-index: 42;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+}
+
+.touch-paw-inspect-popover.is-tone-gold {
+  border-color: rgba(253, 224, 71, 0.8);
+}
+
+.touch-paw-inspect-popover.is-tone-violet {
+  border-color: rgba(192, 132, 252, 0.8);
+}
+
+.touch-paw-inspect-popover.is-tone-danger {
+  border-color: rgba(255, 92, 138, 0.8);
+}
+
+.tpi-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tpi-cat {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.6rem;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: #7ae7ff;
+}
+
+.tpi-badge {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(139, 92, 246, 0.26);
+  border: 1px solid rgba(192, 132, 252, 0.6);
+  color: #e9d5ff;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.6rem;
+  font-weight: 800;
+}
+
+.tpi-close {
+  margin-left: auto;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(22, 28, 64, 0.85);
+  color: #cbd5e1;
+  font-size: 0.68rem;
+  cursor: pointer;
+}
+
+.tpi-title {
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.tpi-desc {
+  margin: 0;
+  font-size: 0.74rem;
+  line-height: 1.38;
+  color: #d8e1f5;
+}
+
+.tpi-status {
+  margin-top: 2px;
+  padding-top: 5px;
+  border-top: 1px solid rgba(126, 158, 255, 0.2);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.64rem;
+  font-weight: 800;
+  color: #fde047;
+}
+
+.touch-paw-inspect-popover.is-tone-danger .tpi-status {
+  color: #ff8da8;
+}
+
+@media (max-height: 520px) {
+  .touch-targeting-banner {
+    bottom: max(58px, calc(56px + env(safe-area-inset-bottom)));
+    width: min(360px, calc(100dvw - 290px));
+    padding: 6px 9px;
+    gap: 8px;
+  }
+
+  .ttb-desc {
+    -webkit-line-clamp: 1;
+  }
+}
+
+/* ==================== HITO 8D: MOBILE GPU PERF PROFILE, PING BADGE & ROLLBACK FX ==================== */
+/* CSS Containment on individual dungeon board tiles */
+.dungeon-tile-group {
+  contain: layout style paint;
+}
+
+/* Hito 8D: Brief horizontal micro-shake on Hero when server rejects a predicted collision step */
+.hero-anim-rollback {
+  animation: heroRollbackShake 220ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+@keyframes heroRollbackShake {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  25% {
+    transform: translate3d(-5px, 0, 0);
+  }
+  55% {
+    transform: translate3d(5px, 0, 0);
+  }
+  80% {
+    transform: translate3d(-2.5px, 0, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* Hito 8D: Real-Time Multiplayer Ping Badge (Green <100ms, Yellow 100-190ms, Red >=190ms) */
+.hud-ping-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: rgba(12, 15, 39, 0.86);
+  border: 1.4px solid rgba(126, 158, 255, 0.34);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: #cbd5e1;
+  white-space: nowrap;
+  box-shadow: 0 6px 16px rgba(4, 5, 22, 0.42);
+}
+
+.hud-ping-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #94a3b8;
+  flex-shrink: 0;
+}
+
+.hud-ping-badge.is-good {
+  border-color: rgba(44, 234, 163, 0.52);
+  color: #6effc8;
+}
+
+.hud-ping-badge.is-good .hud-ping-dot {
+  background: #2ceaa3;
+  box-shadow: 0 0 8px rgba(44, 234, 163, 0.7);
+}
+
+.hud-ping-badge.is-warn {
+  border-color: rgba(253, 224, 71, 0.58);
+  color: #fef08a;
+}
+
+.hud-ping-badge.is-warn .hud-ping-dot {
+  background: #fde047;
+  box-shadow: 0 0 8px rgba(253, 224, 71, 0.7);
+}
+
+.hud-ping-badge.is-bad {
+  border-color: rgba(255, 77, 121, 0.65);
+  color: #ff99b3;
+}
+
+.hud-ping-badge.is-bad .hud-ping-dot {
+  background: #ff4d79;
+  box-shadow: 0 0 8px rgba(255, 77, 121, 0.8);
+}
+
+@media (max-height: 520px) {
+  .hud-ping-badge {
+    height: 24px;
+    padding: 0 7px;
+    font-size: 0.62rem;
+    gap: 4px;
+  }
+
+  .hud-ping-dot {
+    width: 6px;
+    height: 6px;
+  }
+}
+
+/* ==================== AUTOMATIC LIGHTWEIGHT GRAPHICS PROFILE FOR MOBILE / TOUCH ==================== */
+/* Eliminates expensive backdrop-filter blurs & heavy GPU shadows on phones/tablets & <=900px landscape */
+@media (pointer: coarse), (max-width: 900px) and (orientation: landscape), (max-height: 520px) {
+  .hud-hero-overlay,
+  .party-mini-panel,
+  .floor-banner.is-compact,
+  .color-legend-bar.is-overlay,
+  .legend-compact-toggle,
+  .tr-btn,
+  .log-drawer-overlay,
+  .inventory-bar-shell.is-overlay,
+  .controls-mini-strip,
+  .dpad-center-hub,
+  .dpad-btn,
+  .paw-btn,
+  .paw-passive-badge,
+  .touch-targeting-banner,
+  .touch-paw-inspect-popover,
+  .touch-inv-popover,
+  .armed-ability-banner.is-overlay,
+  .main-menu-card,
+  .modal-fullscreen-backdrop,
+  .overlay-backdrop,
+  .game-tooltip-box {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  /* Solid low-cost translucent dark surfaces replacing blurred glass */
+  .hud-hero-overlay,
+  .party-mini-panel,
+  .floor-banner.is-compact,
+  .color-legend-bar.is-overlay,
+  .legend-compact-toggle,
+  .tr-btn,
+  .inventory-bar-shell.is-overlay {
+    background: rgba(11, 14, 38, 0.92);
+    box-shadow: 0 4px 12px rgba(3, 4, 16, 0.45);
+  }
+
+  .dpad-btn,
+  .paw-btn,
+  .paw-passive-badge {
+    background: rgba(13, 18, 48, 0.88);
+    box-shadow: 0 4px 10px rgba(3, 4, 16, 0.48);
+  }
+
+  .dpad-center-hub {
+    background: rgba(13, 18, 48, 0.78);
+  }
+
+  .log-drawer-overlay,
+  .main-menu-card,
+  .touch-targeting-banner,
+  .touch-paw-inspect-popover {
+    background: rgba(11, 14, 38, 0.96);
+    box-shadow: 0 8px 20px rgba(3, 4, 16, 0.6);
+  }
+
+  .modal-fullscreen-backdrop,
+  .overlay-backdrop {
+    background: rgba(7, 6, 22, 0.88);
+  }
+
+  /* Simplify heavy background crystal opacity & remove expensive shadow filters on static tiles */
+  .bg-crystals-top {
+    display: none;
+  }
+
+  .stage-svg {
+    filter: none !important;
+  }
+}
+
+/* Mirror lightweight blur-free overlays when manual Touch Mode 📱 is toggled ON for testing */
+.is-touch-shell .hud-hero-overlay,
+.is-touch-shell .party-mini-panel,
+.is-touch-shell .floor-banner.is-compact,
+.is-touch-shell .color-legend-bar.is-overlay,
+.is-touch-shell .legend-compact-toggle,
+.is-touch-shell .tr-btn,
+.is-touch-shell .log-drawer-overlay,
+.is-touch-shell .inventory-bar-shell.is-overlay,
+.is-touch-shell .dpad-center-hub,
+.is-touch-shell .dpad-btn,
+.is-touch-shell .paw-btn,
+.is-touch-shell .paw-passive-badge,
+.is-touch-shell .touch-targeting-banner,
+.is-touch-shell .touch-paw-inspect-popover {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}

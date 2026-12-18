@@ -40,6 +40,8 @@ export interface MultiplayerNotice {
 export interface UseMultiplayerLobbyResult {
   view: MultiplayerView;
   connectionStatus: ConnectionStatus;
+  /** Hito 8D: Smoothed (EMA) round-trip latency in milliseconds, or null when disconnected/unmeasured. */
+  pingMs: number | null;
   serverUrl: string;
   sessionId: string;
   playerName: string;
@@ -66,7 +68,7 @@ export interface UseMultiplayerLobbyResult {
   toggleReady: () => void;
   startMatch: () => void;
   selectStartingSupply: (supplyId: CampfireSupplyId) => void;
-  sendMove: (dRow: number, dCol: number) => void;
+  sendMove: (dRow: number, dCol: number, moveSeq?: number) => void;
   sendTurn: (facing: HeroFacing) => void;
   sendDisarm: (target: Coord) => void;
   sendRuneSeal: (target: Coord) => void;
@@ -90,6 +92,8 @@ export function useMultiplayerLobby(): UseMultiplayerLobbyResult {
 
   const [view, setView] = useState<MultiplayerView>('closed');
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('disconnected');
+  const [pingMs, setPingMs] = useState<number | null>(null);
+  const emaPingRef = useRef<number | null>(null);
   const [playerName, setPlayerNameState] = useState<string>(
     () => getStoredMpPlayerName() || INITIAL_PLAYER_STATS.defaultName,
   );
@@ -174,10 +178,23 @@ export function useMultiplayerLobby(): UseMultiplayerLobbyResult {
 
     const onDisconnect = () => {
       setConnectionStatus('disconnected');
+      emaPingRef.current = null;
+      setPingMs(null);
     };
 
     const onConnectError = () => {
       setConnectionStatus('error');
+      emaPingRef.current = null;
+      setPingMs(null);
+    };
+
+    // Hito 8D: EMA-smoothed RTT latency measurement (alpha=0.35 over last ~3-4 samples)
+    const onServerPong = ({ sentAt }: { sentAt: number; serverTime: number }) => {
+      const rtt = Math.max(1, Math.min(9999, performance.now() - sentAt));
+      const prev = emaPingRef.current;
+      const next = prev === null ? rtt : prev * 0.65 + rtt * 0.35;
+      emaPingRef.current = next;
+      setPingMs(Math.round(next));
     };
 
     const onRoomsUpdated = (updated: RoomSummary[]) => {
@@ -209,6 +226,7 @@ export function useMultiplayerLobby(): UseMultiplayerLobbyResult {
     socket.on('room:state', onRoomState);
     socket.on('game:state', onGameState);
     socket.on('room:closed', onRoomClosed);
+    socket.on('server:pong', onServerPong);
 
     // Always probe LAN server silently on load if a stored room exists, or to discover reconnectable seats
     setConnectionStatus('connecting');
@@ -222,8 +240,25 @@ export function useMultiplayerLobby(): UseMultiplayerLobbyResult {
       socket.off('room:state', onRoomState);
       socket.off('game:state', onGameState);
       socket.off('room:closed', onRoomClosed);
+      socket.off('server:pong', onServerPong);
     };
   }, [requestRoomsList, sessionId, syncRoomToView]);
+
+  // Hito 8D: Send lightweight `client:ping` every 3 seconds while connected in Multiplayer
+  useEffect(() => {
+    if (connectionStatus !== 'connected' || view === 'closed') return undefined;
+    const socket = getGameSocket();
+
+    const sendPing = () => {
+      if (socket.connected) {
+        socket.emit('client:ping', { sentAt: performance.now() });
+      }
+    };
+
+    sendPing();
+    const intervalId = window.setInterval(sendPing, 3000);
+    return () => window.clearInterval(intervalId);
+  }, [connectionStatus, view]);
 
   const ensureSocket = useCallback(() => {
     const socket = connectGameSocket();
@@ -392,9 +427,15 @@ export function useMultiplayerLobby(): UseMultiplayerLobbyResult {
   );
 
   const sendMove = useCallback(
-    (dRow: number, dCol: number) => {
+    (dRow: number, dCol: number, moveSeq?: number) => {
       if (!currentRoom) return;
-      getGameSocket().emit('game:move', { roomId: currentRoom.id, sessionId, dRow, dCol });
+      getGameSocket().emit('game:move', {
+        roomId: currentRoom.id,
+        sessionId,
+        dRow,
+        dCol,
+        ...(moveSeq !== undefined ? { moveSeq } : {}),
+      });
     },
     [currentRoom, sessionId],
   );
@@ -559,6 +600,7 @@ export function useMultiplayerLobby(): UseMultiplayerLobbyResult {
   return {
     view,
     connectionStatus,
+    pingMs,
     serverUrl,
     sessionId,
     playerName,

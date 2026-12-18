@@ -518,4 +518,6 @@ export interface GameState {
   events: GameEvent[];
   logs: RunLogEntry[];
   nextLogId: number;
+  /** Hito 8D MP: Last client `moveSeq` processed by the authoritative server for this player. */
+  lastProcessedMoveSeq?: number;
 }

@@ -106,12 +106,17 @@ export interface ClientToServerEvents {
     ack: (res: AckResult<void>) => void,
   ) => void;
 
+  // Hito 8D: Lightweight client->server latency probe (every 3s)
+  'client:ping': (payload: { sentAt: number }) => void;
+
   // Authoritative Real-Time Multiplayer Game Events
   'game:move': (payload: {
     roomId: string;
     sessionId: string;
     dRow: number;
     dCol: number;
+    /** Hito 8D: Incremental client move sequence for lag-free reconciliation. */
+    moveSeq?: number;
   }) => void;
   'game:turn': (payload: {
     roomId: string;
@@ -167,4 +172,5 @@ export interface ServerToClientEvents {
   'room:state': (room: RoomState) => void;
   'room:closed': (payload: { roomId: string; reason: string }) => void;
   'game:state': (state: GameState) => void;
+  'server:pong': (payload: { sentAt: number; serverTime: number }) => void;
 }

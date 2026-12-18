@@ -47,6 +47,8 @@ import {
 interface InternalPlayer extends LobbyPlayer {
   socketId: string | null;
   reconnectTimer: ReturnType<typeof setTimeout> | null;
+  /** Hito 8D: Last `moveSeq` processed by the server for this player in the current run. */
+  lastProcessedMoveSeq: number;
 }
 
 interface InternalRoom {
@@ -370,6 +372,7 @@ export class RoomManager {
       disconnectedAt: null,
       reconnectExpiresAt: null,
       reconnectTimer: null,
+      lastProcessedMoveSeq: 0,
       startingSupplyChoices: [],
       selectedStartingSupplyId: null,
     };
@@ -456,6 +459,7 @@ export class RoomManager {
       disconnectedAt: null,
       reconnectExpiresAt: null,
       reconnectTimer: null,
+      lastProcessedMoveSeq: 0,
       startingSupplyChoices: [],
       selectedStartingSupplyId: null,
     };
@@ -566,6 +570,7 @@ export class RoomManager {
       const rng = createSeededRNG(baseSeed + idx * 104729);
       player.startingSupplyChoices = rollStartingSupplyChoices(rng);
       player.selectedStartingSupplyId = null;
+      player.lastProcessedMoveSeq = 0;
     });
 
     return { ok: true, data: toPublicRoom(room) };
@@ -611,12 +616,19 @@ export class RoomManager {
   }
 
   /**
-   * Hito 7A Anti-MapHack: returns the projected & sanitized GameState safe to transmit over Socket.io.
+   * Hito 7A Anti-MapHack + Hito 8D MoveSeq:
+   * Returns the projected & sanitized GameState safe to transmit over Socket.io,
+   * stamped with this player's `lastProcessedMoveSeq` for rubber-band-free reconciliation.
    */
   public getSanitizedGameState(roomId: string, sessionId: string): GameState | null {
     const room = this.rooms.get(roomId);
     if (!room || !room.gameState) return null;
-    return sanitizeStateForPlayer(room.gameState, sessionId);
+    const sanitized = sanitizeStateForPlayer(room.gameState, sessionId);
+    const seat = room.players.find((p) => p.sessionId === sessionId);
+    return {
+      ...sanitized,
+      lastProcessedMoveSeq: seat?.lastProcessedMoveSeq ?? 0,
+    };
   }
 
   public getGridDimensions(roomId: string): { rows: number; cols: number } | null {
@@ -643,10 +655,51 @@ export class RoomManager {
     return true;
   }
 
-  public gameMove(roomId: string, sessionId: string, dRow: number, dCol: number): boolean {
-    return this.mutateGame(roomId, sessionId, (state) =>
-      coopMovePlayer(state, sessionId, dRow, dCol),
-    );
+  /**
+   * Hito 8D: Processes an authoritative move and records `moveSeq` even when rejected
+   * (e.g., tile collision with another player) so the client can reconcile in 1 RTT without rubber-banding.
+   */
+  public gameMoveWithSeq(
+    roomId: string,
+    sessionId: string,
+    dRow: number,
+    dCol: number,
+    moveSeq?: number,
+  ): { changed: boolean; ackRejected: boolean } {
+    const room = this.rooms.get(roomId);
+    if (!room || !room.gameState || room.status !== 'IN_GAME') {
+      return { changed: false, ackRejected: false };
+    }
+    const seat = room.players.find((p) => p.sessionId === sessionId);
+    if (!seat) return { changed: false, ackRejected: false };
+
+    let seqUpdated = false;
+    if (
+      typeof moveSeq === 'number' &&
+      Number.isSafeInteger(moveSeq) &&
+      moveSeq > seat.lastProcessedMoveSeq
+    ) {
+      seat.lastProcessedMoveSeq = moveSeq;
+      seqUpdated = true;
+    }
+
+    const next = coopMovePlayer(room.gameState, sessionId, dRow, dCol);
+    if (next === room.gameState) {
+      return { changed: false, ackRejected: seqUpdated };
+    }
+
+    room.gameState = next;
+    return { changed: true, ackRejected: false };
+  }
+
+  public gameMove(
+    roomId: string,
+    sessionId: string,
+    dRow: number,
+    dCol: number,
+    moveSeq?: number,
+  ): boolean {
+    return this.gameMoveWithSeq(roomId, sessionId, dRow, dCol, moveSeq).changed;
   }
 
   public gameTurn(roomId: string, sessionId: string, facing: HeroFacing): boolean {
@@ -729,6 +782,7 @@ export class RoomManager {
     for (const p of room.players) {
       this.clearPlayerReconnectTimer(p);
       p.ready = false;
+      p.lastProcessedMoveSeq = 0;
       p.startingSupplyChoices = [];
       p.selectedStartingSupplyId = null;
     }

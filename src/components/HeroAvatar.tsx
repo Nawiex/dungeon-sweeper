@@ -36,6 +36,7 @@ interface HeroAvatarProps {
   hasShield: boolean;
   walkPulse: number;
   damagePulse: number;
+  rollbackPulse?: number;
   shieldBreakPulse: number;
   powerCastPulse: PowerCastPulse | null;
   combatSequence: ActiveCombatSequence | null;
@@ -96,6 +97,7 @@ export function HeroAvatar({
   hasShield,
   walkPulse,
   damagePulse,
+  rollbackPulse = 0,
   shieldBreakPulse,
   powerCastPulse,
   combatSequence,
@@ -108,6 +110,7 @@ export function HeroAvatar({
   const [spriteHref, setSpriteHref] = useState<string>(() => getHeroSpritePath(job));
   const [isWalking, setIsWalking] = useState<boolean>(false);
   const [hurtFlash, setHurtFlash] = useState<boolean>(false);
+  const [rollbackFlash, setRollbackFlash] = useState<boolean>(false);
 
   useEffect(() => {
     setSpriteHref(getHeroSpritePath(job));
@@ -139,6 +142,14 @@ export function HeroAvatar({
     return () => window.clearTimeout(timer);
   }, [damagePulse]);
 
+  // Hito 8D: Brief collision/rollback micro-shake + amber flash when server rejects a predicted step
+  useEffect(() => {
+    if (rollbackPulse <= 0) return;
+    setRollbackFlash(true);
+    const timer = window.setTimeout(() => setRollbackFlash(false), 240);
+    return () => window.clearTimeout(timer);
+  }, [rollbackPulse]);
+
   // Compute strike vector for Phase 1 in-place combat attack lunge
   let strikeX = 0;
   let strikeY = 0;
@@ -163,6 +174,8 @@ export function HeroAvatar({
     animClass = 'hero-anim-strike';
   } else if (isHurtAnim) {
     animClass = 'hero-anim-hurt';
+  } else if (rollbackFlash) {
+    animClass = 'hero-anim-rollback';
   } else if (isWalking) {
     animClass = 'hero-anim-walk';
   }
@@ -171,9 +184,11 @@ export function HeroAvatar({
     ? `strike-${combatSequence.id}`
     : isHurtAnim
       ? `hurt-${damagePulse}-${combatSequence?.id ?? 0}`
-      : isWalking
-        ? `walk-${walkPulse}`
-        : 'idle';
+      : rollbackFlash
+        ? `rollback-${rollbackPulse}`
+        : isWalking
+          ? `walk-${walkPulse}`
+          : 'idle';
 
   const animStyle = {
     '--walk-duration': `${walkDurationMs}ms`,
@@ -185,11 +200,13 @@ export function HeroAvatar({
   const jobAura = JOB_AURA_COLOR[job];
 
   return (
-    /* Layer 1: Position Container ONLY (grid X/Y translate) */
+    /* Layer 1: GPU-accelerated Position Container ONLY (translate3d) */
     <motion.g
       pointerEvents="none"
       initial={false}
       animate={{ x: cx, y: cy }}
+      transformTemplate={({ x, y }) => `translate3d(${x ?? 0}, ${y ?? 0}, 0)`}
+      style={{ willChange: 'transform' }}
       transition={{
         type: 'spring',
         stiffness: MOVEMENT_BALANCE.heroSpringStiffness,
@@ -197,6 +214,17 @@ export function HeroAvatar({
         mass: MOVEMENT_BALANCE.heroSpringMass,
       }}
     >
+      {/* Hito 8D: Subtle collision/rollback ring flash */}
+      {rollbackFlash && (
+        <circle
+          cx="0"
+          cy="0"
+          r="24"
+          fill="rgba(253, 224, 71, 0.2)"
+          stroke="#fde047"
+          strokeWidth="2.4"
+        />
+      )}
       {/* Soft radial torchlight illumination (local hero) */}
       {showTorchlight && !isGhost && (
         <circle cx="0" cy="0" r="145" fill="url(#heroLightGrad)" />

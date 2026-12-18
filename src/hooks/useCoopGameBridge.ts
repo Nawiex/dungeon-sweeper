@@ -54,6 +54,7 @@ interface DirCommand {
 }
 
 interface PredictedStep {
+  seq: number;
   from: Coord;
   to: Coord;
   facing: HeroFacing;
@@ -61,7 +62,25 @@ interface PredictedStep {
 }
 
 const MAX_PREDICTED_STEPS = 3;
+const HIGH_PING_THRESHOLD_MS = 110;
 const PREDICTION_RECONCILE_TIMEOUT_MS = 520;
+const ROLLBACK_INPUT_LOCK_MS = 160;
+
+function getDynamicAutoRepeatMs(pingMs: number | null): number {
+  if (pingMs === null || pingMs < HIGH_PING_THRESHOLD_MS) {
+    return MOVEMENT_BALANCE.autoRepeatIntervalMs;
+  }
+  return Math.min(260, Math.max(MOVEMENT_BALANCE.autoRepeatIntervalMs, Math.round(pingMs + 45)));
+}
+
+function getMaxInFlightMoves(pingMs: number | null): number {
+  return pingMs !== null && pingMs >= HIGH_PING_THRESHOLD_MS ? 1 : MAX_PREDICTED_STEPS;
+}
+
+function getDynamicReconcileTimeoutMs(pingMs: number | null): number {
+  if (pingMs === null) return PREDICTION_RECONCILE_TIMEOUT_MS;
+  return Math.max(PREDICTION_RECONCILE_TIMEOUT_MS, Math.round(pingMs * 3 + 200));
+}
 
 function keyToDir(eventKey: string): DirCommand | null {
   const lower = eventKey.toLowerCase();
@@ -134,6 +153,7 @@ export interface UseCoopGameBridgeResult {
   walkPulse: number;
   walkDustFx: WalkDustFx | null;
   damagePulse: number;
+  rollbackPulse: number;
   clashShakePulse: number;
   shieldBreakPulse: number;
   powerCastPulse: PowerCastPulse | null;
@@ -189,6 +209,7 @@ export function useCoopGameBridge({
   const [walkPulse, setWalkPulse] = useState(0);
   const [walkDustFx, setWalkDustFx] = useState<WalkDustFx | null>(null);
   const [damagePulse, setDamagePulse] = useState(0);
+  const [rollbackPulse, setRollbackPulse] = useState(0);
   const [clashShakePulse, setClashShakePulse] = useState(0);
   const [shieldBreakPulse, setShieldBreakPulse] = useState(0);
   const [lockpickPulse, setLockpickPulse] = useState(0);
@@ -208,9 +229,13 @@ export function useCoopGameBridge({
   const lastNetMoveSentAtRef = useRef(0);
   const lastProcessedStateRef = useRef<GameState | null>(null);
   const combatTimersRef = useRef<number[]>([]);
-  // Hito 7.1 + 7.2: Client-side prediction queue, Tactical DAS (260ms/155ms), 70ms Input Buffer & 120ms net dedup
+  // Hito 7.1 + 7.2 + 8D: Client-side prediction queue with moveSeq, dynamic ping pacing & 160ms rollback brake
   const stateRef = useRef<GameState | null>(state);
   stateRef.current = state;
+  const pingMsRef = useRef<number | null>(mp.pingMs);
+  pingMsRef.current = mp.pingMs;
+  const moveSeqRef = useRef(0);
+  const rollbackLockUntilRef = useRef(0);
   const pendingPredictionsRef = useRef<PredictedStep[]>([]);
   const reconcileTimerRef = useRef<number | null>(null);
   const pressedDirsRef = useRef<DirCommand[]>([]);
@@ -433,6 +458,14 @@ export function useCoopGameBridge({
 
     let wasAlreadyPredicted = false;
     const queue = pendingPredictionsRef.current;
+    const serverSeq = state.lastProcessedMoveSeq ?? 0;
+
+    const triggerRollbackBrake = () => {
+      clearPredictions();
+      clearInputQueue();
+      rollbackLockUntilRef.current = performance.now() + ROLLBACK_INPUT_LOCK_MS;
+      setRollbackPulse((p) => p + 1);
+    };
 
     if (
       hasInterruptEvent ||
@@ -441,30 +474,48 @@ export function useCoopGameBridge({
       state.status !== 'playing' ||
       (prev && prev.floor !== state.floor)
     ) {
-      clearPredictions();
+      const hadRejectedPrediction =
+        queue.length > 0 && state.events.some((e) => e.type === 'move_blocked');
+      if (hadRejectedPrediction) {
+        triggerRollbackBrake();
+      } else {
+        clearPredictions();
+      }
     } else if (queue.length > 0) {
-      const matchIdx = queue.findIndex((p) => sameCoord(p.to, heroPos));
-      if (matchIdx !== -1) {
-        // Authoritative server confirmed our predicted step! Pop acknowledged prefix without re-triggering walk FX.
-        wasAlreadyPredicted = true;
-        const remaining = queue.slice(matchIdx + 1);
-        pendingPredictionsRef.current = remaining;
-        if (remaining.length === 0) {
-          if (reconcileTimerRef.current !== null) {
-            window.clearTimeout(reconcileTimerRef.current);
-            reconcileTimerRef.current = null;
+      // Hito 8D Smart moveSeq Reconciliation:
+      // NEVER overwrite predictedPos with stale server snapshots whose lastProcessedMoveSeq < lastSentMoveSeq!
+      const acked = queue.filter((p) => p.seq <= serverSeq);
+      const remaining = queue.filter((p) => p.seq > serverSeq);
+
+      if (acked.length > 0) {
+        const lastAcked = acked[acked.length - 1];
+        if (sameCoord(lastAcked.to, heroPos)) {
+          // Server confirmed our predicted step(s)! Pop acknowledged prefix without restarting walk FX.
+          wasAlreadyPredicted = true;
+          pendingPredictionsRef.current = remaining;
+          if (remaining.length === 0) {
+            if (reconcileTimerRef.current !== null) {
+              window.clearTimeout(reconcileTimerRef.current);
+              reconcileTimerRef.current = null;
+            }
+            setPredictedPos(null);
+          } else {
+            setPredictedPos(remaining[remaining.length - 1].to);
           }
-          setPredictedPos(null);
         } else {
-          setPredictedPos(remaining[remaining.length - 1].to);
+          // Authoritative server rejected or overruled a predicted step (e.g., player-vs-player collision)
+          triggerRollbackBrake();
         }
       } else {
+        // Stale snapshot (serverSeq < queue[0].seq): keep prediction unless it timed out or server moved unexpectedly
         const prevPos = prev?.hero.position;
-        const serverMovedUnexpectedly = prevPos && !sameCoord(prevPos, heroPos);
+        const serverMovedUnexpectedly =
+          prevPos &&
+          !sameCoord(prevPos, heroPos) &&
+          !queue.some((p) => sameCoord(p.to, heroPos));
         const oldestAgeMs = performance.now() - queue[0].sentAt;
-        if (serverMovedUnexpectedly || oldestAgeMs > PREDICTION_RECONCILE_TIMEOUT_MS) {
-          // Server overruled prediction (e.g. another player claimed the tile) -> smoothly snap to server state
-          clearPredictions();
+        if (serverMovedUnexpectedly || oldestAgeMs > getDynamicReconcileTimeoutMs(pingMsRef.current)) {
+          triggerRollbackBrake();
         }
       }
     }
@@ -821,6 +872,7 @@ export function useCoopGameBridge({
     startCombatSequence,
     state,
     clearBuffer,
+    clearInputQueue,
     clearPredictions,
     stopAutoAdvanceTimers,
     triggerAreaPulse,
@@ -830,6 +882,12 @@ export function useCoopGameBridge({
     triggerStunExpelFx,
     triggerWalkDust,
   ]);
+
+  // Reset local moveSeq counter when switching room or leaving in-game session
+  useEffect(() => {
+    moveSeqRef.current = 0;
+    rollbackLockUntilRef.current = 0;
+  }, [mp.currentRoom?.id, mp.view]);
 
   const fallenAllies = useMemo(
     () => (state ? state.party.filter((m) => m.isGhost && m.id !== state.hero.id) : []),
@@ -923,11 +981,27 @@ export function useCoopGameBridge({
         setArmedAction(null);
       }
 
-      // Hito 7.2: Strict 120ms network deduplication guard preventing duplicate `game:move` emissions
+      // Hito 8D: 160ms micro-input-lock after a rejected collision/rollback
       const now = performance.now();
+      if (now < rollbackLockUntilRef.current) {
+        return;
+      }
+
+      // Hito 7.2: Strict 120ms network deduplication guard preventing duplicate `game:move` emissions
       if (now - lastNetMoveSentAtRef.current < MOVEMENT_BALANCE.networkMoveMinIntervalMs) {
         return;
       }
+
+      // Hito 8D: When ping >= 110ms, cap unconfirmed in-flight moves to 1 to prevent rubber-banding
+      const maxInFlight = getMaxInFlightMoves(pingMsRef.current);
+      if (
+        pingMsRef.current !== null &&
+        pingMsRef.current >= HIGH_PING_THRESHOLD_MS &&
+        pendingPredictionsRef.current.length >= maxInFlight
+      ) {
+        return;
+      }
+
       lastMoveTimeRef.current = now;
       lastNetMoveSentAtRef.current = now;
 
@@ -950,20 +1024,23 @@ export function useCoopGameBridge({
         (m) => !m.isGhost && m.id !== curr.hero.id && sameCoord(m.position, target),
       );
 
+      const moveSeq = ++moveSeqRef.current;
+
       const canPredictVisually =
         tile.visibility === 'revealed' &&
         tile.category !== 'EXIT' &&
         !isTileLivingMonster(tile) &&
         !isTileActiveTrap(tile) &&
         !occupiedByLivingAlly &&
-        pendingPredictionsRef.current.length < MAX_PREDICTED_STEPS;
+        pendingPredictionsRef.current.length < maxInFlight;
 
       if (canPredictVisually) {
         pendingPredictionsRef.current.push({
+          seq: moveSeq,
           from: basePos,
           to: target,
           facing: dir.facing,
-          sentAt: performance.now(),
+          sentAt: now,
         });
         setPredictedPos(target);
         setWalkPulse((p) => p + 1);
@@ -978,10 +1055,10 @@ export function useCoopGameBridge({
             pendingPredictionsRef.current = [];
             setPredictedPos(null);
           }
-        }, PREDICTION_RECONCILE_TIMEOUT_MS);
+        }, getDynamicReconcileTimeoutMs(pingMsRef.current));
       }
 
-      mp.sendMove(dir.dRow, dir.dCol);
+      mp.sendMove(dir.dRow, dir.dCol, moveSeq);
     },
     [mp, triggerWalkDust],
   );
@@ -1022,7 +1099,7 @@ export function useCoopGameBridge({
 
       dispatchPredictedMove(activeDir);
       scheduleAutoRepeatTick();
-    }, MOVEMENT_BALANCE.autoRepeatIntervalMs);
+    }, getDynamicAutoRepeatMs(pingMsRef.current));
   }, [dispatchPredictedMove, stopAutoAdvanceTimers]);
 
   const startDasTimer = useCallback(() => {
@@ -1419,7 +1496,8 @@ export function useCoopGameBridge({
         isCombatAnimatingRef.current ||
         isTutorialOpenRef.current ||
         isLevelUpModalOpenRef.current ||
-        phoenixPickerSlotRef.current !== null
+        phoenixPickerSlotRef.current !== null ||
+        performance.now() < rollbackLockUntilRef.current
       ) {
         return;
       }
@@ -1668,6 +1746,7 @@ export function useCoopGameBridge({
     walkPulse,
     walkDustFx,
     damagePulse,
+    rollbackPulse,
     clashShakePulse,
     shieldBreakPulse,
     powerCastPulse,
