@@ -1638,7 +1638,7 @@ export function castRuneSeal(state: GameState, target: Coord): GameState {
   };
 
   if (isUnsealedHidden) {
-    const result = inspectHiddenTileWithRuneSeal(tile, getEffectivePerception(state.hero));
+    const result = inspectHiddenTileWithRuneSeal(nextGrid, target);
     return withLoggedEvents(
       state,
       { grid: nextGrid, hero: nextHero, turn: state.turn + 1 },
@@ -1648,19 +1648,15 @@ export function castRuneSeal(state: GameState, target: Coord): GameState {
           at: target,
           mode: 'inspect_hidden',
           manaSpent: manaCost,
-          effectivePerception: result.effectivePerception,
           outcome: result.outcome,
-          monsterName: result.monsterName,
-          power: result.power,
+          revealedCategory: result.revealedCategory,
+          revealedCoords: result.revealedCoords,
         },
       ],
     );
   }
 
-  const shadowResult = inspectShadowMonsterWithRuneSeal(
-    tile,
-    getEffectivePerception(state.hero),
-  );
+  const shadowResult = inspectShadowMonsterWithRuneSeal(tile);
   return withLoggedEvents(
     state,
     { grid: nextGrid, hero: nextHero, turn: state.turn + 1 },
@@ -1670,7 +1666,6 @@ export function castRuneSeal(state: GameState, target: Coord): GameState {
         at: target,
         mode: 'inspect_shadow',
         manaSpent: manaCost,
-        effectivePerception: shadowResult.effectivePerception,
         outcome: shadowResult.outcome,
         monsterName: shadowResult.monsterName,
         power: shadowResult.power,

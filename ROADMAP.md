@@ -154,5 +154,14 @@
 
 ---
 
+### Hito 8E: Fix de Modales al Cambiar de Piso, Runa Determinista por Capas y Badge de Número Sobre el Héroe *(Completado)*
+**Objetivo:** Erradicar el choque de modales entre `LEVEL UP!` y Recompensa de Piso en PC/móvil, hacer la Runa de Exploración 100% determinista sin desperdiciar Maná y garantizar visibilidad permanente del número bajo el héroe.
+
+- [x] **Cola Estricta de Prioridad de Modales (`DungeonBoard2D.tsx`, `HeroHudOverlay.tsx`):** `FloorOverlay` y `LevelUpModal` montados mediante `createPortal` sobre `document.body` (`z-index: 55`) fuera del *stacking context* de `stage-frame`, garantizando que la **Recompensa de Piso** siempre tenga prioridad máxima (sin ser bloqueada ni tapada por `LEVEL UP!` ni controles táctiles) mientras el nivel pendiente queda disponible en el botón `LEVEL UP!` al entrar al siguiente piso.
+- [x] **Runa de Exploración Determinista por Capas (`perceptionSystem.ts`, `gameEngine.ts`, `coopEngine.ts`):** Elimina el antiguo bono `+2 / +4 PER` en la Runa (la `PER` sigue rigiendo la detección pasiva `3×3` al caminar). Ahora 1 MP revela permanentemente casillas seguras (vacía, ítem o `EXIT`), revela y sella trampas ocultas, revela garantizadamente monstruos ocultos como **Monstruo Sombrío (`?`)**, y una segunda Runa sobre un Sombrío (`?`) lo revela por completo.
+- [x] **Badge de Número Bajo el Héroe (`DungeonBoard2D.tsx`, `DungeonTile2D.tsx`):** Cuando cualquier héroe vivo (local o aliado) está parado sobre una casilla revelada con número de radar (`> 0`), el número se renderiza en un badge de alto contraste en la esquina superior derecha **por encima del sprite del héroe**, preservando el color tricolor y el `React.memo` de las casillas.
+
+---
+
 ### Hito 7B: Despliegue en la Nube (Vercel + Render) *(Actual)*
 - [ ] Publicación del frontend en Vercel y del servidor autoritativo en Render/Koyeb con monitoreo continuo.

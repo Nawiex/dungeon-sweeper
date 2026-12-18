@@ -1,5 +1,10 @@
-import { MANA_BALANCE, PERCEPTION_BALANCE } from '../config/balance';
-import { getNeighbors, isTileActiveTrap, isTileLivingMonster } from '../grid';
+import { PERCEPTION_BALANCE } from '../config/balance';
+import {
+  floodFillReveal,
+  getNeighbors,
+  isTileActiveTrap,
+  isTileLivingMonster,
+} from '../grid';
 import type { Coord, MonsterRevealLevel, Tile } from '../types';
 
 export interface DetectedMonsterEntry {
@@ -16,7 +21,7 @@ const REVEAL_RANK: Record<MonsterRevealLevel, number> = {
 };
 
 /**
- * Deterministic 3-level perception evaluation:
+ * Deterministic 3-level passive perception evaluation (used while walking in 3x3):
  * `difference = monsterStealth - effectivePerception`
  * - difference <= 0      -> 'full'   (complete reveal: sprite + exact POWER + traits)
  * - difference is 1 or 2 -> 'shadow' (dark silhouette + glowing eyes + '?')
@@ -74,96 +79,102 @@ export function inspectTileWithPerception(
 }
 
 export interface RuneSealHiddenResult {
-  effectivePerception: number;
-  outcome: 'trap_revealed' | 'full' | 'shadow' | 'undetected_monster' | 'no_danger';
-  monsterName?: string;
-  power?: number;
+  outcome: 'safe_revealed' | 'trap_revealed' | 'shadow';
+  revealedCategory?: 'EMPTY' | 'POWERUP' | 'EXIT';
+  revealedCoords?: Coord[];
 }
 
 /**
- * Enhanced Sello Rúnico inspection on an unsealed hidden tile (+2 PER):
- * - TRAP: visually reveals trap on this single tile (`radarScanned = true`) + safety lock (`sealed = true`)
- * - MONSTER: evaluates 3-level perception with `+2 PER` (full / shadow '?' / undetected with seal)
- * - NO DANGER (empty / item / exit): leaves unsealed and reports no danger present
+ * Hito 8E Deterministic Layered Runa de Exploración (1 MP) on an unsealed hidden tile:
+ * 1. Safe tile (EMPTY, POWERUP, or EXIT): permanently revealed immediately (flood-fills empty 0-signal areas).
+ * 2. Hidden active TRAP: permanently revealed as a trap (`radarScanned = true`) + safety sealed (`sealed = true`).
+ * 3. Hidden living MONSTER: guaranteed reveal as Shadow Monster ('?'), never failing or wasting Mana.
  */
 export function inspectHiddenTileWithRuneSeal(
-  tile: Tile,
-  basePerception: number,
+  grid: Tile[][],
+  target: Coord,
 ): RuneSealHiddenResult {
-  const effectivePerception = basePerception + MANA_BALANCE.runeSealPerceptionBonus;
+  const tile = grid[target.row][target.col];
 
+  // Layer 2: Hidden Trap -> permanently revealed & sealed (ready to disarm with lockpick)
   if (isTileActiveTrap(tile)) {
     tile.radarScanned = true;
     tile.sealed = true;
     return {
-      effectivePerception,
       outcome: 'trap_revealed',
     };
   }
 
+  // Layer 3: Hidden Monster -> guaranteed Shadow Monster ('?')
   if (isTileLivingMonster(tile) && tile.monster) {
-    const inspection = inspectTileWithPerception(tile, effectivePerception);
-    if (inspection.newLevel === 'full') {
-      return {
-        effectivePerception,
-        outcome: 'full',
-        monsterName: inspection.monsterName,
-        power: inspection.power,
-      };
-    }
-    if (inspection.newLevel === 'shadow') {
-      return {
-        effectivePerception,
-        outcome: 'shadow',
-      };
-    }
-    // Stealth too high (difference >= 3): keep red safety seal on hidden tile
-    tile.sealed = true;
+    tile.monster.revealLevel = 'shadow';
+    tile.visibility = 'revealed';
+    tile.sealed = false;
     return {
-      effectivePerception,
-      outcome: 'undetected_monster',
+      outcome: 'shadow',
     };
   }
 
-  // No danger on this tile (empty, powerup, exit)
-  tile.sealed = false;
+  // Layer 1: Safe tile (EXIT, POWERUP, or EMPTY) -> permanently revealed immediately
+  if (tile.category === 'EXIT') {
+    tile.visibility = 'revealed';
+    tile.sealed = false;
+    return {
+      outcome: 'safe_revealed',
+      revealedCategory: 'EXIT',
+      revealedCoords: [target],
+    };
+  }
+
+  if (tile.category === 'POWERUP' && !tile.collected) {
+    tile.visibility = 'revealed';
+    tile.sealed = false;
+    return {
+      outcome: 'safe_revealed',
+      revealedCategory: 'POWERUP',
+      revealedCoords: [target],
+    };
+  }
+
+  const revealedCoords = floodFillReveal(grid, target);
+  if (tile.visibility !== 'revealed') {
+    tile.visibility = 'revealed';
+    tile.sealed = false;
+  }
+
   return {
-    effectivePerception,
-    outcome: 'no_danger',
+    outcome: 'safe_revealed',
+    revealedCategory: 'EMPTY',
+    revealedCoords: revealedCoords.length > 0 ? revealedCoords : [target],
   };
 }
 
 export interface RuneSealShadowResult {
-  effectivePerception: number;
-  outcome: 'full' | 'still_shadow';
-  monsterName?: string;
-  power?: number;
+  outcome: 'full';
+  monsterName: string;
+  power: number;
 }
 
 /**
- * Deep Sello Rúnico inspection directly on a Shadow Monster ('?') with +4 PER:
- * Upgrades to full reveal (sprite + exact POWER + traits) if `diff <= 0`.
+ * Hito 8E Layer 4 — Second Runa de Exploración (1 MP) cast directly on a Shadow Monster ('?'):
+ * Deterministically reveals the monster COMPLETELY (real sprite, exact POWER, and traits).
  */
-export function inspectShadowMonsterWithRuneSeal(
-  tile: Tile,
-  basePerception: number,
-): RuneSealShadowResult {
-  const effectivePerception =
-    basePerception + MANA_BALANCE.shadowInspectPerceptionBonus;
-  const inspection = inspectTileWithPerception(tile, effectivePerception);
-
-  if (inspection.newLevel === 'full') {
+export function inspectShadowMonsterWithRuneSeal(tile: Tile): RuneSealShadowResult {
+  if (isTileLivingMonster(tile) && tile.monster) {
+    tile.monster.revealLevel = 'full';
+    tile.visibility = 'revealed';
+    tile.sealed = false;
     return {
-      effectivePerception,
       outcome: 'full',
-      monsterName: inspection.monsterName,
-      power: inspection.power,
+      monsterName: tile.monster.name,
+      power: tile.monster.power,
     };
   }
 
   return {
-    effectivePerception,
-    outcome: 'still_shadow',
+    outcome: 'full',
+    monsterName: 'Monstruo',
+    power: 1,
   };
 }
 

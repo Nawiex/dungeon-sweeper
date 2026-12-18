@@ -128,6 +128,9 @@ function CoopDungeonSession({
               <HeroHudOverlay
                 hero={state.hero}
                 manaPulse={coop.manaPulse}
+                isFloorRewardPending={
+                  state.status === 'floor_cleared' || state.status === 'starting_supply'
+                }
                 onOpenLevelUp={coop.openLevelUpModal}
               />
               <PartyPanelOverlay
@@ -404,6 +407,9 @@ export function App() {
                   <HeroHudOverlay
                     hero={state.hero}
                     manaPulse={manaPulse}
+                    isFloorRewardPending={
+                      state.status === 'floor_cleared' || state.status === 'starting_supply'
+                    }
                     onOpenLevelUp={openLevelUpModal}
                   />
                 </div>

@@ -203,7 +203,7 @@ function ControlsDiagram() {
         <div className="tut-ctrl-icon">✦</div>
         <span className="tut-ctrl-tag">CLIC DER · ÁREA 3×3</span>
         <strong>Runa de Exploración (-1 MP)</strong>
-        <p>Revela trampas y bloquea el paso. Inspecciona monstruos (+2 PER / +4 PER a sombríos).</p>
+        <p>Determinista por capas: revela casillas seguras, revela y sella trampas, monstruo oculto → Sombrío (?) y 2ª Runa → revelado completo.</p>
       </div>
 
       <div className="tut-ctrl-card is-items">
@@ -237,9 +237,9 @@ function CombatPerceptionDiagram() {
         </div>
       </div>
 
-      {/* 3 Levels of Perception */}
+      {/* 3 Levels of Passive Perception */}
       <div className="tut-sub-box">
-        <div className="tut-mix-heading">PERCEPCIÓN EN 3 NIVELES (SIGILO vs PER)</div>
+        <div className="tut-mix-heading">PERCEPCIÓN PASIVA AL CAMINAR (SIGILO vs PER)</div>
         <div className="tut-perc-row">
           <div className="tut-perc-card is-hidden-lvl">
             <span className="tut-perc-badge">Dif ≥ 3</span>

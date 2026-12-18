@@ -1258,7 +1258,7 @@ export function coopCastRuneSeal(
   const party = replaceHeroInParty(state.party, updatedActor);
 
   if (isUnsealedHidden) {
-    const result = inspectHiddenTileWithRuneSeal(tile, getEffectivePerception(actor));
+    const result = inspectHiddenTileWithRuneSeal(nextGrid, target);
     return commitCoopState(
       state,
       updatedActor,
@@ -1269,16 +1269,15 @@ export function coopCastRuneSeal(
           at: target,
           mode: 'inspect_hidden',
           manaSpent: manaCost,
-          effectivePerception: result.effectivePerception,
           outcome: result.outcome,
-          monsterName: result.monsterName,
-          power: result.power,
+          revealedCategory: result.revealedCategory,
+          revealedCoords: result.revealedCoords,
         },
       ],
     );
   }
 
-  const shadowResult = inspectShadowMonsterWithRuneSeal(tile, getEffectivePerception(actor));
+  const shadowResult = inspectShadowMonsterWithRuneSeal(tile);
   return commitCoopState(
     state,
     updatedActor,
@@ -1289,7 +1288,6 @@ export function coopCastRuneSeal(
         at: target,
         mode: 'inspect_shadow',
         manaSpent: manaCost,
-        effectivePerception: shadowResult.effectivePerception,
         outcome: shadowResult.outcome,
         monsterName: shadowResult.monsterName,
         power: shadowResult.power,

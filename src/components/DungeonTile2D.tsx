@@ -15,6 +15,8 @@ interface DungeonTile2DProps {
   tile: Tile;
   heroPower: number;
   isHeroHere: boolean;
+  /** Hito 8E: True when any living hero (local or ally) stands on this tile (number moves to above-hero corner badge). */
+  isAnyHeroHere?: boolean;
   isInHero3x3: boolean;
   isDisarmable: boolean;
   isCrushingTarget: boolean;
@@ -446,6 +448,7 @@ function DungeonTile2DInner({
   tile,
   heroPower,
   isHeroHere,
+  isAnyHeroHere = false,
   isInHero3x3,
   isDisarmable,
   isCrushingTarget,
@@ -798,8 +801,8 @@ function DungeonTile2DInner({
           </g>
         )}
 
-        {/* Color-Mixed Radar Signal Number */}
-        {showSignalNumber && signalStyle && (
+        {/* Color-Mixed Radar Signal Number (hidden here when a living hero stands on tile; rendered above hero sprite in top-right badge) */}
+        {showSignalNumber && !isAnyHeroHere && signalStyle && (
           <motion.g
             key={`sig-${tile.id}-${tile.signals.total}-${signalColor}`}
             initial={{ scale: 0.45, opacity: 0 }}
@@ -809,23 +812,23 @@ function DungeonTile2DInner({
           >
             {signalColor === 'white' && (
               <circle
-                cx={isHeroHere ? 47 : 30}
-                cy={isHeroHere ? 14 : 28}
-                r={isHeroHere ? 9 : 14}
+                cx={30}
+                cy={28}
+                r={14}
                 fill="rgba(22, 24, 68, 0.72)"
                 filter={lowPerfMode ? undefined : 'url(#whiteGlow)'}
               />
             )}
             <text
-              x={isHeroHere ? 47 : 30}
-              y={isHeroHere ? 19 : 36}
+              x={30}
+              y={36}
               textAnchor="middle"
               fontFamily="'Fredoka', 'Plus Jakarta Sans', sans-serif"
               fontWeight="700"
-              fontSize={isHeroHere ? '15' : '26'}
+              fontSize="26"
               fill={signalStyle.fill}
               stroke={signalStyle.stroke}
-              strokeWidth={isHeroHere ? '3' : '4.5'}
+              strokeWidth="4.5"
               paintOrder="stroke fill"
             >
               {tile.signals.total}
@@ -930,6 +933,7 @@ function areTilePropsEqual(
 ): boolean {
   if (
     prev.isHeroHere !== next.isHeroHere ||
+    prev.isAnyHeroHere !== next.isAnyHeroHere ||
     prev.isInHero3x3 !== next.isInHero3x3 ||
     prev.isDisarmable !== next.isDisarmable ||
     prev.isCrushingTarget !== next.isCrushingTarget ||

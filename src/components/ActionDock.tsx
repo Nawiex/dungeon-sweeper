@@ -427,10 +427,10 @@ export function ActionDock({
   const runeInspectCard: TouchInspectCard = {
     id: 'rune_seal',
     title: 'Runa de Exploración',
-    categoryLabel: 'ACCIÓN',
+    categoryLabel: 'ACCIÓN DETERMINISTA',
     badge: '1 MP',
     description:
-      'Revela trampas y las sella en tu área 3×3, o inspecciona monstruos con +2 PER (+4 PER sobre Sombríos).',
+      'En 3×3: revela casillas seguras (vacía, ítem o EXIT), revela y sella trampas, revela monstruos ocultos como Sombrío (?) y una 2ª Runa revela sus stats reales.',
     status: hero.mana >= 1 ? 'Modo por defecto al tocar el tablero' : 'Sin Maná suficiente (1 MP)',
     tone: hero.mana >= 1 ? 'cyan' : 'danger',
   };
@@ -524,7 +524,7 @@ export function ActionDock({
       return {
         title: 'Runa de Exploración',
         costBadge: '1 MP',
-        effect: 'Revela y sella trampas o inspecciona monstruos (+2 / +4 PER).',
+        effect: 'Revela casilla segura, sella trampa, o revela monstruo por capas (? → completo).',
         instruction: 'Toca una casilla en tu área 3×3',
         tone: 'violet' as const,
       };
@@ -642,7 +642,7 @@ export function ActionDock({
             title="Runa de Exploración [DER]"
             category="action"
             badge="1 MP · Clic Der"
-            description="Haz Clic Derecho sobre cualquier casilla en tu área 3×3: revela trampas y las sella para no pisarlas, o inspecciona monstruos con +2 PER (+4 PER sobre Monstruos Sombríos)."
+            description="Determinista por capas en 3×3: casilla segura (vacía, ítem o EXIT) se revela al instante; trampa se revela y sella; monstruo oculto pasa a Sombrío (?); y una 2ª Runa sobre Sombrío (?) lo revela completo."
             metaRows={[
               { label: 'Atajo directo PC', value: 'Clic Derecho (3×3)', tone: 'cyan' },
               {
@@ -651,7 +651,7 @@ export function ActionDock({
                 tone: hero.mana >= 1 ? 'success' : 'danger',
               },
             ]}
-            footer="También puedes pulsar este botón para entrar en modo apuntado con Clic Izquierdo."
+            footer="Nunca desperdicia Maná: siempre garantiza avance de información permanente."
             placement="left"
             disabled={isTouchMode}
           >

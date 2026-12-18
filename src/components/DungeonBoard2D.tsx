@@ -1,5 +1,6 @@
 import { AnimatePresence, motion, useAnimationControls } from 'framer-motion';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   MONSTER_TRAIT_META,
   MOVEMENT_BALANCE,
@@ -29,6 +30,7 @@ import { FloorOverlay } from './FloorOverlay';
 import { HeroAvatar } from './HeroAvatar';
 import type { ActiveCombatSequence, PowerCastPulse } from './HeroAvatar';
 import { LevelUpModal } from './LevelUpModal';
+import { SIGNAL_PALETTE } from './signalPalette';
 
 interface DungeonBoard2DProps {
   state: GameState;
@@ -225,6 +227,49 @@ export function DungeonBoard2D({
     () => state.party.filter((m) => m.id !== state.hero.id),
     [state.party, state.hero.id],
   );
+
+  // Hito 8E: Track all revealed tiles currently occupied by any living hero (local or ally)
+  // so their radar number is painted in a crisp top-right corner badge ABOVE the hero sprite.
+  const { occupiedHeroTileIds, heroCornerBadgeTiles } = useMemo(() => {
+    const ids = new Set<string>();
+    const badgeTiles: Tile[] = [];
+    const seen = new Set<string>();
+
+    const registerCoord = (coord: Coord) => {
+      const id = `${coord.row}-${coord.col}`;
+      ids.add(id);
+      if (seen.has(id)) return;
+      seen.add(id);
+
+      const tile = state.grid[coord.row]?.[coord.col];
+      if (!tile || tile.visibility !== 'revealed') return;
+      if (tile.signals.total <= 0 || tile.signals.color === 'none') return;
+      const isExit = tile.category === 'EXIT';
+      const isUncollectedLoot =
+        tile.category === 'POWERUP' && !tile.collected && tile.powerup !== undefined;
+      const isLivingMon = isTileLivingMonster(tile) && tile.monster !== undefined;
+      const isActiveTrap =
+        tile.category === 'DANGER' &&
+        tile.dangerSubtype === 'TRAP' &&
+        !tile.disarmed &&
+        !tile.destroyed;
+      if (!isExit && !isUncollectedLoot && !isLivingMon && !isActiveTrap) {
+        badgeTiles.push(tile);
+      }
+    };
+
+    const localLiving = !state.hero.isGhost && !(state.status === 'lost' && isDeathMinimized);
+    if (localLiving) {
+      registerCoord(visualHeroPosition);
+    }
+    for (const ally of teammates) {
+      if (!ally.isGhost) {
+        registerCoord(ally.position);
+      }
+    }
+
+    return { occupiedHeroTileIds: ids, heroCornerBadgeTiles: badgeTiles };
+  }, [isDeathMinimized, state.grid, state.hero.isGhost, state.status, teammates, visualHeroPosition]);
   const livingPartyCount = state.party.filter((m) => !m.isGhost).length;
   const portalOccupants = state.party.filter((m) => !m.isGhost && m.atExitPortal);
   const portalReadyCount = portalOccupants.length;
@@ -348,7 +393,7 @@ export function DungeonBoard2D({
                   </div>
                 </div>
                 <div className="gt-footer">
-                  Clic Derecho (-1 MP) en 3×3 para inspección profunda (+4 PER).
+                  Clic Derecho / Runa (-1 MP) en 3×3 para revelarlo por completo.
                 </div>
               </>
             ) : (
@@ -513,6 +558,7 @@ export function DungeonBoard2D({
                   tile={tile}
                   heroPower={effectiveHeroPower}
                   isHeroHere={isHeroHere}
+                  isAnyHeroHere={occupiedHeroTileIds.has(tile.id)}
                   isInHero3x3={isInHero3x3}
                   isDisarmable={isDisarmable}
                   isCrushingTarget={isCrushingTarget}
@@ -795,6 +841,59 @@ export function DungeonBoard2D({
             showTorchlight={!lowPerfMode}
           />
 
+          {/* Hito 8E: High-Contrast Radar Number Badge rendered ABOVE Hero Sprite(s) in Top-Right Tile Corner */}
+          {heroCornerBadgeTiles.length > 0 && (
+            <g className="hero-radar-badge-layer" pointerEvents="none">
+              {heroCornerBadgeTiles.map((tile) => {
+                const signalStyle =
+                  tile.signals.color !== 'none' ? SIGNAL_PALETTE[tile.signals.color] : null;
+                if (!signalStyle) return null;
+                const bx = tile.col * TILE_PITCH + TILE_SIZE - 10;
+                const by = tile.row * TILE_PITCH + 10;
+                const isTwoDigits = tile.signals.total >= 10;
+                const pillW = isTwoDigits ? 26 : 22;
+                const pillH = 22;
+
+                return (
+                  <g key={`hero-num-${tile.id}`} transform={`translate(${bx}, ${by})`}>
+                    <rect
+                      x={-pillW / 2 - 1.5}
+                      y={-pillH / 2 - 1.5}
+                      width={pillW + 3}
+                      height={pillH + 3}
+                      rx={12}
+                      fill="rgba(5, 7, 22, 0.9)"
+                    />
+                    <rect
+                      x={-pillW / 2}
+                      y={-pillH / 2}
+                      width={pillW}
+                      height={pillH}
+                      rx={11}
+                      fill="#0c102e"
+                      stroke={signalStyle.fill}
+                      strokeWidth="2.4"
+                    />
+                    <text
+                      x="0"
+                      y="5.2"
+                      textAnchor="middle"
+                      fontFamily="'Fredoka', 'Plus Jakarta Sans', sans-serif"
+                      fontWeight="800"
+                      fontSize="14.5"
+                      fill={signalStyle.fill}
+                      stroke="#070a1c"
+                      strokeWidth="2.2"
+                      paintOrder="stroke fill"
+                    >
+                      {tile.signals.total}
+                    </text>
+                  </g>
+                );
+              })}
+            </g>
+          )}
+
           {/* Hito 6.1: Multi-player EXIT Portal Occupants Badge (clear count & initials when 1+ inside) */}
           {isMultiplayer && portalReadyCount > 0 && state.status === 'playing' && (
             <g
@@ -1027,40 +1126,48 @@ export function DungeonBoard2D({
         </motion.g>
       </svg>
 
-      {/* Non-blocking 4-Stat 1:1 Level-Up Modal (postponed during floor_cleared / starting_supply) */}
-      <AnimatePresence>
-        {!combatSequence &&
-          state.status === 'playing' &&
-          isLevelUpModalOpen &&
-          state.hero.pendingLevelUps > 0 && (
-            <LevelUpModal
-              hero={state.hero}
-              isTouchMode={isTouchMode}
-              onChoose={onChooseLevelUp}
-              onClose={onCloseLevelUp}
-            />
-          )}
-      </AnimatePresence>
+      {/* Hito 8E: Strict-priority Portal Modals mounted on document.body (outside stage-frame transform context)
+          so Floor Reward ALWAYS takes top priority over Level Up & touch HUD controls. */}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <>
+            <AnimatePresence>
+              {state.status !== 'starting_supply' &&
+                state.status !== 'floor_cleared' &&
+                !combatSequence &&
+                state.status === 'playing' &&
+                isLevelUpModalOpen &&
+                state.hero.pendingLevelUps > 0 && (
+                  <LevelUpModal
+                    hero={state.hero}
+                    isTouchMode={isTouchMode}
+                    onChoose={onChooseLevelUp}
+                    onClose={onCloseLevelUp}
+                  />
+                )}
+            </AnimatePresence>
 
-      {/* Starting Supply / Campfire Rest / Permadeath Run Summary (strict priority during floor_cleared) */}
-      <AnimatePresence>
-        {(state.status === 'starting_supply' ||
-          state.status === 'floor_cleared' ||
-          (!combatSequence &&
-            !isLevelUpModalOpen &&
-            state.status === 'lost' &&
-            !isDeathMinimized)) && (
-          <FloorOverlay
-            state={state}
-            isMultiplayer={isMultiplayer}
-            isHost={isHost}
-            onChooseStartingSupply={onChooseStartingSupply}
-            onChooseCampfire={onChooseCampfire}
-            onMinimizeDeath={onMinimizeDeath}
-            onRestartRun={onRestartRun}
-          />
+            <AnimatePresence>
+              {(state.status === 'starting_supply' ||
+                state.status === 'floor_cleared' ||
+                (!combatSequence &&
+                  !isLevelUpModalOpen &&
+                  state.status === 'lost' &&
+                  !isDeathMinimized)) && (
+                <FloorOverlay
+                  state={state}
+                  isMultiplayer={isMultiplayer}
+                  isHost={isHost}
+                  onChooseStartingSupply={onChooseStartingSupply}
+                  onChooseCampfire={onChooseCampfire}
+                  onMinimizeDeath={onMinimizeDeath}
+                  onRestartRun={onRestartRun}
+                />
+              )}
+            </AnimatePresence>
+          </>,
+          document.body,
         )}
-      </AnimatePresence>
     </motion.section>
   );
 }

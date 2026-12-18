@@ -123,16 +123,7 @@ export function appendEventsToLog(
                 idCounter++,
                 ctx,
                 'trap',
-                `Sello Rúnico (-${event.manaSpent} Maná): ¡Trampa revelada y sellada en esa casilla!`,
-              ),
-            );
-          } else if (event.outcome === 'full') {
-            added.push(
-              makeEntry(
-                idCounter++,
-                ctx,
-                'perception',
-                `Sello Rúnico (-${event.manaSpent} Maná, +2 PER → ${event.effectivePerception}): reveló a ${event.monsterName} (PWR ${event.power}).`,
+                `Runa de Exploración (-${event.manaSpent} Maná): ¡Trampa revelada y sellada (lista para desarmar)!`,
               ),
             );
           } else if (event.outcome === 'shadow') {
@@ -141,44 +132,32 @@ export function appendEventsToLog(
                 idCounter++,
                 ctx,
                 'perception',
-                `Sello Rúnico (-${event.manaSpent} Maná, +2 PER → ${event.effectivePerception}): reveló un Monstruo Sombrío (?).`,
-              ),
-            );
-          } else if (event.outcome === 'undetected_monster') {
-            added.push(
-              makeEntry(
-                idCounter++,
-                ctx,
-                'perception',
-                `Sello Rúnico (-${event.manaSpent} Maná, +2 PER → ${event.effectivePerception}): sello colocado, no logró detectar amenaza.`,
+                `Runa de Exploración (-${event.manaSpent} Maná): reveló un Monstruo Sombrío (?). Lanza otra Runa para ver sus stats.`,
               ),
             );
           } else {
+            const label =
+              event.revealedCategory === 'EXIT'
+                ? 'el portal de Salida (EXIT)'
+                : event.revealedCategory === 'POWERUP'
+                  ? 'un botín seguro'
+                  : 'una casilla segura';
             added.push(
               makeEntry(
                 idCounter++,
                 ctx,
                 'perception',
-                `Sello Rúnico (-${event.manaSpent} Maná): sin peligros en esta casilla.`,
+                `Runa de Exploración (-${event.manaSpent} Maná): reveló permanentemente ${label}.`,
               ),
             );
           }
-        } else if (event.outcome === 'full') {
-          added.push(
-            makeEntry(
-              idCounter++,
-              ctx,
-              'perception',
-              `Inspección +4 PER (-${event.manaSpent} Maná, PER ${event.effectivePerception}): la sombra es ${event.monsterName} (PWR ${event.power}).`,
-            ),
-          );
         } else {
           added.push(
             makeEntry(
               idCounter++,
               ctx,
               'perception',
-              `Inspección +4 PER (-${event.manaSpent} Maná, PER ${event.effectivePerception}): el sigilo del enemigo sigue siendo demasiado alto (?).`,
+              `Runa de Exploración (-${event.manaSpent} Maná): reveló por completo a ${event.monsterName} (PWR ${event.power}).`,
             ),
           );
         }

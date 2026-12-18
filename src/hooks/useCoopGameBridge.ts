@@ -611,19 +611,15 @@ export function useCoopGameBridge({
           if (event.mode === 'inspect_hidden') {
             if (event.outcome === 'trap_revealed') {
               pushFeedback(event.at, '⚠ ¡Trampa revelada y sellada!', 'warning');
-            } else if (event.outcome === 'full') {
-              pushFeedback(event.at, `✦ ${event.monsterName} (PWR ${event.power})`, 'cyan');
             } else if (event.outcome === 'shadow') {
               pushFeedback(event.at, '✦ Monstruo Sombrío (?)', 'info');
-            } else if (event.outcome === 'undetected_monster') {
-              pushFeedback(event.at, 'Sello colocado (-1 Maná)', 'info');
-            } else {
-              pushFeedback(event.at, '✓ Sin peligros', 'success');
+            } else if (event.revealedCategory === 'EXIT') {
+              pushFeedback(event.at, '✦ ¡Portal EXIT revelado!', 'cyan');
+            } else if (event.revealedCategory === 'POWERUP') {
+              pushFeedback(event.at, '✦ ¡Botín revelado!', 'gold');
             }
-          } else if (event.outcome === 'full') {
-            pushFeedback(event.at, `✦ ${event.monsterName} (PWR ${event.power})`, 'cyan');
           } else {
-            pushFeedback(event.at, 'Sigilo demasiado alto (?)', 'warning');
+            pushFeedback(event.at, `✦ ${event.monsterName} (PWR ${event.power})`, 'cyan');
           }
           break;
         }

@@ -16,6 +16,7 @@ import { GameTooltip } from './GameTooltip';
 interface HeroHudOverlayProps {
   hero: HeroState;
   manaPulse: number;
+  isFloorRewardPending?: boolean;
   onOpenLevelUp: () => void;
 }
 
@@ -44,7 +45,12 @@ function JobHeroPortrait({ jobId, jobName }: { jobId: JobId; jobName: string }) 
   );
 }
 
-export function HeroHudOverlay({ hero, manaPulse, onOpenLevelUp }: HeroHudOverlayProps) {
+export function HeroHudOverlay({
+  hero,
+  manaPulse,
+  isFloorRewardPending = false,
+  onOpenLevelUp,
+}: HeroHudOverlayProps) {
   const jobDef = getJobDefinition(hero.job);
   const effectivePower = getEffectivePower(hero);
   const totalTempPower = hero.tempPowerBonus + hero.itemTempPowerBonus;
@@ -216,22 +222,21 @@ export function HeroHudOverlay({ hero, manaPulse, onOpenLevelUp }: HeroHudOverla
         </GameTooltip>
 
         <GameTooltip
-          title="PERCEPCIÓN (Detección 3×3)"
+          title="PERCEPCIÓN (Detección Pasiva 3×3)"
           category="stat"
           badge={`PER ${effectivePerception}`}
-          description="Detecta monstruos ocultos al acercarte (3×3): si Sigilo − PER ≤ 0 se revela completo; si es 1–2 aparece como Monstruo Sombrío (?); si ≥ 3 permanece oculto."
+          description="Detecta monstruos ocultos automáticamente al caminar (área 3×3): si Sigilo − PER ≤ 0 se revela completo; si es 1–2 aparece como Monstruo Sombrío (?); si ≥ 3 permanece oculto."
           metaRows={[
             { label: 'Base', value: String(hero.perception) },
             ...(totalTempPerception > 0
               ? [{ label: 'Elixir de Claridad (Piso)', value: `+${totalTempPerception} PER`, tone: 'cyan' as const }]
               : []),
-            { label: 'Con Runa (oculto)', value: `PER ${effectivePerception + 2}`, tone: 'cyan' },
-            { label: 'Con Runa (sombrío ?)', value: `PER ${effectivePerception + 4}`, tone: 'violet' },
+            { label: 'Runa de Exploración', value: 'Determinista (1 MP)', tone: 'violet' },
           ]}
           footer={
             totalTempPerception > 0
               ? 'El Elixir de Claridad dura hasta completar el piso actual.'
-              : undefined
+              : 'La Runa (1 MP) siempre revela por capas sin depender de PER.'
           }
           placement="bottom"
         >
@@ -254,8 +259,8 @@ export function HeroHudOverlay({ hero, manaPulse, onOpenLevelUp }: HeroHudOverla
         </GameTooltip>
       </div>
 
-      {/* Non-blocking bright LEVEL UP! button (works for both living heroes and Ghosts in MP) */}
-      {hero.pendingLevelUps > 0 && (
+      {/* Non-blocking bright LEVEL UP! button (hidden during pending Floor Reward so supply choice always takes priority) */}
+      {hero.pendingLevelUps > 0 && !isFloorRewardPending && (
         <motion.button
           type="button"
           className="hud-levelup-cta"

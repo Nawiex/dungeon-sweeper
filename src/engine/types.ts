@@ -407,14 +407,9 @@ export type GameEvent =
       at: Coord;
       mode: 'inspect_hidden' | 'inspect_shadow';
       manaSpent: number;
-      effectivePerception: number;
-      outcome:
-        | 'trap_revealed'
-        | 'full'
-        | 'shadow'
-        | 'undetected_monster'
-        | 'no_danger'
-        | 'still_shadow';
+      outcome: 'safe_revealed' | 'trap_revealed' | 'shadow' | 'full';
+      revealedCategory?: 'EMPTY' | 'POWERUP' | 'EXIT';
+      revealedCoords?: Coord[];
       monsterName?: string;
       power?: number;
     }

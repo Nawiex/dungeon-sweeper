@@ -1073,4 +1073,157 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
       expect(ghost.mana).toBe(0);
     }
   });
+
+  it('Hito 8E: Deterministic layered Runa de Exploración (safe permanent reveal, trap reveal+seal, hidden monster -> Shadow ?, Shadow ? -> Full reveal)', () => {
+    let run = createFloor({ floor: 1, seed: 8501, heroName: 'RunaTest', job: 'WARRIOR' });
+    const { row, col } = run.hero.position;
+
+    // Give hero plenty of Mana and low PER=1 to prove Runa is 100% deterministic regardless of stealth!
+    run = {
+      ...run,
+      hero: {
+        ...run.hero,
+        perception: 1,
+        mana: 10,
+        maxMana: 10,
+      },
+    };
+
+    const emptyCoord = { row: row - 1, col: col - 1 };
+    const itemCoord = { row: row - 1, col };
+    const exitCoord = { row: row - 1, col: col + 1 };
+    const trapCoord = { row, col: col + 1 };
+    const monsterCoord = { row: row + 1, col: col + 1 };
+
+    // Stage all 4 deterministic target categories inside hero's 3x3 reach
+    const highStealthBoss = MONSTER_CATALOG.find((m) => m.stealth >= 9)!;
+    expect(highStealthBoss).toBeDefined();
+
+    run.grid[emptyCoord.row][emptyCoord.col] = {
+      ...run.grid[emptyCoord.row][emptyCoord.col],
+      category: 'EMPTY',
+      dangerSubtype: undefined,
+      monster: undefined,
+      powerup: undefined,
+      visibility: 'hidden',
+      sealed: false,
+      radarScanned: false,
+      disarmed: false,
+      destroyed: false,
+      signals: { danger: 1, exit: 0, powerup: 0, total: 1, color: 'red' },
+    };
+
+    run.grid[itemCoord.row][itemCoord.col] = {
+      ...run.grid[itemCoord.row][itemCoord.col],
+      category: 'POWERUP',
+      dangerSubtype: undefined,
+      monster: undefined,
+      powerup: { kind: 'consumable', itemId: 'mana_potion' },
+      collected: false,
+      visibility: 'hidden',
+      sealed: false,
+      radarScanned: false,
+    };
+
+    run.grid[exitCoord.row][exitCoord.col] = {
+      ...run.grid[exitCoord.row][exitCoord.col],
+      category: 'EXIT',
+      dangerSubtype: undefined,
+      monster: undefined,
+      powerup: undefined,
+      visibility: 'hidden',
+      sealed: false,
+      radarScanned: false,
+    };
+
+    run.grid[trapCoord.row][trapCoord.col] = {
+      ...run.grid[trapCoord.row][trapCoord.col],
+      category: 'DANGER',
+      dangerSubtype: 'TRAP',
+      monster: undefined,
+      powerup: undefined,
+      disarmed: false,
+      destroyed: false,
+      visibility: 'hidden',
+      sealed: false,
+      radarScanned: false,
+    };
+
+    run.grid[monsterCoord.row][monsterCoord.col] = {
+      ...run.grid[monsterCoord.row][monsterCoord.col],
+      category: 'DANGER',
+      dangerSubtype: 'MONSTER',
+      monster: createMonsterInstance(highStealthBoss),
+      powerup: undefined,
+      visibility: 'hidden',
+      sealed: false,
+      radarScanned: false,
+    };
+
+    // Case 1A: Safe empty tile -> permanently revealed immediately
+    run = castRuneSeal(run, emptyCoord);
+    expect(run.hero.mana).toBe(9);
+    expect(run.grid[emptyCoord.row][emptyCoord.col].visibility).toBe('revealed');
+    expect(run.grid[emptyCoord.row][emptyCoord.col].sealed).toBe(false);
+    expect(run.events[0]).toMatchObject({
+      type: 'rune_seal_cast',
+      outcome: 'safe_revealed',
+      revealedCategory: 'EMPTY',
+    });
+
+    // Case 1B: Safe POWERUP tile -> permanently revealed without collecting
+    run = castRuneSeal(run, itemCoord);
+    expect(run.hero.mana).toBe(8);
+    expect(run.grid[itemCoord.row][itemCoord.col].visibility).toBe('revealed');
+    expect(run.grid[itemCoord.row][itemCoord.col].collected).toBe(false);
+    expect(run.events[0]).toMatchObject({
+      type: 'rune_seal_cast',
+      outcome: 'safe_revealed',
+      revealedCategory: 'POWERUP',
+    });
+
+    // Case 1C: Safe EXIT portal -> permanently revealed without descending
+    run = castRuneSeal(run, exitCoord);
+    expect(run.hero.mana).toBe(7);
+    expect(run.status).toBe('playing');
+    expect(run.grid[exitCoord.row][exitCoord.col].visibility).toBe('revealed');
+    expect(run.events[0]).toMatchObject({
+      type: 'rune_seal_cast',
+      outcome: 'safe_revealed',
+      revealedCategory: 'EXIT',
+    });
+
+    // Case 2: Hidden TRAP -> permanently revealed as trap + sealed (ready for lockpick)
+    run = castRuneSeal(run, trapCoord);
+    expect(run.hero.mana).toBe(6);
+    expect(run.grid[trapCoord.row][trapCoord.col].radarScanned).toBe(true);
+    expect(run.grid[trapCoord.row][trapCoord.col].sealed).toBe(true);
+    expect(run.events[0]).toMatchObject({
+      type: 'rune_seal_cast',
+      outcome: 'trap_revealed',
+    });
+
+    // Case 3: Hidden high-stealth Monster (stealth >= 9 vs hero PER=1) -> GUARANTEED Shadow (?)
+    run = castRuneSeal(run, monsterCoord);
+    expect(run.hero.mana).toBe(5);
+    expect(run.grid[monsterCoord.row][monsterCoord.col].visibility).toBe('revealed');
+    expect(run.grid[monsterCoord.row][monsterCoord.col].monster?.revealLevel).toBe('shadow');
+    expect(run.events[0]).toMatchObject({
+      type: 'rune_seal_cast',
+      mode: 'inspect_hidden',
+      outcome: 'shadow',
+    });
+
+    // Case 4: Second Runa on Shadow Monster (?) -> GUARANTEED full reveal (real sprite, POWER, traits)
+    run = castRuneSeal(run, monsterCoord);
+    expect(run.hero.mana).toBe(4);
+    expect(run.grid[monsterCoord.row][monsterCoord.col].monster?.revealLevel).toBe('full');
+    expect(run.events[0]).toMatchObject({
+      type: 'rune_seal_cast',
+      mode: 'inspect_shadow',
+      outcome: 'full',
+      monsterName: highStealthBoss.name,
+      power: highStealthBoss.power,
+    });
+  });
 });

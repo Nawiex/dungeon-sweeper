@@ -113,12 +113,8 @@ export const PROGRESSION_BALANCE = {
 } as const;
 
 export const MANA_BALANCE = {
-  /** Mana spent when casting Sello Rúnico on a 3x3 hidden tile or 3x3 Shadow Monster (?). */
+  /** Mana spent when casting Runa de Exploración on a 3x3 hidden tile or 3x3 Shadow Monster (?). */
   runeSealCost: 1,
-  /** Perception bonus applied when casting Sello Rúnico on an unsealed hidden tile in 3x3. */
-  runeSealPerceptionBonus: 2,
-  /** Perception bonus over base PER when casting deep inspection on a 3x3 Shadow Monster (?). */
-  shadowInspectPerceptionBonus: 4,
 } as const;
 
 export const COMBAT_BALANCE = {
