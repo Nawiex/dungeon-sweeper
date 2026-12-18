@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { getOrInitHeroName, saveHeroName } from '../utils/playerNameStorage';
 import {
   COMBAT_BALANCE,
   INITIAL_PLAYER_STATS,
@@ -226,15 +227,13 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
   } | null>(null);
   const [isDeathMinimized, setIsDeathMinimized] = useState<boolean>(false);
   const [ghostSpectatePos, setGhostSpectatePos] = useState<Coord | null>(null);
-  const [lastHeroName, setLastHeroName] = useState<string>(
-    INITIAL_PLAYER_STATS.defaultName,
-  );
+  const [lastHeroName, setLastHeroName] = useState<string>(() => getOrInitHeroName());
   const [lastJob, setLastJob] = useState<JobId>(INITIAL_PLAYER_STATS.defaultJob);
   const [armedAction, setArmedAction] = useState<ArmedActionId | null>(null);
   const [state, setState] = useState<GameState>(() =>
     createFloor({
       floor: 1,
-      heroName: INITIAL_PLAYER_STATS.defaultName,
+      heroName: getOrInitHeroName(),
       job: INITIAL_PLAYER_STATS.defaultJob,
     }),
   );
@@ -982,7 +981,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
       audioSystem.unlockFromUserGesture();
       audioSystem.playMusic('bgm_exploration');
       clearCombatLock();
-      const cleanName = heroName.trim() || INITIAL_PLAYER_STATS.defaultName;
+      const cleanName = saveHeroName(heroName) || getOrInitHeroName();
       setLastHeroName(cleanName);
       setLastJob(job);
       setState(

@@ -5,6 +5,7 @@ import {
   JOB_BALANCE,
   MANA_BALANCE,
   MULTIPLAYER_SCALING,
+  computeScaledDungeonParams,
 } from './config/balance';
 import { getItemDefinition } from './data/items';
 import { getJobAbility, getJobDefinition, isAbilityUnlocked } from './data/jobs';
@@ -101,61 +102,34 @@ function normalizeHeroName(raw?: string): string {
 function resolveDungeonConfig(partial?: Partial<DungeonConfig>): ResolvedDungeonConfig {
   const floor = Math.max(1, Math.floor(partial?.floor ?? 1));
   const playerCount = clamp(Math.floor(partial?.playerCount ?? 1), 1, 4);
-  const gridCap =
-    playerCount > 1 ? MULTIPLAYER_SCALING.maxCoopGridSize : DUNGEON_BALANCE.maxGridSize;
   const roomCap =
     playerCount > 1 ? MULTIPLAYER_SCALING.maxCoopRooms : DUNGEON_BALANCE.maxRooms;
   const powerupCap =
     playerCount > 1 ? MULTIPLAYER_SCALING.maxCoopPowerups : DUNGEON_BALANCE.maxPowerupCount;
 
-  const scaledGridSize = Math.min(
-    gridCap,
-    DUNGEON_BALANCE.baseGridSize +
-      Math.floor((floor - 1) / 2) +
-      (MULTIPLAYER_SCALING.gridSizeBonus[playerCount] ?? 0),
-  );
-  const scaledRoomCount = Math.min(
-    roomCap,
-    DUNGEON_BALANCE.minRooms +
-      (floor >= 2 ? 1 : 0) +
-      (floor >= 4 ? 1 : 0) +
-      (MULTIPLAYER_SCALING.roomCountBonus[playerCount] ?? 0),
-  );
-  const densityCap =
-    playerCount > 1
-      ? MULTIPLAYER_SCALING.maxCoopDangerDensity
-      : DUNGEON_BALANCE.maxDangerDensity;
-  const scaledDangerDensity = Math.min(
-    densityCap,
-    DUNGEON_BALANCE.baseDangerDensity +
-      (floor - 1) * DUNGEON_BALANCE.dangerDensityPerFloor +
-      (MULTIPLAYER_SCALING.dangerDensityBonus[playerCount] ?? 0),
-  );
-  const scaledPowerups = Math.min(
-    powerupCap,
-    DUNGEON_BALANCE.basePowerupCount +
-      Math.floor((floor - 1) / DUNGEON_BALANCE.powerupBonusEveryFloors) +
-      (MULTIPLAYER_SCALING.powerupBonus[playerCount] ?? 0),
-  );
-
+  const scaled = computeScaledDungeonParams(floor, playerCount);
   const rng = createSeededRNG(partial?.seed);
 
   return {
     floor,
     playerCount,
-    gridSize: clamp(Math.floor(partial?.gridSize ?? scaledGridSize), 12, MULTIPLAYER_SCALING.maxCoopGridSize),
+    gridSize: clamp(
+      Math.floor(partial?.gridSize ?? scaled.gridSize),
+      12,
+      MULTIPLAYER_SCALING.maxCoopGridSize,
+    ),
     roomCount: clamp(
-      Math.floor(partial?.roomCount ?? scaledRoomCount),
+      Math.floor(partial?.roomCount ?? scaled.roomCount),
       DUNGEON_BALANCE.minRooms,
       roomCap,
     ),
-    dangerDensity: clamp(partial?.dangerDensity ?? scaledDangerDensity, 0.08, 0.45),
+    dangerDensity: clamp(partial?.dangerDensity ?? scaled.dangerDensity, 0.08, 0.45),
     monsterRatio: clamp(
       partial?.monsterRatio ?? DUNGEON_BALANCE.monsterRatioOfDangers,
       0.1,
       0.9,
     ),
-    powerupCount: clamp(Math.floor(partial?.powerupCount ?? scaledPowerups), 1, powerupCap),
+    powerupCount: clamp(Math.floor(partial?.powerupCount ?? scaled.powerupCount), 1, powerupCap),
     heroName: normalizeHeroName(partial?.heroName),
     job: partial?.job ?? INITIAL_PLAYER_STATS.defaultJob,
     seed: rng.seed,

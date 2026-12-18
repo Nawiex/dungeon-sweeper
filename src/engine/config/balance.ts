@@ -98,8 +98,9 @@ export const LEVEL_UP_HP_RECOVER = 2;
 export const LEVEL_UP_MANA_RECOVER = 2;
 
 export const PROGRESSION_BALANCE = {
-  /** Recalibrated XP curve for Tier*3 rewards: 9, 20, 35, 54, 77, 104... (unchanged) */
-  xpForNextLevel: (level: number): number => 9 * level + 2 * (level - 1) * (level - 1),
+  /** Parche 9A.2 smoothed XP curve: 8, 17, 27, 39, 53, 68, 85, 103... */
+  xpForNextLevel: (level: number): number =>
+    8 * level + Math.round(0.8 * Math.pow(level - 1, 2)),
   /** Base XP for disarming a hidden trap; total base = `TRAP_DISARM_BASE_XP + currentFloor`. */
   TRAP_DISARM_BASE_XP: 2,
   /** XP awarded upon reaching EXIT and completing a floor: `currentFloor * FLOOR_CLEAR_XP_MULTIPLIER`. */
@@ -210,104 +211,132 @@ export const PHOENIX_BALANCE = {
 } as const;
 
 /**
- * Cooperative XP multiplier by player count (Hito 6.1 rebalance for specialized 2–4P parties).
+ * Parche 9A.2: Cooperative XP multiplier by player count (horizontal exploration scaling).
  */
 export const MP_XP_MULTIPLIER: Record<number, number> = {
   1: 1.0,
-  2: 1.8,
-  3: 2.6,
-  4: 3.4,
+  2: 1.35,
+  3: 1.7,
+  4: 2.0,
 };
 
 /**
- * Cooperative scaling tables for 1 to 4 players (dungeon size, rooms, dangers, loot, threat & XP curve).
+ * Parche 9A.2: Horizontal Multiplayer scaling tables for 1 to 4 players.
+ * More map area and more entities (monsters, traps, loot, wells), SAME monster strength & Tier curve as Single Player.
  */
 export const MULTIPLAYER_SCALING = {
+  /** Horizontal map area scale by player count (1P: 1.0x, 2P: 1.3x, 3P: 1.6x, 4P: 1.9x). */
+  mapScale: {
+    1: 1.0,
+    2: 1.3,
+    3: 1.6,
+    4: 1.9,
+  } as Record<number, number>,
+  /** Horizontal entity count scale (monsters, traps, powerups, magic wells) by player count. */
+  entityScale: {
+    1: 1.0,
+    2: 1.35,
+    3: 1.7,
+    4: 2.0,
+  } as Record<number, number>,
+  /** Required XP multiplier by player count. */
   xpMultiplier: MP_XP_MULTIPLIER,
-  gridSizeBonus: {
-    1: 0,
-    2: 3,
-    3: 5,
-    4: 7,
-  } as Record<number, number>,
+  /** Performance & visual readability caps for 2–4P horizontal expansion. */
   maxCoopGridSize: 28,
-  roomCountBonus: {
-    1: 0,
-    2: 2,
-    3: 3,
-    4: 4,
-  } as Record<number, number>,
   maxCoopRooms: 10,
-  dangerDensityBonus: {
-    1: 0,
-    2: 0.035,
-    3: 0.06,
-    4: 0.085,
-  } as Record<number, number>,
-  maxCoopDangerDensity: 0.42,
-  powerupBonus: {
-    1: 0,
-    2: 2,
-    3: 4,
-    4: 6,
-  } as Record<number, number>,
+  maxCoopDangerDensity: 0.36,
   maxCoopPowerups: 14,
-  /** Minimum party size that applies extra monster POWER and STEALTH threat bonuses. */
-  MP_THREAT_MIN_PLAYERS: 3,
-  MP_MONSTER_POWER_BONUS: 1,
-  MP_MONSTER_STEALTH_BONUS: 1,
+  maxCoopMagicWells: 2,
+  /** Extra loop corridors added in larger 3–4P dungeons to maintain flanking & anti-softlock routes. */
+  extraLoopCorridorsBonus: {
+    1: 0,
+    2: 0,
+    3: 1,
+    4: 1,
+  } as Record<number, number>,
+  /** Parche 9A.2: Zero monster stat inflation in Multiplayer (identical strength to Single Player). */
+  MP_MONSTER_POWER_BONUS: 0,
+  MP_MONSTER_STEALTH_BONUS: 0,
   /**
-   * Earlier high-tier introduction for 2+ players (Tier 2 heavier from Floor 1, Tier 3 from Floor 2)
-   * while preserving BFS critical-path anti-softlock guarantees.
+   * Parche 9A.2: Multiplayer uses the EXACT same mixed-ecosystem Tier distribution as Single Player.
    */
-  getCoopMonsterTierWeights: (floor: number, playerCount: number): TierWeightEntry[] => {
-    if (playerCount <= 1) {
-      return DUNGEON_BALANCE.getMonsterTierWeights(floor);
-    }
-    if (floor <= 1) {
-      return [
-        { tier: 1, weight: 58 },
-        { tier: 2, weight: 42 },
-      ];
-    }
-    if (floor === 2) {
-      return [
-        { tier: 1, weight: 28 },
-        { tier: 2, weight: 46 },
-        { tier: 3, weight: 26 },
-      ];
-    }
-    if (floor === 3) {
-      return [
-        { tier: 1, weight: 10 },
-        { tier: 2, weight: 40 },
-        { tier: 3, weight: 38 },
-        { tier: 4, weight: 12 },
-      ];
-    }
-    if (floor === 4) {
-      return [
-        { tier: 2, weight: 22 },
-        { tier: 3, weight: 44 },
-        { tier: 4, weight: 30 },
-        { tier: 5, weight: 4 },
-      ];
-    }
-    if (floor === 5) {
-      return [
-        { tier: 2, weight: 10 },
-        { tier: 3, weight: 34 },
-        { tier: 4, weight: 38 },
-        { tier: 5, weight: 18 },
-      ];
-    }
-    return [
-      { tier: 3, weight: 20 },
-      { tier: 4, weight: 42 },
-      { tier: 5, weight: 38 },
-    ];
-  },
+  getCoopMonsterTierWeights: (floor: number, _playerCount = 1): TierWeightEntry[] =>
+    DUNGEON_BALANCE.getMonsterTierWeights(floor),
 } as const;
+
+export interface ScaledDungeonParams {
+  gridSize: number;
+  roomCount: number;
+  dangerDensity: number;
+  powerupCount: number;
+  mapScale: number;
+  entityScale: number;
+}
+
+/**
+ * Computes horizontally scaled dungeon geometry & entity counts for 1–4 players.
+ * Shared by both Single Player (`gameEngine.ts`) and Cooperative Multiplayer (`coopEngine.ts`).
+ */
+export function computeScaledDungeonParams(floor: number, playerCount: number): ScaledDungeonParams {
+  const safeFloor = Math.max(1, Math.floor(floor));
+  const safePlayers = Math.max(1, Math.min(4, Math.floor(playerCount)));
+
+  const mapScale = MULTIPLAYER_SCALING.mapScale[safePlayers] ?? 1.0;
+  const entityScale = MULTIPLAYER_SCALING.entityScale[safePlayers] ?? 1.0;
+
+  const gridCap =
+    safePlayers > 1 ? MULTIPLAYER_SCALING.maxCoopGridSize : DUNGEON_BALANCE.maxGridSize;
+  const roomCap =
+    safePlayers > 1 ? MULTIPLAYER_SCALING.maxCoopRooms : DUNGEON_BALANCE.maxRooms;
+  const powerupCap =
+    safePlayers > 1 ? MULTIPLAYER_SCALING.maxCoopPowerups : DUNGEON_BALANCE.maxPowerupCount;
+  const densityCap =
+    safePlayers > 1
+      ? MULTIPLAYER_SCALING.maxCoopDangerDensity
+      : DUNGEON_BALANCE.maxDangerDensity;
+
+  // Single-player baseline for this floor
+  const spGridSize = Math.min(
+    DUNGEON_BALANCE.maxGridSize,
+    DUNGEON_BALANCE.baseGridSize + Math.floor((safeFloor - 1) / 2),
+  );
+  const spRoomCount = Math.min(
+    DUNGEON_BALANCE.maxRooms,
+    DUNGEON_BALANCE.minRooms + (safeFloor >= 2 ? 1 : 0) + (safeFloor >= 4 ? 1 : 0),
+  );
+  const spDangerDensity = Math.min(
+    DUNGEON_BALANCE.maxDangerDensity,
+    DUNGEON_BALANCE.baseDangerDensity + (safeFloor - 1) * DUNGEON_BALANCE.dangerDensityPerFloor,
+  );
+  const spPowerupCount = Math.min(
+    DUNGEON_BALANCE.maxPowerupCount,
+    DUNGEON_BALANCE.basePowerupCount +
+      Math.floor((safeFloor - 1) / DUNGEON_BALANCE.powerupBonusEveryFloors),
+  );
+
+  // Horizontal scaling:
+  // - Linear grid side scales by sqrt(mapScale) so 2D walkable area scales proportionally to mapScale
+  // - Room count scales directly by mapScale
+  // - Danger density adjusts by (entityScale / mapScale) so total monsters & traps scale by entityScale
+  // - Powerups scale directly by entityScale
+  const gridSize = Math.min(gridCap, Math.round(spGridSize * Math.sqrt(mapScale)));
+  const roomCount = Math.max(
+    DUNGEON_BALANCE.minRooms,
+    Math.min(roomCap, Math.round(spRoomCount * mapScale)),
+  );
+  const densityRatio = mapScale > 0 ? entityScale / mapScale : 1.0;
+  const dangerDensity = Math.min(densityCap, Number((spDangerDensity * densityRatio).toFixed(4)));
+  const powerupCount = Math.max(1, Math.min(powerupCap, Math.round(spPowerupCount * entityScale)));
+
+  return {
+    gridSize,
+    roomCount,
+    dangerDensity,
+    powerupCount,
+    mapScale,
+    entityScale,
+  };
+}
 
 export const PHOENIX_CAMPFIRE_SUPPLY: CampfireSupplyOption = {
   id: 'give_phoenix_scroll',
@@ -422,8 +451,8 @@ export const DUNGEON_BALANCE = {
   minRooms: 3,
   maxRooms: 5,
   extraLoopCorridors: 2,
-  /** Maximum monster POWER allowed along the guaranteed BFS critical path to EXIT. */
-  maxCriticalPathMonsterPower: (floor: number): number => Math.min(12, floor + 1),
+  /** Maximum monster POWER allowed along the guaranteed BFS critical path to EXIT (Tier 5 max = 10). */
+  maxCriticalPathMonsterPower: (floor: number): number => Math.min(10, floor + 1),
   baseDangerDensity: 0.21,
   dangerDensityPerFloor: 0.016,
   maxDangerDensity: 0.32,
@@ -438,47 +467,48 @@ export const DUNGEON_BALANCE = {
   },
   lockpickBundleMin: 1,
   lockpickBundleMax: 2,
-  /** Progressive introduction of Tiers 1–5 across dungeon depth. */
+  /**
+   * Parche 9A.2: Mixed-ecosystem progressive Tier distribution table by floor bracket.
+   * Ensures mid/deep floors mix manageable troops, medium threats, and controlled elites.
+   */
+  monsterTierDistribution: {
+    floor1: [{ tier: 1, weight: 100 }] as readonly TierWeightEntry[],
+    floor2: [
+      { tier: 1, weight: 65 },
+      { tier: 2, weight: 35 },
+    ] as readonly TierWeightEntry[],
+    floor3: [
+      { tier: 1, weight: 35 },
+      { tier: 2, weight: 50 },
+      { tier: 3, weight: 15 },
+    ] as readonly TierWeightEntry[],
+    floors4to5: [
+      { tier: 1, weight: 20 },
+      { tier: 2, weight: 40 },
+      { tier: 3, weight: 30 },
+      { tier: 4, weight: 10 },
+    ] as readonly TierWeightEntry[],
+    floors6to7: [
+      { tier: 1, weight: 10 },
+      { tier: 2, weight: 25 },
+      { tier: 3, weight: 40 },
+      { tier: 4, weight: 20 },
+      { tier: 5, weight: 5 },
+    ] as readonly TierWeightEntry[],
+    floors8Plus: [
+      { tier: 2, weight: 15 },
+      { tier: 3, weight: 35 },
+      { tier: 4, weight: 35 },
+      { tier: 5, weight: 15 },
+    ] as readonly TierWeightEntry[],
+  } as const,
+  /** Returns the mixed-ecosystem Tier weight table for the given floor (same for 1P–4P). */
   getMonsterTierWeights: (floor: number): TierWeightEntry[] => {
-    if (floor <= 1) {
-      return [
-        { tier: 1, weight: 78 },
-        { tier: 2, weight: 22 },
-      ];
-    }
-    if (floor === 2) {
-      return [
-        { tier: 1, weight: 46 },
-        { tier: 2, weight: 44 },
-        { tier: 3, weight: 10 },
-      ];
-    }
-    if (floor === 3) {
-      return [
-        { tier: 1, weight: 22 },
-        { tier: 2, weight: 48 },
-        { tier: 3, weight: 30 },
-      ];
-    }
-    if (floor === 4) {
-      return [
-        { tier: 2, weight: 34 },
-        { tier: 3, weight: 44 },
-        { tier: 4, weight: 22 },
-      ];
-    }
-    if (floor === 5) {
-      return [
-        { tier: 2, weight: 18 },
-        { tier: 3, weight: 38 },
-        { tier: 4, weight: 34 },
-        { tier: 5, weight: 10 },
-      ];
-    }
-    return [
-      { tier: 3, weight: 25 },
-      { tier: 4, weight: 43 },
-      { tier: 5, weight: 32 },
-    ];
+    if (floor <= 1) return [...DUNGEON_BALANCE.monsterTierDistribution.floor1];
+    if (floor === 2) return [...DUNGEON_BALANCE.monsterTierDistribution.floor2];
+    if (floor === 3) return [...DUNGEON_BALANCE.monsterTierDistribution.floor3];
+    if (floor <= 5) return [...DUNGEON_BALANCE.monsterTierDistribution.floors4to5];
+    if (floor <= 7) return [...DUNGEON_BALANCE.monsterTierDistribution.floors6to7];
+    return [...DUNGEON_BALANCE.monsterTierDistribution.floors8Plus];
   },
 } as const;

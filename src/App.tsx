@@ -578,6 +578,7 @@ export function App() {
           <HeroCreationModal
             initialName={lastHeroName}
             initialJob={lastJob}
+            isTouchMode={isTouchMode}
             onStart={startExpedition}
             onBack={returnToMenu}
           />

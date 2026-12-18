@@ -3,8 +3,8 @@ import {
   DUNGEON_BALANCE,
   JOB_BALANCE,
   MANA_BALANCE,
-  MULTIPLAYER_SCALING,
   PHOENIX_BALANCE,
+  computeScaledDungeonParams,
 } from '../config/balance';
 import { getItemDefinition } from '../data/items';
 import { getJobAbility, isAbilityUnlocked } from '../data/jobs';
@@ -107,53 +107,17 @@ function resolveCoopConfig(
 ): ResolvedDungeonConfig {
   const safeFloor = Math.max(1, Math.floor(floor));
   const safePlayers = clamp(Math.floor(playerCount), 1, 4);
-  const gridCap =
-    safePlayers > 1 ? MULTIPLAYER_SCALING.maxCoopGridSize : DUNGEON_BALANCE.maxGridSize;
-  const roomCap =
-    safePlayers > 1 ? MULTIPLAYER_SCALING.maxCoopRooms : DUNGEON_BALANCE.maxRooms;
-  const powerupCap =
-    safePlayers > 1 ? MULTIPLAYER_SCALING.maxCoopPowerups : DUNGEON_BALANCE.maxPowerupCount;
-
-  const gridSize = Math.min(
-    gridCap,
-    DUNGEON_BALANCE.baseGridSize +
-      Math.floor((safeFloor - 1) / 2) +
-      (MULTIPLAYER_SCALING.gridSizeBonus[safePlayers] ?? 0),
-  );
-  const roomCount = Math.min(
-    roomCap,
-    DUNGEON_BALANCE.minRooms +
-      (safeFloor >= 2 ? 1 : 0) +
-      (safeFloor >= 4 ? 1 : 0) +
-      (MULTIPLAYER_SCALING.roomCountBonus[safePlayers] ?? 0),
-  );
-  const densityCap =
-    safePlayers > 1
-      ? MULTIPLAYER_SCALING.maxCoopDangerDensity
-      : DUNGEON_BALANCE.maxDangerDensity;
-  const dangerDensity = Math.min(
-    densityCap,
-    DUNGEON_BALANCE.baseDangerDensity +
-      (safeFloor - 1) * DUNGEON_BALANCE.dangerDensityPerFloor +
-      (MULTIPLAYER_SCALING.dangerDensityBonus[safePlayers] ?? 0),
-  );
-  const powerupCount = Math.min(
-    powerupCap,
-    DUNGEON_BALANCE.basePowerupCount +
-      Math.floor((safeFloor - 1) / DUNGEON_BALANCE.powerupBonusEveryFloors) +
-      (MULTIPLAYER_SCALING.powerupBonus[safePlayers] ?? 0),
-  );
-
+  const scaled = computeScaledDungeonParams(safeFloor, safePlayers);
   const rng = createSeededRNG(seed);
 
   return {
     floor: safeFloor,
     playerCount: safePlayers,
-    gridSize,
-    roomCount,
-    dangerDensity,
+    gridSize: scaled.gridSize,
+    roomCount: scaled.roomCount,
+    dangerDensity: scaled.dangerDensity,
     monsterRatio: DUNGEON_BALANCE.monsterRatioOfDangers,
-    powerupCount,
+    powerupCount: scaled.powerupCount,
     heroName: primary.name,
     job: primary.job,
     seed: rng.seed,

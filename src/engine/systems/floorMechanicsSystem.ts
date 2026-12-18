@@ -1,4 +1,4 @@
-import { FLOOR_MECHANICS_BALANCE, MULTIPLAYER_SCALING } from '../config/balance';
+import { DUNGEON_BALANCE, FLOOR_MECHANICS_BALANCE, MULTIPLAYER_SCALING } from '../config/balance';
 import { PERMANENT_SCROLL_ITEM_IDS } from '../data/items';
 import { MONSTERS_BY_TIER, createMonsterInstance } from '../data/monsters';
 import { cloneGrid, coordKey, getNeighbors, isTileLivingMonster } from '../grid';
@@ -23,12 +23,14 @@ export interface ResolvedFloorModifiers {
   secretSwitch: boolean;
   secretRoomType: 'small' | 'full' | 'chained';
   magicWell: boolean;
+  magicWellCount: number;
   magicWellHeal?: { hp: number; mana: number };
 }
 
 /**
- * Resolves Parche 9A.1 floor modifiers (and future Hito 9B Biomes/Expeditions):
+ * Resolves Parche 9A.1/9A.2 floor modifiers (and future Hito 9B Biomes/Expeditions):
  * - Explicit flags inside `floorConfig.modifiers` are obeyed deterministically.
+ * - Magic Well spawn rate & count scale horizontally with `MULTIPLAYER_SCALING.entityScale`.
  * - Standard-mode pacing curve:
  *   * Floor 1: clean exploration (0 seals, no hidden portal, optional small secret annex only).
  *   * Floors 2-3: 1 active portal mechanic (1-seal Altar/Guardian OR Hidden Portal) + chance of small/full secret room.
@@ -38,17 +40,34 @@ export function resolveFloorModifiers(
   floor: number,
   floorConfig: FloorConfig | undefined,
   rng: SeededRNG,
+  playerCount = 1,
 ): ResolvedFloorModifiers {
   const mods: FloorModifiers = floorConfig?.modifiers ?? {};
   const biomeId: BiomeId = floorConfig?.biomeId ?? 'standard';
+  const safePlayers = Math.max(1, Math.min(4, Math.floor(playerCount)));
+  const entityScale = MULTIPLAYER_SCALING.entityScale[safePlayers] ?? 1.0;
 
-  // Magic Well roll (rare recovery resource)
-  const wellChance = Math.min(
+  // Magic Well roll (rare recovery resource, scaled horizontally by party entityScale)
+  const baseWellChance = Math.min(
     FLOOR_MECHANICS_BALANCE.magicWellMaxChance,
     FLOOR_MECHANICS_BALANCE.magicWellBaseChance + Math.max(0, floor - 1) * 0.03,
   );
-  const magicWell =
-    typeof mods.magicWell === 'boolean' ? mods.magicWell : rng.next() < wellChance;
+  let magicWellCount = 0;
+  if (typeof mods.magicWell === 'boolean') {
+    magicWellCount = mods.magicWell ? 1 : 0;
+  } else {
+    const firstChance = Math.min(0.85, baseWellChance * entityScale);
+    if (rng.next() < firstChance) {
+      magicWellCount = 1;
+      if (safePlayers >= 3 && entityScale > 1.5) {
+        const extraChance = Math.min(0.5, baseWellChance * (entityScale - 1.0));
+        if (rng.next() < extraChance) {
+          magicWellCount = Math.min(MULTIPLAYER_SCALING.maxCoopMagicWells, 2);
+        }
+      }
+    }
+  }
+  const magicWell = magicWellCount > 0;
 
   // Portal seals & hidden portal resolution
   let portalSeals: 0 | 1 | 2 = 0;
@@ -120,6 +139,7 @@ export function resolveFloorModifiers(
     secretSwitch,
     secretRoomType,
     magicWell,
+    magicWellCount,
     magicWellHeal: mods.magicWellHeal,
   };
 }
@@ -164,20 +184,17 @@ export function rollPermanentStatScroll(
 }
 
 /**
- * Computes the weighted average monster stealth for a given `(floor, playerCount)`.
+ * Computes the weighted average monster stealth for a given `floor`
+ * (Parche 9A.2: identical monster strength & Tier curve for 1P–4P).
  */
-export function computeFloorAverageStealth(floor: number, playerCount: number): number {
-  const weights = MULTIPLAYER_SCALING.getCoopMonsterTierWeights(floor, playerCount);
-  const coopBonus =
-    playerCount >= MULTIPLAYER_SCALING.MP_THREAT_MIN_PLAYERS
-      ? MULTIPLAYER_SCALING.MP_MONSTER_STEALTH_BONUS
-      : 0;
+export function computeFloorAverageStealth(floor: number, _playerCount = 1): number {
+  const weights = DUNGEON_BALANCE.getMonsterTierWeights(floor);
   let weightedSum = 0;
   let totalWeight = 0;
   for (const entry of weights) {
     const pool = MONSTERS_BY_TIER[entry.tier];
     if (!pool || pool.length === 0) continue;
-    const tierAvg = pool.reduce((s, m) => s + m.stealth + coopBonus, 0) / pool.length;
+    const tierAvg = pool.reduce((s, m) => s + m.stealth, 0) / pool.length;
     weightedSum += tierAvg * entry.weight;
     totalWeight += entry.weight;
   }
@@ -188,19 +205,15 @@ export function computeFloorAverageStealth(floor: number, playerCount: number): 
  * Creates a Seal Guardian monster with noticeably LOWER stealth than the floor average
  * (`min(baseStealth - 2, floorAvgStealth - 2)`, min 0) so players reliably detect it
  * instead of being punished by ambiguous purple clues.
+ * Parche 9A.2: Zero multiplayer power/stealth inflation (same strength as Single Player).
  */
 export function createSealGuardianInstance(
   def: MonsterDefinition,
   floor: number,
-  playerCount: number,
-  applyCoopThreatBonus: boolean,
+  _playerCount = 1,
 ): TileMonsterInstance {
   const base = createMonsterInstance(def);
-  if (applyCoopThreatBonus) {
-    base.power += MULTIPLAYER_SCALING.MP_MONSTER_POWER_BONUS;
-    base.stealth += MULTIPLAYER_SCALING.MP_MONSTER_STEALTH_BONUS;
-  }
-  const floorAvg = computeFloorAverageStealth(floor, playerCount);
+  const floorAvg = computeFloorAverageStealth(floor);
   const reduction = FLOOR_MECHANICS_BALANCE.guardianStealthReduction;
   const reducedStealth = Math.max(
     0,

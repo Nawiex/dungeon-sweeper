@@ -34,7 +34,9 @@ export {
   PHOENIX_CAMPFIRE_SUPPLY,
   PROGRESSION_BALANCE,
   STARTING_SUPPLY_POOL,
+  computeScaledDungeonParams,
 } from './config/balance';
+export type { ScaledDungeonParams, TierWeightEntry } from './config/balance';
 export {
   COMMON_CONSUMABLE_ITEM_IDS,
   CONSUMABLE_ITEM_IDS,

@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { INITIAL_PLAYER_STATS } from '../engine';
 import type {
   AbilityId,
   CampfireSupplyId,
@@ -9,6 +8,7 @@ import type {
   JobId,
   LevelUpChoice,
 } from '../engine';
+import { useI18n } from '../i18n/I18nProvider';
 import type { LobbyPlayer, RoomState, RoomSummary } from '../net/protocol';
 import {
   connectGameSocket,
@@ -16,10 +16,10 @@ import {
   getMultiplayerServerUrl,
   getOrCreatePlayerSessionId,
   getStoredActiveRoomId,
-  getStoredMpPlayerName,
   setStoredActiveRoomId,
   setStoredMpPlayerName,
 } from '../net/socketClient';
+import { getOrInitHeroName, saveHeroName } from '../utils/playerNameStorage';
 
 export type MultiplayerView =
   | 'closed'
@@ -89,6 +89,10 @@ export interface UseMultiplayerLobbyResult {
 }
 
 export function useMultiplayerLobby(): UseMultiplayerLobbyResult {
+  const { t } = useI18n();
+  const tRef = useRef(t);
+  tRef.current = t;
+
   const sessionId = useMemo(() => getOrCreatePlayerSessionId(), []);
   const serverUrl = useMemo(() => getMultiplayerServerUrl(), []);
 
@@ -96,9 +100,7 @@ export function useMultiplayerLobby(): UseMultiplayerLobbyResult {
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('disconnected');
   const [pingMs, setPingMs] = useState<number | null>(null);
   const emaPingRef = useRef<number | null>(null);
-  const [playerName, setPlayerNameState] = useState<string>(
-    () => getStoredMpPlayerName() || INITIAL_PLAYER_STATS.defaultName,
-  );
+  const [playerName, setPlayerNameState] = useState<string>(() => getOrInitHeroName());
   const [rooms, setRooms] = useState<RoomSummary[]>([]);
   const [currentRoom, setCurrentRoom] = useState<RoomState | null>(null);
   const [gameState, setGameState] = useState<GameState | null>(null);
@@ -112,6 +114,7 @@ export function useMultiplayerLobby(): UseMultiplayerLobbyResult {
 
   const setPlayerName = useCallback((nextName: string) => {
     setPlayerNameState(nextName);
+    saveHeroName(nextName);
     setStoredMpPlayerName(nextName);
   }, []);
 
@@ -156,7 +159,7 @@ export function useMultiplayerLobby(): UseMultiplayerLobbyResult {
             syncRoomToView(res.data);
             setNotice({
               tone: 'success',
-              text: `Reconectado automáticamente a "${res.data.name}".`,
+              text: tRef.current.mp.noticeReconnected(res.data.name),
             });
           } else {
             setStoredActiveRoomId(null);
@@ -170,7 +173,7 @@ export function useMultiplayerLobby(): UseMultiplayerLobbyResult {
               setView('join');
               setNotice({
                 tone: 'warning',
-                text: 'La sala anterior expiró o fue cerrada.',
+                text: tRef.current.mp.noticeRoomExpired,
               });
             }
           }
@@ -217,7 +220,7 @@ export function useMultiplayerLobby(): UseMultiplayerLobbyResult {
       setCurrentRoom(null);
       setGameState(null);
       setView('join');
-      setNotice({ tone: 'danger', text: reason || 'El host cerró la sala' });
+      setNotice({ tone: 'danger', text: reason || tRef.current.mp.noticeHostClosed });
       requestRoomsList();
     };
 
@@ -302,13 +305,13 @@ export function useMultiplayerLobby(): UseMultiplayerLobbyResult {
 
   const createRoom = useCallback(
     (nameInput: string, roomName?: string, isPrivate = false) => {
-      const cleanName = nameInput.trim() || INITIAL_PLAYER_STATS.defaultName;
+      const cleanName = saveHeroName(nameInput) || getOrInitHeroName();
       setPlayerName(cleanName);
       const socket = ensureSocket();
       if (!socket.connected) {
         setNotice({
           tone: 'danger',
-          text: `No se pudo conectar al servidor (${serverUrl}). Si es el primer acceso en la nube puede tardar ~30s en despertar; en LAN inicia con npm run dev:lan.`,
+          text: tRef.current.mp.noticeConnError,
         });
         return;
       }
@@ -333,18 +336,18 @@ export function useMultiplayerLobby(): UseMultiplayerLobbyResult {
         },
       );
     },
-    [ensureSocket, serverUrl, sessionId, setPlayerName, syncRoomToView],
+    [ensureSocket, sessionId, setPlayerName, syncRoomToView],
   );
 
   const joinRoom = useCallback(
     (roomId: string, nameInput: string) => {
-      const cleanName = nameInput.trim() || INITIAL_PLAYER_STATS.defaultName;
+      const cleanName = saveHeroName(nameInput) || getOrInitHeroName();
       setPlayerName(cleanName);
       const socket = ensureSocket();
       if (!socket.connected) {
         setNotice({
           tone: 'danger',
-          text: `Sin conexión al servidor LAN (${serverUrl}).`,
+          text: tRef.current.mp.noticeOffline,
         });
         return;
       }
@@ -361,7 +364,7 @@ export function useMultiplayerLobby(): UseMultiplayerLobbyResult {
         syncRoomToView(res.data);
       });
     },
-    [ensureSocket, requestRoomsList, serverUrl, sessionId, setPlayerName, syncRoomToView],
+    [ensureSocket, requestRoomsList, sessionId, setPlayerName, syncRoomToView],
   );
 
   const setJob = useCallback(
@@ -599,7 +602,7 @@ export function useMultiplayerLobby(): UseMultiplayerLobbyResult {
     setStoredActiveRoomId(null);
     setCurrentRoom(null);
     setGameState(null);
-    setNotice({ tone: 'info', text: 'Has cerrado la sala.' });
+    setNotice({ tone: 'info', text: tRef.current.mp.noticeYouClosed });
     setView('menu');
     socket.emit('room:close', { roomId, sessionId }, () => {
       requestRoomsList();

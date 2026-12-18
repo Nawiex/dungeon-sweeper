@@ -35,12 +35,15 @@ export const MONSTER_TRAIT_META: Record<MonsterTrait, MonsterTraitMeta> = {
 };
 
 /**
- * Declarative monster catalog spanning Tiers 1 to 5:
+ * Declarative monster catalog spanning Tiers 1 to 5 (Parche 9A.2):
+ * Mixes straightforward combatants with lower/medium-Power high-Stealth ambushers
+ * so full-Power Warriors face tactical stealth/trap counterplay while Rogues, Mages,
+ * and Clerics always have viable targets across every floor.
  * - Tier 1 (3 XP):  power 1–2,  stealth 1–2,  0 traits
- * - Tier 2 (6 XP):  power 3–4,  stealth 3–4,  1 trait
- * - Tier 3 (9 XP):  power 5–6,  stealth 5–6,  1–2 traits
- * - Tier 4 (12 XP): power 7–8,  stealth 7–8,  2 traits
- * - Tier 5 (15 XP): power 10–12, stealth 9–10, 2 traits (incl. BRUTAL)
+ * - Tier 2 (6 XP):  power 3–4,  stealth 3–5,  1 trait  (Goblin = ambusher P3/S5)
+ * - Tier 3 (9 XP):  power 4–6,  stealth 5–6,  1–2 traits (Mimic = ambusher P4/S6)
+ * - Tier 4 (12 XP): power 6–7,  stealth 7–8,  2 traits (Wraith = ambusher P6/S8)
+ * - Tier 5 (15 XP): power 8–10, stealth 9–10, 2 traits incl. BRUTAL (Lich = ambusher P8/S10)
  */
 export const MONSTER_CATALOG: readonly MonsterDefinition[] = [
   // Tier 1 (3 XP, 0 traits)
@@ -77,7 +80,7 @@ export const MONSTER_CATALOG: readonly MonsterDefinition[] = [
     name: 'Goblin Acechador',
     tier: 2,
     power: 3,
-    stealth: 3,
+    stealth: 5,
     damage: 1,
     xpReward: 2 * PROGRESSION_BALANCE.monsterXpPerTier,
     visualId: 'goblin',
@@ -90,7 +93,7 @@ export const MONSTER_CATALOG: readonly MonsterDefinition[] = [
     name: 'Esqueleto Rúnico',
     tier: 2,
     power: 4,
-    stealth: 4,
+    stealth: 3,
     damage: 1,
     xpReward: 2 * PROGRESSION_BALANCE.monsterXpPerTier,
     visualId: 'skeleton',
@@ -104,8 +107,8 @@ export const MONSTER_CATALOG: readonly MonsterDefinition[] = [
     id: 'crystal_mimic',
     name: 'Mímico de Cristal',
     tier: 3,
-    power: 5,
-    stealth: 5,
+    power: 4,
+    stealth: 6,
     damage: 1,
     xpReward: 3 * PROGRESSION_BALANCE.monsterXpPerTier,
     visualId: 'mimic',
@@ -118,7 +121,7 @@ export const MONSTER_CATALOG: readonly MonsterDefinition[] = [
     name: 'Gólem Abisal',
     tier: 3,
     power: 6,
-    stealth: 6,
+    stealth: 5,
     damage: 1,
     xpReward: 3 * PROGRESSION_BALANCE.monsterXpPerTier,
     visualId: 'golem',
@@ -127,13 +130,13 @@ export const MONSTER_CATALOG: readonly MonsterDefinition[] = [
     abilities: ['ARMORED', 'BRUTAL'],
   },
 
-  // Tier 4 (12 XP, 2 traits)
+  // Tier 4 (12 XP, Power 6–7, 2 traits)
   {
     id: 'void_wraith',
     name: 'Espectro del Vacío',
     tier: 4,
-    power: 7,
-    stealth: 7,
+    power: 6,
+    stealth: 8,
     damage: 1,
     xpReward: 4 * PROGRESSION_BALANCE.monsterXpPerTier,
     visualId: 'wraith',
@@ -145,8 +148,8 @@ export const MONSTER_CATALOG: readonly MonsterDefinition[] = [
     id: 'crystal_wyrm',
     name: 'Dragón de Cristal',
     tier: 4,
-    power: 8,
-    stealth: 8,
+    power: 7,
+    stealth: 7,
     damage: 1,
     xpReward: 4 * PROGRESSION_BALANCE.monsterXpPerTier,
     visualId: 'dragon',
@@ -155,13 +158,13 @@ export const MONSTER_CATALOG: readonly MonsterDefinition[] = [
     abilities: ['ARMORED', 'BRUTAL'],
   },
 
-  // Tier 5 (15 XP, 2 traits incl. BRUTAL)
+  // Tier 5 (15 XP, Power 8–10, 2 traits incl. BRUTAL)
   {
     id: 'astral_lich',
     name: 'Liche Astral',
     tier: 5,
-    power: 10,
-    stealth: 9,
+    power: 8,
+    stealth: 10,
     damage: 1,
     xpReward: 5 * PROGRESSION_BALANCE.monsterXpPerTier,
     visualId: 'lich',
@@ -173,8 +176,8 @@ export const MONSTER_CATALOG: readonly MonsterDefinition[] = [
     id: 'eclipse_titan',
     name: 'Titán del Eclipse',
     tier: 5,
-    power: 12,
-    stealth: 10,
+    power: 10,
+    stealth: 9,
     damage: 1,
     xpReward: 5 * PROGRESSION_BALANCE.monsterXpPerTier,
     visualId: 'titan',

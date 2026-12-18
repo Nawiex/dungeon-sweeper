@@ -22,6 +22,7 @@ import {
   chooseStartingSupply,
   computeBfsDistances,
   computeFloorAverageStealth,
+  computeScaledDungeonParams,
   confirmExitPortal,
   coopActivateAbility,
   coopChooseCampfireSupply,
@@ -62,12 +63,15 @@ import {
 } from './index';
 
 describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & Cleric)', () => {
-  it('recalibrates XP curve (9*n + 2*(n-1)^2), Tier*3 monster XP, +2 HP Health Potion, and 4 Jobs', () => {
-    expect(getXpForNextLevel(1)).toBe(9);
-    expect(getXpForNextLevel(2)).toBe(20);
-    expect(getXpForNextLevel(3)).toBe(35);
-    expect(getXpForNextLevel(4)).toBe(54);
-    expect(getXpForNextLevel(5)).toBe(77);
+  it('enforces smoothed Parche 9A.2 XP curve (8*n + round(0.8*(n-1)^2)), Tier*3 monster XP, +2 HP Health Potion, and 4 Jobs', () => {
+    expect(getXpForNextLevel(1)).toBe(8);
+    expect(getXpForNextLevel(2)).toBe(17);
+    expect(getXpForNextLevel(3)).toBe(27);
+    expect(getXpForNextLevel(4)).toBe(39);
+    expect(getXpForNextLevel(5)).toBe(53);
+    expect(getXpForNextLevel(6)).toBe(68);
+    expect(getXpForNextLevel(7)).toBe(85);
+    expect(getXpForNextLevel(8)).toBe(103);
     expect(PROGRESSION_BALANCE.TRAP_DISARM_BASE_XP).toBe(2);
     expect(PROGRESSION_BALANCE.FLOOR_CLEAR_XP_MULTIPLIER).toBe(3);
     expect(getFloorClearXp(1)).toBe(3);
@@ -193,22 +197,22 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
 
     let state = createFloor({ floor: 1, seed: 314, job: 'MAGE' });
     // Exact unlock progression: Lv 2 -> Clarividencia, Lv 4 -> Sifón Arcano, Lv 7 -> Teleport
-    const lv2 = grantXp({ ...state.hero, hp: 1, mana: 0 }, 9); // Lv 1 -> 2
+    const lv2 = grantXp({ ...state.hero, hp: 1, mana: 0 }, 8); // Lv 1 -> 2
     expect(lv2.hero.level).toBe(2);
     expect(lv2.unlockedAbilities.map((a) => a.id)).toEqual(['mage_clairvoyance']);
 
-    const lv4 = grantXp({ ...state.hero, hp: 1, mana: 0 }, 9 + 20 + 35); // Lv 1 -> 4
+    const lv4 = grantXp({ ...state.hero, hp: 1, mana: 0 }, 8 + 17 + 27); // Lv 1 -> 4
     expect(lv4.hero.level).toBe(4);
     expect(lv4.unlockedAbilities.map((a) => a.id)).toEqual([
       'mage_clairvoyance',
       'arcane_siphon',
     ]);
 
-    const lv7 = grantXp(lv4.hero, 54 + 77 + 104); // Lv 4 -> 7
+    const lv7 = grantXp(lv4.hero, 39 + 53 + 68); // Lv 4 -> 7
     expect(lv7.hero.level).toBe(7);
     expect(lv7.unlockedAbilities.map((a) => a.id)).toEqual(['mage_teleport']);
 
-    const lv3 = grantXp({ ...state.hero, hp: 1, mana: 0 }, 9 + 20); // Lv 1 -> 2 -> 3
+    const lv3 = grantXp({ ...state.hero, hp: 1, mana: 0 }, 8 + 17); // Lv 1 -> 2 -> 3
     expect(lv3.hero.level).toBe(3);
     expect(lv3.hero.mana).toBe(0); // Hito 6.2: no full refill on grantXp; fixed +2 HP / +2 MP on level claim
     expect(lv3.hero.pendingLevelUpLevels).toEqual([2, 3]);
@@ -374,8 +378,8 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
       hero: {
         ...floor2.hero,
         level: 2,
-        xp: 16,
-        xpToNextLevel: 20,
+        xp: 14,
+        xpToNextLevel: 17,
         pendingLevelUps: 0,
         pendingLevelUpLevels: [] as number[],
       },
@@ -413,8 +417,8 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     let sawTier4 = false;
     let sawTier5 = false;
 
-    for (let seed = 1; seed <= 30; seed += 1) {
-      const floor = ((seed - 1) % 6) + 1;
+    for (let seed = 1; seed <= 32; seed += 1) {
+      const floor = ((seed - 1) % 8) + 1;
       const state = createFloor({ floor, seed: seed * 131, job: 'CLERIC' });
       const flat = state.grid.flat();
       const walkable = flat.filter((t) => t.category !== 'VOID');
@@ -696,9 +700,9 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
 
   it('Hito 6B (Coop Engine): 2P scaling, anti-collision, shared XP w/ Ghosts, Cleric coop abilities, Phoenix ally revive, and coordinated EXIT', () => {
     // 1. Scaling checks (1P vs 2P vs 4P)
-    expect(getXpForNextLevel(1, 1)).toBe(9);
-    expect(getXpForNextLevel(1, 2)).toBe(Math.round(9 * MULTIPLAYER_SCALING.xpMultiplier[2]));
-    expect(getXpForNextLevel(1, 4)).toBe(Math.round(9 * MULTIPLAYER_SCALING.xpMultiplier[4]));
+    expect(getXpForNextLevel(1, 1)).toBe(8);
+    expect(getXpForNextLevel(1, 2)).toBe(Math.round(8 * MULTIPLAYER_SCALING.xpMultiplier[2]));
+    expect(getXpForNextLevel(1, 4)).toBe(Math.round(8 * MULTIPLAYER_SCALING.xpMultiplier[4]));
 
     let coop = createCoopFloor(
       1,
@@ -871,12 +875,12 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     expect(coop.party[0].inventory).toEqual([]);
   });
 
-  it('Hito 6.1: full-inventory reward drops on next floor spawn (SP & MP), MP rebalance (1.8/2.6/3.4x XP & 3P+ monster bonus), and coopRemovePlayer unblocks EXIT', () => {
-    // 1. Rebalanced MP XP multiplier
-    expect(MP_XP_MULTIPLIER).toEqual({ 1: 1.0, 2: 1.8, 3: 2.6, 4: 3.4 });
-    expect(getXpForNextLevel(1, 2)).toBe(Math.round(9 * 1.8));
-    expect(getXpForNextLevel(1, 3)).toBe(Math.round(9 * 2.6));
-    expect(getXpForNextLevel(1, 4)).toBe(Math.round(9 * 3.4));
+  it('Hito 6.1 + Parche 9A.2: full-inventory reward drops on next floor spawn (SP & MP), horizontal MP XP multipliers (1.0/1.35/1.70/2.00x), and coopRemovePlayer unblocks EXIT', () => {
+    // 1. Parche 9A.2 horizontal MP XP multiplier
+    expect(MP_XP_MULTIPLIER).toEqual({ 1: 1.0, 2: 1.35, 3: 1.7, 4: 2.0 });
+    expect(getXpForNextLevel(1, 2)).toBe(Math.round(8 * 1.35));
+    expect(getXpForNextLevel(1, 3)).toBe(Math.round(8 * 1.7));
+    expect(getXpForNextLevel(1, 4)).toBe(Math.round(8 * 2.0));
 
     // 2. SP full-inventory Campfire consumable reward -> queued in pendingFloorDrops -> auto-dropped on Floor 2 spawn!
     let spRun = createFloor({ floor: 1, seed: 5511, heroName: 'Lia', job: 'MAGE' });
@@ -902,7 +906,7 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
       floor2Sp.logs.some((l) => l.message.includes('apareció en el suelo al iniciar el piso')),
     ).toBe(true);
 
-    // 3. 3P+ Coop dungeon applies MP_MONSTER_POWER_BONUS and MP_MONSTER_STEALTH_BONUS in rooms
+    // 3. Parche 9A.2: 3P+ Coop dungeon does NOT inflate monster power or stealth (same stats as catalog!)
     const coop3p = createCoopFloor(
       2,
       [
@@ -919,20 +923,17 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
           t.category === 'DANGER' &&
           t.dangerSubtype === 'MONSTER' &&
           t.monster &&
+          !t.monster.isGuardian &&
           isCoordInsideAnyRoom({ row: t.row, col: t.col }, coop3p.rooms) &&
           !isNarrowCorridorTile(coop3p.grid, { row: t.row, col: t.col }),
       );
     expect(roomMonsters.length).toBeGreaterThan(0);
-    // At least one room monster has power strictly above its base catalog definition
-    const hasBuffedMonster = roomMonsters.some((t) => {
-      const def = MONSTER_CATALOG.find((d) => d.id === t.monster?.definitionId);
-      return (
-        def &&
-        t.monster &&
-        t.monster.power >= def.power + MULTIPLAYER_SCALING.MP_MONSTER_POWER_BONUS
-      );
-    });
-    expect(hasBuffedMonster).toBe(true);
+    for (const tile of roomMonsters) {
+      const def = MONSTER_CATALOG.find((d) => d.id === tile.monster?.definitionId);
+      expect(def).toBeDefined();
+      expect(tile.monster?.power).toBe(def?.power);
+      expect(tile.monster?.stealth).toBe(def?.stealth);
+    }
 
     // 4. coopRemovePlayer immediately unblocks EXIT when the waiting player is inside EXIT
     const exit = coop3p.exitCoord;
@@ -1763,5 +1764,190 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
 
     expect(sawTwoSeals).toBe(true);
     expect(sawCompleteSecretRoom).toBe(true);
+  });
+
+  it('Parche 9A.2: enforces smoothed XP curve, MP XP multipliers (1.0/1.35/1.70/2.00x), Tier 4–5 power caps & ambushers, and mixed-ecosystem floor distribution', () => {
+    // 1. Exact smoothed XP formula across levels 1..8 and 1P..4P multipliers
+    const expectedBase = [8, 17, 27, 39, 53, 68, 85, 103];
+    expectedBase.forEach((xp, idx) => {
+      const level = idx + 1;
+      expect(getXpForNextLevel(level, 1)).toBe(xp);
+      expect(getXpForNextLevel(level, 2)).toBe(Math.round(xp * 1.35));
+      expect(getXpForNextLevel(level, 3)).toBe(Math.round(xp * 1.7));
+      expect(getXpForNextLevel(level, 4)).toBe(Math.round(xp * 2.0));
+    });
+
+    // 2. Monster Tier 4 (Power 6-7) & Tier 5 (Power 8-10) caps + high-stealth ambushers in T2..T5
+    for (const m of MONSTERS_BY_TIER[4]) {
+      expect(m.power).toBeGreaterThanOrEqual(6);
+      expect(m.power).toBeLessThanOrEqual(7);
+    }
+    for (const m of MONSTERS_BY_TIER[5]) {
+      expect(m.power).toBeGreaterThanOrEqual(8);
+      expect(m.power).toBeLessThanOrEqual(10);
+    }
+    for (const tier of [2, 3, 4, 5] as const) {
+      expect(MONSTERS_BY_TIER[tier].some((m) => m.stealth > m.power)).toBe(true);
+    }
+
+    // 3. Exact configured Tier weight distribution table (same for 1P and 4P!)
+    expect(DUNGEON_BALANCE.getMonsterTierWeights(1)).toEqual([{ tier: 1, weight: 100 }]);
+    expect(DUNGEON_BALANCE.getMonsterTierWeights(2)).toEqual([
+      { tier: 1, weight: 65 },
+      { tier: 2, weight: 35 },
+    ]);
+    expect(DUNGEON_BALANCE.getMonsterTierWeights(3)).toEqual([
+      { tier: 1, weight: 35 },
+      { tier: 2, weight: 50 },
+      { tier: 3, weight: 15 },
+    ]);
+    expect(DUNGEON_BALANCE.getMonsterTierWeights(4)).toEqual([
+      { tier: 1, weight: 20 },
+      { tier: 2, weight: 40 },
+      { tier: 3, weight: 30 },
+      { tier: 4, weight: 10 },
+    ]);
+    expect(DUNGEON_BALANCE.getMonsterTierWeights(5)).toEqual(
+      DUNGEON_BALANCE.getMonsterTierWeights(4),
+    );
+    expect(DUNGEON_BALANCE.getMonsterTierWeights(6)).toEqual([
+      { tier: 1, weight: 10 },
+      { tier: 2, weight: 25 },
+      { tier: 3, weight: 40 },
+      { tier: 4, weight: 20 },
+      { tier: 5, weight: 5 },
+    ]);
+    expect(DUNGEON_BALANCE.getMonsterTierWeights(8)).toEqual([
+      { tier: 2, weight: 15 },
+      { tier: 3, weight: 35 },
+      { tier: 4, weight: 35 },
+      { tier: 5, weight: 15 },
+    ]);
+    for (const f of [1, 2, 3, 4, 6, 8]) {
+      expect(MULTIPLAYER_SCALING.getCoopMonsterTierWeights(f, 4)).toEqual(
+        DUNGEON_BALANCE.getMonsterTierWeights(f),
+      );
+    }
+
+    // 4. Empirical generation check on Floors 4-7: rich mix of Tiers without monoculture of elites
+    const counts45 = new Map<number, number>();
+    const counts67 = new Map<number, number>();
+    for (let i = 0; i < 24; i += 1) {
+      const f45 = createFloor({ floor: i % 2 === 0 ? 4 : 5, seed: 9800 + i * 19, job: 'ROGUE' });
+      for (const t of f45.grid.flat()) {
+        if (t.category === 'DANGER' && t.dangerSubtype === 'MONSTER' && t.monster) {
+          counts45.set(t.monster.tier, (counts45.get(t.monster.tier) ?? 0) + 1);
+        }
+      }
+      const f67 = createFloor({ floor: i % 2 === 0 ? 6 : 7, seed: 9900 + i * 23, job: 'MAGE' });
+      for (const t of f67.grid.flat()) {
+        if (t.category === 'DANGER' && t.dangerSubtype === 'MONSTER' && t.monster) {
+          counts67.set(t.monster.tier, (counts67.get(t.monster.tier) ?? 0) + 1);
+        }
+      }
+    }
+    // Floors 4-5 spawn Tiers 1, 2, 3, and 4 (and zero Tier 5!)
+    expect(counts45.get(1) ?? 0).toBeGreaterThan(0);
+    expect(counts45.get(2) ?? 0).toBeGreaterThan(0);
+    expect(counts45.get(3) ?? 0).toBeGreaterThan(0);
+    expect(counts45.get(4) ?? 0).toBeGreaterThan(0);
+    expect(counts45.get(5) ?? 0).toBe(0);
+
+    // Floors 6-7 mix manageable T1-T3 alongside T4 and controlled T5 elites
+    expect(counts67.get(1) ?? 0).toBeGreaterThan(0);
+    expect(counts67.get(2) ?? 0).toBeGreaterThan(0);
+    expect(counts67.get(3) ?? 0).toBeGreaterThan(0);
+    expect(counts67.get(4) ?? 0).toBeGreaterThan(0);
+    expect(counts67.get(5) ?? 0).toBeGreaterThan(0);
+    const total67 = Array.from(counts67.values()).reduce((a, b) => a + b, 0);
+    expect((counts67.get(5) ?? 0) / total67).toBeLessThan(0.2);
+  });
+
+  it('Parche 9A.2: Multiplayer horizontal scaling grows map & entities proportionally for 2–4P with ZERO monster stat inflation or Tier advancement and 100% BFS solvability', () => {
+    expect(MULTIPLAYER_SCALING.MP_MONSTER_POWER_BONUS).toBe(0);
+    expect(MULTIPLAYER_SCALING.MP_MONSTER_STEALTH_BONUS).toBe(0);
+    expect(MULTIPLAYER_SCALING.mapScale).toEqual({ 1: 1.0, 2: 1.3, 3: 1.6, 4: 1.9 });
+    expect(MULTIPLAYER_SCALING.entityScale).toEqual({ 1: 1.0, 2: 1.35, 3: 1.7, 4: 2.0 });
+
+    // Monotonic scaled dungeon config across 1P -> 2P -> 3P -> 4P
+    const p1Cfg = computeScaledDungeonParams(3, 1);
+    const p2Cfg = computeScaledDungeonParams(3, 2);
+    const p3Cfg = computeScaledDungeonParams(3, 3);
+    const p4Cfg = computeScaledDungeonParams(3, 4);
+    expect(p1Cfg.gridSize).toBeLessThan(p2Cfg.gridSize);
+    expect(p2Cfg.gridSize).toBeLessThan(p3Cfg.gridSize);
+    expect(p3Cfg.gridSize).toBeLessThan(p4Cfg.gridSize);
+    expect(p1Cfg.powerupCount).toBeLessThan(p2Cfg.powerupCount);
+    expect(p2Cfg.powerupCount).toBeLessThan(p3Cfg.powerupCount);
+    expect(p3Cfg.powerupCount).toBeLessThan(p4Cfg.powerupCount);
+
+    const makeParty = (n: number) =>
+      Array.from({ length: n }, (_, idx) => ({
+        id: `p${idx + 1}`,
+        name: `Hero${idx + 1}`,
+        job: (['WARRIOR', 'ROGUE', 'MAGE', 'CLERIC'] as const)[idx % 4],
+      }));
+
+    // Average walkable area & entity counts across 12 seeds on Floor 1 and Floor 4 for 1P..4P
+    const avgMetrics = (playerCount: number, floor: number) => {
+      let walkable = 0;
+      let entities = 0;
+      const runs = 12;
+      for (let i = 0; i < runs; i += 1) {
+        const coop = createCoopFloor(floor, makeParty(playerCount), 9950 + i * 41);
+        const flat = coop.grid.flat();
+        walkable += flat.filter((t) => t.category !== 'VOID').length;
+        entities += flat.filter(
+          (t) =>
+            t.category === 'DANGER' ||
+            t.category === 'POWERUP' ||
+            t.category === 'MAGIC_WELL',
+        ).length;
+
+        // Verify ZERO monster stat inflation & ZERO Tier advancement (Floor 1 = strictly Tier 1!)
+        for (const t of flat) {
+          if (t.category === 'DANGER' && t.dangerSubtype === 'MONSTER' && t.monster) {
+            if (floor === 1) {
+              expect(t.monster.tier).toBe(1);
+            }
+            if (!t.monster.isGuardian) {
+              const def = MONSTER_CATALOG.find((d) => d.id === t.monster?.definitionId);
+              expect(def).toBeDefined();
+              expect(t.monster.power).toBeLessThanOrEqual(def!.power);
+              expect(t.monster.stealth).toBe(def!.stealth);
+            }
+          }
+        }
+
+        // Verify 100% BFS connectivity & staged anti-softlock solvability even on large 4P maps!
+        const maxAllowed = DUNGEON_BALANCE.maxCriticalPathMonsterPower(floor);
+        const solvability = validateFloorSolvability(
+          coop.grid,
+          coop.party[0].position,
+          coop.exitCoord,
+          maxAllowed,
+        );
+        expect(solvability.solvable).toBe(true);
+        expect(solvability.exitReachable).toBe(true);
+      }
+      return { walkable: walkable / runs, entities: entities / runs };
+    };
+
+    const m1 = avgMetrics(1, 1);
+    const m2 = avgMetrics(2, 1);
+    const m3 = avgMetrics(3, 1);
+    const m4 = avgMetrics(4, 1);
+
+    expect(m2.walkable).toBeGreaterThan(m1.walkable * 1.15);
+    expect(m3.walkable).toBeGreaterThan(m2.walkable * 1.1);
+    expect(m4.walkable).toBeGreaterThan(m3.walkable * 1.05);
+
+    expect(m2.entities).toBeGreaterThan(m1.entities * 1.15);
+    expect(m3.entities).toBeGreaterThan(m2.entities * 1.1);
+    expect(m4.entities).toBeGreaterThan(m3.entities * 1.05);
+
+    // Also validate 4P Floor 4 complex mechanics + BFS solvability
+    const m4Floor4 = avgMetrics(4, 4);
+    expect(m4Floor4.walkable).toBeGreaterThan(m1.walkable * 1.5);
   });
 });

@@ -127,12 +127,8 @@ export function isNarrowCorridorTile(
   return horizontalPinch || verticalPinch;
 }
 
-function pickWeightedTier(
-  floor: number,
-  playerCount: number,
-  rng: SeededRNG,
-): MonsterTier {
-  const weights = MULTIPLAYER_SCALING.getCoopMonsterTierWeights(floor, playerCount);
+function pickWeightedTier(floor: number, rng: SeededRNG): MonsterTier {
+  const weights = DUNGEON_BALANCE.getMonsterTierWeights(floor);
   const totalWeight = weights.reduce((acc, entry) => acc + entry.weight, 0);
   let roll = rng.next() * totalWeight;
   for (const entry of weights) {
@@ -308,37 +304,40 @@ export function generateOrganicDungeon(
     grid.push(rowTiles);
   }
 
-  // 2. Place varied rooms separated by padding for corridors (scaled up for MP)
+  // 2. Place varied rooms separated by padding for corridors (scaled horizontally for 1–4P)
   const roomCap =
     config.playerCount > 1 ? MULTIPLAYER_SCALING.maxCoopRooms : DUNGEON_BALANCE.maxRooms;
   const targetRooms = Math.max(DUNGEON_BALANCE.minRooms, Math.min(roomCap, config.roomCount));
   const rooms: RoomRect[] = [];
   const margin = 1;
 
-  for (let attempt = 0; attempt < 160 && rooms.length < targetRooms; attempt += 1) {
-    const width = 3 + rng.nextInt(3);
-    const height = 3 + rng.nextInt(3);
-    const maxRow = size - height - margin;
-    const maxCol = size - width - margin;
-    if (maxRow < margin || maxCol < margin) break;
+  for (const pad of [2, 1] as const) {
+    const attempts = pad === 2 ? 260 : 140;
+    for (let attempt = 0; attempt < attempts && rooms.length < targetRooms; attempt += 1) {
+      const width = 3 + rng.nextInt(3);
+      const height = 3 + rng.nextInt(3);
+      const maxRow = size - height - margin;
+      const maxCol = size - width - margin;
+      if (maxRow < margin || maxCol < margin) break;
 
-    const row = margin + rng.nextInt(maxRow - margin + 1);
-    const col = margin + rng.nextInt(maxCol - margin + 1);
+      const row = margin + rng.nextInt(maxRow - margin + 1);
+      const col = margin + rng.nextInt(maxCol - margin + 1);
 
-    const candidate: RoomRect = {
-      id: rooms.length,
-      row,
-      col,
-      height,
-      width,
-      center: {
-        row: row + Math.floor(height / 2),
-        col: col + Math.floor(width / 2),
-      },
-    };
+      const candidate: RoomRect = {
+        id: rooms.length,
+        row,
+        col,
+        height,
+        width,
+        center: {
+          row: row + Math.floor(height / 2),
+          col: col + Math.floor(width / 2),
+        },
+      };
 
-    if (!rooms.some((existing) => roomsOverlapWithPadding(existing, candidate, 2))) {
-      rooms.push(candidate);
+      if (!rooms.some((existing) => roomsOverlapWithPadding(existing, candidate, pad))) {
+        rooms.push(candidate);
+      }
     }
   }
 
@@ -429,9 +428,12 @@ export function generateOrganicDungeon(
   }
   candidateLoops.sort((x, y) => x.dist - y.dist);
 
+  const loopTarget =
+    DUNGEON_BALANCE.extraLoopCorridors +
+    (MULTIPLAYER_SCALING.extraLoopCorridorsBonus[config.playerCount] ?? 0);
   let loopsAdded = 0;
   for (const loop of candidateLoops) {
-    if (loopsAdded >= DUNGEON_BALANCE.extraLoopCorridors) break;
+    if (loopsAdded >= loopTarget) break;
     if (registerEdge(loop.a, loop.b)) {
       loopsAdded += 1;
     }
@@ -492,15 +494,18 @@ export function generateOrganicDungeon(
     ...getNeighbors(startCoord, size, size, 'octagonal').map(coordKey),
   ]);
 
-  // 5b. Parche 9A.1: Resolve Floor Mechanics (0-2 Seals, Seal Guardians, Vision Obelisk, Complete/Small Secret Rooms, Chains & Magic Well)
-  const resolvedMods = resolveFloorModifiers(config.floor, config.floorConfig, rng);
+  // 5b. Parche 9A.1/9A.2: Resolve Floor Mechanics (0-2 Seals, Seal Guardians, Vision Obelisk, Complete/Small Secret Rooms, Chains & Scaled Magic Wells)
+  const resolvedMods = resolveFloorModifiers(
+    config.floor,
+    config.floorConfig,
+    rng,
+    config.playerCount,
+  );
   const maxCriticalPower = DUNGEON_BALANCE.maxCriticalPathMonsterPower(config.floor);
-  const applyCoopThreatBonus =
-    config.playerCount >= MULTIPLAYER_SCALING.MP_THREAT_MIN_PLAYERS;
   const tier1Power1Def = MONSTER_CATALOG.find((m) => m.power === 1) ?? MONSTERS_BY_TIER[1][0];
 
   const pickGuardianDef = () => {
-    const tier = pickWeightedTier(config.floor, config.playerCount, rng);
+    const tier = pickWeightedTier(config.floor, rng);
     const preferred = MONSTERS_BY_TIER[tier].filter((m) => m.power <= maxCriticalPower);
     if (preferred.length > 0) return preferred[rng.nextInt(preferred.length)];
     const fallback = MONSTER_CATALOG.filter((m) => m.power <= maxCriticalPower);
@@ -635,7 +640,6 @@ export function generateOrganicDungeon(
             pickGuardianDef(),
             config.floor,
             config.playerCount,
-            applyCoopThreatBonus,
           );
           if (gInst.power > maxCriticalPower) gInst.power = maxCriticalPower;
           grid[sealCell.row][sealCell.col].secretAnnex = {
@@ -740,13 +744,9 @@ export function generateOrganicDungeon(
       }
       if (cursor < shuffledInterior.length && !guardianPlaced) {
         const monCell = shuffledInterior[cursor++];
-        const tier = pickWeightedTier(config.floor, config.playerCount, rng);
+        const tier = pickWeightedTier(config.floor, rng);
         const def = MONSTERS_BY_TIER[tier][rng.nextInt(MONSTERS_BY_TIER[tier].length)];
         const inst = createMonsterInstance(def);
-        if (applyCoopThreatBonus) {
-          inst.power += MULTIPLAYER_SCALING.MP_MONSTER_POWER_BONUS;
-          inst.stealth += MULTIPLAYER_SCALING.MP_MONSTER_STEALTH_BONUS;
-        }
         if (inst.power > maxCriticalPower) inst.power = maxCriticalPower;
         grid[monCell.row][monCell.col].secretAnnex = {
           groupId: groupA,
@@ -990,7 +990,6 @@ export function generateOrganicDungeon(
         pickGuardianDef(),
         config.floor,
         config.playerCount,
-        applyCoopThreatBonus,
       );
       if (gInst.power > maxCriticalPower) gInst.power = maxCriticalPower;
       gTile.category = 'DANGER';
@@ -1027,19 +1026,18 @@ export function generateOrganicDungeon(
     }
   }
 
-  // E. Rare Magic Well (Yellow resource channel; heals HP/MP upon explicit confirmation)
-  if (resolvedMods.magicWell) {
+  // E. Rare Magic Wells (Yellow resource channel; scaled horizontally with entityScale for 1–4P)
+  for (let w = 0; w < resolvedMods.magicWellCount; w += 1) {
     const wellCoord = pickZone0Coord(false);
-    if (wellCoord) {
-      const heal = rollMagicWellHeal(rng, resolvedMods.magicWellHeal);
-      const wellTile = grid[wellCoord.row][wellCoord.col];
-      wellTile.category = 'MAGIC_WELL';
-      wellTile.magicWell = {
-        hp: heal.hp,
-        mana: heal.mana,
-        used: false,
-      };
-    }
+    if (!wellCoord) break;
+    const heal = rollMagicWellHeal(rng, resolvedMods.magicWellHeal);
+    const wellTile = grid[wellCoord.row][wellCoord.col];
+    wellTile.category = 'MAGIC_WELL';
+    wellTile.magicWell = {
+      hp: heal.hp,
+      mana: heal.mana,
+      used: false,
+    };
   }
 
   // Mark switch A as used for danger/powerup filtering
@@ -1049,7 +1047,7 @@ export function generateOrganicDungeon(
   // 6. Place POWERUP tiles (lockpicks, passives, consumables)
   const powerupTarget = Math.min(
     config.powerupCount,
-    Math.max(2, Math.floor(remainingCandidates.length * 0.16)),
+    Math.max(2, Math.floor(remainingCandidates.length * 0.2)),
   );
   const powerupCoords = remainingCandidates.slice(0, powerupTarget);
   for (let i = 0; i < powerupCoords.length; i += 1) {
@@ -1093,16 +1091,11 @@ export function generateOrganicDungeon(
     const tile = grid[coord.row][coord.col];
     tile.category = 'DANGER';
     if (monstersPlaced < targetMonsterCount) {
-      const tier = pickWeightedTier(config.floor, config.playerCount, rng);
+      const tier = pickWeightedTier(config.floor, rng);
       const tierPool = MONSTERS_BY_TIER[tier];
       const def = tierPool[rng.nextInt(tierPool.length)];
       tile.dangerSubtype = 'MONSTER';
-      const instance = createMonsterInstance(def);
-      if (applyCoopThreatBonus) {
-        instance.power += MULTIPLAYER_SCALING.MP_MONSTER_POWER_BONUS;
-        instance.stealth += MULTIPLAYER_SCALING.MP_MONSTER_STEALTH_BONUS;
-      }
-      tile.monster = instance;
+      tile.monster = createMonsterInstance(def);
       monstersPlaced += 1;
     } else {
       tile.dangerSubtype = 'TRAP';
