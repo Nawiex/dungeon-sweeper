@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60" fill="none">
+  <!-- Tier 5: Titán del Eclipse -->
+  <circle cx="30" cy="28" r="18.5" fill="#ff3b6b" opacity="0.28"/>
+  <circle cx="30" cy="28" r="15.5" fill="#09071a" stroke="#ffbe3b" stroke-width="2.6"/>
+  <polygon points="11,36 19,24 22,47 13,47" fill="#1e1b4b" stroke="#fbbf24" stroke-width="1.5" stroke-linejoin="round"/>
+  <polygon points="49,36 41,24 38,47 47,47" fill="#1e1b4b" stroke="#fbbf24" stroke-width="1.5" stroke-linejoin="round"/>
+  <circle cx="30" cy="28" r="8" fill="#180826" stroke="#ff2e5b" stroke-width="2.4"/>
+  <rect x="24" y="26.5" width="12" height="3" rx="1.5" fill="#fef08a"/>
+</svg>

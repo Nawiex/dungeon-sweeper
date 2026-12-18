@@ -1,0 +1,849 @@
+import {
+  INITIAL_PLAYER_STATS,
+  coopActivateAbility,
+  coopCastRuneSeal,
+  coopChooseCampfireSupply,
+  coopChooseLevelUp,
+  coopDisableDevice,
+  coopDropInventorySlot,
+  coopMovePlayer,
+  coopRemovePlayer,
+  coopTurnPlayer,
+  coopUseInventorySlot,
+  createCoopFloor,
+  createSeededRNG,
+  projectGameStateForPlayer,
+  rollStartingSupplyChoices,
+} from '../src/engine/index';
+import type {
+  AbilityId,
+  CampfireSupplyId,
+  Coord,
+  GameState,
+  HeroFacing,
+  JobId,
+  LevelUpChoice,
+} from '../src/engine/types';
+import {
+  EMPTY_ROOM_TTL_MS,
+  MAX_NAME_LENGTH,
+  MAX_ROOMS,
+  MAX_ROOM_PLAYERS,
+  PLAYER_RECONNECT_TIMEOUT_MS,
+  ROOM_CODE_LENGTH,
+} from '../src/net/protocol';
+import type {
+  AckResult,
+  LobbyPlayer,
+  RoomState,
+  RoomSummary,
+} from '../src/net/protocol';
+import {
+  sanitizeDisplayText,
+  sanitizeRoomCode,
+  sanitizeStateForPlayer,
+} from './security';
+
+interface InternalPlayer extends LobbyPlayer {
+  socketId: string | null;
+  reconnectTimer: ReturnType<typeof setTimeout> | null;
+}
+
+interface InternalRoom {
+  id: string;
+  name: string;
+  hostSessionId: string;
+  status: RoomState['status'];
+  isPrivate: boolean;
+  maxPlayers: number;
+  players: InternalPlayer[];
+  gameState: GameState | null;
+  createdAt: number;
+  cleanupTimer: ReturnType<typeof setTimeout> | null;
+}
+
+export interface RoomManagerHooks {
+  onRoomExpired?: (roomId: string) => void;
+  onPlayerTimedOut?: (payload: {
+    roomId: string;
+    sessionId: string;
+    playerName: string;
+    roomDeleted: boolean;
+    room: RoomState | null;
+  }) => void;
+}
+
+const VALID_JOBS: ReadonlySet<JobId> = new Set(['WARRIOR', 'ROGUE', 'MAGE', 'CLERIC']);
+
+function generateRoomId(existing: ReadonlyMap<string, InternalRoom>): string {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    let code = '';
+    for (let i = 0; i < ROOM_CODE_LENGTH; i += 1) {
+      code += alphabet[Math.floor(Math.random() * alphabet.length)];
+    }
+    if (!existing.has(code)) return code;
+  }
+  return `R${Date.now().toString(36).slice(-(ROOM_CODE_LENGTH - 1)).toUpperCase()}`;
+}
+
+function toPublicRoom(room: InternalRoom): RoomState {
+  return {
+    id: room.id,
+    name: room.name,
+    hostSessionId: room.hostSessionId,
+    status: room.status,
+    isPrivate: room.isPrivate,
+    maxPlayers: room.maxPlayers,
+    createdAt: room.createdAt,
+    players: room.players.map((p) => ({
+      sessionId: p.sessionId,
+      name: p.name,
+      job: p.job,
+      ready: p.ready,
+      isHost: p.isHost,
+      connected: p.connected,
+      disconnectedAt: p.disconnectedAt,
+      reconnectExpiresAt: p.reconnectExpiresAt,
+      startingSupplyChoices: p.startingSupplyChoices,
+      selectedStartingSupplyId: p.selectedStartingSupplyId,
+    })),
+  };
+}
+
+/**
+ * Pure in-memory LAN Room Manager (1–4 players per room) with:
+ * - Persistent `playerSessionId` seat retention & automatic reconnection (including Host)
+ * - Immediate deletion when Host closes room or last player voluntarily leaves
+ * - 45-second grace TTL (`EMPTY_ROOM_TTL_MS = 45000`) when active connections drop to 0
+ */
+export class RoomManager {
+  private rooms = new Map<string, InternalRoom>();
+  private socketToSeat = new Map<string, { roomId: string; sessionId: string }>();
+  private emptyRoomTtlMs: number;
+  private playerReconnectTimeoutMs: number;
+  private maxRooms: number;
+  private hooks: RoomManagerHooks;
+
+  constructor(options?: {
+    emptyRoomTtlMs?: number;
+    playerReconnectTimeoutMs?: number;
+    maxRooms?: number;
+    hooks?: RoomManagerHooks;
+  }) {
+    this.emptyRoomTtlMs = options?.emptyRoomTtlMs ?? EMPTY_ROOM_TTL_MS;
+    this.playerReconnectTimeoutMs =
+      options?.playerReconnectTimeoutMs ?? PLAYER_RECONNECT_TIMEOUT_MS;
+    this.maxRooms = options?.maxRooms ?? MAX_ROOMS;
+    this.hooks = options?.hooks ?? {};
+  }
+
+  private clearPlayerReconnectTimer(player: InternalPlayer): void {
+    if (player.reconnectTimer) {
+      clearTimeout(player.reconnectTimer);
+      player.reconnectTimer = null;
+    }
+    player.disconnectedAt = null;
+    player.reconnectExpiresAt = null;
+  }
+
+  private clearCleanupTimer(room: InternalRoom): void {
+    if (room.cleanupTimer) {
+      clearTimeout(room.cleanupTimer);
+      room.cleanupTimer = null;
+    }
+  }
+
+  private scheduleCleanupIfEmpty(room: InternalRoom): void {
+    const activeCount = room.players.filter((p) => p.connected).length;
+    if (activeCount > 0) {
+      this.clearCleanupTimer(room);
+      return;
+    }
+    if (room.cleanupTimer) return;
+
+    const ttlMs =
+      room.status === 'IN_GAME'
+        ? Math.max(this.emptyRoomTtlMs, this.playerReconnectTimeoutMs)
+        : this.emptyRoomTtlMs;
+
+    room.cleanupTimer = setTimeout(() => {
+      const latest = this.rooms.get(room.id);
+      if (!latest) return;
+      const stillActive = latest.players.filter((p) => p.connected).length;
+      if (stillActive === 0) {
+        this.destroyRoomInternal(room.id);
+        this.hooks.onRoomExpired?.(room.id);
+      }
+    }, ttlMs);
+  }
+
+  private destroyRoomInternal(roomId: string): void {
+    const room = this.rooms.get(roomId);
+    if (!room) return;
+    this.clearCleanupTimer(room);
+    for (const p of room.players) {
+      this.clearPlayerReconnectTimer(p);
+      if (p.socketId) {
+        this.socketToSeat.delete(p.socketId);
+      }
+    }
+    this.rooms.delete(roomId);
+  }
+
+  private maybeLaunchStartingItemsFloor(room: InternalRoom): void {
+    if (room.status !== 'STARTING_ITEMS') return;
+    const connected = room.players.filter((p) => p.connected);
+    const allPicked =
+      connected.length > 0 && connected.every((p) => p.selectedStartingSupplyId !== null);
+    if (!allPicked) return;
+
+    room.gameState = createCoopFloor(
+      1,
+      room.players.map((p) => ({
+        id: p.sessionId,
+        name: p.name,
+        job: p.job,
+        startingSupplyId: p.selectedStartingSupplyId,
+      })),
+    );
+    room.status = 'IN_GAME';
+  }
+
+  private removePlayerFromRoomInternal(
+    room: InternalRoom,
+    sessionId: string,
+    reason: 'timeout' | 'left',
+  ): { roomDeleted: boolean; room: RoomState | null; playerName: string } {
+    const idx = room.players.findIndex((p) => p.sessionId === sessionId);
+    if (idx === -1) {
+      return { roomDeleted: false, room: toPublicRoom(room), playerName: '' };
+    }
+
+    const [removed] = room.players.splice(idx, 1);
+    this.clearPlayerReconnectTimer(removed);
+    if (removed.socketId) {
+      this.socketToSeat.delete(removed.socketId);
+    }
+
+    // If 0 registered players remain, delete room immediately
+    if (room.players.length === 0) {
+      this.destroyRoomInternal(room.id);
+      return { roomDeleted: true, room: null, playerName: removed.name };
+    }
+
+    // Transfer Host automatically to next connected player (or first remaining)
+    if (room.hostSessionId === sessionId) {
+      const nextHost = room.players.find((p) => p.connected) ?? room.players[0];
+      room.hostSessionId = nextHost.sessionId;
+      for (const p of room.players) {
+        p.isHost = p.sessionId === nextHost.sessionId;
+      }
+    }
+
+    // Remove player from active cooperative GameState (frees tile/ghost, re-evaluates EXIT/Campfire/Wipe)
+    if (room.gameState) {
+      room.gameState = coopRemovePlayer(room.gameState, sessionId, reason);
+    }
+
+    // On timeout, if 0 connected/active players remain, delete room from memory immediately
+    if (reason === 'timeout' && room.players.every((p) => !p.connected)) {
+      this.destroyRoomInternal(room.id);
+      return { roomDeleted: true, room: null, playerName: removed.name };
+    }
+
+    // If room was waiting in STARTING_ITEMS and remaining connected players already picked, start now
+    this.maybeLaunchStartingItemsFloor(room);
+
+    this.scheduleCleanupIfEmpty(room);
+    return { roomDeleted: false, room: toPublicRoom(room), playerName: removed.name };
+  }
+
+  private detachSessionFromOtherRooms(sessionId: string, keepRoomId?: string): string[] {
+    const affectedRoomIds: string[] = [];
+    for (const room of [...this.rooms.values()]) {
+      if (room.id === keepRoomId) continue;
+      const idx = room.players.findIndex((p) => p.sessionId === sessionId);
+      if (idx === -1) continue;
+
+      const [removed] = room.players.splice(idx, 1);
+      this.clearPlayerReconnectTimer(removed);
+      if (removed.socketId) {
+        this.socketToSeat.delete(removed.socketId);
+      }
+      if (room.gameState) {
+        room.gameState = coopRemovePlayer(room.gameState, sessionId, 'left');
+      }
+
+      if (room.players.length === 0) {
+        this.destroyRoomInternal(room.id);
+      } else {
+        if (room.hostSessionId === sessionId) {
+          room.hostSessionId = room.players[0].sessionId;
+          room.players[0].isHost = true;
+        }
+        this.scheduleCleanupIfEmpty(room);
+        affectedRoomIds.push(room.id);
+      }
+    }
+    return affectedRoomIds;
+  }
+
+  public getRoomCount(): number {
+    return this.rooms.size;
+  }
+
+  public getRoom(roomId: string): RoomState | null {
+    const room = this.rooms.get(roomId);
+    return room ? toPublicRoom(room) : null;
+  }
+
+  public listRooms(requesterSessionId?: string): RoomSummary[] {
+    const summaries: RoomSummary[] = [];
+    for (const room of this.rooms.values()) {
+      const matchingSeat = requesterSessionId
+        ? room.players.find((p) => p.sessionId === requesterSessionId)
+        : undefined;
+      const canReconnect = Boolean(matchingSeat);
+
+      // Hito 7A: Private rooms are hidden from public listing (except for existing seat holders who can reconnect)
+      if (room.isPrivate && !canReconnect) {
+        continue;
+      }
+
+      const host = room.players.find((p) => p.isHost) ?? room.players[0];
+      summaries.push({
+        id: room.id,
+        name: room.name,
+        hostName: host?.name ?? 'Host',
+        playerCount: room.players.length,
+        connectedCount: room.players.filter((p) => p.connected).length,
+        maxPlayers: room.maxPlayers,
+        status: room.status,
+        canReconnect,
+        reconnectExpiresAt: matchingSeat?.reconnectExpiresAt ?? null,
+      });
+    }
+    return summaries.sort((a, b) => b.connectedCount - a.connectedCount || a.name.localeCompare(b.name));
+  }
+
+  public createRoom(
+    sessionId: string,
+    socketId: string,
+    rawPlayerName: string,
+    rawRoomName?: string,
+    isPrivate = false,
+  ): AckResult<{ room: RoomState; affectedRooms: string[] }> {
+    if (!sessionId.trim()) {
+      return { ok: false, error: 'Sesión de jugador inválida.' };
+    }
+
+    const affectedRooms = this.detachSessionFromOtherRooms(sessionId);
+
+    if (this.rooms.size >= this.maxRooms) {
+      return {
+        ok: false,
+        error: `El servidor alcanzó el límite máximo de salas activas (${this.maxRooms}).`,
+      };
+    }
+
+    const playerName = sanitizeDisplayText(
+      rawPlayerName,
+      INITIAL_PLAYER_STATS.defaultName,
+      MAX_NAME_LENGTH,
+    );
+    const roomName = sanitizeDisplayText(
+      rawRoomName,
+      `Sala de ${playerName}`,
+      MAX_NAME_LENGTH,
+    );
+
+    const id = generateRoomId(this.rooms);
+    const hostPlayer: InternalPlayer = {
+      sessionId,
+      socketId,
+      name: playerName,
+      job: INITIAL_PLAYER_STATS.defaultJob,
+      ready: false,
+      isHost: true,
+      connected: true,
+      disconnectedAt: null,
+      reconnectExpiresAt: null,
+      reconnectTimer: null,
+      startingSupplyChoices: [],
+      selectedStartingSupplyId: null,
+    };
+
+    const room: InternalRoom = {
+      id,
+      name: roomName,
+      hostSessionId: sessionId,
+      status: 'LOBBY',
+      isPrivate: Boolean(isPrivate),
+      maxPlayers: MAX_ROOM_PLAYERS,
+      players: [hostPlayer],
+      gameState: null,
+      createdAt: Date.now(),
+      cleanupTimer: null,
+    };
+
+    this.rooms.set(id, room);
+    this.socketToSeat.set(socketId, { roomId: id, sessionId });
+
+    return {
+      ok: true,
+      data: { room: toPublicRoom(room), affectedRooms },
+    };
+  }
+
+  public joinRoom(
+    rawRoomId: string,
+    sessionId: string,
+    socketId: string,
+    rawPlayerName: string,
+  ): AckResult<{ room: RoomState; reconnected: boolean; affectedRooms: string[] }> {
+    const roomId = sanitizeRoomCode(rawRoomId);
+    const room = this.rooms.get(roomId);
+    if (!room) {
+      return { ok: false, error: 'Código inválido o la sala ya no existe.' };
+    }
+
+    const existing = room.players.find((p) => p.sessionId === sessionId);
+    if (existing) {
+      if (existing.socketId && existing.socketId !== socketId) {
+        this.socketToSeat.delete(existing.socketId);
+      }
+      existing.socketId = socketId;
+      existing.connected = true;
+      this.clearPlayerReconnectTimer(existing);
+      if (rawPlayerName.trim().length > 0 && room.status === 'LOBBY') {
+        existing.name = sanitizeDisplayText(rawPlayerName, existing.name, MAX_NAME_LENGTH);
+      }
+      this.clearCleanupTimer(room);
+      this.socketToSeat.set(socketId, { roomId: room.id, sessionId });
+      return {
+        ok: true,
+        data: { room: toPublicRoom(room), reconnected: true, affectedRooms: [] },
+      };
+    }
+
+    if (room.status !== 'LOBBY') {
+      return {
+        ok: false,
+        error: 'Esta partida ya comenzó. Solo pueden reconectarse los jugadores registrados.',
+      };
+    }
+
+    if (room.players.length >= room.maxPlayers) {
+      return { ok: false, error: `La sala está llena (${room.maxPlayers}/${room.maxPlayers}).` };
+    }
+
+    const affectedRooms = this.detachSessionFromOtherRooms(sessionId, room.id);
+    const playerName = sanitizeDisplayText(
+      rawPlayerName,
+      INITIAL_PLAYER_STATS.defaultName,
+      MAX_NAME_LENGTH,
+    );
+
+    const newPlayer: InternalPlayer = {
+      sessionId,
+      socketId,
+      name: playerName,
+      job: INITIAL_PLAYER_STATS.defaultJob,
+      ready: false,
+      isHost: false,
+      connected: true,
+      disconnectedAt: null,
+      reconnectExpiresAt: null,
+      reconnectTimer: null,
+      startingSupplyChoices: [],
+      selectedStartingSupplyId: null,
+    };
+
+    room.players.push(newPlayer);
+    this.clearCleanupTimer(room);
+    this.socketToSeat.set(socketId, { roomId: room.id, sessionId });
+
+    return {
+      ok: true,
+      data: { room: toPublicRoom(room), reconnected: false, affectedRooms },
+    };
+  }
+
+  public reconnectSession(
+    sessionId: string,
+    socketId: string,
+    preferredRoomId?: string,
+  ): { room: RoomState | null } {
+    let targetRoom: InternalRoom | undefined;
+    if (preferredRoomId) {
+      const candidate = this.rooms.get(preferredRoomId);
+      if (candidate?.players.some((p) => p.sessionId === sessionId)) {
+        targetRoom = candidate;
+      }
+    }
+    if (!targetRoom) {
+      for (const room of this.rooms.values()) {
+        if (room.players.some((p) => p.sessionId === sessionId)) {
+          targetRoom = room;
+          break;
+        }
+      }
+    }
+    if (!targetRoom) {
+      return { room: null };
+    }
+
+    const player = targetRoom.players.find((p) => p.sessionId === sessionId)!;
+    if (player.socketId && player.socketId !== socketId) {
+      this.socketToSeat.delete(player.socketId);
+    }
+    player.socketId = socketId;
+    player.connected = true;
+    this.clearPlayerReconnectTimer(player);
+    this.clearCleanupTimer(targetRoom);
+    this.socketToSeat.set(socketId, { roomId: targetRoom.id, sessionId });
+
+    return { room: toPublicRoom(targetRoom) };
+  }
+
+  public setPlayerJob(roomId: string, sessionId: string, job: JobId): AckResult<RoomState> {
+    if (!VALID_JOBS.has(job)) {
+      return { ok: false, error: 'Clase no válida.' };
+    }
+    const room = this.rooms.get(roomId);
+    if (!room) return { ok: false, error: 'Sala no encontrada.' };
+    if (room.status !== 'LOBBY') {
+      return { ok: false, error: 'No puedes cambiar de clase una vez iniciada la partida.' };
+    }
+    const player = room.players.find((p) => p.sessionId === sessionId);
+    if (!player) return { ok: false, error: 'No perteneces a esta sala.' };
+
+    player.job = job;
+    return { ok: true, data: toPublicRoom(room) };
+  }
+
+  public setPlayerReady(roomId: string, sessionId: string, ready: boolean): AckResult<RoomState> {
+    const room = this.rooms.get(roomId);
+    if (!room) return { ok: false, error: 'Sala no encontrada.' };
+    if (room.status !== 'LOBBY') {
+      return { ok: false, error: 'La sala ya no está en Lobby.' };
+    }
+    const player = room.players.find((p) => p.sessionId === sessionId);
+    if (!player) return { ok: false, error: 'No perteneces a esta sala.' };
+
+    player.ready = ready;
+    return { ok: true, data: toPublicRoom(room) };
+  }
+
+  public startMatch(roomId: string, requesterSessionId: string): AckResult<RoomState> {
+    const room = this.rooms.get(roomId);
+    if (!room) return { ok: false, error: 'Sala no encontrada.' };
+    if (room.hostSessionId !== requesterSessionId) {
+      return { ok: false, error: 'Solo el Host puede iniciar la partida.' };
+    }
+    if (room.status !== 'LOBBY') {
+      return { ok: false, error: 'La partida ya ha iniciado.' };
+    }
+
+    const connectedPlayers = room.players.filter((p) => p.connected);
+    if (connectedPlayers.length === 0) {
+      return { ok: false, error: 'No hay jugadores conectados en la sala.' };
+    }
+
+    const allConnectedReady = connectedPlayers.every((p) => p.ready);
+    if (!allConnectedReady) {
+      return {
+        ok: false,
+        error: 'Todos los jugadores conectados deben marcar Ready antes de iniciar.',
+      };
+    }
+
+    room.status = 'STARTING_ITEMS';
+    const baseSeed = Date.now() ^ (room.id.charCodeAt(0) * 7919);
+
+    room.players.forEach((player, idx) => {
+      const rng = createSeededRNG(baseSeed + idx * 104729);
+      player.startingSupplyChoices = rollStartingSupplyChoices(rng);
+      player.selectedStartingSupplyId = null;
+    });
+
+    return { ok: true, data: toPublicRoom(room) };
+  }
+
+  public selectStartingSupply(
+    roomId: string,
+    sessionId: string,
+    supplyId: CampfireSupplyId,
+  ): AckResult<RoomState> {
+    const room = this.rooms.get(roomId);
+    if (!room) return { ok: false, error: 'Sala no encontrada.' };
+    if (room.status !== 'STARTING_ITEMS') {
+      return { ok: false, error: 'La sala no está en selección de ítem inicial.' };
+    }
+    if (supplyId === 'heal_2_hp') {
+      return { ok: false, error: 'Opción no permitida al inicio de la expedición.' };
+    }
+    const player = room.players.find((p) => p.sessionId === sessionId);
+    if (!player) return { ok: false, error: 'No perteneces a esta sala.' };
+    if (!player.startingSupplyChoices.some((c) => c.id === supplyId)) {
+      return { ok: false, error: 'Ese suministro no está entre tus 3 opciones.' };
+    }
+
+    player.selectedStartingSupplyId = supplyId;
+    this.maybeLaunchStartingItemsFloor(room);
+
+    return { ok: true, data: toPublicRoom(room) };
+  }
+
+  public getRoomSockets(roomId: string): Array<{ socketId: string; sessionId: string }> {
+    const room = this.rooms.get(roomId);
+    if (!room) return [];
+    return room.players
+      .filter((p) => p.socketId !== null)
+      .map((p) => ({ socketId: p.socketId as string, sessionId: p.sessionId }));
+  }
+
+  public getProjectedGameState(roomId: string, sessionId: string): GameState | null {
+    const room = this.rooms.get(roomId);
+    if (!room || !room.gameState) return null;
+    return projectGameStateForPlayer(room.gameState, sessionId);
+  }
+
+  /**
+   * Hito 7A Anti-MapHack: returns the projected & sanitized GameState safe to transmit over Socket.io.
+   */
+  public getSanitizedGameState(roomId: string, sessionId: string): GameState | null {
+    const room = this.rooms.get(roomId);
+    if (!room || !room.gameState) return null;
+    return sanitizeStateForPlayer(room.gameState, sessionId);
+  }
+
+  public getGridDimensions(roomId: string): { rows: number; cols: number } | null {
+    const room = this.rooms.get(roomId);
+    if (!room || !room.gameState) return null;
+    return {
+      rows: room.gameState.grid.length,
+      cols: room.gameState.grid[0]?.length ?? 0,
+    };
+  }
+
+  private mutateGame(
+    roomId: string,
+    sessionId: string,
+    fn: (state: GameState, room: InternalRoom) => GameState,
+  ): boolean {
+    const room = this.rooms.get(roomId);
+    if (!room || !room.gameState || room.status !== 'IN_GAME') return false;
+    if (!room.players.some((p) => p.sessionId === sessionId)) return false;
+
+    const next = fn(room.gameState, room);
+    if (next === room.gameState) return false;
+    room.gameState = next;
+    return true;
+  }
+
+  public gameMove(roomId: string, sessionId: string, dRow: number, dCol: number): boolean {
+    return this.mutateGame(roomId, sessionId, (state) =>
+      coopMovePlayer(state, sessionId, dRow, dCol),
+    );
+  }
+
+  public gameTurn(roomId: string, sessionId: string, facing: HeroFacing): boolean {
+    return this.mutateGame(roomId, sessionId, (state) =>
+      coopTurnPlayer(state, sessionId, facing),
+    );
+  }
+
+  public gameDisarm(roomId: string, sessionId: string, target: Coord): boolean {
+    return this.mutateGame(roomId, sessionId, (state) =>
+      coopDisableDevice(state, sessionId, target),
+    );
+  }
+
+  public gameRuneSeal(roomId: string, sessionId: string, target: Coord): boolean {
+    return this.mutateGame(roomId, sessionId, (state) =>
+      coopCastRuneSeal(state, sessionId, target),
+    );
+  }
+
+  public gameAbility(
+    roomId: string,
+    sessionId: string,
+    abilityId: AbilityId,
+    target?: Coord,
+    targetHeroId?: string,
+  ): boolean {
+    return this.mutateGame(roomId, sessionId, (state) =>
+      coopActivateAbility(state, sessionId, abilityId, target, targetHeroId),
+    );
+  }
+
+  public gameUseItem(
+    roomId: string,
+    sessionId: string,
+    slotIndex: number,
+    targetHeroId?: string,
+  ): boolean {
+    return this.mutateGame(roomId, sessionId, (state) =>
+      coopUseInventorySlot(state, sessionId, slotIndex, targetHeroId),
+    );
+  }
+
+  public gameDropItem(roomId: string, sessionId: string, slotIndex: number): boolean {
+    return this.mutateGame(roomId, sessionId, (state) =>
+      coopDropInventorySlot(state, sessionId, slotIndex),
+    );
+  }
+
+  public gameLevelUp(roomId: string, sessionId: string, choice: LevelUpChoice): boolean {
+    return this.mutateGame(roomId, sessionId, (state) =>
+      coopChooseLevelUp(state, sessionId, choice),
+    );
+  }
+
+  public gameCampfirePick(
+    roomId: string,
+    sessionId: string,
+    supplyId: CampfireSupplyId,
+  ): boolean {
+    return this.mutateGame(roomId, sessionId, (state, room) => {
+      const connectedIds = room.players
+        .filter((p) => p.connected)
+        .map((p) => p.sessionId);
+      return coopChooseCampfireSupply(state, sessionId, supplyId, connectedIds);
+    });
+  }
+
+  /**
+   * Host resets a finished or active match back to LOBBY so the team can start a fresh run.
+   */
+  public returnToLobby(roomId: string, requesterSessionId: string): AckResult<RoomState> {
+    const room = this.rooms.get(roomId);
+    if (!room) return { ok: false, error: 'Sala no encontrada.' };
+    if (room.hostSessionId !== requesterSessionId) {
+      return { ok: false, error: 'Solo el Host puede reiniciar la sala al Lobby.' };
+    }
+    room.status = 'LOBBY';
+    room.gameState = null;
+    for (const p of room.players) {
+      this.clearPlayerReconnectTimer(p);
+      p.ready = false;
+      p.startingSupplyChoices = [];
+      p.selectedStartingSupplyId = null;
+    }
+    return { ok: true, data: toPublicRoom(room) };
+  }
+
+  /**
+   * Host closes room: removes it immediately from memory and returns non-host socket IDs
+   * so the transport layer notifies them with "El host cerró la sala".
+   */
+  public closeRoom(
+    roomId: string,
+    requesterSessionId: string,
+  ): AckResult<{ kickedSocketIds: string[] }> {
+    const room = this.rooms.get(roomId);
+    if (!room) return { ok: false, error: 'La sala ya no existe.' };
+    if (room.hostSessionId !== requesterSessionId) {
+      return { ok: false, error: 'Solo el Host puede cerrar la sala.' };
+    }
+
+    const kickedSocketIds = room.players
+      .filter((p) => p.sessionId !== requesterSessionId && p.socketId !== null)
+      .map((p) => p.socketId as string);
+
+    this.destroyRoomInternal(roomId);
+    return { ok: true, data: { kickedSocketIds } };
+  }
+
+  /**
+   * Voluntary leave ("Abandonar Partida" / "Salir del Lobby"): removes the player immediately,
+   * cleans them from active GameState (re-evaluating EXIT/Campfire/Wipe), transfers Host if needed,
+   * and deletes the room immediately if 0 players remain.
+   */
+  public leaveRoom(
+    roomId: string,
+    sessionId: string,
+  ): AckResult<{ roomDeleted: boolean; room: RoomState | null }> {
+    const room = this.rooms.get(roomId);
+    if (!room) {
+      return { ok: true, data: { roomDeleted: true, room: null } };
+    }
+    const result = this.removePlayerFromRoomInternal(room, sessionId, 'left');
+    return {
+      ok: true,
+      data: { roomDeleted: result.roomDeleted, room: result.room },
+    };
+  }
+
+  /**
+   * Transient disconnect (refresh / tab close / Wi-Fi drop):
+   * - Keeps the player's seat and Host status while disconnected
+   * - During active sessions (`IN_GAME` / `STARTING_ITEMS`), starts a 60s grace countdown
+   *   (`PLAYER_RECONNECT_TIMEOUT_MS = 60000`) after which the player is permanently removed
+   *   and EXIT / Campfire / Party Wipe conditions are re-evaluated.
+   */
+  public handleDisconnect(socketId: string): { roomId: string; room: RoomState } | null {
+    const seat = this.socketToSeat.get(socketId);
+    if (!seat) return null;
+    this.socketToSeat.delete(socketId);
+
+    const room = this.rooms.get(seat.roomId);
+    if (!room) return null;
+
+    const player = room.players.find((p) => p.sessionId === seat.sessionId);
+    if (!player) return null;
+
+    if (player.socketId === socketId) {
+      player.socketId = null;
+      player.connected = false;
+      const now = Date.now();
+      player.disconnectedAt = now;
+
+      if (room.status === 'IN_GAME' || room.status === 'STARTING_ITEMS') {
+        this.clearPlayerReconnectTimer(player);
+        player.disconnectedAt = now;
+        player.reconnectExpiresAt = now + this.playerReconnectTimeoutMs;
+
+        const targetRoomId = room.id;
+        const targetSessionId = player.sessionId;
+        player.reconnectTimer = setTimeout(() => {
+          const latestRoom = this.rooms.get(targetRoomId);
+          if (!latestRoom) return;
+          const latestPlayer = latestRoom.players.find(
+            (p) => p.sessionId === targetSessionId,
+          );
+          if (!latestPlayer || latestPlayer.connected) return;
+
+          const expelled = this.removePlayerFromRoomInternal(
+            latestRoom,
+            targetSessionId,
+            'timeout',
+          );
+          this.hooks.onPlayerTimedOut?.({
+            roomId: targetRoomId,
+            sessionId: targetSessionId,
+            playerName: expelled.playerName,
+            roomDeleted: expelled.roomDeleted,
+            room: expelled.room,
+          });
+        }, this.playerReconnectTimeoutMs);
+      }
+    }
+
+    this.scheduleCleanupIfEmpty(room);
+    return { roomId: room.id, room: toPublicRoom(room) };
+  }
+
+  public disposeAll(): void {
+    for (const room of this.rooms.values()) {
+      this.clearCleanupTimer(room);
+      for (const p of room.players) {
+        this.clearPlayerReconnectTimer(p);
+      }
+    }
+    this.rooms.clear();
+    this.socketToSeat.clear();
+  }
+}

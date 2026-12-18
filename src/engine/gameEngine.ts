@@ -1,0 +1,1885 @@
+import {
+  COMBAT_BALANCE,
+  DUNGEON_BALANCE,
+  INITIAL_PLAYER_STATS,
+  JOB_BALANCE,
+  MANA_BALANCE,
+  MULTIPLAYER_SCALING,
+} from './config/balance';
+import { getItemDefinition } from './data/items';
+import { getJobAbility, getJobDefinition, isAbilityUnlocked } from './data/jobs';
+import {
+  cloneGrid,
+  floodFillReveal,
+  getNeighbors,
+  isInBounds,
+  isOctagonallyAdjacent,
+  isTileActiveTrap,
+  isTileLivingMonster,
+} from './grid';
+import { createSeededRNG } from './rng';
+import {
+  applyCampfireSupply,
+  applyMageArcaneSiphonOnFloorClear,
+  applyWarriorVigorOnFloorClear,
+  deltaToFacing,
+  executeClericHeal,
+  executeCrushingBlow,
+  executeMageClairvoyance,
+  executePowerInfusion,
+  executeRogueSweep,
+  executeWarriorStun,
+  getClairvoyanceTargetIds,
+  getClericHealTargetTileIds,
+  getCrushingBlowTargetIds,
+  getTeleportTargetIds,
+  getTrapDisarmXp,
+  isValidTeleportTarget,
+  rollCampfireChoices,
+  rollClericBlessingOfLuck,
+  rollStartingSupplyChoices,
+} from './systems/abilitySystem';
+import {
+  applyDamageToHero,
+  getEffectivePerception,
+  resolveMonsterCombat,
+} from './systems/combatSystem';
+import { generateOrganicDungeon } from './systems/dungeonGenerator';
+import {
+  addConsumableToInventory,
+  applyPassiveItem,
+  dropConsumableFromSlot,
+  flushPendingFloorDropsForHero,
+  tryConsumePhoenixAutoRevive,
+  useConsumableFromSlot,
+} from './systems/inventorySystem';
+import { appendEventsToLog } from './systems/logSystem';
+import {
+  inspectHiddenTileWithRuneSeal,
+  inspectShadowMonsterWithRuneSeal,
+  runPerceptionDetection,
+} from './systems/perceptionSystem';
+import {
+  applyLevelUpChoiceDetailed,
+  getFloorClearXp,
+  getXpForNextLevel,
+  grantXp,
+} from './systems/progressionSystem';
+import { computeRadarSignals } from './systems/radarSystem';
+import type {
+  AbilityId,
+  CampfireSupplyId,
+  Coord,
+  DungeonConfig,
+  GameEvent,
+  GameState,
+  HeroFacing,
+  HeroState,
+  JobId,
+  LevelUpChoice,
+  ResolvedDungeonConfig,
+  RunLogEntry,
+  RunStats,
+  Tile,
+} from './types';
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+function normalizeHeroName(raw?: string): string {
+  const trimmed = raw?.trim();
+  return trimmed && trimmed.length > 0
+    ? trimmed.slice(0, 20)
+    : INITIAL_PLAYER_STATS.defaultName;
+}
+
+function resolveDungeonConfig(partial?: Partial<DungeonConfig>): ResolvedDungeonConfig {
+  const floor = Math.max(1, Math.floor(partial?.floor ?? 1));
+  const playerCount = clamp(Math.floor(partial?.playerCount ?? 1), 1, 4);
+  const gridCap =
+    playerCount > 1 ? MULTIPLAYER_SCALING.maxCoopGridSize : DUNGEON_BALANCE.maxGridSize;
+  const roomCap =
+    playerCount > 1 ? MULTIPLAYER_SCALING.maxCoopRooms : DUNGEON_BALANCE.maxRooms;
+  const powerupCap =
+    playerCount > 1 ? MULTIPLAYER_SCALING.maxCoopPowerups : DUNGEON_BALANCE.maxPowerupCount;
+
+  const scaledGridSize = Math.min(
+    gridCap,
+    DUNGEON_BALANCE.baseGridSize +
+      Math.floor((floor - 1) / 2) +
+      (MULTIPLAYER_SCALING.gridSizeBonus[playerCount] ?? 0),
+  );
+  const scaledRoomCount = Math.min(
+    roomCap,
+    DUNGEON_BALANCE.minRooms +
+      (floor >= 2 ? 1 : 0) +
+      (floor >= 4 ? 1 : 0) +
+      (MULTIPLAYER_SCALING.roomCountBonus[playerCount] ?? 0),
+  );
+  const densityCap =
+    playerCount > 1
+      ? MULTIPLAYER_SCALING.maxCoopDangerDensity
+      : DUNGEON_BALANCE.maxDangerDensity;
+  const scaledDangerDensity = Math.min(
+    densityCap,
+    DUNGEON_BALANCE.baseDangerDensity +
+      (floor - 1) * DUNGEON_BALANCE.dangerDensityPerFloor +
+      (MULTIPLAYER_SCALING.dangerDensityBonus[playerCount] ?? 0),
+  );
+  const scaledPowerups = Math.min(
+    powerupCap,
+    DUNGEON_BALANCE.basePowerupCount +
+      Math.floor((floor - 1) / DUNGEON_BALANCE.powerupBonusEveryFloors) +
+      (MULTIPLAYER_SCALING.powerupBonus[playerCount] ?? 0),
+  );
+
+  const rng = createSeededRNG(partial?.seed);
+
+  return {
+    floor,
+    playerCount,
+    gridSize: clamp(Math.floor(partial?.gridSize ?? scaledGridSize), 12, MULTIPLAYER_SCALING.maxCoopGridSize),
+    roomCount: clamp(
+      Math.floor(partial?.roomCount ?? scaledRoomCount),
+      DUNGEON_BALANCE.minRooms,
+      roomCap,
+    ),
+    dangerDensity: clamp(partial?.dangerDensity ?? scaledDangerDensity, 0.08, 0.45),
+    monsterRatio: clamp(
+      partial?.monsterRatio ?? DUNGEON_BALANCE.monsterRatioOfDangers,
+      0.1,
+      0.9,
+    ),
+    powerupCount: clamp(Math.floor(partial?.powerupCount ?? scaledPowerups), 1, powerupCap),
+    heroName: normalizeHeroName(partial?.heroName),
+    job: partial?.job ?? INITIAL_PLAYER_STATS.defaultJob,
+    seed: rng.seed,
+  };
+}
+
+export function createHeroForRun(
+  startPosition: Coord,
+  name: string,
+  job: JobId,
+  id: string = INITIAL_PLAYER_STATS.defaultId,
+  playerCount = 1,
+): HeroState {
+  const bonus = getJobDefinition(job).startingBonus;
+  const maxHp = INITIAL_PLAYER_STATS.maxHp + (bonus.maxHp ?? 0);
+  const hp = INITIAL_PLAYER_STATS.hp + (bonus.hp ?? 0);
+  const maxMana = INITIAL_PLAYER_STATS.maxMana + (bonus.maxMana ?? 0);
+  const mana = INITIAL_PLAYER_STATS.mana + (bonus.mana ?? 0);
+
+  return {
+    id,
+    name: normalizeHeroName(name),
+    job,
+    position: { ...startPosition },
+    facing: 'RIGHT',
+    hp,
+    maxHp,
+    shield: INITIAL_PLAYER_STATS.shield,
+    mana,
+    maxMana,
+    power: INITIAL_PLAYER_STATS.power + (bonus.power ?? 0),
+    tempPowerBonus: 0,
+    powerInfusionActive: false,
+    itemTempPowerBonus: 0,
+    powerElixirActive: false,
+    perception: INITIAL_PLAYER_STATS.perception + (bonus.perception ?? 0),
+    itemTempPerceptionBonus: 0,
+    clarityElixirActive: false,
+    lockpicks: INITIAL_PLAYER_STATS.lockpicks,
+    level: INITIAL_PLAYER_STATS.level,
+    xp: INITIAL_PLAYER_STATS.xp,
+    xpToNextLevel: getXpForNextLevel(INITIAL_PLAYER_STATS.level, playerCount),
+    pendingLevelUps: 0,
+    pendingLevelUpLevels: [],
+    inventorySlots: INITIAL_PLAYER_STATS.inventorySlots,
+    inventory: [],
+    pendingFloorDrops: [],
+    steps: 0,
+    isGhost: false,
+    atExitPortal: false,
+    campfireChoices: [],
+    campfirePicked: false,
+  };
+}
+
+function createInitialHero(startPosition: Coord, name: string, job: JobId, playerCount = 1): HeroState {
+  return createHeroForRun(startPosition, name, job, INITIAL_PLAYER_STATS.defaultId, playerCount);
+}
+
+function revealAllPoisOnPermadeath(grid: Tile[][]): void {
+  for (const row of grid) {
+    for (const tile of row) {
+      if (
+        tile.category === 'DANGER' ||
+        tile.category === 'EXIT' ||
+        tile.category === 'POWERUP'
+      ) {
+        tile.visibility = 'revealed';
+        if (tile.monster) {
+          tile.monster.revealLevel = 'full';
+        }
+      }
+    }
+  }
+}
+
+function withLoggedEvents(
+  baseState: GameState,
+  updates: Partial<GameState>,
+  events: GameEvent[],
+): GameState {
+  const nextFloor = updates.floor ?? baseState.floor;
+  const nextTurn = updates.turn ?? baseState.turn;
+  const nextHero = updates.hero ?? baseState.hero;
+
+  const { logs, nextLogId } = appendEventsToLog(
+    baseState.logs,
+    baseState.nextLogId,
+    events,
+    {
+      floor: nextFloor,
+      turn: nextTurn,
+      step: nextHero.steps,
+      heroName: nextHero.name,
+      job: nextHero.job,
+    },
+  );
+
+  const nextParty =
+    updates.party ?? (updates.hero ? [updates.hero] : baseState.party);
+
+  return {
+    ...baseState,
+    ...updates,
+    party: nextParty,
+    events,
+    logs,
+    nextLogId,
+  };
+}
+
+export interface CarryOverRunData {
+  hero: HeroState;
+  runStats: RunStats;
+  logs: RunLogEntry[];
+  nextLogId: number;
+  turn: number;
+}
+
+/**
+ * Creates a fresh organic procedural dungeon floor.
+ * On descent, resets floor-scoped buffs (`tempPowerBonus`, `powerInfusionActive`)
+ * and does NOT automatically refill Mana (strict Mana economy).
+ */
+export function createFloor(
+  partialConfig?: Partial<DungeonConfig>,
+  carryOver?: CarryOverRunData,
+): GameState {
+  const config = resolveDungeonConfig(partialConfig);
+  const rng = createSeededRNG(config.seed);
+
+  const { grid, rooms, startCoord, exitCoord } = generateOrganicDungeon(config, rng);
+  const revealedCoords = floodFillReveal(grid, startCoord);
+
+  if (grid[startCoord.row][startCoord.col].visibility === 'hidden') {
+    grid[startCoord.row][startCoord.col].visibility = 'revealed';
+    revealedCoords.push(startCoord);
+  }
+
+  let hero: HeroState = carryOver
+    ? {
+        ...carryOver.hero,
+        position: { ...startCoord },
+        tempPowerBonus: 0,
+        powerInfusionActive: false,
+        itemTempPowerBonus: 0,
+        powerElixirActive: false,
+        itemTempPerceptionBonus: 0,
+        clarityElixirActive: false,
+        atExitPortal: false,
+        campfireChoices: [],
+        campfirePicked: false,
+        pendingLevelUpLevels: [...carryOver.hero.pendingLevelUpLevels],
+        inventory: [...carryOver.hero.inventory],
+        pendingFloorDrops: [...(carryOver.hero.pendingFloorDrops ?? [])],
+      }
+    : createInitialHero(startCoord, config.heroName, config.job, config.playerCount);
+
+  // Hito 6.1: Flush any full-inventory campfire rewards onto spawn tile (no immediate re-pickup!)
+  const flushedDrops = flushPendingFloorDropsForHero(hero, grid);
+  hero = flushedDrops.hero;
+
+  const detected = runPerceptionDetection(grid, hero.position, getEffectivePerception(hero));
+  const events: GameEvent[] = [
+    { type: 'floor_started', floor: config.floor, start: startCoord, revealedCoords },
+    ...flushedDrops.spawned.map((d) => ({
+      type: 'pending_drop_spawned' as const,
+      at: d.at,
+      heroName: hero.name,
+      itemId: d.itemId,
+      itemName: d.itemName,
+    })),
+    ...detected.map((d) => ({
+      type: 'monster_detected' as const,
+      at: d.at,
+      level: d.level,
+      monsterName: d.monsterName,
+      power: d.power,
+    })),
+  ];
+
+  const turn = carryOver?.turn ?? 0;
+  const runStats: RunStats = carryOver?.runStats ?? {
+    monstersDefeated: 0,
+    trapsDisarmed: 0,
+    deathCause: null,
+  };
+
+  const { logs, nextLogId } = appendEventsToLog(
+    carryOver?.logs ?? [],
+    carryOver?.nextLogId ?? 1,
+    events,
+    {
+      floor: config.floor,
+      turn,
+      step: hero.steps,
+      heroName: hero.name,
+      job: hero.job,
+    },
+  );
+
+  const enableStartingSupply =
+    !carryOver && config.floor === 1 && Boolean(partialConfig?.withStartingSupply);
+  const startingChoices = enableStartingSupply ? rollStartingSupplyChoices(rng) : [];
+
+  return {
+    config,
+    floor: config.floor,
+    grid,
+    rooms,
+    exitCoord,
+    hero,
+    party: [hero],
+    playerCount: config.playerCount,
+    status: enableStartingSupply ? 'starting_supply' : 'playing',
+    campfireChoices: startingChoices,
+    lastFloorClearXp: 0,
+    runStats,
+    turn,
+    events,
+    logs,
+    nextLogId,
+  };
+}
+
+/**
+ * Applies the Starting Supply choice at the start of Floor 01 (excluding heal/rest)
+ * and transitions the run from `'starting_supply'` to `'playing'`.
+ */
+export function chooseStartingSupply(
+  state: GameState,
+  supplyId: CampfireSupplyId,
+): GameState {
+  if (state.status !== 'starting_supply') return state;
+  if (supplyId === 'heal_2_hp') return state;
+
+  const { hero: suppliedHero, supplyName, detail } = applyCampfireSupply(
+    state.hero,
+    supplyId,
+  );
+  const nextGrid = cloneGrid(state.grid);
+  const flushed = flushPendingFloorDropsForHero(suppliedHero, nextGrid);
+  const startEvents: GameEvent[] = [
+    { type: 'starting_supply_chosen', supplyId, supplyName, detail },
+    ...flushed.spawned.map((d) => ({
+      type: 'pending_drop_spawned' as const,
+      at: d.at,
+      heroName: flushed.hero.name,
+      itemId: d.itemId,
+      itemName: d.itemName,
+    })),
+  ];
+
+  return withLoggedEvents(
+    state,
+    {
+      grid: nextGrid,
+      hero: flushed.hero,
+      status: 'playing',
+      campfireChoices: [],
+    },
+    startEvents,
+  );
+}
+
+export function advanceToNextFloor(state: GameState, seed?: number): GameState {
+  return createFloor(
+    {
+      floor: state.floor + 1,
+      heroName: state.hero.name,
+      job: state.hero.job,
+      seed,
+    },
+    {
+      hero: state.hero,
+      runStats: state.runStats,
+      logs: state.logs,
+      nextLogId: state.nextLogId,
+      turn: state.turn,
+    },
+  );
+}
+
+export function chooseCampfireSupply(
+  state: GameState,
+  supplyId: CampfireSupplyId,
+  nextFloorSeed?: number,
+): GameState {
+  // Hito 6.2: Decoupled from `pendingLevelUps` so Floor Reward can ALWAYS complete without locking!
+  if (state.status !== 'floor_cleared') return state;
+
+  const { hero: suppliedHero, supplyName, detail } = applyCampfireSupply(
+    state.hero,
+    supplyId,
+  );
+  const loggedBeforeDescend = withLoggedEvents(
+    state,
+    { hero: suppliedHero },
+    [{ type: 'campfire_supply_chosen', supplyId, supplyName, detail }],
+  );
+
+  return advanceToNextFloor(loggedBeforeDescend, nextFloorSeed);
+}
+
+export function turnHeroFacing(state: GameState, facing: HeroFacing): GameState {
+  if (state.status !== 'playing') return state;
+  if (state.hero.facing === facing) return state;
+  return {
+    ...state,
+    hero: { ...state.hero, facing },
+    events: [],
+  };
+}
+
+function resolveStepOntoTile(
+  state: GameState,
+  nextGrid: Tile[][],
+  baseHero: HeroState,
+  target: Coord,
+  nextFacing: HeroFacing,
+  preEvents: GameEvent[],
+): GameState {
+  const tile = nextGrid[target.row][target.col];
+  const from = { ...baseHero.position };
+  const events: GameEvent[] = [...preEvents];
+  const nextRunStats: RunStats = { ...state.runStats };
+
+  // 1. Living Monster: deterministic combat + traits + attrition
+  if (isTileLivingMonster(tile) && tile.monster) {
+    const monster = tile.monster;
+    const combat = resolveMonsterCombat(baseHero, monster);
+
+    if (combat.victory) {
+      monster.defeated = true;
+      monster.revealLevel = 'full';
+      tile.visibility = 'revealed';
+      tile.sealed = false;
+      computeRadarSignals(nextGrid);
+      nextRunStats.monstersDefeated += 1;
+
+      let nextHero: HeroState = {
+        ...baseHero,
+        // Hito 5.2: Hero remains on its original tile upon victory (player decides whether to advance)
+        position: combat.advanceIntoTile ? { ...target } : { ...from },
+        facing: nextFacing,
+        steps: baseHero.steps + 1,
+      };
+
+      const xpResult = grantXp(nextHero, combat.xpGained);
+      nextHero = xpResult.hero;
+
+      events.push({
+        type: 'combat_victory',
+        from,
+        at: target,
+        monsterName: monster.name,
+        visualId: monster.visualId,
+        tier: monster.tier,
+        xpGained: combat.xpGained,
+      });
+
+      for (const unlocked of xpResult.unlockedAbilities) {
+        events.push({
+          type: 'ability_unlocked',
+          abilityId: unlocked.id,
+          abilityName: unlocked.name,
+          unlockLevel: unlocked.unlockLevel,
+        });
+      }
+
+      if (xpResult.leveledUp) {
+        events.push({
+          type: 'level_up_ready',
+          newLevel: nextHero.level,
+          pendingCount: nextHero.pendingLevelUps,
+          manaRefilled: xpResult.manaRefilled,
+        });
+      }
+
+      const detected = runPerceptionDetection(nextGrid, nextHero.position, getEffectivePerception(nextHero));
+      for (const d of detected) {
+        events.push({
+          type: 'monster_detected',
+          at: d.at,
+          level: d.level,
+          monsterName: d.monsterName,
+          power: d.power,
+        });
+      }
+
+      return withLoggedEvents(
+        state,
+        {
+          grid: nextGrid,
+          hero: nextHero,
+          runStats: nextRunStats,
+          turn: state.turn + 1,
+        },
+        events,
+      );
+    }
+
+    tile.visibility = 'revealed';
+    tile.sealed = false;
+    monster.revealLevel = 'full';
+    monster.power = combat.newMonsterPower;
+    monster.abilities = combat.remainingTraits;
+
+    let damagedHero: HeroState = {
+      ...combat.damage.hero,
+      facing: nextFacing,
+    };
+
+    events.push({
+      type: 'combat_bounce',
+      from,
+      at: target,
+      monsterName: monster.name,
+      visualId: monster.visualId,
+      previousMonsterPower: combat.previousMonsterPower,
+      newMonsterPower: combat.newMonsterPower,
+      powerLost: combat.powerLost,
+      armorBroken: combat.armorBroken,
+      manaDrained: combat.manaDrained,
+      damageTaken: combat.damage.damageTaken,
+      shieldAbsorbed: combat.damage.shieldAbsorbed,
+      hpLost: combat.damage.hpLost,
+    });
+
+    let died = combat.damage.isDead;
+    if (died) {
+      const phoenix = tryConsumePhoenixAutoRevive(damagedHero);
+      if (phoenix.revived) {
+        damagedHero = phoenix.hero;
+        died = false;
+        events.push({
+          type: 'phoenix_auto_revive',
+          at: damagedHero.position,
+          heroId: damagedHero.id,
+          heroName: damagedHero.name,
+          hp: phoenix.hp,
+          mana: phoenix.mana,
+        });
+      } else {
+        damagedHero = { ...damagedHero, isGhost: true };
+        const deathCause = `Derrotado por ${monster.name} (PWR ${combat.previousMonsterPower}) en el Piso ${String(state.floor).padStart(2, '0')}.`;
+        nextRunStats.deathCause = deathCause;
+        revealAllPoisOnPermadeath(nextGrid);
+        events.push({ type: 'game_lost', deathCause });
+      }
+    }
+
+    return withLoggedEvents(
+      state,
+      {
+        grid: nextGrid,
+        hero: damagedHero,
+        runStats: nextRunStats,
+        status: died ? 'lost' : 'playing',
+        turn: state.turn + 1,
+      },
+      events,
+    );
+  }
+
+  // 2. Active Trap: detonates (shield first), destroyed & walkable (Phoenix Scroll auto-revives on lethal hit!)
+  if (isTileActiveTrap(tile)) {
+    tile.visibility = 'revealed';
+    tile.destroyed = true;
+    tile.sealed = false;
+    computeRadarSignals(nextGrid);
+
+    const damage = applyDamageToHero(baseHero, COMBAT_BALANCE.trapDetonationDamage);
+    let nextHero: HeroState = {
+      ...damage.hero,
+      position: { ...target },
+      facing: nextFacing,
+      steps: baseHero.steps + 1,
+    };
+
+    events.push({
+      type: 'trap_triggered',
+      at: target,
+      damageTaken: damage.damageTaken,
+      shieldAbsorbed: damage.shieldAbsorbed,
+      hpLost: damage.hpLost,
+    });
+
+    let died = damage.isDead;
+    if (died) {
+      const phoenix = tryConsumePhoenixAutoRevive(nextHero);
+      if (phoenix.revived) {
+        nextHero = phoenix.hero;
+        died = false;
+        events.push({
+          type: 'phoenix_auto_revive',
+          at: nextHero.position,
+          heroId: nextHero.id,
+          heroName: nextHero.name,
+          hp: phoenix.hp,
+          mana: phoenix.mana,
+        });
+      } else {
+        nextHero = { ...nextHero, isGhost: true };
+        const deathCause = `Detonación de trampa en el Piso ${String(state.floor).padStart(2, '0')}.`;
+        nextRunStats.deathCause = deathCause;
+        revealAllPoisOnPermadeath(nextGrid);
+        events.push({ type: 'game_lost', deathCause });
+      }
+    }
+
+    if (!died) {
+      const detected = runPerceptionDetection(
+        nextGrid,
+        nextHero.position,
+        getEffectivePerception(nextHero),
+      );
+      for (const d of detected) {
+        events.push({
+          type: 'monster_detected',
+          at: d.at,
+          level: d.level,
+          monsterName: d.monsterName,
+          power: d.power,
+        });
+      }
+    }
+
+    return withLoggedEvents(
+      state,
+      {
+        grid: nextGrid,
+        hero: nextHero,
+        runStats: nextRunStats,
+        status: died ? 'lost' : 'playing',
+        turn: state.turn + 1,
+      },
+      events,
+    );
+  }
+
+  // 3. EXIT Portal: award floor-clear XP (`floor * 3`) -> Warrior Vigor + Mage Sifón Arcano -> 3 Campfire supplies
+  if (tile.category === 'EXIT') {
+    const newlyRevealed = tile.visibility === 'hidden' ? [target] : [];
+    tile.visibility = 'revealed';
+    tile.sealed = false;
+
+    const steppedHero: HeroState = {
+      ...baseHero,
+      position: { ...target },
+      facing: nextFacing,
+      steps: baseHero.steps + 1,
+    };
+
+    const xpGained = getFloorClearXp(state.floor);
+    const xpResult = grantXp(steppedHero, xpGained);
+
+    const vigor = applyWarriorVigorOnFloorClear(xpResult.hero);
+    const siphon = applyMageArcaneSiphonOnFloorClear(vigor.hero);
+    const campfireRng = createSeededRNG(state.config.seed ^ (state.turn * 2654435761));
+    const campfireChoices = rollCampfireChoices(campfireRng);
+
+    events.push({ type: 'hero_moved', from, to: target, revealedCoords: newlyRevealed });
+    events.push({
+      type: 'floor_completed',
+      floor: state.floor,
+      at: target,
+      xpGained,
+      warriorVigorHealed: vigor.healed,
+      mageSiphonMana: siphon.manaRecovered,
+    });
+
+    for (const unlocked of xpResult.unlockedAbilities) {
+      events.push({
+        type: 'ability_unlocked',
+        abilityId: unlocked.id,
+        abilityName: unlocked.name,
+        unlockLevel: unlocked.unlockLevel,
+      });
+    }
+
+    if (xpResult.leveledUp) {
+      events.push({
+        type: 'level_up_ready',
+        newLevel: siphon.hero.level,
+        pendingCount: siphon.hero.pendingLevelUps,
+        manaRefilled: xpResult.manaRefilled,
+      });
+    }
+
+    return withLoggedEvents(
+      state,
+      {
+        grid: nextGrid,
+        hero: siphon.hero,
+        campfireChoices,
+        lastFloorClearXp: xpGained,
+        status: 'floor_cleared',
+        turn: state.turn + 1,
+      },
+      events,
+    );
+  }
+
+  // 4. Uncollected Yellow POWERUP (+ Cleric Lv 7 Blessing of Luck 25% bonus roll)
+  if (tile.category === 'POWERUP' && !tile.collected && tile.powerup) {
+    const newlyRevealed = tile.visibility === 'hidden' ? [target] : [];
+    tile.visibility = 'revealed';
+    tile.sealed = false;
+
+    let nextHero: HeroState = {
+      ...baseHero,
+      position: { ...target },
+      facing: nextFacing,
+      steps: baseHero.steps + 1,
+    };
+
+    events.push({ type: 'hero_moved', from, to: target, revealedCoords: newlyRevealed });
+
+    let pickedUp = false;
+
+    if (tile.powerup.kind === 'lockpicks') {
+      const amount = tile.powerup.amount;
+      nextHero = { ...nextHero, lockpicks: nextHero.lockpicks + amount };
+      tile.collected = true;
+      pickedUp = true;
+      computeRadarSignals(nextGrid);
+      events.push({
+        type: 'lockpicks_collected',
+        at: target,
+        amount,
+        totalLockpicks: nextHero.lockpicks,
+      });
+    } else if (tile.powerup.kind === 'passive') {
+      const def = getItemDefinition(tile.powerup.itemId);
+      nextHero = applyPassiveItem(nextHero, tile.powerup.itemId);
+      tile.collected = true;
+      pickedUp = true;
+      computeRadarSignals(nextGrid);
+      events.push({
+        type: 'passive_collected',
+        at: target,
+        itemId: tile.powerup.itemId,
+        itemName: def.name,
+        shortTag: def.shortTag,
+      });
+    } else if (tile.powerup.kind === 'consumable') {
+      const def = getItemDefinition(tile.powerup.itemId);
+      const res = addConsumableToInventory(nextHero, tile.powerup.itemId);
+      if (res.added) {
+        nextHero = res.hero;
+        tile.collected = true;
+        pickedUp = true;
+        computeRadarSignals(nextGrid);
+        events.push({
+          type: 'consumable_collected',
+          at: target,
+          itemId: tile.powerup.itemId,
+          itemName: def.name,
+        });
+      } else {
+        events.push({
+          type: 'inventory_full',
+          at: target,
+          itemName: def.name,
+        });
+      }
+    }
+
+    if (pickedUp) {
+      const luckRng = createSeededRNG(
+        state.config.seed ^ ((state.turn + 1) * 2246822519) ^ (target.row * 31 + target.col),
+      );
+      const luck = rollClericBlessingOfLuck(nextHero, luckRng);
+      if (luck.triggered) {
+        nextHero = luck.hero;
+        events.push({
+          type: 'cleric_luck_triggered',
+          at: target,
+          bonusDetail: luck.bonusDetail,
+        });
+      }
+    }
+
+    const detected = runPerceptionDetection(nextGrid, nextHero.position, getEffectivePerception(nextHero));
+    for (const d of detected) {
+      events.push({
+        type: 'monster_detected',
+        at: d.at,
+        level: d.level,
+        monsterName: d.monsterName,
+        power: d.power,
+      });
+    }
+
+    return withLoggedEvents(
+      state,
+      { grid: nextGrid, hero: nextHero, turn: state.turn + 1 },
+      events,
+    );
+  }
+
+  // 5. Safe walkable tile (pick up any player-dropped item ONLY when entering from another tile)
+  const revealedCoords = tile.visibility === 'hidden' ? floodFillReveal(nextGrid, target) : [];
+  let nextHero: HeroState = {
+    ...baseHero,
+    position: { ...target },
+    facing: nextFacing,
+    steps: baseHero.steps + 1,
+  };
+
+  events.push({ type: 'hero_moved', from, to: target, revealedCoords });
+
+  if (tile.droppedItem && (from.row !== target.row || from.col !== target.col)) {
+    const def = getItemDefinition(tile.droppedItem);
+    const added = addConsumableToInventory(nextHero, tile.droppedItem);
+    if (added.added) {
+      nextHero = added.hero;
+      const pickedId = tile.droppedItem;
+      tile.droppedItem = undefined;
+      events.push({
+        type: 'consumable_collected',
+        at: target,
+        itemId: pickedId,
+        itemName: def.name,
+      });
+    } else {
+      events.push({ type: 'inventory_full', at: target, itemName: def.name });
+    }
+  }
+
+  const detected = runPerceptionDetection(nextGrid, nextHero.position, getEffectivePerception(nextHero));
+  for (const d of detected) {
+    events.push({
+      type: 'monster_detected',
+      at: d.at,
+      level: d.level,
+      monsterName: d.monsterName,
+      power: d.power,
+    });
+  }
+
+  return withLoggedEvents(
+    state,
+    { grid: nextGrid, hero: nextHero, turn: state.turn + 1 },
+    events,
+  );
+}
+
+/**
+ * Moves the hero one orthogonal step in 2D top-down space (WASD / Arrow keys).
+ */
+export function moveHeroByDelta(
+  state: GameState,
+  dRow: number,
+  dCol: number,
+): GameState {
+  const target: Coord = {
+    row: state.hero.position.row + dRow,
+    col: state.hero.position.col + dCol,
+  };
+
+  if (state.status !== 'playing') {
+    return {
+      ...state,
+      events: [{ type: 'move_blocked', at: target, reason: 'game_over' }],
+    };
+  }
+
+  if (Math.abs(dRow) + Math.abs(dCol) !== 1) {
+    return {
+      ...state,
+      events: [{ type: 'move_blocked', at: target, reason: 'not_adjacent' }],
+    };
+  }
+
+  const nextFacing = deltaToFacing(dRow, dCol, state.hero.facing);
+  const rows = state.grid.length;
+  const cols = state.grid[0]?.length ?? 0;
+
+  if (!isInBounds(target, rows, cols)) {
+    return {
+      ...state,
+      hero: { ...state.hero, facing: nextFacing },
+      events: [{ type: 'move_blocked', at: target, reason: 'out_of_bounds' }],
+    };
+  }
+
+  const currentTarget = state.grid[target.row][target.col];
+  if (currentTarget.category === 'VOID') {
+    return {
+      ...state,
+      hero: { ...state.hero, facing: nextFacing },
+      events: [{ type: 'move_blocked', at: target, reason: 'void' }],
+    };
+  }
+
+  if (currentTarget.visibility === 'hidden' && currentTarget.sealed) {
+    return {
+      ...state,
+      hero: { ...state.hero, facing: nextFacing },
+      events: [{ type: 'move_blocked', at: target, reason: 'sealed' }],
+    };
+  }
+
+  const nextGrid = cloneGrid(state.grid);
+  return resolveStepOntoTile(state, nextGrid, state.hero, target, nextFacing, []);
+}
+
+function executeDisableDeviceInternal(
+  state: GameState,
+  target: Coord,
+  viaShadowHands: boolean,
+): GameState {
+  const nextGrid = cloneGrid(state.grid);
+  const tile = nextGrid[target.row][target.col];
+  tile.sealed = false;
+
+  const baseHero: HeroState = viaShadowHands
+    ? { ...state.hero, mana: state.hero.mana - JOB_BALANCE.activeAbilityManaCost }
+    : state.hero;
+
+  const preEvents: GameEvent[] = viaShadowHands
+    ? [
+        {
+          type: 'ability_used',
+          abilityId: 'shadow_hands',
+          abilityName: 'Manos de Sombra',
+          at: target,
+          detail: 'Disable Device ejecutado sin consumir ganzúa',
+        },
+      ]
+    : [];
+
+  // Case A: Active TRAP -> ALWAYS consumes 1 lockpick (unless viaShadowHands), awards XP (no Mana!)
+  if (isTileActiveTrap(tile)) {
+    tile.disarmed = true;
+    tile.visibility = 'revealed';
+    computeRadarSignals(nextGrid);
+
+    const remainingLockpicks = viaShadowHands
+      ? baseHero.lockpicks
+      : Math.max(0, baseHero.lockpicks - 1);
+
+    const xpGained = getTrapDisarmXp(baseHero, state.floor);
+    const xpResult = grantXp(
+      { ...baseHero, lockpicks: remainingLockpicks },
+      xpGained,
+    );
+
+    const events: GameEvent[] = [
+      ...preEvents,
+      { type: 'trap_disarmed', at: target, xpGained, remainingLockpicks, viaShadowHands },
+    ];
+
+    for (const unlocked of xpResult.unlockedAbilities) {
+      events.push({
+        type: 'ability_unlocked',
+        abilityId: unlocked.id,
+        abilityName: unlocked.name,
+        unlockLevel: unlocked.unlockLevel,
+      });
+    }
+
+    if (xpResult.leveledUp) {
+      events.push({
+        type: 'level_up_ready',
+        newLevel: xpResult.hero.level,
+        pendingCount: xpResult.hero.pendingLevelUps,
+        manaRefilled: xpResult.manaRefilled,
+      });
+    }
+
+    return withLoggedEvents(
+      state,
+      {
+        grid: nextGrid,
+        hero: xpResult.hero,
+        runStats: {
+          ...state.runStats,
+          trapsDisarmed: state.runStats.trapsDisarmed + 1,
+        },
+        turn: state.turn + 1,
+      },
+      events,
+    );
+  }
+
+  // Case B: Hidden MONSTER -> Consumes 1 lockpick (unless viaShadowHands) & reveals with 0 HP damage
+  if (isTileLivingMonster(tile) && tile.monster) {
+    tile.visibility = 'revealed';
+    tile.monster.revealLevel = 'full';
+    const remainingLockpicks = viaShadowHands
+      ? baseHero.lockpicks
+      : Math.max(0, baseHero.lockpicks - 1);
+
+    return withLoggedEvents(
+      state,
+      {
+        grid: nextGrid,
+        hero: { ...baseHero, lockpicks: remainingLockpicks },
+        turn: state.turn + 1,
+      },
+      [
+        ...preEvents,
+        {
+          type: 'disarm_hit_monster',
+          at: target,
+          monsterName: tile.monster.name,
+          power: tile.monster.power,
+          remainingLockpicks,
+          viaShadowHands,
+        },
+      ],
+    );
+  }
+
+  // Case C: Non-danger tile -> Consumes 1 lockpick (unless viaShadowHands) & reveals normally
+  const remainingLockpicks = viaShadowHands
+    ? baseHero.lockpicks
+    : Math.max(0, baseHero.lockpicks - 1);
+  let revealedCoords: Coord[] = [];
+
+  if (tile.category === 'EMPTY') {
+    revealedCoords = floodFillReveal(nextGrid, target);
+  } else {
+    tile.visibility = 'revealed';
+    revealedCoords = [target];
+  }
+
+  const events: GameEvent[] = viaShadowHands
+    ? preEvents
+    : [
+        {
+          type: 'lockpick_broken',
+          at: target,
+          remainingLockpicks,
+          revealedCoords,
+        },
+      ];
+
+  return withLoggedEvents(
+    state,
+    {
+      grid: nextGrid,
+      hero: { ...baseHero, lockpicks: remainingLockpicks },
+      turn: state.turn + 1,
+    },
+    events,
+  );
+}
+
+/**
+ * `Disable Device` (Left-Click on any hidden tile within 3x3 around hero, including diagonals).
+ * Always consumes 1 lockpick (even on successful trap disarm).
+ */
+export function disableDevice(state: GameState, target: Coord): GameState {
+  if (state.status !== 'playing') {
+    return {
+      ...state,
+      events: [{ type: 'disarm_blocked', at: target, reason: 'game_over' }],
+    };
+  }
+
+  const rows = state.grid.length;
+  const cols = state.grid[0]?.length ?? 0;
+  if (!isInBounds(target, rows, cols)) {
+    return {
+      ...state,
+      events: [{ type: 'disarm_blocked', at: target, reason: 'out_of_bounds' }],
+    };
+  }
+
+  const currentTile = state.grid[target.row][target.col];
+  if (currentTile.category === 'VOID') {
+    return {
+      ...state,
+      events: [{ type: 'disarm_blocked', at: target, reason: 'void' }],
+    };
+  }
+
+  if (currentTile.visibility !== 'hidden') {
+    return {
+      ...state,
+      events: [{ type: 'disarm_blocked', at: target, reason: 'not_hidden' }],
+    };
+  }
+
+  if (!isOctagonallyAdjacent(state.hero.position, target)) {
+    return {
+      ...state,
+      events: [{ type: 'disarm_blocked', at: target, reason: 'not_adjacent' }],
+    };
+  }
+
+  if (state.hero.lockpicks <= 0) {
+    return withLoggedEvents(state, {}, [
+      { type: 'disarm_blocked', at: target, reason: 'no_lockpicks' },
+    ]);
+  }
+
+  return executeDisableDeviceInternal(state, target, false);
+}
+
+/**
+ * Activates an active Job power (cost 1 Maná, unlocked at Lv 3 / 10).
+ */
+export function activateJobAbility(
+  state: GameState,
+  abilityId: AbilityId,
+  target?: Coord,
+): GameState {
+  const at = target ?? state.hero.position;
+
+  if (state.status !== 'playing') {
+    return {
+      ...state,
+      events: [
+        { type: 'ability_blocked', abilityId, at, reason: 'game_over', detail: 'Partida finalizada.' },
+      ],
+    };
+  }
+
+  const ability = getJobAbility(state.hero.job, abilityId);
+  if (!ability) {
+    return {
+      ...state,
+      events: [
+        {
+          type: 'ability_blocked',
+          abilityId,
+          at,
+          reason: 'wrong_job',
+          detail: 'Ese poder pertenece a otra clase.',
+        },
+      ],
+    };
+  }
+
+  if (ability.kind === 'passive') {
+    return {
+      ...state,
+      events: [
+        {
+          type: 'ability_blocked',
+          abilityId,
+          at,
+          reason: 'passive',
+          detail: 'Este poder es pasivo y se aplica automáticamente.',
+        },
+      ],
+    };
+  }
+
+  if (!isAbilityUnlocked(state.hero.job, abilityId, state.hero.level)) {
+    return {
+      ...state,
+      events: [
+        {
+          type: 'ability_blocked',
+          abilityId,
+          at,
+          reason: 'locked',
+          detail: `Se desbloquea en Nivel ${ability.unlockLevel}.`,
+        },
+      ],
+    };
+  }
+
+  if (state.hero.mana < ability.manaCost) {
+    return withLoggedEvents(state, {}, [
+      {
+        type: 'mana_insufficient',
+        at,
+        required: ability.manaCost,
+        current: state.hero.mana,
+      },
+    ]);
+  }
+
+  // 1. Warrior Lv 3: Golpe Demoledor (-1 PWR in 3x3)
+  if (abilityId === 'crushing_blow') {
+    if (!target) {
+      return {
+        ...state,
+        events: [
+          {
+            type: 'ability_blocked',
+            abilityId,
+            at,
+            reason: 'invalid_target',
+            detail: 'Selecciona un monstruo revelado dentro del 3×3.',
+          },
+        ],
+      };
+    }
+    const nextGrid = cloneGrid(state.grid);
+    const res = executeCrushingBlow(state.hero, nextGrid, target);
+    if (!res.ok) {
+      return withLoggedEvents(state, {}, [
+        {
+          type: 'ability_blocked',
+          abilityId,
+          at: target,
+          reason: 'invalid_target',
+          detail: res.detail,
+        },
+      ]);
+    }
+    return withLoggedEvents(
+      state,
+      { grid: nextGrid, hero: res.hero, turn: state.turn + 1 },
+      [
+        {
+          type: 'ability_used',
+          abilityId,
+          abilityName: ability.name,
+          at: target,
+          detail: `${res.monsterName} reducido de PWR ${res.previousPower} a ${res.newPower}`,
+        },
+      ],
+    );
+  }
+
+  // 2. Warrior Lv 10 Ultimate (2 Maná): Stun — expels revealed/shadow monster in 3x3 (0 XP, recalculates radar)
+  if (abilityId === 'warrior_stun') {
+    if (!target) {
+      return {
+        ...state,
+        events: [
+          {
+            type: 'ability_blocked',
+            abilityId,
+            at,
+            reason: 'invalid_target',
+            detail: 'Selecciona un monstruo revelado o sombrío dentro del 3×3.',
+          },
+        ],
+      };
+    }
+    const nextGrid = cloneGrid(state.grid);
+    const res = executeWarriorStun(state.hero, nextGrid, target);
+    if (!res.ok) {
+      return withLoggedEvents(state, {}, [
+        {
+          type: 'ability_blocked',
+          abilityId,
+          at: target,
+          reason: 'invalid_target',
+          detail: res.detail,
+        },
+      ]);
+    }
+    // Recalculate radar signals immediately since the monster left the battlefield
+    computeRadarSignals(nextGrid);
+    return withLoggedEvents(
+      state,
+      { grid: nextGrid, hero: res.hero, turn: state.turn + 1 },
+      [
+        {
+          type: 'ability_used',
+          abilityId,
+          abilityName: ability.name,
+          at: target,
+          detail: `Stun expulsó a ${res.monsterName} del campo de batalla (0 XP)`,
+          expelledVisualId: res.monsterVisualId,
+        },
+      ],
+    );
+  }
+
+  // 3. Rogue Lv 3: Manos de Sombra (free Disable Device in 3x3)
+  if (abilityId === 'shadow_hands') {
+    const rows = state.grid.length;
+    const cols = state.grid[0]?.length ?? 0;
+    if (
+      !target ||
+      !isInBounds(target, rows, cols) ||
+      !isOctagonallyAdjacent(state.hero.position, target) ||
+      state.grid[target.row][target.col].category === 'VOID' ||
+      state.grid[target.row][target.col].visibility !== 'hidden'
+    ) {
+      return withLoggedEvents(state, {}, [
+        {
+          type: 'ability_blocked',
+          abilityId,
+          at,
+          reason: 'invalid_target',
+          detail: 'Selecciona una casilla oculta dentro del 3×3.',
+        },
+      ]);
+    }
+    return executeDisableDeviceInternal(state, target, true);
+  }
+
+  // 4. Rogue Lv 10: Sweep (3x3 perception sweep with +2 PER)
+  if (abilityId === 'rogue_sweep') {
+    const nextGrid = cloneGrid(state.grid);
+    const res = executeRogueSweep(state.hero, nextGrid);
+    const events: GameEvent[] = [
+      {
+        type: 'ability_used',
+        abilityId,
+        abilityName: ability.name,
+        at: state.hero.position,
+        detail: `Barrido 3×3 (PER ${res.effectivePerception}): ${res.detected.length} detección${res.detected.length === 1 ? '' : 'es'}`,
+      },
+      ...res.detected.map((d) => ({
+        type: 'monster_detected' as const,
+        at: d.at,
+        level: d.level,
+        monsterName: d.monsterName,
+        power: d.power,
+      })),
+    ];
+    return withLoggedEvents(
+      state,
+      { grid: nextGrid, hero: res.hero, turn: state.turn + 1 },
+      events,
+    );
+  }
+
+  // 5. Mage Lv 3: Clarividencia (7x7 remote exploration + passive 3x3 perception at target)
+  if (abilityId === 'mage_clairvoyance') {
+    if (!target) {
+      return withLoggedEvents(state, {}, [
+        {
+          type: 'ability_blocked',
+          abilityId,
+          at: state.hero.position,
+          reason: 'invalid_target',
+          detail: 'Selecciona una casilla dentro de la grilla 7×7.',
+        },
+      ]);
+    }
+    const nextGrid = cloneGrid(state.grid);
+    const res = executeMageClairvoyance(state.hero, nextGrid, target);
+    if (!res.ok) {
+      return withLoggedEvents(state, {}, [
+        {
+          type: 'ability_blocked',
+          abilityId,
+          at: target,
+          reason: 'invalid_target',
+          detail: res.detail,
+        },
+      ]);
+    }
+    const events: GameEvent[] = [
+      {
+        type: 'ability_used',
+        abilityId,
+        abilityName: ability.name,
+        at: target,
+        detail: res.detail,
+      },
+      ...res.detected.map((d) => ({
+        type: 'monster_detected' as const,
+        at: d.at,
+        level: d.level,
+        monsterName: d.monsterName,
+        power: d.power,
+      })),
+    ];
+    return withLoggedEvents(
+      state,
+      { grid: nextGrid, hero: res.hero, turn: state.turn + 1 },
+      events,
+    );
+  }
+
+  // 6. Mage Lv 10: Teleport (targeted 5x5 grid leap)
+  if (abilityId === 'mage_teleport') {
+    if (!target) {
+      return withLoggedEvents(state, {}, [
+        {
+          type: 'ability_blocked',
+          abilityId,
+          at: state.hero.position,
+          reason: 'invalid_target',
+          detail: 'Selecciona una casilla destino válida en 5×5.',
+        },
+      ]);
+    }
+
+    const validation = isValidTeleportTarget(state.hero, state.grid, target);
+    if (!validation.valid) {
+      return withLoggedEvents(state, {}, [
+        {
+          type: 'ability_blocked',
+          abilityId,
+          at: target,
+          reason: 'blocked_destination',
+          detail: validation.detail,
+        },
+      ]);
+    }
+
+    const dRow = target.row - state.hero.position.row;
+    const dCol = target.col - state.hero.position.col;
+    const nextFacing: HeroFacing =
+      Math.abs(dCol) >= Math.abs(dRow)
+        ? dCol < 0
+          ? 'LEFT'
+          : 'RIGHT'
+        : dRow < 0
+          ? 'UP'
+          : 'DOWN';
+
+    const nextGrid = cloneGrid(state.grid);
+    const heroAfterMana: HeroState = {
+      ...state.hero,
+      mana: state.hero.mana - ability.manaCost,
+    };
+    const preEvents: GameEvent[] = [
+      {
+        type: 'ability_used',
+        abilityId,
+        abilityName: ability.name,
+        at: target,
+        detail: `Salto arcano a (${target.row + 1}, ${target.col + 1}) (-${ability.manaCost} Maná)`,
+      },
+    ];
+
+    return resolveStepOntoTile(
+      state,
+      nextGrid,
+      heroAfterMana,
+      target,
+      nextFacing,
+      preEvents,
+    );
+  }
+
+  // 7. Cleric Lv 3: Heal (+2 HP to ally or self within 3x3; multiplayer-ready `targetEntityId`)
+  if (abilityId === 'cleric_heal') {
+    const party = [state.hero];
+    // Currently solo: clicking the hero's tile (or calling with no target) targets `state.hero.id`
+    const targetHero =
+      target &&
+      (target.row !== state.hero.position.row || target.col !== state.hero.position.col)
+        ? party.find(
+            (m) => m.position.row === target.row && m.position.col === target.col,
+          )
+        : state.hero;
+
+    if (!targetHero) {
+      return withLoggedEvents(state, {}, [
+        {
+          type: 'ability_blocked',
+          abilityId,
+          at,
+          reason: 'invalid_target',
+          detail: 'Haz clic sobre tu héroe (o un aliado en 3×3) para curar.',
+        },
+      ]);
+    }
+
+    const res = executeClericHeal(state.hero, party, targetHero.id);
+    if (!res.ok) {
+      return withLoggedEvents(state, {}, [
+        {
+          type: 'ability_blocked',
+          abilityId,
+          at: targetHero.position,
+          reason: res.reason,
+          detail: res.detail,
+        },
+      ]);
+    }
+
+    const updatedHero = res.party[0];
+    return withLoggedEvents(
+      state,
+      { hero: updatedHero, turn: state.turn + 1 },
+      [
+        {
+          type: 'ability_used',
+          abilityId,
+          abilityName: ability.name,
+          at: targetHero.position,
+          detail: `+${res.healedAmount} HP restaurado a ${res.targetName}`,
+        },
+      ],
+    );
+  }
+
+  // 8. Cleric Lv 10: Power Infusion (+1 temporary POWER to all party[] for current floor)
+  if (abilityId === 'power_infusion') {
+    const party = [state.hero];
+    const res = executePowerInfusion(state.hero, party);
+    if (!res.ok) {
+      return withLoggedEvents(state, {}, [
+        {
+          type: 'ability_blocked',
+          abilityId,
+          at: state.hero.position,
+          reason: res.reason,
+          detail: res.detail,
+        },
+      ]);
+    }
+
+    const updatedHero = res.party[0];
+    return withLoggedEvents(
+      state,
+      { hero: updatedHero, turn: state.turn + 1 },
+      [
+        {
+          type: 'ability_used',
+          abilityId,
+          abilityName: ability.name,
+          at: state.hero.position,
+          detail: `+${res.bonus} POWER temporal durante todo el piso`,
+        },
+      ],
+    );
+  }
+
+  return state;
+}
+
+/**
+ * Sello Rúnico (Right-Click, costs 1 Maná) — restricted to 3x3 around hero (including diagonals):
+ * - Removes existing seal on hidden tile (no Mana refund).
+ * - On unsealed hidden tile in 3x3: reveals TRAP, evaluates +2 PER on MONSTER, or confirms no danger.
+ * - On Shadow Monster ('?') in 3x3: deep inspection with +4 PER.
+ */
+export function castRuneSeal(state: GameState, target: Coord): GameState {
+  if (state.status !== 'playing') return state;
+
+  const rows = state.grid.length;
+  const cols = state.grid[0]?.length ?? 0;
+  if (!isInBounds(target, rows, cols)) return state;
+
+  const currentTile = state.grid[target.row][target.col];
+  if (currentTile.category === 'VOID') return state;
+
+  // Removing an existing seal is allowed cleanly without Mana refund
+  if (currentTile.visibility === 'hidden' && currentTile.sealed) {
+    const nextGrid = cloneGrid(state.grid);
+    nextGrid[target.row][target.col].sealed = false;
+    return withLoggedEvents(
+      state,
+      { grid: nextGrid },
+      [{ type: 'seal_removed', at: target }],
+    );
+  }
+
+  const isUnsealedHidden = currentTile.visibility === 'hidden' && !currentTile.sealed;
+  const isShadowMonster =
+    currentTile.visibility === 'revealed' &&
+    isTileLivingMonster(currentTile) &&
+    currentTile.monster?.revealLevel === 'shadow';
+
+  if (!isUnsealedHidden && !isShadowMonster) {
+    return state;
+  }
+
+  // Enforce 3x3 reach around hero (including diagonals)
+  if (!isOctagonallyAdjacent(state.hero.position, target)) {
+    return withLoggedEvents(state, {}, [
+      { type: 'rune_seal_blocked', at: target, reason: 'out_of_range' },
+    ]);
+  }
+
+  const manaCost = MANA_BALANCE.runeSealCost;
+  if (state.hero.mana < manaCost) {
+    return withLoggedEvents(state, {}, [
+      {
+        type: 'mana_insufficient',
+        at: target,
+        required: manaCost,
+        current: state.hero.mana,
+      },
+    ]);
+  }
+
+  const nextGrid = cloneGrid(state.grid);
+  const tile = nextGrid[target.row][target.col];
+  const nextHero: HeroState = {
+    ...state.hero,
+    mana: state.hero.mana - manaCost,
+  };
+
+  if (isUnsealedHidden) {
+    const result = inspectHiddenTileWithRuneSeal(tile, getEffectivePerception(state.hero));
+    return withLoggedEvents(
+      state,
+      { grid: nextGrid, hero: nextHero, turn: state.turn + 1 },
+      [
+        {
+          type: 'rune_seal_cast',
+          at: target,
+          mode: 'inspect_hidden',
+          manaSpent: manaCost,
+          effectivePerception: result.effectivePerception,
+          outcome: result.outcome,
+          monsterName: result.monsterName,
+          power: result.power,
+        },
+      ],
+    );
+  }
+
+  const shadowResult = inspectShadowMonsterWithRuneSeal(
+    tile,
+    getEffectivePerception(state.hero),
+  );
+  return withLoggedEvents(
+    state,
+    { grid: nextGrid, hero: nextHero, turn: state.turn + 1 },
+    [
+      {
+        type: 'rune_seal_cast',
+        at: target,
+        mode: 'inspect_shadow',
+        manaSpent: manaCost,
+        effectivePerception: shadowResult.effectivePerception,
+        outcome: shadowResult.outcome,
+        monsterName: shadowResult.monsterName,
+        power: shadowResult.power,
+      },
+    ],
+  );
+}
+
+export const toggleRuneSeal = castRuneSeal;
+
+export function useInventorySlot(state: GameState, slotIndex: number): GameState {
+  if (state.status !== 'playing') {
+    return {
+      ...state,
+      events: [
+        { type: 'consumable_blocked', at: state.hero.position, reason: 'game_over' },
+      ],
+    };
+  }
+
+  const nextGrid = cloneGrid(state.grid);
+  const result = useConsumableFromSlot(state.hero, nextGrid, slotIndex);
+
+  if (!result.used) {
+    return {
+      ...state,
+      events: [
+        {
+          type: 'consumable_blocked',
+          at: state.hero.position,
+          reason: result.reason,
+          itemName: result.itemName,
+        },
+      ],
+    };
+  }
+
+  const events: GameEvent[] = [
+    {
+      type: 'consumable_used',
+      at: state.hero.position,
+      itemId: result.itemId,
+      itemName: result.itemName,
+      detail: result.detail,
+    },
+    ...(result.detected ?? []).map((d) => ({
+      type: 'monster_detected' as const,
+      at: d.at,
+      level: d.level,
+      monsterName: d.monsterName,
+      power: d.power,
+    })),
+  ];
+
+  return withLoggedEvents(
+    state,
+    { grid: nextGrid, hero: result.hero, turn: state.turn + 1 },
+    events,
+  );
+}
+
+/**
+ * Drops a consumable from the hero's inventory onto their current revealed safe tile (`tile.droppedItem`).
+ * Never affects yellow radar signals and is NOT re-picked immediately.
+ */
+export function dropInventorySlot(state: GameState, slotIndex: number): GameState {
+  if (state.status !== 'playing') {
+    return {
+      ...state,
+      events: [{ type: 'item_drop_blocked', at: state.hero.position, reason: 'game_over' }],
+    };
+  }
+
+  const nextGrid = cloneGrid(state.grid);
+  const res = dropConsumableFromSlot(state.hero, nextGrid, slotIndex);
+  if (!res.dropped) {
+    return {
+      ...state,
+      events: [{ type: 'item_drop_blocked', at: state.hero.position, reason: res.reason }],
+    };
+  }
+
+  return withLoggedEvents(
+    state,
+    { grid: nextGrid, hero: res.hero, turn: state.turn + 1 },
+    [
+      {
+        type: 'item_dropped',
+        at: state.hero.position,
+        itemId: res.itemId,
+        itemName: res.itemName,
+        heroName: state.hero.name,
+      },
+    ],
+  );
+}
+
+export function chooseLevelUpUpgrade(
+  state: GameState,
+  choice: LevelUpChoice,
+): GameState {
+  if (
+    (state.status !== 'playing' && state.status !== 'floor_cleared') ||
+    state.hero.pendingLevelUps <= 0
+  ) {
+    return state;
+  }
+
+  const nextGrid = cloneGrid(state.grid);
+  const { hero: nextHero, hpRecovered, manaRecovered } = applyLevelUpChoiceDetailed(
+    state.hero,
+    choice,
+  );
+  const events: GameEvent[] = [
+    {
+      type: 'level_up_chosen',
+      choice,
+      hpRecovered,
+      manaRecovered,
+      isGhost: nextHero.isGhost || nextHero.hp <= 0,
+    },
+  ];
+
+  if (choice === 'perception' && state.status === 'playing') {
+    const detected = runPerceptionDetection(nextGrid, nextHero.position, getEffectivePerception(nextHero));
+    for (const d of detected) {
+      events.push({
+        type: 'monster_detected',
+        at: d.at,
+        level: d.level,
+        monsterName: d.monsterName,
+        power: d.power,
+      });
+    }
+  }
+
+  return withLoggedEvents(state, { grid: nextGrid, hero: nextHero }, events);
+}
+
+/**
+ * Returns IDs of all 8 surrounding non-VOID tiles (3x3 including diagonals) for visual clarity.
+ */
+export function getHero3x3TileIds(state: GameState): Set<string> {
+  const result = new Set<string>();
+  const rows = state.grid.length;
+  const cols = state.grid[0]?.length ?? 0;
+
+  for (const coord of getNeighbors(state.hero.position, rows, cols, 'octagonal')) {
+    const tile = state.grid[coord.row][coord.col];
+    if (tile.category !== 'VOID') {
+      result.add(tile.id);
+    }
+  }
+
+  return result;
+}
+
+/**
+ * Returns IDs of hidden non-VOID tiles within 3x3 around hero (Disable Device / Shadow Hands).
+ */
+export function getDisarmableTileIds(state: GameState): Set<string> {
+  const result = new Set<string>();
+  if (state.status !== 'playing') return result;
+
+  const rows = state.grid.length;
+  const cols = state.grid[0]?.length ?? 0;
+  const neighbors = getNeighbors(state.hero.position, rows, cols, 'octagonal');
+
+  for (const n of neighbors) {
+    const tile = state.grid[n.row][n.col];
+    if (tile.category !== 'VOID' && tile.visibility === 'hidden') {
+      result.add(tile.id);
+    }
+  }
+
+  return result;
+}
+
+export function getCrushingBlowTargets(state: GameState): Set<string> {
+  if (state.status !== 'playing') {
+    return new Set<string>();
+  }
+  return getCrushingBlowTargetIds(state.grid, state.hero.position);
+}
+
+export function getWarriorStunTargets(state: GameState): Set<string> {
+  if (state.status !== 'playing') {
+    return new Set<string>();
+  }
+  return getCrushingBlowTargetIds(state.grid, state.hero.position);
+}
+
+export function getTeleportTargets(state: GameState): Set<string> {
+  if (state.status !== 'playing') {
+    return new Set<string>();
+  }
+  return getTeleportTargetIds(state.grid, state.hero.position);
+}
+
+export function getClairvoyanceTargets(state: GameState): Set<string> {
+  if (state.status !== 'playing') {
+    return new Set<string>();
+  }
+  return getClairvoyanceTargetIds(state.grid, state.hero.position);
+}
+
+export function getClericHealTargets(state: GameState): Set<string> {
+  if (state.status !== 'playing') {
+    return new Set<string>();
+  }
+  return getClericHealTargetTileIds(state.grid, state.hero.position);
+}

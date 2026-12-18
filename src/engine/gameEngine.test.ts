@@ -1,0 +1,1076 @@
+import { describe, expect, it } from 'vitest';
+import {
+  CONSUMABLE_ITEM_IDS,
+  DUNGEON_BALANCE,
+  INVENTORY_BALANCE,
+  JOB_BALANCE,
+  LEVEL_UP_HP_RECOVER,
+  LEVEL_UP_MANA_RECOVER,
+  MONSTERS_BY_TIER,
+  MONSTER_CATALOG,
+  MP_XP_MULTIPLIER,
+  MULTIPLAYER_SCALING,
+  PASSIVE_ITEM_IDS,
+  PHOENIX_BALANCE,
+  PROGRESSION_BALANCE,
+  STARTING_SUPPLY_POOL,
+  activateJobAbility,
+  advanceToNextFloor,
+  castRuneSeal,
+  chooseCampfireSupply,
+  chooseLevelUpUpgrade,
+  chooseStartingSupply,
+  computeBfsDistances,
+  coopActivateAbility,
+  coopChooseCampfireSupply,
+  coopChooseLevelUp,
+  coopDropInventorySlot,
+  coopMovePlayer,
+  coopRemovePlayer,
+  coopUseInventorySlot,
+  coordKey,
+  createCoopFloor,
+  createFloor,
+  createMonsterInstance,
+  createSeededRNG,
+  disableDevice,
+  dropInventorySlot,
+  executeClericHeal,
+  executePowerInfusion,
+  getClairvoyanceTargets,
+  getEffectivePerception,
+  getEffectivePower,
+  getFloorClearXp,
+  getJobDefinition,
+  getTeleportTargets,
+  getWarriorStunTargets,
+  getXpForNextLevel,
+  grantXp,
+  hasSafeCriticalPath,
+  isCoordInsideAnyRoom,
+  isNarrowCorridorTile,
+  moveHeroByDelta,
+  projectGameStateForPlayer,
+  rollClericBlessingOfLuck,
+  useInventorySlot,
+} from './index';
+
+describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & Cleric)', () => {
+  it('recalibrates XP curve (9*n + 2*(n-1)^2), Tier*3 monster XP, +2 HP Health Potion, and 4 Jobs', () => {
+    expect(getXpForNextLevel(1)).toBe(9);
+    expect(getXpForNextLevel(2)).toBe(20);
+    expect(getXpForNextLevel(3)).toBe(35);
+    expect(getXpForNextLevel(4)).toBe(54);
+    expect(getXpForNextLevel(5)).toBe(77);
+    expect(PROGRESSION_BALANCE.TRAP_DISARM_BASE_XP).toBe(2);
+    expect(PROGRESSION_BALANCE.FLOOR_CLEAR_XP_MULTIPLIER).toBe(3);
+    expect(getFloorClearXp(1)).toBe(3);
+    expect(getFloorClearXp(2)).toBe(6);
+    expect(getFloorClearXp(5)).toBe(15);
+
+    // Tier 1..5 monster XP = tier * 3
+    for (const tier of [1, 2, 3, 4, 5] as const) {
+      expect(MONSTERS_BY_TIER[tier].length).toBeGreaterThanOrEqual(2);
+      for (const m of MONSTERS_BY_TIER[tier]) {
+        expect(m.xpReward).toBe(tier * 3);
+      }
+    }
+
+    const warrior = createFloor({ floor: 1, seed: 10, job: 'WARRIOR' });
+    const rogue = createFloor({ floor: 1, seed: 10, job: 'ROGUE' });
+    const mage = createFloor({ floor: 1, seed: 10, job: 'MAGE' });
+    const cleric = createFloor({ floor: 1, seed: 10, job: 'CLERIC' });
+
+    expect(warrior.hero.power).toBe(2);
+    expect(rogue.hero.perception).toBe(2);
+    expect(mage.hero.maxMana).toBe(4);
+    expect(cleric.hero.maxHp).toBe(4);
+    expect(cleric.hero.hp).toBe(4);
+
+    // Health Potion heals +2 HP
+    let injured = {
+      ...cleric,
+      hero: {
+        ...cleric.hero,
+        hp: 1,
+        inventory: ['health_potion'] as typeof cleric.hero.inventory,
+      },
+    };
+    injured = useInventorySlot(injured, 0);
+    expect(injured.hero.hp).toBe(3);
+  });
+
+  it('enforces 3x3 diagonal reach for Disable Device & Sello Rúnico, and always consumes 1 lockpick on trap disarm', () => {
+    let state = createFloor({ floor: 1, seed: 77, job: 'WARRIOR' });
+    const { row, col } = state.hero.position;
+    const diagTrap = { row: row - 1, col: col + 1 }; // Diagonal inside 3x3
+    const farTile = { row: row - 2, col: col + 2 }; // Outside 3x3
+
+    state.grid[diagTrap.row][diagTrap.col].category = 'DANGER';
+    state.grid[diagTrap.row][diagTrap.col].dangerSubtype = 'TRAP';
+    state.grid[diagTrap.row][diagTrap.col].monster = undefined;
+    state.grid[diagTrap.row][diagTrap.col].visibility = 'hidden';
+    state.grid[diagTrap.row][diagTrap.col].disarmed = false;
+    state.grid[diagTrap.row][diagTrap.col].destroyed = false;
+
+    if (farTile.row >= 0 && farTile.col < state.grid[0].length) {
+      state.grid[farTile.row][farTile.col].category = 'EMPTY';
+      state.grid[farTile.row][farTile.col].visibility = 'hidden';
+
+      // Sello Rúnico outside 3x3 is blocked without spending Mana
+      const blockedSeal = castRuneSeal(state, farTile);
+      expect(blockedSeal.hero.mana).toBe(3);
+      expect(blockedSeal.events[0]).toMatchObject({
+        type: 'rune_seal_blocked',
+        reason: 'out_of_range',
+      });
+    }
+
+    // Sello Rúnico on diagonal inside 3x3 succeeds, reveals trap & seals it
+    state = castRuneSeal(state, diagTrap);
+    expect(state.hero.mana).toBe(2);
+    expect(state.grid[diagTrap.row][diagTrap.col].radarScanned).toBe(true);
+    expect(state.grid[diagTrap.row][diagTrap.col].sealed).toBe(true);
+
+    // Disable Device on diagonal trap inside 3x3 ALWAYS consumes 1 lockpick (3 -> 2) and grants 2 + floor(1) = 3 XP (0 Mana!)
+    state = disableDevice(state, diagTrap);
+    expect(state.grid[diagTrap.row][diagTrap.col].disarmed).toBe(true);
+    expect(state.hero.lockpicks).toBe(2);
+    expect(state.hero.xp).toBe(3);
+    expect(state.hero.mana).toBe(2);
+  });
+
+  it('rebalances Warrior Golpe Demoledor to -1 PWR in 3x3 and keeps Rogue Manos de Sombra free in 3x3', () => {
+    let warrior = createFloor({ floor: 1, seed: 42, job: 'WARRIOR' });
+    warrior = { ...warrior, hero: { ...warrior.hero, level: 10, mana: 3 } };
+
+    const { row, col } = warrior.hero.position;
+    const diagMonster = { row: row + 1, col: col + 1 };
+    const golem = MONSTER_CATALOG.find((m) => m.id === 'abyss_golem')!; // power 6
+    warrior.grid[diagMonster.row][diagMonster.col].category = 'DANGER';
+    warrior.grid[diagMonster.row][diagMonster.col].dangerSubtype = 'MONSTER';
+    warrior.grid[diagMonster.row][diagMonster.col].monster = {
+      ...createMonsterInstance(golem),
+      revealLevel: 'full',
+    };
+    warrior.grid[diagMonster.row][diagMonster.col].visibility = 'revealed';
+
+    // Golpe Demoledor hits diagonal monster in 3x3 for -1 PWR (6 -> 5)
+    warrior = activateJobAbility(warrior, 'crushing_blow', diagMonster);
+    expect(warrior.grid[diagMonster.row][diagMonster.col].monster?.power).toBe(5);
+    expect(warrior.hero.mana).toBe(2);
+
+    // Rogue Lv 3 Manos de Sombra disarms diagonal trap in 3x3 with 0 lockpicks consumed
+    let rogue = createFloor({ floor: 3, seed: 99, job: 'ROGUE' });
+    rogue = { ...rogue, hero: { ...rogue.hero, level: 7, lockpicks: 0, mana: 3 } };
+    const diagTrap = { row: rogue.hero.position.row - 1, col: rogue.hero.position.col - 1 };
+    rogue.grid[diagTrap.row][diagTrap.col].category = 'DANGER';
+    rogue.grid[diagTrap.row][diagTrap.col].dangerSubtype = 'TRAP';
+    rogue.grid[diagTrap.row][diagTrap.col].monster = undefined;
+    rogue.grid[diagTrap.row][diagTrap.col].visibility = 'hidden';
+    rogue.grid[diagTrap.row][diagTrap.col].disarmed = false;
+    rogue.grid[diagTrap.row][diagTrap.col].destroyed = false;
+
+    rogue = activateJobAbility(rogue, 'shadow_hands', diagTrap);
+    expect(rogue.grid[diagTrap.row][diagTrap.col].disarmed).toBe(true);
+    expect(rogue.hero.lockpicks).toBe(0);
+    expect(rogue.hero.xp).toBe(8); // (2 + floor 3) + Rogue Lv7 bonus 3 = 8 XP!
+  });
+
+  it('enforces Mage Lv 3 Clarividencia (7x7 remote reveal + 3x3 perception) & Lv 10 Teleport (5x5)', () => {
+    const mageDef = getJobDefinition('MAGE');
+    expect(mageDef.abilities.map((a) => `${a.unlockLevel}:${a.id}`)).toEqual([
+      '3:mage_clairvoyance',
+      '7:arcane_siphon',
+      '10:mage_teleport',
+    ]);
+
+    let state = createFloor({ floor: 1, seed: 314, job: 'MAGE' });
+    const lv3 = grantXp({ ...state.hero, hp: 1, mana: 0 }, 9 + 20); // Lv 1 -> 2 -> 3
+    expect(lv3.hero.level).toBe(3);
+    expect(lv3.hero.mana).toBe(0); // Hito 6.2: no full refill on grantXp; fixed +2 HP / +2 MP on level claim
+    expect(lv3.hero.pendingLevelUpLevels).toEqual([2, 3]);
+    expect(lv3.unlockedAbilities.map((a) => a.id)).toEqual(['mage_clairvoyance']);
+
+    // Verify multi-level queue shifts exact levels & applies +2 HP / +2 MP once per claimed level
+    let multi = { ...state, hero: lv3.hero };
+    expect(multi.hero.pendingLevelUpLevels[0]).toBe(2);
+    multi = chooseLevelUpUpgrade(multi, 'power');
+    expect(multi.hero.hp).toBe(3); // 1 + 2 = 3 (capped at maxHp 3)
+    expect(multi.hero.mana).toBe(2); // 0 + 2 = 2
+    expect(multi.hero.pendingLevelUpLevels[0]).toBe(3); // Lv 3 unlock banner displays here!
+    multi = chooseLevelUpUpgrade(multi, 'mana');
+    expect(multi.hero.maxMana).toBe(5); // 4 + 1 = 5
+    expect(multi.hero.mana).toBe(4); // 2 + 2 = 4 (NO duplicate +1!)
+    expect(multi.hero.pendingLevelUpLevels).toEqual([]);
+
+    state = { ...state, hero: { ...multi.hero, level: 10, hp: 3, mana: 4, pendingLevelUps: 0 } };
+    const { row, col } = state.hero.position;
+    const remoteSafe = { row: row - 3, col: col + 2 }; // Distance 3 inside 7x7!
+    const monsterNextToRemote = { row: remoteSafe.row, col: remoteSafe.col + 1 };
+    const remoteTrap = { row: row + 3, col: col - 2 };
+
+    // Ensure tiles are non-VOID inside grid
+    if (
+      remoteSafe.row >= 0 &&
+      monsterNextToRemote.col < state.grid[0].length &&
+      remoteTrap.row < state.grid.length &&
+      remoteTrap.col >= 0
+    ) {
+      state.grid[remoteSafe.row][remoteSafe.col].category = 'EMPTY';
+      state.grid[remoteSafe.row][remoteSafe.col].visibility = 'hidden';
+
+      const slime = MONSTER_CATALOG.find((m) => m.stealth === 1)!;
+      state.grid[monsterNextToRemote.row][monsterNextToRemote.col].category = 'DANGER';
+      state.grid[monsterNextToRemote.row][monsterNextToRemote.col].dangerSubtype = 'MONSTER';
+      state.grid[monsterNextToRemote.row][monsterNextToRemote.col].monster =
+        createMonsterInstance(slime);
+      state.grid[monsterNextToRemote.row][monsterNextToRemote.col].visibility = 'hidden';
+
+      state.grid[remoteTrap.row][remoteTrap.col].category = 'DANGER';
+      state.grid[remoteTrap.row][remoteTrap.col].dangerSubtype = 'TRAP';
+      state.grid[remoteTrap.row][remoteTrap.col].monster = undefined;
+      state.grid[remoteTrap.row][remoteTrap.col].visibility = 'hidden';
+      state.grid[remoteTrap.row][remoteTrap.col].disarmed = false;
+      state.grid[remoteTrap.row][remoteTrap.col].destroyed = false;
+
+      const clairTargets = getClairvoyanceTargets(state);
+      expect(clairTargets.has(coordKey(remoteSafe))).toBe(true);
+      expect(clairTargets.has(coordKey(remoteTrap))).toBe(true);
+
+      // Clarividencia on remoteSafe reveals tile AND triggers Mage's passive 3x3 perception at remoteSafe
+      const startPos = { ...state.hero.position };
+      state = activateJobAbility(state, 'mage_clairvoyance', remoteSafe);
+      expect(state.hero.position).toEqual(startPos); // Hero did NOT move
+      expect(state.hero.mana).toBe(3);
+      expect(state.grid[remoteSafe.row][remoteSafe.col].visibility).toBe('revealed');
+      expect(
+        state.grid[monsterNextToRemote.row][monsterNextToRemote.col].monster?.revealLevel,
+      ).toBe('full');
+
+      // Clarividencia on remoteTrap visually reveals trap WITHOUT detonating or damaging hero
+      state = activateJobAbility(state, 'mage_clairvoyance', remoteTrap);
+      expect(state.hero.hp).toBe(3);
+      expect(state.grid[remoteTrap.row][remoteTrap.col].radarScanned).toBe(true);
+      expect(state.grid[remoteTrap.row][remoteTrap.col].destroyed).toBe(false);
+    }
+
+    // Teleport 5x5 still works cleanly at Lv 10
+    const tpTargets = getTeleportTargets(state);
+    expect(tpTargets.size).toBeGreaterThan(0);
+  });
+
+  it('enforces Cleric Job: +1 HP start, Lv 3 Heal (+2 HP, party signature), Lv 7 Blessing of Luck (25%), Lv 10 Power Infusion (floor buff)', () => {
+    let cleric = createFloor({ floor: 1, seed: 505, job: 'CLERIC', heroName: 'Aurelia' });
+    expect(cleric.hero.maxHp).toBe(4);
+    expect(cleric.hero.hp).toBe(4);
+
+    cleric = {
+      ...cleric,
+      hero: { ...cleric.hero, level: 10, hp: 1, mana: 3 },
+    };
+
+    // 1. Lv 3 Heal (+2 HP to self via multiplayer-ready targetEntityId signature)
+    const directHeal = executeClericHeal(cleric.hero, [cleric.hero], cleric.hero.id);
+    expect(directHeal.ok).toBe(true);
+    if (directHeal.ok) {
+      expect(directHeal.party[0].hp).toBe(3);
+      expect(directHeal.party[0].mana).toBe(2);
+    }
+
+    cleric = activateJobAbility(cleric, 'cleric_heal', cleric.hero.position);
+    expect(cleric.hero.hp).toBe(3);
+    expect(cleric.hero.mana).toBe(2);
+
+    // 2. Lv 7 Blessing of Luck (25% chance verified over deterministic trials)
+    let luckProcs = 0;
+    const rng = createSeededRNG(12345);
+    for (let i = 0; i < 40; i += 1) {
+      const res = rollClericBlessingOfLuck(cleric.hero, rng);
+      if (res.triggered) luckProcs += 1;
+    }
+    expect(luckProcs).toBeGreaterThan(2);
+    expect(luckProcs).toBeLessThan(25);
+
+    // 3. Lv 10 Power Infusion (2 Mana, +1 temporary POWER to party[], non-stackable, resets on next floor)
+    expect(getJobDefinition('CLERIC').abilities[2].manaCost).toBe(JOB_BALANCE.ULTIMATE_MANA_COST);
+    const partyInfuse = executePowerInfusion(cleric.hero, [cleric.hero]);
+    expect(partyInfuse.ok).toBe(true);
+    if (partyInfuse.ok) {
+      expect(partyInfuse.party[0].mana).toBe(0); // 2 - 2 = 0
+    }
+
+    cleric = activateJobAbility(cleric, 'power_infusion');
+    expect(cleric.hero.mana).toBe(0);
+    expect(cleric.hero.tempPowerBonus).toBe(JOB_BALANCE.powerInfusionBonus);
+    expect(cleric.hero.powerInfusionActive).toBe(true);
+    expect(getEffectivePower(cleric.hero)).toBe(2); // Base 1 + Temp 1
+
+    // Non-stackable on same floor (no Mana spent even when mana is restored)
+    cleric = { ...cleric, hero: { ...cleric.hero, mana: 3 } };
+    const manaAfterInfuse = cleric.hero.mana;
+    cleric = activateJobAbility(cleric, 'power_infusion');
+    expect(cleric.hero.mana).toBe(manaAfterInfuse);
+    expect(cleric.events[0]).toMatchObject({
+      type: 'ability_blocked',
+      reason: 'already_active',
+    });
+
+    // Effective power (2) defeats a Power 2 Shadow Bat WITHOUT auto-advancing into batCoord!
+    const clericOrigin = { ...cleric.hero.position };
+    const batCoord = { row: cleric.hero.position.row, col: cleric.hero.position.col + 1 };
+    const bat = MONSTER_CATALOG.find((m) => m.power === 2)!;
+    cleric.grid[batCoord.row][batCoord.col].category = 'DANGER';
+    cleric.grid[batCoord.row][batCoord.col].dangerSubtype = 'MONSTER';
+    cleric.grid[batCoord.row][batCoord.col].monster = createMonsterInstance(bat);
+    cleric.grid[batCoord.row][batCoord.col].visibility = 'revealed';
+
+    cleric = moveHeroByDelta(cleric, 0, 1);
+    expect(cleric.hero.position).toEqual(clericOrigin); // Holds original tile!
+    expect(cleric.grid[batCoord.row][batCoord.col].monster?.defeated).toBe(true);
+
+    // Player may then voluntarily step into the cleared tile
+    cleric = moveHeroByDelta(cleric, 0, 1);
+    expect(cleric.hero.position).toEqual(batCoord);
+
+    // Advancing floor resets temporary Power Infusion cleanly
+    const floor2 = advanceToNextFloor(cleric, 888);
+    expect(floor2.hero.tempPowerBonus).toBe(0);
+    expect(floor2.hero.powerInfusionActive).toBe(false);
+    expect(getEffectivePower(floor2.hero)).toBe(1);
+
+    // Verify EXIT floor-clear XP (`floor * 3`) triggers Level-Up cleanly BEFORE Campfire choice!
+    let lvUp = {
+      ...floor2,
+      hero: {
+        ...floor2.hero,
+        level: 2,
+        xp: 16,
+        xpToNextLevel: 20,
+        pendingLevelUps: 0,
+        pendingLevelUpLevels: [] as number[],
+      },
+    };
+    const exitCoord = { row: lvUp.hero.position.row - 1, col: lvUp.hero.position.col };
+    lvUp.grid[exitCoord.row][exitCoord.col].category = 'EXIT';
+    lvUp = moveHeroByDelta(lvUp, -1, 0);
+
+    expect(lvUp.status).toBe('floor_cleared');
+    expect(lvUp.lastFloorClearXp).toBe(6); // Floor 2 * 3 = +6 XP (16 + 6 = 22 -> reaches Lv 3!)
+    expect(lvUp.hero.level).toBe(3);
+    expect(lvUp.hero.pendingLevelUps).toBe(1);
+    expect(lvUp.hero.pendingLevelUpLevels).toEqual([3]);
+    expect(lvUp.logs.some((l) => l.message.includes('+6 XP'))).toBe(true);
+
+    // Hito 6.2: Campfire choice is NEVER blocked by pendingLevelUps; carries pendingLevelUps to Floor 3!
+    const floor3 = chooseCampfireSupply(lvUp, 'heal_2_hp', 999);
+    expect(floor3.floor).toBe(3);
+    expect(floor3.status).toBe('playing');
+    expect(floor3.hero.pendingLevelUps).toBe(1);
+    expect(floor3.hero.pendingLevelUpLevels).toEqual([3]);
+
+    // Player can then claim the pending Level-Up cleanly on Floor 3
+    const afterLv3 = chooseLevelUpUpgrade(floor3, 'mana');
+    expect(afterLv3.hero.pendingLevelUps).toBe(0);
+    expect(afterLv3.hero.maxMana).toBe(4);
+  });
+
+  it('spawns Tier 4 & Tier 5 monsters on deeper floors while upholding anti-softlock invariants across 30 seeds', () => {
+    let sawTier4 = false;
+    let sawTier5 = false;
+
+    for (let seed = 1; seed <= 30; seed += 1) {
+      const floor = ((seed - 1) % 6) + 1;
+      const state = createFloor({ floor, seed: seed * 131, job: 'CLERIC' });
+      const flat = state.grid.flat();
+      const walkable = flat.filter((t) => t.category !== 'VOID');
+
+      const dists = computeBfsDistances(state.grid, state.hero.position);
+      expect(dists.size).toBe(walkable.length);
+      expect(dists.has(coordKey(state.exitCoord))).toBe(true);
+
+      for (const tile of flat) {
+        if (tile.category === 'DANGER' && tile.dangerSubtype === 'MONSTER' && tile.monster) {
+          if (tile.monster.tier === 4) sawTier4 = true;
+          if (tile.monster.tier === 5) sawTier5 = true;
+          const isNarrow =
+            isNarrowCorridorTile(state.grid, tile) ||
+            !isCoordInsideAnyRoom(tile, state.rooms);
+          if (isNarrow) {
+            expect(tile.monster.power).toBeLessThanOrEqual(1);
+          }
+        }
+      }
+
+      const maxAllowed = DUNGEON_BALANCE.maxCriticalPathMonsterPower(floor);
+      expect(
+        hasSafeCriticalPath(state.grid, state.hero.position, state.exitCoord, maxAllowed),
+      ).toBe(true);
+    }
+
+    expect(sawTier4).toBe(true);
+    expect(sawTier5).toBe(true);
+  });
+
+  it('enforces 2-Mana cost on all Lv 10 Ultimates and Warrior Stun expulsion (0 XP + radar recalculation)', () => {
+    expect(JOB_BALANCE.ULTIMATE_MANA_COST).toBe(2);
+    for (const jobId of ['WARRIOR', 'ROGUE', 'MAGE', 'CLERIC'] as const) {
+      const ult = getJobDefinition(jobId).abilities[2];
+      expect(ult.unlockLevel).toBe(10);
+      expect(ult.manaCost).toBe(2);
+    }
+
+    let warrior = createFloor({ floor: 1, seed: 2026, job: 'WARRIOR' });
+    warrior = {
+      ...warrior,
+      hero: { ...warrior.hero, level: 10, mana: 1, xp: 0 },
+    };
+
+    const { row, col } = warrior.hero.position;
+    const adjMonster = { row, col: col + 1 };
+    const titan = MONSTER_CATALOG.find((m) => m.id === 'eclipse_titan')!;
+    warrior.grid[adjMonster.row][adjMonster.col].category = 'DANGER';
+    warrior.grid[adjMonster.row][adjMonster.col].dangerSubtype = 'MONSTER';
+    warrior.grid[adjMonster.row][adjMonster.col].monster = {
+      ...createMonsterInstance(titan),
+      revealLevel: 'shadow',
+    };
+    warrior.grid[adjMonster.row][adjMonster.col].visibility = 'revealed';
+
+    // Recompute initial danger count on hero's tile
+    const targets = getWarriorStunTargets(warrior);
+    expect(targets.has(coordKey(adjMonster))).toBe(true);
+
+    // Blocked when Mana is only 1 (needs 2 MP)
+    const blocked = activateJobAbility(warrior, 'warrior_stun', adjMonster);
+    expect(blocked.hero.mana).toBe(1);
+    expect(blocked.events[0]).toMatchObject({
+      type: 'mana_insufficient',
+      required: 2,
+    });
+
+    // With 2 Mana, Stun expels the shadow monster, grants 0 XP, does not count combat kill, and recalculates radar
+    warrior = { ...warrior, hero: { ...warrior.hero, mana: 2 } };
+    const beforeDanger = warrior.grid[row][col].signals.danger;
+    const afterStun = activateJobAbility(warrior, 'warrior_stun', adjMonster);
+
+    expect(afterStun.hero.mana).toBe(0);
+    expect(afterStun.hero.xp).toBe(0);
+    expect(afterStun.runStats.monstersDefeated).toBe(0);
+    expect(afterStun.grid[adjMonster.row][adjMonster.col].monster?.defeated).toBe(true);
+    expect(afterStun.grid[row][col].signals.danger).toBeLessThanOrEqual(beforeDanger);
+    expect(
+      afterStun.logs.some(
+        (l) => l.message.includes('Stun expulsó a') && l.message.includes('(0 XP)'),
+      ),
+    ).toBe(true);
+
+    // Cleared tile is now safely walkable
+    const moved = moveHeroByDelta(afterStun, 0, 1);
+    expect(moved.hero.position).toEqual(adjMonster);
+  });
+
+  it('enforces Hito 5.2: floor-scoped Power & Clarity Elixirs (non-stacking, coexisting with Power Infusion) and Starting Supply without heal', () => {
+    // 1. Permanent passives replaced by floor-scoped consumable elixirs
+    expect(PASSIVE_ITEM_IDS).toEqual(['arcane_shield', 'magic_pouch']);
+    expect(CONSUMABLE_ITEM_IDS).toContain('power_elixir');
+    expect(CONSUMABLE_ITEM_IDS).toContain('clarity_elixir');
+    expect(INVENTORY_BALANCE.TEMP_POWER_ITEM_BONUS).toBe(1);
+    expect(INVENTORY_BALANCE.TEMP_PERCEPTION_ITEM_BONUS).toBe(2);
+
+    // 2. Starting Supply pool strictly excludes direct HP healing / rest
+    expect(STARTING_SUPPLY_POOL.some((s) => s.id === 'heal_2_hp')).toBe(false);
+    let run = createFloor({
+      floor: 1,
+      seed: 9001,
+      job: 'CLERIC',
+      withStartingSupply: true,
+    });
+    expect(run.status).toBe('starting_supply');
+    expect(run.campfireChoices.length).toBe(3);
+    expect(run.campfireChoices.some((c) => c.id === 'heal_2_hp')).toBe(false);
+
+    // Rejects heal_2_hp if forced, accepts valid starting supply and logs it
+    const rejected = chooseStartingSupply(run, 'heal_2_hp');
+    expect(rejected.status).toBe('starting_supply');
+
+    run = chooseStartingSupply(run, 'give_power_elixir');
+    expect(run.status).toBe('playing');
+    expect(run.hero.inventory).toContain('power_elixir');
+    expect(run.logs.some((l) => l.message.includes('Suministro inicial:'))).toBe(true);
+
+    // 3. Elixir de Fuerza (+1 PWR floor, non-stackable, coexists with Cleric Power Infusion)
+    run = {
+      ...run,
+      hero: {
+        ...run.hero,
+        level: 10,
+        mana: 3,
+        inventory: ['power_elixir', 'power_elixir', 'clarity_elixir', 'clarity_elixir'],
+      },
+    };
+    run = useInventorySlot(run, 0);
+    expect(run.hero.powerElixirActive).toBe(true);
+    expect(run.hero.itemTempPowerBonus).toBe(1);
+    expect(getEffectivePower(run.hero)).toBe(2); // Base 1 + Elixir 1
+
+    // Second Elixir de Fuerza blocked on same floor (item preserved)
+    const invBeforeDup = run.hero.inventory.length;
+    run = useInventorySlot(run, 0);
+    expect(run.hero.inventory.length).toBe(invBeforeDup);
+    expect(run.events[0]).toMatchObject({
+      type: 'consumable_blocked',
+      reason: 'already_active',
+    });
+
+    // Coexists with Cleric Power Infusion (+1 +1 = +2 temp POWER!)
+    run = activateJobAbility(run, 'power_infusion');
+    expect(run.hero.powerInfusionActive).toBe(true);
+    expect(run.hero.powerElixirActive).toBe(true);
+    expect(getEffectivePower(run.hero)).toBe(3); // Base 1 + Infusion 1 + Elixir 1
+
+    // 4. Elixir de Claridad (+2 PER floor + immediate 3x3 passive perception scan, non-stackable)
+    const { row, col } = run.hero.position;
+    const hiddenGoblinPos = { row: row - 1, col: col - 1 };
+    const goblin = MONSTER_CATALOG.find((m) => m.stealth === 3)!;
+    run.grid[hiddenGoblinPos.row][hiddenGoblinPos.col].category = 'DANGER';
+    run.grid[hiddenGoblinPos.row][hiddenGoblinPos.col].dangerSubtype = 'MONSTER';
+    run.grid[hiddenGoblinPos.row][hiddenGoblinPos.col].monster =
+      createMonsterInstance(goblin);
+    run.grid[hiddenGoblinPos.row][hiddenGoblinPos.col].visibility = 'hidden';
+
+    // Inventory currently: ['power_elixir', 'clarity_elixir', 'clarity_elixir']
+    run = useInventorySlot(run, 1);
+    expect(run.hero.clarityElixirActive).toBe(true);
+    expect(getEffectivePerception(run.hero)).toBe(3); // Base 1 + Clarity 2
+    // Immediate 3x3 scan detected stealth-3 goblin completely!
+    expect(
+      run.grid[hiddenGoblinPos.row][hiddenGoblinPos.col].monster?.revealLevel,
+    ).toBe('full');
+
+    // Second Elixir de Claridad blocked on same floor
+    const dupClarity = useInventorySlot(run, 1);
+    expect(dupClarity.events[0]).toMatchObject({
+      type: 'consumable_blocked',
+      reason: 'already_active',
+    });
+
+    // 5. All floor-scoped buffs reset cleanly upon descending to Floor 2
+    const nextFloor = advanceToNextFloor(run, 4444);
+    expect(nextFloor.hero.powerInfusionActive).toBe(false);
+    expect(nextFloor.hero.tempPowerBonus).toBe(0);
+    expect(nextFloor.hero.powerElixirActive).toBe(false);
+    expect(nextFloor.hero.itemTempPowerBonus).toBe(0);
+    expect(nextFloor.hero.clarityElixirActive).toBe(false);
+    expect(nextFloor.hero.itemTempPerceptionBonus).toBe(0);
+    expect(getEffectivePower(nextFloor.hero)).toBe(1);
+    expect(getEffectivePerception(nextFloor.hero)).toBe(1);
+  });
+
+  it('Hito 6B (Shared): non-blocking LEVEL UP, item drop without immediate re-pickup or radar yellow, and Phoenix Scroll auto-revive (3 HP / 3 MP)', () => {
+    let run = createFloor({ floor: 1, seed: 8008, heroName: 'Vex', job: 'WARRIOR' });
+
+    // Find an adjacent safe empty tile to test movement & item drop
+    const start = run.hero.position;
+    const adjDirs = [
+      { dRow: 0, dCol: 1 },
+      { dRow: 1, dCol: 0 },
+      { dRow: 0, dCol: -1 },
+      { dRow: -1, dCol: 0 },
+    ];
+    const safeDir = adjDirs.find(({ dRow, dCol }) => {
+      const t = run.grid[start.row + dRow]?.[start.col + dCol];
+      return t && t.category === 'EMPTY';
+    })!;
+    expect(safeDir).toBeDefined();
+
+    // 1. Non-blocking LEVEL UP: even with pendingLevelUps > 0, hero can still move and drop items!
+    run = {
+      ...run,
+      hero: {
+        ...run.hero,
+        pendingLevelUps: 1,
+        pendingLevelUpLevels: [2],
+        inventory: ['health_potion', 'phoenix_scroll'],
+      },
+    };
+
+    // Drop health_potion onto start tile
+    const prevYellowNeighborSignal =
+      run.grid[start.row + safeDir.dRow][start.col + safeDir.dCol].signals.powerup;
+    run = dropInventorySlot(run, 0);
+    expect(run.hero.inventory).toEqual(['phoenix_scroll']);
+    expect(run.grid[start.row][start.col].droppedItem).toBe('health_potion');
+    // Dropping an item does NOT add yellow signal to adjacent tiles
+    expect(
+      run.grid[start.row + safeDir.dRow][start.col + safeDir.dCol].signals.powerup,
+    ).toBe(prevYellowNeighborSignal);
+
+    // Move away (even while pendingLevelUps = 1!)
+    run = moveHeroByDelta(run, safeDir.dRow, safeDir.dCol);
+    expect(run.hero.position).toEqual({
+      row: start.row + safeDir.dRow,
+      col: start.col + safeDir.dCol,
+    });
+    // Still on the floor until someone steps back onto it
+    expect(run.grid[start.row][start.col].droppedItem).toBe('health_potion');
+
+    // Step back onto start tile -> picks up dropped item!
+    run = moveHeroByDelta(run, -safeDir.dRow, -safeDir.dCol);
+    expect(run.grid[start.row][start.col].droppedItem).toBeUndefined();
+    expect(run.hero.inventory).toContain('health_potion');
+
+    // 2. Phoenix Scroll auto-revive on lethal trap hit (revives to exact 3 HP / 3 MP even if maxHp=5, maxMana=5)
+    const trapPos = { row: start.row + safeDir.dRow, col: start.col + safeDir.dCol };
+    run.grid[trapPos.row][trapPos.col].category = 'DANGER';
+    run.grid[trapPos.row][trapPos.col].dangerSubtype = 'TRAP';
+    run.grid[trapPos.row][trapPos.col].visibility = 'hidden';
+    run = {
+      ...run,
+      hero: {
+        ...run.hero,
+        hp: 1,
+        maxHp: 5,
+        mana: 0,
+        maxMana: 5,
+        shield: 0,
+        inventory: ['phoenix_scroll'],
+      },
+    };
+
+    run = moveHeroByDelta(run, safeDir.dRow, safeDir.dCol);
+    expect(run.status).toBe('playing');
+    expect(run.hero.hp).toBe(PHOENIX_BALANCE.reviveHp); // exact 3 HP
+    expect(run.hero.mana).toBe(PHOENIX_BALANCE.reviveMana); // exact 3 MP
+    expect(run.hero.inventory).toEqual([]);
+    expect(run.events.some((e) => e.type === 'phoenix_auto_revive')).toBe(true);
+  });
+
+  it('Hito 6B (Coop Engine): 2P scaling, anti-collision, shared XP w/ Ghosts, Cleric coop abilities, Phoenix ally revive, and coordinated EXIT', () => {
+    // 1. Scaling checks (1P vs 2P vs 4P)
+    expect(getXpForNextLevel(1, 1)).toBe(9);
+    expect(getXpForNextLevel(1, 2)).toBe(Math.round(9 * MULTIPLAYER_SCALING.xpMultiplier[2]));
+    expect(getXpForNextLevel(1, 4)).toBe(Math.round(9 * MULTIPLAYER_SCALING.xpMultiplier[4]));
+
+    let coop = createCoopFloor(
+      1,
+      [
+        { id: 'p1', name: 'Arion', job: 'WARRIOR' },
+        { id: 'p2', name: 'Sera', job: 'CLERIC' },
+      ],
+      9101,
+    );
+
+    expect(coop.playerCount).toBe(2);
+    expect(coop.party.length).toBe(2);
+    expect(coop.config.gridSize).toBeGreaterThan(DUNGEON_BALANCE.baseGridSize);
+    const p1Start = coop.party[0].position;
+    const p2Start = coop.party[1].position;
+    // Distinct nearby safe spawns in Room 0
+    expect(coordKey(p1Start)).not.toBe(coordKey(p2Start));
+
+    // 2. Anti-collision: living p1 cannot step into living p2's tile
+    const dRowToP2 = p2Start.row - p1Start.row;
+    const dColToP2 = p2Start.col - p1Start.col;
+    if (Math.abs(dRowToP2) + Math.abs(dColToP2) === 1) {
+      const blocked = coopMovePlayer(coop, 'p1', dRowToP2, dColToP2);
+      expect(blocked.party[0].position).toEqual(p1Start);
+    }
+
+    // 3. Cooperative Cleric Lv3 Heal on injured ally in 3x3 + Lv10 Power Infusion on all living party members
+    coop = {
+      ...coop,
+      party: coop.party.map((m) =>
+        m.id === 'p1'
+          ? { ...m, hp: 1, maxHp: 4, power: 5 }
+          : { ...m, level: 10, mana: 5, maxMana: 5, position: { row: p1Start.row, col: p1Start.col + 1 } },
+      ),
+    };
+    // Ensure p2's tile is valid EMPTY
+    coop.grid[p1Start.row][p1Start.col + 1].category = 'EMPTY';
+    coop.grid[p1Start.row][p1Start.col + 1].visibility = 'revealed';
+
+    coop = coopActivateAbility(coop, 'p2', 'cleric_heal', p1Start, 'p1');
+    expect(coop.party[0].hp).toBe(3); // +2 HP healed on ally p1!
+
+    coop = coopActivateAbility(coop, 'p2', 'power_infusion');
+    expect(coop.party[0].powerInfusionActive).toBe(true);
+    expect(coop.party[1].powerInfusionActive).toBe(true);
+    expect(getEffectivePower(coop.party[0])).toBe(6);
+
+    // 4. Shared XP (including Ghost!) + Active Phoenix Scroll revives Ghost ally on nearest safe tile
+    coop = {
+      ...coop,
+      party: coop.party.map((m) =>
+        m.id === 'p2'
+          ? { ...m, hp: 0, isGhost: true, xp: 0, level: 1 }
+          : { ...m, xp: 0, level: 1, power: 10, inventory: ['phoenix_scroll'] },
+      ),
+    };
+    // Place a weak T3 monster adjacent to p1 so killing it gives 9 XP to the whole team (including Ghost p2)
+    const monsterCoord = { row: p1Start.row + 1, col: p1Start.col };
+    const t3Monster = MONSTERS_BY_TIER[3][0];
+    coop.grid[monsterCoord.row][monsterCoord.col].category = 'DANGER';
+    coop.grid[monsterCoord.row][monsterCoord.col].dangerSubtype = 'MONSTER';
+    coop.grid[monsterCoord.row][monsterCoord.col].monster = createMonsterInstance(t3Monster);
+    coop.grid[monsterCoord.row][monsterCoord.col].visibility = 'hidden';
+
+    coop = coopMovePlayer(coop, 'p1', 1, 0);
+    expect(coop.party[0].xp).toBeGreaterThan(0);
+    expect(coop.party[1].xp).toBe(coop.party[0].xp); // Ghost received shared XP!
+
+    // Give Ghost a pending level up and verify Ghost can level up without self-reviving
+    coop = {
+      ...coop,
+      party: coop.party.map((m) =>
+        m.id === 'p2' ? { ...m, pendingLevelUps: 1, pendingLevelUpLevels: [2] } : m,
+      ),
+    };
+    coop = coopChooseLevelUp(coop, 'p2', 'vitality');
+    expect(coop.party[1].maxHp).toBe(5);
+    expect(coop.party[1].isGhost).toBe(true);
+    expect(coop.party[1].hp).toBe(0);
+
+    // p1 uses Phoenix Scroll to revive Ghost ally p2 with exact 3 HP / 3 Mana on nearest safe free tile!
+    coop = coopUseInventorySlot(coop, 'p1', 0, 'p2');
+    expect(coop.party[1].isGhost).toBe(false);
+    expect(coop.party[1].hp).toBe(PHOENIX_BALANCE.reviveHp);
+    expect(coop.party[1].mana).toBe(PHOENIX_BALANCE.reviveMana);
+    expect(coop.party[0].inventory).toEqual([]);
+    expect(coordKey(coop.party[1].position)).not.toBe(coordKey(coop.party[0].position));
+
+    // 5. Coordinated EXIT (Hito 6.1): multi-player overlap allowed, no-return lock once inside
+    const exitPos = coop.exitCoord;
+    const exitAdj = [
+      { row: exitPos.row, col: exitPos.col - 1 },
+      { row: exitPos.row, col: exitPos.col + 1 },
+      { row: exitPos.row - 1, col: exitPos.col },
+      { row: exitPos.row + 1, col: exitPos.col },
+    ].find((c) => {
+      const t = coop.grid[c.row]?.[c.col];
+      return t && t.category !== 'VOID';
+    })!;
+    coop.grid[exitAdj.row][exitAdj.col].category = 'EMPTY';
+    coop.grid[exitAdj.row][exitAdj.col].visibility = 'revealed';
+
+    coop = {
+      ...coop,
+      party: coop.party.map((m) =>
+        m.id === 'p1'
+          ? { ...m, position: { ...exitAdj }, atExitPortal: false }
+          : { ...m, position: { ...p1Start }, atExitPortal: false },
+      ),
+    };
+
+    // p1 enters EXIT -> locked inside (cannot step back out!), waiting for living p2
+    coop = coopMovePlayer(coop, 'p1', exitPos.row - exitAdj.row, exitPos.col - exitAdj.col);
+    expect(coop.status).toBe('playing');
+    expect(coop.party[0].atExitPortal).toBe(true);
+    expect(coop.party[0].position).toEqual(exitPos);
+
+    // No-return check: p1 cannot walk back out of EXIT
+    const triedLeavePortal = coopMovePlayer(
+      coop,
+      'p1',
+      exitAdj.row - exitPos.row,
+      exitAdj.col - exitPos.col,
+    );
+    expect(triedLeavePortal.party[0].position).toEqual(exitPos);
+    expect(triedLeavePortal.party[0].atExitPortal).toBe(true);
+
+    // p2 moves to exitAdj (still NOT inside EXIT) -> floor still waiting!
+    coop = {
+      ...coop,
+      party: coop.party.map((m) =>
+        m.id === 'p2' ? { ...m, position: { ...exitAdj }, atExitPortal: false } : m,
+      ),
+    };
+    // Now p2 steps ONTO the same EXIT tile occupied by p1 -> overlap allowed & floor completes!
+    coop = coopMovePlayer(coop, 'p2', exitPos.row - exitAdj.row, exitPos.col - exitAdj.col);
+    expect(coop.status).toBe('floor_cleared');
+    expect(coop.party[1].position).toEqual(exitPos);
+
+    // Both players pick their campfire supply -> Floor 2 generated!
+    const p1Choice = coop.party[0].campfireChoices[0].id;
+    const p2Choice = coop.party[1].campfireChoices[0].id;
+    coop = coopChooseCampfireSupply(coop, 'p1', p1Choice);
+    expect(coop.status).toBe('floor_cleared'); // Waiting for p2
+    coop = coopChooseCampfireSupply(coop, 'p2', p2Choice);
+    expect(coop.status).toBe('playing');
+    expect(coop.floor).toBe(2);
+
+    // Projection returns each player's own hero cleanly
+    const p2Proj = projectGameStateForPlayer(coop, 'p2');
+    expect(p2Proj.hero.id).toBe('p2');
+    expect(p2Proj.party.length).toBe(2);
+
+    // Drop item works via coopDropInventorySlot too
+    coop = {
+      ...coop,
+      party: coop.party.map((m) =>
+        m.id === 'p1' ? { ...m, inventory: ['mana_potion'] } : m,
+      ),
+    };
+    coop = coopDropInventorySlot(coop, 'p1', 0);
+    expect(coop.party[0].inventory).toEqual([]);
+  });
+
+  it('Hito 6.1: full-inventory reward drops on next floor spawn (SP & MP), MP rebalance (1.8/2.6/3.4x XP & 3P+ monster bonus), and coopRemovePlayer unblocks EXIT', () => {
+    // 1. Rebalanced MP XP multiplier
+    expect(MP_XP_MULTIPLIER).toEqual({ 1: 1.0, 2: 1.8, 3: 2.6, 4: 3.4 });
+    expect(getXpForNextLevel(1, 2)).toBe(Math.round(9 * 1.8));
+    expect(getXpForNextLevel(1, 3)).toBe(Math.round(9 * 2.6));
+    expect(getXpForNextLevel(1, 4)).toBe(Math.round(9 * 3.4));
+
+    // 2. SP full-inventory Campfire consumable reward -> queued in pendingFloorDrops -> auto-dropped on Floor 2 spawn!
+    let spRun = createFloor({ floor: 1, seed: 5511, heroName: 'Lia', job: 'MAGE' });
+    spRun = {
+      ...spRun,
+      status: 'floor_cleared',
+      hero: {
+        ...spRun.hero,
+        inventorySlots: 4,
+        inventory: ['health_potion', 'mana_potion', 'radar_scroll', 'power_elixir'],
+      },
+    };
+    const floor2Sp = chooseCampfireSupply(spRun, 'give_clarity_elixir', 5512);
+    expect(floor2Sp.floor).toBe(2);
+    expect(floor2Sp.hero.inventory.length).toBe(4);
+    expect(floor2Sp.hero.pendingFloorDrops).toEqual([]);
+    // Clarity Elixir appeared as a droppedItem on Floor 2 spawn (or adjacent) without immediate pickup!
+    const spDroppedTiles = floor2Sp.grid
+      .flat()
+      .filter((t) => t.droppedItem === 'clarity_elixir');
+    expect(spDroppedTiles.length).toBe(1);
+    expect(
+      floor2Sp.logs.some((l) => l.message.includes('apareció en el suelo al iniciar el piso')),
+    ).toBe(true);
+
+    // 3. 3P+ Coop dungeon applies MP_MONSTER_POWER_BONUS and MP_MONSTER_STEALTH_BONUS in rooms
+    const coop3p = createCoopFloor(
+      2,
+      [
+        { id: 'a', name: 'A', job: 'WARRIOR' },
+        { id: 'b', name: 'B', job: 'ROGUE' },
+        { id: 'c', name: 'C', job: 'MAGE' },
+      ],
+      7771,
+    );
+    const roomMonsters = coop3p.grid
+      .flat()
+      .filter(
+        (t) =>
+          t.category === 'DANGER' &&
+          t.dangerSubtype === 'MONSTER' &&
+          t.monster &&
+          isCoordInsideAnyRoom({ row: t.row, col: t.col }, coop3p.rooms) &&
+          !isNarrowCorridorTile(coop3p.grid, { row: t.row, col: t.col }),
+      );
+    expect(roomMonsters.length).toBeGreaterThan(0);
+    // At least one room monster has power strictly above its base catalog definition
+    const hasBuffedMonster = roomMonsters.some((t) => {
+      const def = MONSTER_CATALOG.find((d) => d.id === t.monster?.definitionId);
+      return (
+        def &&
+        t.monster &&
+        t.monster.power >= def.power + MULTIPLAYER_SCALING.MP_MONSTER_POWER_BONUS
+      );
+    });
+    expect(hasBuffedMonster).toBe(true);
+
+    // 4. coopRemovePlayer immediately unblocks EXIT when the waiting player is inside EXIT
+    const exit = coop3p.exitCoord;
+    coop3p.grid[exit.row][exit.col].visibility = 'revealed';
+    const waitingAtPortal = {
+      ...coop3p,
+      party: coop3p.party.map((m) =>
+        m.id === 'a' || m.id === 'b'
+          ? { ...m, position: { ...exit }, atExitPortal: true }
+          : { ...m, atExitPortal: false },
+      ),
+    };
+    const afterTimeout = coopRemovePlayer(waitingAtPortal, 'c', 'timeout');
+    expect(afterTimeout.party.length).toBe(2);
+    expect(afterTimeout.status).toBe('floor_cleared');
+  });
+
+  it('Hito 6.2: fixed +2 HP / +2 MP level-up recovery (no duplicate heal, no Ghost HP heal) and unblocked Campfire on floor-clear level-up in MP', () => {
+    expect(LEVEL_UP_HP_RECOVER).toBe(2);
+    expect(LEVEL_UP_MANA_RECOVER).toBe(2);
+
+    // 1. Vitality raises maxHp first, then applies ONLY +2 HP and +2 MP (no extra +1!)
+    let sp = createFloor({ floor: 1, seed: 6201, job: 'WARRIOR' });
+    sp = {
+      ...sp,
+      hero: {
+        ...sp.hero,
+        hp: 1,
+        maxHp: 3,
+        mana: 0,
+        maxMana: 4,
+        pendingLevelUps: 1,
+        pendingLevelUpLevels: [2],
+      },
+    };
+    sp = chooseLevelUpUpgrade(sp, 'vitality');
+    expect(sp.hero.maxHp).toBe(4);
+    expect(sp.hero.hp).toBe(3); // 1 + 2 = 3 (NOT 4!)
+    expect(sp.hero.mana).toBe(2); // 0 + 2 = 2 (NOT full refill 4!)
+    expect(sp.logs.some((l) => l.message.includes('+2 HP, +2 MP'))).toBe(true);
+
+    // 2. Coop EXIT XP triggers Level-Up -> Campfire succeeds immediately while pendingLevelUps > 0
+    //    and carries pendingLevelUps into Floor 2; Ghost gets stat without HP recovery!
+    let coop = createCoopFloor(
+      2,
+      [
+        { id: 'p1', name: 'Arion', job: 'WARRIOR' },
+        { id: 'p2', name: 'Sera', job: 'CLERIC' },
+      ],
+      6202,
+    );
+    const exit = coop.exitCoord;
+    const adj = [
+      { row: exit.row, col: exit.col - 1 },
+      { row: exit.row, col: exit.col + 1 },
+      { row: exit.row - 1, col: exit.col },
+      { row: exit.row + 1, col: exit.col },
+    ].find((c) => {
+      const t = coop.grid[c.row]?.[c.col];
+      return t && t.category !== 'VOID';
+    })!;
+    coop.grid[adj.row][adj.col].category = 'EMPTY';
+    coop.grid[adj.row][adj.col].visibility = 'revealed';
+
+    // Put p1 one step from EXIT near leveling up, and p2 as Ghost near leveling up
+    const needXp = coop.party[0].xpToNextLevel - 1;
+    coop = {
+      ...coop,
+      party: coop.party.map((m) =>
+        m.id === 'p1'
+          ? { ...m, position: { ...adj }, hp: 1, maxHp: 5, mana: 0, maxMana: 5, xp: needXp }
+          : { ...m, isGhost: true, hp: 0, maxHp: 4, mana: 0, maxMana: 4, xp: needXp },
+      ),
+    };
+
+    // p1 steps into EXIT -> Floor 2 clears (+6 XP) and BOTH p1 & Ghost p2 level up!
+    coop = coopMovePlayer(coop, 'p1', exit.row - adj.row, exit.col - adj.col);
+    expect(coop.status).toBe('floor_cleared');
+    expect(coop.party[0].pendingLevelUps).toBe(1);
+    expect(coop.party[1].pendingLevelUps).toBe(1);
+
+    // Campfire picks succeed IMMEDIATELY even though pendingLevelUps === 1
+    coop = coopChooseCampfireSupply(coop, 'p1', coop.party[0].campfireChoices[0].id);
+    coop = coopChooseCampfireSupply(coop, 'p2', coop.party[1].campfireChoices[0].id);
+    expect(coop.status).toBe('playing');
+    expect(coop.floor).toBe(3);
+    expect(coop.party[0].pendingLevelUps).toBe(1);
+    expect(coop.party[1].pendingLevelUps).toBe(1);
+
+    // Claim Level-Up on Floor 3: living p1 gets +2 HP / +2 MP; Ghost p2 gets maxHp +1 and stays at 0 HP!
+    const p1HpBefore = coop.party[0].hp;
+    const p1ManaBefore = coop.party[0].mana;
+    coop = coopChooseLevelUp(coop, 'p1', 'power');
+    expect(coop.party[0].hp).toBe(Math.min(coop.party[0].maxHp, p1HpBefore + 2));
+    expect(coop.party[0].mana).toBe(Math.min(coop.party[0].maxMana, p1ManaBefore + 2));
+
+    coop = coopChooseLevelUp(coop, 'p2', 'vitality');
+    expect(coop.party[1].maxHp).toBe(5);
+    expect(coop.party[1].isGhost).toBe(true);
+    expect(coop.party[1].hp).toBe(0);
+    expect(coop.party[1].mana).toBe(0);
+  });
+
+  it('Hito 6.2 Verification Matrix: exact Mana, Vitality/HP, and Power/Perception cases in both SP and MP', () => {
+    const verifySinglePlayer = (
+      start: { hp: number; maxHp: number; mana: number; maxMana: number; power?: number; isGhost?: boolean },
+      choice: 'power' | 'perception' | 'vitality' | 'mana',
+    ) => {
+      const base = createFloor({ floor: 1, seed: 6262, job: 'WARRIOR' });
+      const prepared = {
+        ...base,
+        hero: {
+          ...base.hero,
+          hp: start.hp,
+          maxHp: start.maxHp,
+          mana: start.mana,
+          maxMana: start.maxMana,
+          power: start.power ?? 2,
+          isGhost: start.isGhost ?? false,
+          pendingLevelUps: 1,
+          pendingLevelUpLevels: [2],
+        },
+      };
+      return chooseLevelUpUpgrade(prepared, choice).hero;
+    };
+
+    const verifyMultiplayer = (
+      start: { hp: number; maxHp: number; mana: number; maxMana: number; power?: number; isGhost?: boolean },
+      choice: 'power' | 'perception' | 'vitality' | 'mana',
+    ) => {
+      const base = createCoopFloor(
+        1,
+        [
+          { id: 'p1', name: 'Arion', job: 'WARRIOR' },
+          { id: 'p2', name: 'Lyra', job: 'MAGE' },
+        ],
+        6263,
+      );
+      const prepared = {
+        ...base,
+        party: base.party.map((m) =>
+          m.id === 'p1'
+            ? {
+                ...m,
+                hp: start.hp,
+                maxHp: start.maxHp,
+                mana: start.mana,
+                maxMana: start.maxMana,
+                power: start.power ?? 2,
+                isGhost: start.isGhost ?? false,
+                pendingLevelUps: 1,
+                pendingLevelUpLevels: [2],
+              }
+            : m,
+        ),
+      };
+      return projectGameStateForPlayer(coopChooseLevelUp(prepared, 'p1', choice), 'p1').hero;
+    };
+
+    for (const runCase of [verifySinglePlayer, verifyMultiplayer]) {
+      // Caso Maná A: 1/3 Mana -> elige Maná -> 3/4 Mana
+      const manaA = runCase({ hp: 3, maxHp: 3, mana: 1, maxMana: 3 }, 'mana');
+      expect(manaA.maxMana).toBe(4);
+      expect(manaA.mana).toBe(3);
+      expect(manaA.pendingLevelUps).toBe(0);
+
+      // Caso Maná B: 3/3 Mana -> elige Maná -> 4/4 Mana
+      const manaB = runCase({ hp: 3, maxHp: 3, mana: 3, maxMana: 3 }, 'mana');
+      expect(manaB.maxMana).toBe(4);
+      expect(manaB.mana).toBe(4);
+
+      // Caso HP A: 1/3 HP -> elige Vitalidad -> 3/4 HP
+      const hpA = runCase({ hp: 1, maxHp: 3, mana: 3, maxMana: 3 }, 'vitality');
+      expect(hpA.maxHp).toBe(4);
+      expect(hpA.hp).toBe(3);
+
+      // Caso HP B: 3/3 HP -> elige Vitalidad -> 4/4 HP
+      const hpB = runCase({ hp: 3, maxHp: 3, mana: 3, maxMana: 3 }, 'vitality');
+      expect(hpB.maxHp).toBe(4);
+      expect(hpB.hp).toBe(4);
+
+      // Caso Power: 1/3 HP y 1/3 Mana -> elige Power -> +1 PWR, 3/3 HP y 3/3 Mana
+      const pwr = runCase({ hp: 1, maxHp: 3, mana: 1, maxMana: 3, power: 2 }, 'power');
+      expect(pwr.power).toBe(3);
+      expect(pwr.hp).toBe(3);
+      expect(pwr.maxHp).toBe(3);
+      expect(pwr.mana).toBe(3);
+      expect(pwr.maxMana).toBe(3);
+
+      // Caso Fantasma (hp <= 0): elige Maná -> maxMana sube a 4, pero hp=0 y mana NO se recupera
+      const ghost = runCase({ hp: 0, maxHp: 3, mana: 0, maxMana: 3, isGhost: true }, 'mana');
+      expect(ghost.maxMana).toBe(4);
+      expect(ghost.hp).toBe(0);
+      expect(ghost.mana).toBe(0);
+    }
+  });
+});

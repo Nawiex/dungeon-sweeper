@@ -1,0 +1,36 @@
+{
+  "name": "dungeon-sweeper",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "dev:server": "tsx watch server/index.ts",
+    "server": "tsx server/index.ts",
+    "dev:lan": "concurrently -n SERVER,CLIENT -c cyan,magenta \"npm run dev:server\" \"npm run dev\"",
+    "typecheck:server": "tsc -p server/tsconfig.json --noEmit",
+    "build": "tsc && vite build",
+    "build:server": "tsc -p server/tsconfig.json --noEmit && node scripts/buildServer.mjs",
+    "start:server": "node dist-server/index.mjs",
+    "preview": "vite preview --host",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "framer-motion": "^11.15.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "socket.io": "^4.8.4",
+    "socket.io-client": "^4.8.4"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "@vitejs/plugin-react": "^4.3.4",
+    "concurrently": "^10.1.0",
+    "tsx": "^4.23.16",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.5",
+    "vitest": "^2.1.8"
+  }
+}

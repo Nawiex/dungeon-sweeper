@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60" fill="none">
+  <!-- Tier 5: Liche Astral -->
+  <circle cx="30" cy="26" r="19" stroke="#fde047" stroke-width="1.6" stroke-dasharray="4 3" opacity="0.85"/>
+  <polygon points="18,18 22,10 27,16 30,8 33,16 38,10 42,18" fill="#fbbf24" stroke="#713f12" stroke-width="1.4" stroke-linejoin="round"/>
+  <rect x="18" y="17" width="24" height="23" rx="9" fill="#312e81" stroke="#c084fc" stroke-width="2"/>
+  <rect x="22" y="36" width="16" height="9" rx="3" fill="#1e1b4b" stroke="#a855f7" stroke-width="1.6"/>
+  <circle cx="25" cy="28" r="3.4" fill="#ff2e5b"/>
+  <circle cx="35" cy="28" r="3.4" fill="#ff2e5b"/>
+  <circle cx="25" cy="28" r="1.4" fill="#fef08a"/>
+  <circle cx="35" cy="28" r="1.4" fill="#fef08a"/>
+</svg>

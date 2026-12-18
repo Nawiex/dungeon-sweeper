@@ -1,0 +1,606 @@
+import { DUNGEON_BALANCE, MULTIPLAYER_SCALING, PHOENIX_BALANCE } from '../config/balance';
+import { COMMON_CONSUMABLE_ITEM_IDS, PASSIVE_ITEM_IDS } from '../data/items';
+import { MONSTERS_BY_TIER, MONSTER_CATALOG, createMonsterInstance } from '../data/monsters';
+import { coordKey, getNeighbors, isTileLivingMonster } from '../grid';
+import type { SeededRNG } from '../rng';
+import type {
+  Coord,
+  MonsterTier,
+  PowerupPayload,
+  ResolvedDungeonConfig,
+  RoomRect,
+  Tile,
+} from '../types';
+import { computeRadarSignals } from './radarSystem';
+
+const RUNE_VARIANT_COUNT = 8;
+const CRACK_VARIANT_COUNT = 6;
+
+export interface GeneratedDungeon {
+  grid: Tile[][];
+  rooms: RoomRect[];
+  startCoord: Coord;
+  /** Safe adjacent/nearby spawn coordinates inside the starting room for 1–4 players. */
+  startSpawns: Coord[];
+  exitCoord: Coord;
+}
+
+function roomsOverlapWithPadding(a: RoomRect, b: RoomRect, pad: number): boolean {
+  return !(
+    a.col + a.width + pad <= b.col ||
+    b.col + b.width + pad <= a.col ||
+    a.row + a.height + pad <= b.row ||
+    b.row + b.height + pad <= a.row
+  );
+}
+
+function manhattanDistance(a: Coord, b: Coord): number {
+  return Math.abs(a.row - b.row) + Math.abs(a.col - b.col);
+}
+
+function carveCell(grid: Tile[][], row: number, col: number): void {
+  const size = grid.length;
+  if (row < 0 || row >= size || col < 0 || col >= size) return;
+  if (grid[row][col].category === 'VOID') {
+    grid[row][col].category = 'EMPTY';
+  }
+}
+
+function carveCorridor(
+  grid: Tile[][],
+  from: Coord,
+  to: Coord,
+  width: 1 | 2,
+  horizontalFirst: boolean,
+): void {
+  const carveStamp = (r: number, c: number) => {
+    carveCell(grid, r, c);
+    if (width === 2) {
+      carveCell(grid, r, c + 1);
+      carveCell(grid, r + 1, c);
+    }
+  };
+
+  let r = from.row;
+  let c = from.col;
+  carveStamp(r, c);
+
+  if (horizontalFirst) {
+    while (c !== to.col) {
+      c += c < to.col ? 1 : -1;
+      carveStamp(r, c);
+    }
+    while (r !== to.row) {
+      r += r < to.row ? 1 : -1;
+      carveStamp(r, c);
+    }
+  } else {
+    while (r !== to.row) {
+      r += r < to.row ? 1 : -1;
+      carveStamp(r, c);
+    }
+    while (c !== to.col) {
+      c += c < to.col ? 1 : -1;
+      carveStamp(r, c);
+    }
+  }
+}
+
+export function isCoordInsideAnyRoom(coord: Coord, rooms: readonly RoomRect[]): boolean {
+  return rooms.some(
+    (room) =>
+      coord.row >= room.row &&
+      coord.row < room.row + room.height &&
+      coord.col >= room.col &&
+      coord.col < room.col + room.width,
+  );
+}
+
+/**
+ * Returns true if `coord` is a narrow 1-tile-wide corridor chokepoint
+ * (either bounded by VOID on left+right or up+down).
+ */
+export function isNarrowCorridorTile(
+  grid: readonly (readonly Tile[])[],
+  coord: Coord,
+): boolean {
+  const rows = grid.length;
+  const cols = grid[0]?.length ?? 0;
+
+  const isVoidOrOut = (r: number, c: number) =>
+    r < 0 || r >= rows || c < 0 || c >= cols || grid[r][c].category === 'VOID';
+
+  const horizontalPinch =
+    isVoidOrOut(coord.row, coord.col - 1) && isVoidOrOut(coord.row, coord.col + 1);
+  const verticalPinch =
+    isVoidOrOut(coord.row - 1, coord.col) && isVoidOrOut(coord.row + 1, coord.col);
+
+  return horizontalPinch || verticalPinch;
+}
+
+function pickWeightedTier(
+  floor: number,
+  playerCount: number,
+  rng: SeededRNG,
+): MonsterTier {
+  const weights = MULTIPLAYER_SCALING.getCoopMonsterTierWeights(floor, playerCount);
+  const totalWeight = weights.reduce((acc, entry) => acc + entry.weight, 0);
+  let roll = rng.next() * totalWeight;
+  for (const entry of weights) {
+    roll -= entry.weight;
+    if (roll <= 0) return entry.tier;
+  }
+  return weights[0].tier;
+}
+
+function rollConsumableId(rng: SeededRNG) {
+  if (rng.next() < PHOENIX_BALANCE.rareDropChance) {
+    return 'phoenix_scroll' as const;
+  }
+  return COMMON_CONSUMABLE_ITEM_IDS[rng.nextInt(COMMON_CONSUMABLE_ITEM_IDS.length)];
+}
+
+function rollPowerupPayload(rng: SeededRNG): PowerupPayload {
+  const { lockpicks, passive } = DUNGEON_BALANCE.powerupDropWeights;
+  const roll = rng.next();
+
+  if (roll < lockpicks) {
+    const span = DUNGEON_BALANCE.lockpickBundleMax - DUNGEON_BALANCE.lockpickBundleMin + 1;
+    const amount = DUNGEON_BALANCE.lockpickBundleMin + rng.nextInt(span);
+    return { kind: 'lockpicks', amount };
+  }
+
+  if (roll < lockpicks + passive) {
+    const itemId = PASSIVE_ITEM_IDS[rng.nextInt(PASSIVE_ITEM_IDS.length)];
+    return { kind: 'passive', itemId };
+  }
+
+  const itemId = rollConsumableId(rng);
+  return { kind: 'consumable', itemId };
+}
+
+/**
+ * Runs orthogonal BFS from `origin` over non-VOID tiles, returning shortest step distance per tile.
+ */
+export function computeBfsDistances(grid: Tile[][], origin: Coord): Map<string, number> {
+  const rows = grid.length;
+  const cols = grid[0]?.length ?? 0;
+  const distances = new Map<string, number>();
+
+  if (grid[origin.row]?.[origin.col]?.category === 'VOID') {
+    return distances;
+  }
+
+  const queue: Coord[] = [origin];
+  distances.set(coordKey(origin), 0);
+
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+    const dist = distances.get(coordKey(current))!;
+
+    for (const neighbor of getNeighbors(current, rows, cols, 'orthogonal')) {
+      if (grid[neighbor.row][neighbor.col].category === 'VOID') continue;
+      const key = coordKey(neighbor);
+      if (!distances.has(key)) {
+        distances.set(key, dist + 1);
+        queue.push(neighbor);
+      }
+    }
+  }
+
+  return distances;
+}
+
+/**
+ * Validates via BFS whether at least one critical path from `start` to `exit`
+ * exists without encountering any living monster stronger than `maxAllowedPower`.
+ */
+export function hasSafeCriticalPath(
+  grid: readonly (readonly Tile[])[],
+  start: Coord,
+  exit: Coord,
+  maxAllowedPower: number,
+): boolean {
+  const rows = grid.length;
+  const cols = grid[0]?.length ?? 0;
+  const queue: Coord[] = [start];
+  const visited = new Set<string>([coordKey(start)]);
+
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+    if (current.row === exit.row && current.col === exit.col) {
+      return true;
+    }
+
+    for (const neighbor of getNeighbors(current, rows, cols, 'orthogonal')) {
+      const tile = grid[neighbor.row][neighbor.col];
+      if (tile.category === 'VOID') continue;
+      if (isTileLivingMonster(tile) && tile.monster && tile.monster.power > maxAllowedPower) {
+        continue;
+      }
+      const key = coordKey(neighbor);
+      if (!visited.has(key)) {
+        visited.add(key);
+        queue.push(neighbor);
+      }
+    }
+  }
+
+  return false;
+}
+
+function findShortestWalkablePath(
+  grid: readonly (readonly Tile[])[],
+  start: Coord,
+  exit: Coord,
+): Coord[] {
+  const rows = grid.length;
+  const cols = grid[0]?.length ?? 0;
+  const queue: Coord[] = [start];
+  const parent = new Map<string, Coord | null>([[coordKey(start), null]]);
+
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+    if (current.row === exit.row && current.col === exit.col) break;
+
+    for (const neighbor of getNeighbors(current, rows, cols, 'orthogonal')) {
+      if (grid[neighbor.row][neighbor.col].category === 'VOID') continue;
+      const key = coordKey(neighbor);
+      if (!parent.has(key)) {
+        parent.set(key, current);
+        queue.push(neighbor);
+      }
+    }
+  }
+
+  const path: Coord[] = [];
+  let cursor: Coord | null | undefined = exit;
+  while (cursor) {
+    path.push(cursor);
+    cursor = parent.get(coordKey(cursor));
+  }
+  return path.reverse();
+}
+
+/**
+ * Generates an organic rooms-and-corridors dungeon surrounded by VOID abyss.
+ * Anti-softlock guarantees:
+ * 1. Spanning tree + extra loop corridors for flanking/alternative routes.
+ * 2. Monsters with `power > 1` are strictly forbidden inside narrow 1-tile corridors (rooms only).
+ * 3. BFS critical-path validation ensures EXIT is always reachable without impossible monsters.
+ */
+export function generateOrganicDungeon(
+  config: ResolvedDungeonConfig,
+  rng: SeededRNG,
+): GeneratedDungeon {
+  const size = config.gridSize;
+
+  // 1. Initialize matrix with VOID
+  const grid: Tile[][] = [];
+  for (let row = 0; row < size; row += 1) {
+    const rowTiles: Tile[] = [];
+    for (let col = 0; col < size; col += 1) {
+      rowTiles.push({
+        id: coordKey({ row, col }),
+        row,
+        col,
+        category: 'VOID',
+        visibility: 'hidden',
+        sealed: false,
+        disarmed: false,
+        destroyed: false,
+        collected: false,
+        radarScanned: false,
+        runeVariant: rng.nextInt(RUNE_VARIANT_COUNT),
+        crackVariant: rng.nextInt(CRACK_VARIANT_COUNT),
+        signals: { danger: 0, exit: 0, powerup: 0, total: 0, color: 'none' },
+      });
+    }
+    grid.push(rowTiles);
+  }
+
+  // 2. Place varied rooms separated by padding for corridors (scaled up for MP)
+  const roomCap =
+    config.playerCount > 1 ? MULTIPLAYER_SCALING.maxCoopRooms : DUNGEON_BALANCE.maxRooms;
+  const targetRooms = Math.max(DUNGEON_BALANCE.minRooms, Math.min(roomCap, config.roomCount));
+  const rooms: RoomRect[] = [];
+  const margin = 1;
+
+  for (let attempt = 0; attempt < 160 && rooms.length < targetRooms; attempt += 1) {
+    const width = 3 + rng.nextInt(3);
+    const height = 3 + rng.nextInt(3);
+    const maxRow = size - height - margin;
+    const maxCol = size - width - margin;
+    if (maxRow < margin || maxCol < margin) break;
+
+    const row = margin + rng.nextInt(maxRow - margin + 1);
+    const col = margin + rng.nextInt(maxCol - margin + 1);
+
+    const candidate: RoomRect = {
+      id: rooms.length,
+      row,
+      col,
+      height,
+      width,
+      center: {
+        row: row + Math.floor(height / 2),
+        col: col + Math.floor(width / 2),
+      },
+    };
+
+    if (!rooms.some((existing) => roomsOverlapWithPadding(existing, candidate, 2))) {
+      rooms.push(candidate);
+    }
+  }
+
+  if (rooms.length < 3) {
+    const anchors = [
+      { r: 1, c: 1, h: 4, w: 4 },
+      { r: 1, c: size - 5, h: 4, w: 4 },
+      { r: size - 5, c: size - 5, h: 4, w: 4 },
+      { r: size - 5, c: 1, h: 3, w: 4 },
+    ];
+    for (const anchor of anchors) {
+      if (rooms.length >= 3) break;
+      const candidate: RoomRect = {
+        id: rooms.length,
+        row: anchor.r,
+        col: anchor.c,
+        height: anchor.h,
+        width: anchor.w,
+        center: {
+          row: anchor.r + Math.floor(anchor.h / 2),
+          col: anchor.c + Math.floor(anchor.w / 2),
+        },
+      };
+      if (!rooms.some((r) => roomsOverlapWithPadding(r, candidate, 1))) {
+        rooms.push(candidate);
+      }
+    }
+  }
+
+  for (const room of rooms) {
+    for (let r = room.row; r < room.row + room.height; r += 1) {
+      for (let c = room.col; c < room.col + room.width; c += 1) {
+        carveCell(grid, r, c);
+      }
+    }
+  }
+
+  // 3. Connect rooms via Minimum Spanning Tree + extra loop corridors (non-linear dungeon)
+  const connected = new Set<number>([0]);
+  const edges: Array<[number, number]> = [];
+  const edgeKeys = new Set<string>();
+
+  const registerEdge = (a: number, b: number) => {
+    const key = a < b ? `${a}-${b}` : `${b}-${a}`;
+    if (!edgeKeys.has(key)) {
+      edgeKeys.add(key);
+      edges.push([a, b]);
+      return true;
+    }
+    return false;
+  };
+
+  while (connected.size < rooms.length) {
+    let bestFrom = -1;
+    let bestTo = -1;
+    let bestDist = Infinity;
+
+    for (const fromIdx of connected) {
+      for (let toIdx = 0; toIdx < rooms.length; toIdx += 1) {
+        if (connected.has(toIdx)) continue;
+        const d = manhattanDistance(rooms[fromIdx].center, rooms[toIdx].center);
+        if (d < bestDist) {
+          bestDist = d;
+          bestFrom = fromIdx;
+          bestTo = toIdx;
+        }
+      }
+    }
+
+    if (bestFrom === -1 || bestTo === -1) break;
+    connected.add(bestTo);
+    registerEdge(bestFrom, bestTo);
+  }
+
+  // Add extra loop corridors between closest unconnected room pairs so players can flank hazards
+  const candidateLoops: Array<{ a: number; b: number; dist: number }> = [];
+  for (let a = 0; a < rooms.length; a += 1) {
+    for (let b = a + 1; b < rooms.length; b += 1) {
+      const key = `${a}-${b}`;
+      if (!edgeKeys.has(key)) {
+        candidateLoops.push({
+          a,
+          b,
+          dist: manhattanDistance(rooms[a].center, rooms[b].center),
+        });
+      }
+    }
+  }
+  candidateLoops.sort((x, y) => x.dist - y.dist);
+
+  let loopsAdded = 0;
+  for (const loop of candidateLoops) {
+    if (loopsAdded >= DUNGEON_BALANCE.extraLoopCorridors) break;
+    if (registerEdge(loop.a, loop.b)) {
+      loopsAdded += 1;
+    }
+  }
+
+  for (let i = 0; i < edges.length; i += 1) {
+    const [fromIdx, toIdx] = edges[i];
+    const corridorWidth: 1 | 2 = rng.next() < 0.55 ? 1 : 2;
+    // Vary bend direction on extra loop edges so they create distinct alternative routes
+    const horizontalFirst = i % 2 === 0 ? rng.next() < 0.5 : rng.next() >= 0.5;
+    carveCorridor(
+      grid,
+      rooms[fromIdx].center,
+      rooms[toIdx].center,
+      corridorWidth,
+      horizontalFirst,
+    );
+  }
+
+  // 4. Start in Room 0 center & place EXIT in the farthest room via BFS
+  const startCoord: Coord = { ...rooms[0].center };
+  const distances = computeBfsDistances(grid, startCoord);
+
+  let farthestRoom = rooms[rooms.length - 1];
+  let bestRoomDist = -1;
+  for (let i = 1; i < rooms.length; i += 1) {
+    const dist = distances.get(coordKey(rooms[i].center)) ?? -1;
+    if (dist > bestRoomDist) {
+      bestRoomDist = dist;
+      farthestRoom = rooms[i];
+    }
+  }
+
+  let exitCoord: Coord = { ...farthestRoom.center };
+  let bestExitDist = distances.get(coordKey(exitCoord)) ?? -1;
+  for (let r = farthestRoom.row; r < farthestRoom.row + farthestRoom.height; r += 1) {
+    for (let c = farthestRoom.col; c < farthestRoom.col + farthestRoom.width; c += 1) {
+      const d = distances.get(coordKey({ row: r, col: c })) ?? -1;
+      if (d > bestExitDist) {
+        bestExitDist = d;
+        exitCoord = { row: r, col: c };
+      }
+    }
+  }
+
+  grid[exitCoord.row][exitCoord.col].category = 'EXIT';
+
+  // 5. Protected starting sanctuary (3x3 around start + safe nearby spawn tiles for 1-4 players)
+  const startNeighbors = getNeighbors(startCoord, size, size, 'octagonal').filter(
+    (c) => grid[c.row][c.col].category !== 'VOID' && coordKey(c) !== coordKey(exitCoord),
+  );
+  const startSpawns: Coord[] = [startCoord, ...startNeighbors.slice(0, 3)];
+
+  const protectedKeys = new Set<string>([
+    coordKey(startCoord),
+    coordKey(exitCoord),
+    ...startSpawns.map(coordKey),
+    ...getNeighbors(startCoord, size, size, 'octagonal').map(coordKey),
+  ]);
+
+  const placementCandidates: Coord[] = [];
+  for (let row = 0; row < size; row += 1) {
+    for (let col = 0; col < size; col += 1) {
+      const tile = grid[row][col];
+      if (tile.category === 'EMPTY' && !protectedKeys.has(tile.id)) {
+        placementCandidates.push({ row, col });
+      }
+    }
+  }
+
+  const shuffled = rng.shuffle(placementCandidates);
+
+  // 6. Place POWERUP tiles (lockpicks, passives, consumables)
+  const powerupTarget = Math.min(
+    config.powerupCount,
+    Math.max(2, Math.floor(shuffled.length * 0.16)),
+  );
+  const powerupCoords = shuffled.slice(0, powerupTarget);
+  for (let i = 0; i < powerupCoords.length; i += 1) {
+    const coord = powerupCoords[i];
+    const tile = grid[coord.row][coord.col];
+    tile.category = 'POWERUP';
+    if (i === 0) {
+      const passiveId = PASSIVE_ITEM_IDS[rng.nextInt(PASSIVE_ITEM_IDS.length)];
+      tile.powerup = { kind: 'passive', itemId: passiveId };
+    } else if (i === 1) {
+      const consumableId = rollConsumableId(rng);
+      tile.powerup = { kind: 'consumable', itemId: consumableId };
+    } else {
+      tile.powerup = rollPowerupPayload(rng);
+    }
+  }
+
+  // 7. Place DANGER tiles (TRAP + tiered MONSTER) enforcing anti-softlock corridor rule:
+  //    Monsters with power > 1 may ONLY spawn inside rooms and NEVER in narrow 1-tile corridors.
+  const dangerCandidates = shuffled.slice(powerupTarget);
+  const totalDangerCount = Math.max(
+    6,
+    Math.min(
+      Math.floor(dangerCandidates.length * 0.45),
+      Math.round(dangerCandidates.length * config.dangerDensity),
+    ),
+  );
+  const targetMonsterCount = Math.max(2, Math.round(totalDangerCount * config.monsterRatio));
+
+  const selectedDangers = dangerCandidates.slice(0, totalDangerCount);
+  const roomDangerCandidates = selectedDangers.filter(
+    (c) => isCoordInsideAnyRoom(c, rooms) && !isNarrowCorridorTile(grid, c),
+  );
+  const corridorDangerCandidates = selectedDangers.filter(
+    (c) => !isCoordInsideAnyRoom(c, rooms) || isNarrowCorridorTile(grid, c),
+  );
+
+  const tier1Power1Def = MONSTER_CATALOG.find((m) => m.power === 1) ?? MONSTERS_BY_TIER[1][0];
+  let monstersPlaced = 0;
+
+  // Prefer spawning stronger monsters inside open rooms first
+  const applyCoopThreatBonus =
+    config.playerCount >= MULTIPLAYER_SCALING.MP_THREAT_MIN_PLAYERS;
+  for (const coord of roomDangerCandidates) {
+    const tile = grid[coord.row][coord.col];
+    tile.category = 'DANGER';
+    if (monstersPlaced < targetMonsterCount) {
+      const tier = pickWeightedTier(config.floor, config.playerCount, rng);
+      const tierPool = MONSTERS_BY_TIER[tier];
+      const def = tierPool[rng.nextInt(tierPool.length)];
+      tile.dangerSubtype = 'MONSTER';
+      const instance = createMonsterInstance(def);
+      if (applyCoopThreatBonus) {
+        instance.power += MULTIPLAYER_SCALING.MP_MONSTER_POWER_BONUS;
+        instance.stealth += MULTIPLAYER_SCALING.MP_MONSTER_STEALTH_BONUS;
+      }
+      tile.monster = instance;
+      monstersPlaced += 1;
+    } else {
+      tile.dangerSubtype = 'TRAP';
+    }
+  }
+
+  // In narrow corridors / outside rooms: NEVER allow monster with power > 1
+  for (const coord of corridorDangerCandidates) {
+    const tile = grid[coord.row][coord.col];
+    tile.category = 'DANGER';
+    if (monstersPlaced < targetMonsterCount && !isNarrowCorridorTile(grid, coord)) {
+      tile.dangerSubtype = 'MONSTER';
+      tile.monster = createMonsterInstance(tier1Power1Def);
+      monstersPlaced += 1;
+    } else {
+      tile.dangerSubtype = 'TRAP';
+    }
+  }
+
+  // 8. BFS critical-path validation: ensure EXIT is reachable without monsters above floor cap
+  const maxCriticalPower = DUNGEON_BALANCE.maxCriticalPathMonsterPower(config.floor);
+  if (!hasSafeCriticalPath(grid, startCoord, exitCoord, maxCriticalPower)) {
+    const fallbackPath = findShortestWalkablePath(grid, startCoord, exitCoord);
+    const allowedDefs = MONSTER_CATALOG.filter((m) => m.power <= maxCriticalPower);
+    const safestDef = allowedDefs[allowedDefs.length - 1] ?? tier1Power1Def;
+
+    for (const coord of fallbackPath) {
+      const tile = grid[coord.row][coord.col];
+      if (isTileLivingMonster(tile) && tile.monster && tile.monster.power > maxCriticalPower) {
+        const isNarrow =
+          !isCoordInsideAnyRoom(coord, rooms) || isNarrowCorridorTile(grid, coord);
+        const replacement = isNarrow ? tier1Power1Def : safestDef;
+        tile.monster = createMonsterInstance(replacement);
+      }
+    }
+  }
+
+  // 9. Compute radar signals across all non-VOID tiles
+  computeRadarSignals(grid);
+
+  return {
+    grid,
+    rooms,
+    startCoord,
+    startSpawns,
+    exitCoord,
+  };
+}

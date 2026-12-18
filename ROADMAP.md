@@ -1,0 +1,103 @@
+# 🗺️ ROADMAP — Dungeon Sweeper
+
+> **Filosofía Core:** El Buscaminas es el **método de exploración**, NO la meta. El jugador elige su **Job**, explora un dungeon orgánico en vista **2D cenital** a pantalla completa, gestiona sus recursos (`HP`, `Escudo`, `MP`, `Ganzúas`, `Inventario`), domina **Percepción en 3 niveles**, desbloquea **poderes por nivel**, combate monstruos de **Tiers 1 a 5** con **rasgos tácticos** de forma **100% determinista**, descansa entre pisos y busca llegar lo más profundo posible bajo reglas de **Permadeath**.
+
+---
+
+## Principios de Arquitectura
+
+- **Desacoplamiento estricto Engine / UI:** Toda la lógica, fórmulas, balanceo, catálogos, habilidades y bitácora viven en `src/engine/` en TypeScript puro (sin React ni DOM):
+  - `src/engine/config/balance.ts`: Todas las constantes y fórmulas ajustables centralizadas.
+  - `src/engine/data/`: Catálogos declarativos de Jobs (`jobs.ts`), monstruos Tiers 1–5 (`monsters.ts`) e ítems (`items.ts`).
+  - `src/engine/systems/`: Sistemas puros e independientes (`dungeonGenerator`, `radarSystem`, `perceptionSystem`, `combatSystem`, `progressionSystem`, `inventorySystem`, `abilitySystem`, `logSystem`).
+- **Preparado para futuro Hito 6 (Multiplayer):** Las habilidades de soporte del **Clérigo** (*Heal* con `targetEntityId` y *Power Infusion* iterando `party[]`) tienen firmas limpias listas para partidas cooperativas.
+
+---
+
+## Plan de Desarrollo por Hitos
+
+### Hitos 1–3.1: Base Buscaminas, Dungeon Orgánico 2D Cenital, Percepción 3 Niveles y Maná *(Completado)*
+- [x] Arquitectura desacoplada, vista 2D cenital estilo Kurzgesagt, radar de 7 colores, Percepción en 3 niveles, balance anti-softlock y bitácora desacoplada (`logSystem.ts`).
+
+---
+
+### Hitos 4 & 4.1: 4 Jobs por Niveles, Balance 3×3, Tiers 1–5 y Loop Roguelike Completo *(Completado)*
+- [x] Subida de nivel 1:1 en los 4 stats con anuncio de nuevo poder desbloqueado, 4 Jobs (**Guerrero**, **Pícaro**, **Mago**, **Clérigo**) con poderes en Nv 3, 7 y 10, alcance visual y táctico `3×3`, rasgos `BRUTAL` / `ARMORED` / `MANA_DRAIN`, monstruos Tiers 1–5, economía estricta de Maná, Hoguera entre pisos y Permadeath.
+
+---
+
+### Hito 5A: Menú Inicial, Tutorial Gráfico y Rediseño de UI Overlay *(Actual)*
+**Objetivo:** Transformar la presentación en una experiencia inmersiva a pantalla completa con onboarding visual claro y HUD flotante limpio.
+
+- [x] **Menú Inicial (`MainMenu.tsx`):** Pantalla de bienvenida estilo Kurzgesagt con botones **Nueva Expedición** y **Cómo Jugar (Tutorial)**.
+- [x] **Tutorial Gráfico (`TutorialModal.tsx`):** 5 diapositivas ilustradas con mini-grillas y diagramas (Meta, Radar `3×3` y mezcla de colores, Controles, Combate/Percepción en 3 niveles y Jobs/Poderes), accesible desde el Menú y desde el botón `?` del HUD.
+- [x] **Rediseño HUD Overlay a pantalla completa:**
+  - El dungeon ocupa `100%` de la pantalla con cámara suave centrada.
+  - **Superior Izquierda:** Retrato vectorial distinto por Job + Nombre/Nivel/XP + barras de **HP** (con segmento azul de Escudo) y **MP** con cifras exactas + indicadores de `POWER` y `PERCEPCIÓN`.
+  - **Superior Central:** Piso actual compacto + leyenda de colores.
+  - **Superior Derecha:** Toggle de **Bitácora deslizable** (oculta por defecto para no tapar el tablero), botón `?` de Tutorial, Reiniciar y hueco reservado para Audio/Mute (Hito 5B).
+  - **Inferior Central:** Barra de Inventario (`4+` slots, teclas `1`–`4`).
+  - **Inferior Derecha:** Panel de Acciones y Poderes (Runa de Exploración, Disable Device con badge de Ganzúas y los 3 poderes del Job con estado visual claro).
+- [x] **Sistema de Tooltips propios (`GameTooltip.tsx`):** Diseño Kurzgesagt con tipografía destacada (`Outfit` + `JetBrains Mono`) y etiquetas por categoría aplicado a stats, poderes, acciones, inventario y monstruos del tablero.
+
+---
+
+### Hito 5B: Assets Reemplazables, Animaciones de Combate y Audio Completo *(Completado)*
+**Objetivo:** Elevar el *game feel* con biblioteca de assets reemplazables en `/public/assets/`, animaciones idle y de combate con bloqueo de input, y audio `.wav` real con mezclador en el HUD.
+
+- [x] **Carpeta de Assets Reemplazables (`/public/assets/` y `assetManifest.ts`):** Sprites SVG por Job + retratos del HUD en `/public/assets/sprites/heroes/`, 10 monstruos de Tiers 1–5 en `/public/assets/sprites/monsters/` y archivos `.wav` en `/public/assets/audio/` con fallback limpio.
+- [x] **Sprites, Escudo de Energía y Animaciones Idle:** Sprite por Job en tablero, barrera circular azul pulsante con ruptura al absorber daño, e idle por naturaleza de monstruo (`slime` squash & stretch, `spirit` levitación sinusoidal con halo, `beast` respiración pesada).
+- [x] **Secuencia de Combate y Acciones (`COMBAT_ANIMATION_MS = 1400`):** Bloqueo de input durante el choque de combate, destrucción en partículas al ganar, repulsión/rebote al perder, paso elástico, interacción de `Disable Device` (chispas verdes/doradas o ganzúa rota roja) y ondas de poder por color de Job.
+- [x] **Motor de Audio (`audioSystem.ts`) + Generador `.wav` (`/scripts/generateAudioAssets.mjs`):** Loop atmosférico de exploración (`bgm_exploration.wav`) y 6 SFX reales, respetando políticas de autoplay, conectados al control de volumen/mute (Música y SFX) en la esquina superior derecha.
+
+---
+
+### Hito 6A: Multiplayer LAN — Servidor, Menú, Lobby y Reconexión *(Completado)*
+**Objetivo:** Construir la infraestructura de red local (LAN) con Node.js + TypeScript + Socket.io, navegación Multiplayer completa, gestión de salas en memoria, reconexión persistente y transición sincronizada a selección de Ítem Inicial, sin afectar Single Player.
+
+- [x] **Servidor LAN (`/server`):** Node.js + TypeScript + Socket.io escuchando en `0.0.0.0:3001` con CORS para LAN, scripts de arranque rápido (`npm run dev:lan`) y cliente en `/src/net/socketClient.ts` listo para `VITE_SERVER_URL` (Hito 7).
+- [x] **Menú Principal (3 opciones):** `Single Player`, `Multiplayer (LAN)` (submenú Crear Partida / Unirse a Partida / Volver) y `Tutorial`.
+- [x] **Salas, Lobby y Gestión de Memoria (`/server/roomManager.ts`):** Salas de `1` a `4` jugadores, lista en tiempo real, selector de Job + estado `Ready`, control de **Host** (`Iniciar Partida` solo cuando todos los conectados están `Ready`, y `Cerrar Sala` expulsando al resto con aviso claro), reconexión automática vía `playerSessionId` persistido y TTL automático de `45s` (`EMPTY_ROOM_TTL_MS = 45000`) cuando una sala queda sin conexiones activas.
+- [x] **Transición a `STARTING_ITEMS`:** Sincronización de selección de Suministro Inicial por jugador.
+
+---
+
+### Hito 6B: Motor Cooperativo Completo, Modo Fantasma, Pergamino de Fénix, Drop de Ítems y Escalado 1–4 Jugadores *(Completado)*
+**Objetivo:** Motor autoritativo en tiempo real compartiendo `/src/engine` entre Single Player y servidor LAN, mecánicas cooperativas de equipo y mejoras globales de calidad de vida.
+
+- [x] **Mejoras Compartidas (SP y MP):** Botón no bloqueante **`LEVEL UP!`** en el HUD (incluidos Fantasmas en MP), **drop de ítems al suelo** con Clic Derecho en el inventario (`DROPPED_ITEM` que no afecta el radar amarillo ni se re-recoge al instante), **Modo Fantasma** al morir y nuevo ítem raro **Pergamino de Fénix (`phoenix_scroll`)** con auto-revive (`3 HP / 3 MP`) y resurrección de aliados en MP.
+- [x] **Motor Multiplayer Autoritativo (`/src/engine/systems/coopEngine.ts` + `/server`):** Ritmo simultáneo con anti-colisiones, spawn cercano en sala inicial, mapa ampliado, portal `EXIT` coordinado, XP compartida, Clérigo cooperativo (`Heal` a aliados en `3×3`, `Blessing of Luck` aura global, `Power Infusion` a todo el party vivo), mini-panel de Party y reconexión en partida activa (`F5`).
+- [x] **Escalado 1–4 Jugadores (`balance.ts`):** Tablas configurables de tamaño de mapa, salas, peligros, botín y multiplicador de XP.
+
+---
+
+### Hito 6.1: Parche de Estabilidad LAN, Portal Sin Retorno, Drops por Inventario Lleno y Rebalanceo MP *(Completado)*
+**Objetivo:** Corregir los hallazgos del playtesting en red local y endurecer la progresión cooperativa para equipos de 2–4 jugadores.
+
+- [x] **Reconexión Real, Temporizador de 60s y Botón "Abandonar Partida":** Cuenta regresiva de `60s` (`PLAYER_RECONNECT_TIMEOUT_MS = 60000`) visible en el mini-panel de Party al desconectarse; reconexión automática o manual desde Menú / "Unirse a Partida" en salas `En Curso`; expulsión automática al vencer el minuto (liberando casilla/fantasma, transfiriendo Host y re-evaluando portal `EXIT` y fin de partida); botón **"Abandonar Partida"** con confirmación rápida en Multiplayer.
+- [x] **Excepción de Colisión en Portal `EXIT` (Sin retorno):** Múltiples jugadores pueden entrar simultáneamente a la casilla `EXIT` y quedan bloqueados dentro (`En Portal`) hasta que todos los jugadores vivos entren, con visualización clara de ocupantes del portal.
+- [x] **Recompensa con Inventario Lleno (SP y MP):** Si se elige un consumible con la barra llena, se guarda en `pendingFloorDrops` y aparece automáticamente en el suelo (`DROPPED_ITEM`) al generarse el siguiente piso sin recogerse al instante ni perderse.
+- [x] **Rebalanceo Cooperativo (`balance.ts` y `dungeonGenerator.ts`):** `MP_XP_MULTIPLIER` exigente (`1P: 1.0`, `2P: 1.8`, `3P: 2.6`, `4P: 3.4`), mapas más grandes, aparición adelantada de Tier 2 (Piso 1) y Tier 3 (Piso 2) en 2+ jugadores, y bonos de amenaza (`MP_MONSTER_POWER_BONUS = 1`, `MP_MONSTER_STEALTH_BONUS = 1`) en partidas de 3–4 jugadores.
+
+---
+
+### Hito 6.2: Fix de Cambio de Piso con Level-Up y Recuperación Fija (+2 HP / +2 MP) *(Completado)*
+**Objetivo:** Eliminar por completo el bloqueo cuando la XP de fin de piso dispara un `LEVEL UP!` y reemplazar la recarga total de Maná por una recuperación fija equilibrada.
+
+- [x] **Desacoplamiento total `FLOOR_REWARD` vs `pendingLevelUps` (SP y MP):** `chooseCampfireSupply` y `coopChooseCampfireSupply` siempre permiten elegir recompensa aunque existan niveles pendientes; al entrar a `floor_cleared` se cierra/pospone `LevelUpModal` y se limpia cualquier animación residual para que las 3 cartas siempre respondan y el botón `LEVEL UP!` quede listo en el siguiente piso.
+- [x] **Recuperación Fija al Subir de Nivel (`balance.ts` y `progressionSystem.ts`):** Se elimina `REFILL_MANA_ON_LEVEL_UP` y se añaden `LEVEL_UP_HP_RECOVER = 2` y `LEVEL_UP_MANA_RECOVER = 2` aplicados una única vez al reclamar cada nivel (tras subir `maxHp`/`maxMana` si corresponde, sin duplicar curación y omitiendo curación de HP en Modo Fantasma).
+
+---
+
+### Hito 7A: Preparación para Producción — Modo Dual LAN/Web, Seguridad Backend y Optimización *(Completado)*
+**Objetivo:** Blindar el servidor autoritativo, habilitar despliegue en Vercel + Render sin romper Single Player ni el flujo LAN, y optimizar assets.
+
+- [x] **Configuración Dual LAN/Web (`.env.example`, `/server`, `socketClient.ts`):** `PORT` dinámico, `CORS_ORIGIN` configurable (soporta lista separada por comas), `GET /health` para Render/Koyeb, fallback LAN automático cuando `VITE_SERVER_URL` está vacío y UX informativa para *cold start* (~30s).
+- [x] **Seguridad Backend (`/server/security.ts`):** Sanitización anti-maphack (`sanitizeStateForPlayer`) ocultando trampas/monstruos/botín no revelados y stats de monstruos sombríos, validación estricta de payloads y nombres (máx. 20 chars sin HTML), *rate limiter* por socket (`20` eventos/seg), `maxHttpBufferSize: 1e5`, límite `MAX_ROOMS = 50` y `playerSessionId` con `crypto.randomUUID()`.
+- [x] **Salas Privadas con Código (5 caracteres):** Checkbox "Sala Privada" al crear, oculta en la lista pública, unión mediante código y botón de copiar código en el Lobby.
+- [x] **Optimización y Scripts de Despliegue:** Audio `.wav` optimizado a `22050 Hz` mono (~735 KB totales), `vercel.json` con `Cache-Control` inmutable para `/assets/*` + rewrite SPA, y scripts `build`, `build:server` y `start:server`.
+
+---
+
+### Hito 7B: Despliegue en la Nube (Vercel + Render) *(Futuro)*
+- [ ] Publicación del frontend en Vercel y del servidor autoritativo en Render/Koyeb con monitoreo continuo.

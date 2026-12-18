@@ -1,0 +1,1967 @@
+import {
+  COMBAT_BALANCE,
+  DUNGEON_BALANCE,
+  JOB_BALANCE,
+  MANA_BALANCE,
+  MULTIPLAYER_SCALING,
+  PHOENIX_BALANCE,
+} from '../config/balance';
+import { getItemDefinition } from '../data/items';
+import { getJobAbility, isAbilityUnlocked } from '../data/jobs';
+import { createHeroForRun } from '../gameEngine';
+import {
+  cloneGrid,
+  coordKey,
+  floodFillReveal,
+  isInBounds,
+  isOctagonallyAdjacent,
+  isTileActiveTrap,
+  isTileLivingMonster,
+} from '../grid';
+import { createSeededRNG } from '../rng';
+import type {
+  AbilityId,
+  CampfireSupplyId,
+  Coord,
+  GameEvent,
+  GameState,
+  HeroFacing,
+  HeroState,
+  JobId,
+  LevelUpChoice,
+  ResolvedDungeonConfig,
+  RunLogEntry,
+  RunStats,
+  Tile,
+} from '../types';
+import {
+  applyCampfireSupply,
+  applyMageArcaneSiphonOnFloorClear,
+  applyWarriorVigorOnFloorClear,
+  deltaToFacing,
+  executeClericHeal,
+  executeCrushingBlow,
+  executeMageClairvoyance,
+  executePowerInfusion,
+  executeRogueSweep,
+  executeWarriorStun,
+  getTrapDisarmXp,
+  isValidTeleportTarget,
+  rollCampfireChoices,
+  rollClericBlessingOfLuck,
+} from './abilitySystem';
+import {
+  applyDamageToHero,
+  getEffectivePerception,
+  resolveMonsterCombat,
+} from './combatSystem';
+import { generateOrganicDungeon } from './dungeonGenerator';
+import {
+  addConsumableToInventory,
+  applyPassiveItem,
+  dropConsumableFromSlot,
+  findNearestSafeReviveTile,
+  flushPendingFloorDropsForHero,
+  tryConsumePhoenixAutoRevive,
+  useConsumableFromSlot,
+} from './inventorySystem';
+import { appendEventsToLog } from './logSystem';
+import {
+  inspectHiddenTileWithRuneSeal,
+  inspectShadowMonsterWithRuneSeal,
+  runPerceptionDetection,
+} from './perceptionSystem';
+import { applyLevelUpChoiceDetailed, getFloorClearXp, grantXp } from './progressionSystem';
+import { computeRadarSignals } from './radarSystem';
+
+export interface CoopPlayerInit {
+  id: string;
+  name: string;
+  job: JobId;
+  startingSupplyId?: CampfireSupplyId | null;
+}
+
+export interface CoopCarryOverData {
+  party: HeroState[];
+  runStats: RunStats;
+  logs: RunLogEntry[];
+  nextLogId: number;
+  turn: number;
+}
+
+function clamp(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v));
+}
+
+function resolveCoopConfig(
+  floor: number,
+  playerCount: number,
+  primary: CoopPlayerInit,
+  seed?: number,
+): ResolvedDungeonConfig {
+  const safeFloor = Math.max(1, Math.floor(floor));
+  const safePlayers = clamp(Math.floor(playerCount), 1, 4);
+  const gridCap =
+    safePlayers > 1 ? MULTIPLAYER_SCALING.maxCoopGridSize : DUNGEON_BALANCE.maxGridSize;
+  const roomCap =
+    safePlayers > 1 ? MULTIPLAYER_SCALING.maxCoopRooms : DUNGEON_BALANCE.maxRooms;
+  const powerupCap =
+    safePlayers > 1 ? MULTIPLAYER_SCALING.maxCoopPowerups : DUNGEON_BALANCE.maxPowerupCount;
+
+  const gridSize = Math.min(
+    gridCap,
+    DUNGEON_BALANCE.baseGridSize +
+      Math.floor((safeFloor - 1) / 2) +
+      (MULTIPLAYER_SCALING.gridSizeBonus[safePlayers] ?? 0),
+  );
+  const roomCount = Math.min(
+    roomCap,
+    DUNGEON_BALANCE.minRooms +
+      (safeFloor >= 2 ? 1 : 0) +
+      (safeFloor >= 4 ? 1 : 0) +
+      (MULTIPLAYER_SCALING.roomCountBonus[safePlayers] ?? 0),
+  );
+  const densityCap =
+    safePlayers > 1
+      ? MULTIPLAYER_SCALING.maxCoopDangerDensity
+      : DUNGEON_BALANCE.maxDangerDensity;
+  const dangerDensity = Math.min(
+    densityCap,
+    DUNGEON_BALANCE.baseDangerDensity +
+      (safeFloor - 1) * DUNGEON_BALANCE.dangerDensityPerFloor +
+      (MULTIPLAYER_SCALING.dangerDensityBonus[safePlayers] ?? 0),
+  );
+  const powerupCount = Math.min(
+    powerupCap,
+    DUNGEON_BALANCE.basePowerupCount +
+      Math.floor((safeFloor - 1) / DUNGEON_BALANCE.powerupBonusEveryFloors) +
+      (MULTIPLAYER_SCALING.powerupBonus[safePlayers] ?? 0),
+  );
+
+  const rng = createSeededRNG(seed);
+
+  return {
+    floor: safeFloor,
+    playerCount: safePlayers,
+    gridSize,
+    roomCount,
+    dangerDensity,
+    monsterRatio: DUNGEON_BALANCE.monsterRatioOfDangers,
+    powerupCount,
+    heroName: primary.name,
+    job: primary.job,
+    seed: rng.seed,
+  };
+}
+
+function revealAllPoisOnPartyWipe(grid: Tile[][]): void {
+  for (const row of grid) {
+    for (const tile of row) {
+      if (
+        tile.category === 'DANGER' ||
+        tile.category === 'EXIT' ||
+        tile.category === 'POWERUP'
+      ) {
+        tile.visibility = 'revealed';
+        if (tile.monster) tile.monster.revealLevel = 'full';
+      }
+    }
+  }
+}
+
+function commitCoopState(
+  base: GameState,
+  actor: HeroState,
+  updates: Partial<GameState>,
+  events: GameEvent[],
+): GameState {
+  const nextParty = updates.party ?? base.party;
+  const nextHero = nextParty[0] ?? base.hero;
+  const nextFloor = updates.floor ?? base.floor;
+  const nextTurn = updates.turn ?? base.turn;
+
+  const { logs, nextLogId } = appendEventsToLog(
+    base.logs,
+    base.nextLogId,
+    events,
+    {
+      floor: nextFloor,
+      turn: nextTurn,
+      step: actor.steps,
+      heroName: actor.name,
+      job: actor.job,
+    },
+  );
+
+  return {
+    ...base,
+    ...updates,
+    party: nextParty,
+    hero: nextHero,
+    events,
+    logs,
+    nextLogId,
+  };
+}
+
+function replaceHeroInParty(party: readonly HeroState[], updated: HeroState): HeroState[] {
+  return party.map((m) => (m.id === updated.id ? updated : m));
+}
+
+function getLivingOccupiedKeys(
+  party: readonly HeroState[],
+  excludeHeroId?: string,
+): Set<string> {
+  const set = new Set<string>();
+  for (const member of party) {
+    if (member.isGhost) continue;
+    if (excludeHeroId && member.id === excludeHeroId) continue;
+    set.add(coordKey(member.position));
+  }
+  return set;
+}
+
+/**
+ * Shared XP pool: grants XP to EVERY party member (including Ghosts!) scaled by `playerCount`.
+ */
+function grantSharedPartyXp(
+  party: readonly HeroState[],
+  amount: number,
+  playerCount: number,
+  events: GameEvent[],
+): HeroState[] {
+  if (amount <= 0) return [...party];
+
+  return party.map((member) => {
+    const res = grantXp(member, amount, playerCount);
+    for (const unlocked of res.unlockedAbilities) {
+      events.push({
+        type: 'ability_unlocked',
+        abilityId: unlocked.id,
+        abilityName: `${member.name}: ${unlocked.name}`,
+        unlockLevel: unlocked.unlockLevel,
+      });
+    }
+    if (res.leveledUp) {
+      events.push({
+        type: 'level_up_ready',
+        newLevel: res.hero.level,
+        pendingCount: res.hero.pendingLevelUps,
+        manaRefilled: res.manaRefilled,
+      });
+    }
+    return res.hero;
+  });
+}
+
+/**
+ * Global Cleric Lv 7 Blessing of Luck aura: active for ANY party member as long as
+ * at least one living Cleric Lv 7+ exists in `party`.
+ */
+function hasGlobalClericLuckAura(party: readonly HeroState[]): HeroState | undefined {
+  return party.find(
+    (m) => !m.isGhost && isAbilityUnlocked(m.job, 'blessing_of_luck', m.level),
+  );
+}
+
+/**
+ * Hito 6.1: Checks if ALL living party members have entered the EXIT portal (`atExitPortal === true`).
+ * Once a living player enters EXIT they are locked inside (no return). Floor completes as soon as
+ * every living player is inside the portal.
+ */
+function evaluateCoordinatedExit(
+  state: GameState,
+  grid: Tile[][],
+  party: HeroState[],
+  events: GameEvent[],
+): { party: HeroState[]; floorCleared: boolean; floorClearXp: number } {
+  const exitTile = grid[state.exitCoord.row]?.[state.exitCoord.col];
+  const exitRevealed = Boolean(exitTile && exitTile.visibility === 'revealed');
+
+  const syncedParty = party.map((m) => {
+    if (m.isGhost || !exitRevealed) {
+      return { ...m, atExitPortal: false };
+    }
+    const isOnExit =
+      m.position.row === state.exitCoord.row && m.position.col === state.exitCoord.col;
+    return { ...m, atExitPortal: m.atExitPortal || isOnExit };
+  });
+
+  const livingSynced = syncedParty.filter((m) => !m.isGhost);
+  const allLivingInsidePortal =
+    exitRevealed &&
+    livingSynced.length > 0 &&
+    livingSynced.every((m) => m.atExitPortal);
+
+  if (!allLivingInsidePortal) {
+    return { party: syncedParty, floorCleared: false, floorClearXp: 0 };
+  }
+
+  // Floor completed cooperatively!
+  const floorClearXp = getFloorClearXp(state.floor);
+  let afterXp = grantSharedPartyXp(syncedParty, floorClearXp, state.playerCount, events);
+
+  let totalVigor = 0;
+  let totalSiphon = 0;
+  const hasDeadAlly = afterXp.some((m) => m.isGhost);
+  const baseSeed = state.config.seed ^ ((state.turn + 1) * 2654435761);
+
+  afterXp = afterXp.map((member, idx) => {
+    let next = member;
+    if (!next.isGhost) {
+      const vigor = applyWarriorVigorOnFloorClear(next);
+      totalVigor += vigor.healed;
+      next = vigor.hero;
+
+      const siphon = applyMageArcaneSiphonOnFloorClear(next);
+      totalSiphon += siphon.manaRecovered;
+      next = siphon.hero;
+    }
+
+    const rng = createSeededRNG(baseSeed + idx * 7919);
+    const choices = rollCampfireChoices(rng, hasDeadAlly);
+    return {
+      ...next,
+      campfireChoices: choices,
+      campfirePicked: false,
+    };
+  });
+
+  events.push({
+    type: 'floor_completed',
+    floor: state.floor,
+    at: state.exitCoord,
+    xpGained: floorClearXp,
+    warriorVigorHealed: totalVigor,
+    mageSiphonMana: totalSiphon,
+  });
+
+  return { party: afterXp, floorCleared: true, floorClearXp };
+}
+
+/**
+ * Creates a cooperative dungeon floor scaled for `1..4` players, spawning all heroes
+ * in nearby safe tiles inside Room 0 without overlapping.
+ */
+export function createCoopFloor(
+  floor: number,
+  players: readonly CoopPlayerInit[],
+  seed?: number,
+  carryOver?: CoopCarryOverData,
+): GameState {
+  const safePlayers: readonly CoopPlayerInit[] =
+    players.length > 0
+      ? players.slice(0, 4)
+      : [{ id: 'player-1', name: 'Aventurero', job: 'WARRIOR' }];
+
+  const config = resolveCoopConfig(floor, safePlayers.length, safePlayers[0], seed);
+  const rng = createSeededRNG(config.seed);
+
+  const { grid, rooms, startCoord, startSpawns, exitCoord } = generateOrganicDungeon(
+    config,
+    rng,
+  );
+
+  const revealedCoords: Coord[] = [];
+  for (const spawn of startSpawns.slice(0, safePlayers.length)) {
+    const rev = floodFillReveal(grid, spawn);
+    revealedCoords.push(...rev);
+    if (grid[spawn.row][spawn.col].visibility === 'hidden') {
+      grid[spawn.row][spawn.col].visibility = 'revealed';
+      revealedCoords.push(spawn);
+    }
+  }
+
+  const events: GameEvent[] = [
+    { type: 'floor_started', floor: config.floor, start: startCoord, revealedCoords },
+  ];
+
+  const rawParty: HeroState[] = carryOver
+    ? carryOver.party.map((prev, idx) => {
+        const spawn = startSpawns[idx % startSpawns.length] ?? startCoord;
+        return {
+          ...prev,
+          position: { ...spawn },
+          tempPowerBonus: 0,
+          powerInfusionActive: false,
+          itemTempPowerBonus: 0,
+          powerElixirActive: false,
+          itemTempPerceptionBonus: 0,
+          clarityElixirActive: false,
+          atExitPortal: false,
+          campfireChoices: [],
+          campfirePicked: false,
+          pendingLevelUpLevels: [...prev.pendingLevelUpLevels],
+          inventory: [...prev.inventory],
+          pendingFloorDrops: [...(prev.pendingFloorDrops ?? [])],
+        };
+      })
+    : safePlayers.map((p, idx) => {
+        const spawn = startSpawns[idx % startSpawns.length] ?? startCoord;
+        let hero = createHeroForRun(spawn, p.name, p.job, p.id, safePlayers.length);
+        if (p.startingSupplyId && p.startingSupplyId !== 'heal_2_hp') {
+          const applied = applyCampfireSupply(hero, p.startingSupplyId);
+          hero = applied.hero;
+          events.push({
+            type: 'starting_supply_chosen',
+            supplyId: p.startingSupplyId,
+            supplyName: `${hero.name}: ${applied.supplyName}`,
+            detail: applied.detail,
+          });
+        }
+        return hero;
+      });
+
+  // Hito 6.1: Flush full-inventory queued rewards onto each hero's spawn tile (no immediate re-pickup!)
+  const party: HeroState[] = rawParty.map((member) => {
+    const flushed = flushPendingFloorDropsForHero(member, grid);
+    for (const d of flushed.spawned) {
+      events.push({
+        type: 'pending_drop_spawned',
+        at: d.at,
+        heroName: flushed.hero.name,
+        itemId: d.itemId,
+        itemName: d.itemName,
+      });
+    }
+    return flushed.hero;
+  });
+
+  // Initial passive perception for all living heroes
+  for (const member of party) {
+    if (member.isGhost) continue;
+    const detected = runPerceptionDetection(
+      grid,
+      member.position,
+      getEffectivePerception(member),
+    );
+    for (const d of detected) {
+      events.push({
+        type: 'monster_detected',
+        at: d.at,
+        level: d.level,
+        monsterName: d.monsterName,
+        power: d.power,
+      });
+    }
+  }
+
+  const turn = carryOver?.turn ?? 0;
+  const runStats: RunStats = carryOver?.runStats ?? {
+    monstersDefeated: 0,
+    trapsDisarmed: 0,
+    deathCause: null,
+  };
+
+  const primary = party[0];
+  const { logs, nextLogId } = appendEventsToLog(
+    carryOver?.logs ?? [],
+    carryOver?.nextLogId ?? 1,
+    events,
+    {
+      floor: config.floor,
+      turn,
+      step: primary.steps,
+      heroName: primary.name,
+      job: primary.job,
+    },
+  );
+
+  return {
+    config,
+    floor: config.floor,
+    grid,
+    rooms,
+    exitCoord,
+    hero: primary,
+    party,
+    playerCount: party.length,
+    status: 'playing',
+    campfireChoices: [],
+    lastFloorClearXp: 0,
+    runStats,
+    turn,
+    events,
+    logs,
+    nextLogId,
+  };
+}
+
+/**
+ * Projects a cooperative `GameState` so `state.hero` and `state.campfireChoices`
+ * mirror the specific `playerId` (keeping all UI components seamlessly unified between SP and MP).
+ */
+export function projectGameStateForPlayer(state: GameState, playerId: string): GameState {
+  const local = state.party.find((m) => m.id === playerId) ?? state.hero;
+  return {
+    ...state,
+    hero: local,
+    campfireChoices:
+      local.campfireChoices.length > 0 ? local.campfireChoices : state.campfireChoices,
+  };
+}
+
+function resolveCoopStepOntoTile(
+  state: GameState,
+  nextGrid: Tile[][],
+  actor: HeroState,
+  target: Coord,
+  nextFacing: HeroFacing,
+  preEvents: GameEvent[] = [],
+): GameState {
+  const from: Coord = { ...actor.position };
+  const tile = nextGrid[target.row][target.col];
+  const events: GameEvent[] = [...preEvents];
+  const nextRunStats: RunStats = { ...state.runStats };
+  let party = replaceHeroInParty(state.party, actor);
+
+  // Anti-collision: two living players may NEVER occupy the same tile EXCEPT the EXIT portal!
+  const occupiedKeys = getLivingOccupiedKeys(party, actor.id);
+  if (tile.category !== 'EXIT' && occupiedKeys.has(coordKey(target))) {
+    return commitCoopState(state, actor, {}, [
+      ...events,
+      { type: 'move_blocked', at: target, reason: 'not_adjacent' },
+    ]);
+  }
+
+  // 1. Living Monster: deterministic combat (no auto-advance on victory)
+  if (isTileLivingMonster(tile) && tile.monster) {
+    const monster = tile.monster;
+    const combat = resolveMonsterCombat(actor, monster);
+
+    if (combat.victory) {
+      monster.defeated = true;
+      monster.revealLevel = 'full';
+      tile.visibility = 'revealed';
+      tile.sealed = false;
+      computeRadarSignals(nextGrid);
+      nextRunStats.monstersDefeated += 1;
+
+      const updatedActor: HeroState = {
+        ...actor,
+        position: combat.advanceIntoTile ? { ...target } : { ...from },
+        facing: nextFacing,
+        steps: actor.steps + 1,
+      };
+      party = replaceHeroInParty(party, updatedActor);
+
+      events.push({
+        type: 'combat_victory',
+        from,
+        at: target,
+        monsterName: monster.name,
+        visualId: monster.visualId,
+        tier: monster.tier,
+        xpGained: combat.xpGained,
+      });
+
+      party = grantSharedPartyXp(party, combat.xpGained, state.playerCount, events);
+
+      const finalActor = party.find((m) => m.id === actor.id) ?? updatedActor;
+      const detected = runPerceptionDetection(
+        nextGrid,
+        finalActor.position,
+        getEffectivePerception(finalActor),
+      );
+      for (const d of detected) {
+        events.push({
+          type: 'monster_detected',
+          at: d.at,
+          level: d.level,
+          monsterName: d.monsterName,
+          power: d.power,
+        });
+      }
+
+      return commitCoopState(
+        state,
+        finalActor,
+        { grid: nextGrid, party, runStats: nextRunStats, turn: state.turn + 1 },
+        events,
+      );
+    }
+
+    // Combat Bounce
+    tile.visibility = 'revealed';
+    tile.sealed = false;
+    monster.revealLevel = 'full';
+    monster.power = combat.newMonsterPower;
+    monster.abilities = combat.remainingTraits;
+
+    let damagedActor: HeroState = {
+      ...combat.damage.hero,
+      facing: nextFacing,
+    };
+
+    events.push({
+      type: 'combat_bounce',
+      from,
+      at: target,
+      monsterName: monster.name,
+      visualId: monster.visualId,
+      previousMonsterPower: combat.previousMonsterPower,
+      newMonsterPower: combat.newMonsterPower,
+      powerLost: combat.powerLost,
+      armorBroken: combat.armorBroken,
+      manaDrained: combat.manaDrained,
+      damageTaken: combat.damage.damageTaken,
+      shieldAbsorbed: combat.damage.shieldAbsorbed,
+      hpLost: combat.damage.hpLost,
+    });
+
+    if (combat.damage.isDead) {
+      const phoenix = tryConsumePhoenixAutoRevive(damagedActor);
+      if (phoenix.revived) {
+        damagedActor = phoenix.hero;
+        events.push({
+          type: 'phoenix_auto_revive',
+          at: damagedActor.position,
+          heroId: damagedActor.id,
+          heroName: damagedActor.name,
+          hp: phoenix.hp,
+          mana: phoenix.mana,
+        });
+      } else {
+        const cause = `Derrotado por ${monster.name} (PWR ${combat.previousMonsterPower})`;
+        damagedActor = { ...damagedActor, isGhost: true, atExitPortal: false };
+        events.push({
+          type: 'player_became_ghost',
+          at: damagedActor.position,
+          heroId: damagedActor.id,
+          heroName: damagedActor.name,
+          cause,
+        });
+      }
+    }
+
+    party = replaceHeroInParty(party, damagedActor);
+    const livingRemaining = party.filter((m) => !m.isGhost).length;
+    let nextStatus = state.status;
+
+    if (livingRemaining === 0) {
+      const deathCause = `Todo el equipo cayó en el Piso ${String(state.floor).padStart(2, '0')} (${monster.name}).`;
+      nextRunStats.deathCause = deathCause;
+      revealAllPoisOnPartyWipe(nextGrid);
+      events.push({ type: 'game_lost', deathCause });
+      nextStatus = 'lost';
+    }
+
+    return commitCoopState(
+      state,
+      damagedActor,
+      { grid: nextGrid, party, runStats: nextRunStats, status: nextStatus, turn: state.turn + 1 },
+      events,
+    );
+  }
+
+  // 2. Active Trap
+  if (isTileActiveTrap(tile)) {
+    tile.visibility = 'revealed';
+    tile.destroyed = true;
+    tile.sealed = false;
+    computeRadarSignals(nextGrid);
+
+    const damage = applyDamageToHero(actor, COMBAT_BALANCE.trapDetonationDamage);
+    let nextActor: HeroState = {
+      ...damage.hero,
+      position: { ...target },
+      facing: nextFacing,
+      steps: actor.steps + 1,
+    };
+
+    events.push({
+      type: 'trap_triggered',
+      at: target,
+      damageTaken: damage.damageTaken,
+      shieldAbsorbed: damage.shieldAbsorbed,
+      hpLost: damage.hpLost,
+    });
+
+    if (damage.isDead) {
+      const phoenix = tryConsumePhoenixAutoRevive(nextActor);
+      if (phoenix.revived) {
+        nextActor = phoenix.hero;
+        events.push({
+          type: 'phoenix_auto_revive',
+          at: nextActor.position,
+          heroId: nextActor.id,
+          heroName: nextActor.name,
+          hp: phoenix.hp,
+          mana: phoenix.mana,
+        });
+      } else {
+        nextActor = { ...nextActor, isGhost: true, atExitPortal: false };
+        events.push({
+          type: 'player_became_ghost',
+          at: nextActor.position,
+          heroId: nextActor.id,
+          heroName: nextActor.name,
+          cause: 'Detonación de trampa',
+        });
+      }
+    }
+
+    party = replaceHeroInParty(party, nextActor);
+    const livingRemaining = party.filter((m) => !m.isGhost).length;
+
+    if (livingRemaining === 0) {
+      const deathCause = `Todo el equipo cayó por una trampa en el Piso ${String(state.floor).padStart(2, '0')}.`;
+      nextRunStats.deathCause = deathCause;
+      revealAllPoisOnPartyWipe(nextGrid);
+      events.push({ type: 'game_lost', deathCause });
+      return commitCoopState(
+        state,
+        nextActor,
+        { grid: nextGrid, party, runStats: nextRunStats, status: 'lost', turn: state.turn + 1 },
+        events,
+      );
+    }
+
+    if (!nextActor.isGhost) {
+      const detected = runPerceptionDetection(
+        nextGrid,
+        nextActor.position,
+        getEffectivePerception(nextActor),
+      );
+      for (const d of detected) {
+        events.push({
+          type: 'monster_detected',
+          at: d.at,
+          level: d.level,
+          monsterName: d.monsterName,
+          power: d.power,
+        });
+      }
+    }
+
+    const exitCheck = evaluateCoordinatedExit(state, nextGrid, party, events);
+    return commitCoopState(
+      state,
+      nextActor,
+      {
+        grid: nextGrid,
+        party: exitCheck.party,
+        runStats: nextRunStats,
+        lastFloorClearXp: exitCheck.floorCleared ? exitCheck.floorClearXp : state.lastFloorClearXp,
+        status: exitCheck.floorCleared ? 'floor_cleared' : 'playing',
+        turn: state.turn + 1,
+      },
+      events,
+    );
+  }
+
+  // 3. EXIT Portal (Hito 6.1: multi-player overlap allowed, no-return lock once inside)
+  if (tile.category === 'EXIT') {
+    const newlyRevealed = tile.visibility === 'hidden' ? [target] : [];
+    tile.visibility = 'revealed';
+    tile.sealed = false;
+
+    const steppedActor: HeroState = {
+      ...actor,
+      position: { ...target },
+      facing: nextFacing,
+      steps: actor.steps + 1,
+      atExitPortal: true,
+    };
+
+    events.push({ type: 'hero_moved', from, to: target, revealedCoords: newlyRevealed });
+    party = replaceHeroInParty(party, steppedActor);
+
+    const livingNow = party.filter((m) => !m.isGhost);
+    const inPortalNow = livingNow.filter((m) => m.atExitPortal).length;
+    events.push({
+      type: 'hero_entered_portal',
+      at: target,
+      heroId: steppedActor.id,
+      heroName: steppedActor.name,
+      inPortalCount: inPortalNow,
+      livingCount: livingNow.length,
+    });
+
+    const exitCheck = evaluateCoordinatedExit(state, nextGrid, party, events);
+    return commitCoopState(
+      state,
+      steppedActor,
+      {
+        grid: nextGrid,
+        party: exitCheck.party,
+        lastFloorClearXp: exitCheck.floorCleared ? exitCheck.floorClearXp : state.lastFloorClearXp,
+        status: exitCheck.floorCleared ? 'floor_cleared' : 'playing',
+        turn: state.turn + 1,
+      },
+      events,
+    );
+  }
+
+  // 4. Uncollected Yellow POWERUP (+ Global Cleric Lv 7 Blessing of Luck aura)
+  if (tile.category === 'POWERUP' && !tile.collected && tile.powerup) {
+    const newlyRevealed = tile.visibility === 'hidden' ? [target] : [];
+    tile.visibility = 'revealed';
+    tile.sealed = false;
+
+    let nextActor: HeroState = {
+      ...actor,
+      position: { ...target },
+      facing: nextFacing,
+      steps: actor.steps + 1,
+    };
+
+    events.push({ type: 'hero_moved', from, to: target, revealedCoords: newlyRevealed });
+    let pickedUp = false;
+
+    if (tile.powerup.kind === 'lockpicks') {
+      const amount = tile.powerup.amount;
+      nextActor = { ...nextActor, lockpicks: nextActor.lockpicks + amount };
+      tile.collected = true;
+      pickedUp = true;
+      computeRadarSignals(nextGrid);
+      events.push({
+        type: 'lockpicks_collected',
+        at: target,
+        amount,
+        totalLockpicks: nextActor.lockpicks,
+      });
+    } else if (tile.powerup.kind === 'passive') {
+      const def = getItemDefinition(tile.powerup.itemId);
+      nextActor = applyPassiveItem(nextActor, tile.powerup.itemId);
+      tile.collected = true;
+      pickedUp = true;
+      computeRadarSignals(nextGrid);
+      events.push({
+        type: 'passive_collected',
+        at: target,
+        itemId: tile.powerup.itemId,
+        itemName: def.name,
+        shortTag: def.shortTag,
+      });
+    } else {
+      const def = getItemDefinition(tile.powerup.itemId);
+      const added = addConsumableToInventory(nextActor, tile.powerup.itemId);
+      if (added.added) {
+        nextActor = added.hero;
+        tile.collected = true;
+        pickedUp = true;
+        computeRadarSignals(nextGrid);
+        events.push({
+          type: 'consumable_collected',
+          at: target,
+          itemId: tile.powerup.itemId,
+          itemName: def.name,
+        });
+      } else {
+        events.push({ type: 'inventory_full', at: target, itemName: def.name });
+      }
+    }
+
+    // Global Cleric Lv 7 Blessing of Luck aura works for ANY party member opening a POWERUP!
+    const luckCleric = hasGlobalClericLuckAura(party);
+    if (pickedUp && luckCleric) {
+      const luckRng = createSeededRNG(
+        state.config.seed ^ ((state.turn + 1) * 1103515245) ^ (target.row * 31 + target.col),
+      );
+      // Roll using a proxy carrying the Cleric's job/level so the 25% aura applies to `nextActor`
+      const luckProxy: HeroState = {
+        ...nextActor,
+        job: luckCleric.job,
+        level: luckCleric.level,
+      };
+      const luckResult = rollClericBlessingOfLuck(luckProxy, luckRng);
+      if (luckResult.triggered) {
+        nextActor = {
+          ...luckResult.hero,
+          job: nextActor.job,
+          level: nextActor.level,
+        };
+        events.push({
+          type: 'cleric_luck_triggered',
+          at: target,
+          bonusDetail: `${nextActor.name}: ${luckResult.bonusDetail}`,
+        });
+      }
+    }
+
+    const detected = runPerceptionDetection(
+      nextGrid,
+      nextActor.position,
+      getEffectivePerception(nextActor),
+    );
+    for (const d of detected) {
+      events.push({
+        type: 'monster_detected',
+        at: d.at,
+        level: d.level,
+        monsterName: d.monsterName,
+        power: d.power,
+      });
+    }
+
+    party = replaceHeroInParty(party, nextActor);
+    const exitCheck = evaluateCoordinatedExit(state, nextGrid, party, events);
+    return commitCoopState(
+      state,
+      nextActor,
+      {
+        grid: nextGrid,
+        party: exitCheck.party,
+        lastFloorClearXp: exitCheck.floorCleared ? exitCheck.floorClearXp : state.lastFloorClearXp,
+        status: exitCheck.floorCleared ? 'floor_cleared' : 'playing',
+        turn: state.turn + 1,
+      },
+      events,
+    );
+  }
+
+  // 5. Safe walkable tile (+ pick up player-dropped item ONLY when entering from another tile)
+  const revealedCoords = tile.visibility === 'hidden' ? floodFillReveal(nextGrid, target) : [];
+  let nextActor: HeroState = {
+    ...actor,
+    position: { ...target },
+    facing: nextFacing,
+    steps: actor.steps + 1,
+  };
+
+  events.push({ type: 'hero_moved', from, to: target, revealedCoords });
+
+  if (tile.droppedItem && (from.row !== target.row || from.col !== target.col)) {
+    const def = getItemDefinition(tile.droppedItem);
+    const added = addConsumableToInventory(nextActor, tile.droppedItem);
+    if (added.added) {
+      nextActor = added.hero;
+      const pickedId = tile.droppedItem;
+      tile.droppedItem = undefined;
+      events.push({
+        type: 'consumable_collected',
+        at: target,
+        itemId: pickedId,
+        itemName: def.name,
+      });
+    } else {
+      events.push({ type: 'inventory_full', at: target, itemName: def.name });
+    }
+  }
+
+  const detected = runPerceptionDetection(
+    nextGrid,
+    nextActor.position,
+    getEffectivePerception(nextActor),
+  );
+  for (const d of detected) {
+    events.push({
+      type: 'monster_detected',
+      at: d.at,
+      level: d.level,
+      monsterName: d.monsterName,
+      power: d.power,
+    });
+  }
+
+  party = replaceHeroInParty(party, nextActor);
+  const exitCheck = evaluateCoordinatedExit(state, nextGrid, party, events);
+  return commitCoopState(
+    state,
+    nextActor,
+    {
+      grid: nextGrid,
+      party: exitCheck.party,
+      lastFloorClearXp: exitCheck.floorCleared ? exitCheck.floorClearXp : state.lastFloorClearXp,
+      status: exitCheck.floorCleared ? 'floor_cleared' : 'playing',
+      turn: state.turn + 1,
+    },
+    events,
+  );
+}
+
+export function coopMovePlayer(
+  state: GameState,
+  playerId: string,
+  dRow: number,
+  dCol: number,
+): GameState {
+  if (state.status !== 'playing') return state;
+  const actor = state.party.find((m) => m.id === playerId);
+  if (!actor || actor.atExitPortal) return state;
+  if (Math.abs(dRow) + Math.abs(dCol) !== 1) return state;
+
+  const target: Coord = {
+    row: actor.position.row + dRow,
+    col: actor.position.col + dCol,
+  };
+  const rows = state.grid.length;
+  const cols = state.grid[0]?.length ?? 0;
+  if (!isInBounds(target, rows, cols)) return state;
+  const tile = state.grid[target.row][target.col];
+  if (tile.category === 'VOID') return state;
+
+  const nextFacing = deltaToFacing(dRow, dCol, actor.facing);
+
+  // Ghost Mode: roam freely over non-VOID tiles without interacting, revealing, or blocking anyone
+  if (actor.isGhost) {
+    const movedGhost: HeroState = {
+      ...actor,
+      position: target,
+      facing: nextFacing,
+    };
+    const party = replaceHeroInParty(state.party, movedGhost);
+    return {
+      ...state,
+      party,
+      hero: party[0],
+      events: [],
+    };
+  }
+
+  if (tile.visibility === 'hidden' && tile.sealed) {
+    return {
+      ...state,
+      events: [{ type: 'move_blocked', at: target, reason: 'sealed' }],
+    };
+  }
+
+  const nextGrid = cloneGrid(state.grid);
+  return resolveCoopStepOntoTile(state, nextGrid, actor, target, nextFacing);
+}
+
+export function coopTurnPlayer(
+  state: GameState,
+  playerId: string,
+  facing: HeroFacing,
+): GameState {
+  if (state.status !== 'playing') return state;
+  const actor = state.party.find((m) => m.id === playerId);
+  if (!actor || actor.facing === facing) return state;
+  const party = replaceHeroInParty(state.party, { ...actor, facing });
+  return { ...state, party, hero: party[0], events: [] };
+}
+
+function executeCoopDisableDeviceInternal(
+  state: GameState,
+  actor: HeroState,
+  target: Coord,
+  viaShadowHands: boolean,
+): GameState {
+  const nextGrid = cloneGrid(state.grid);
+  const tile = nextGrid[target.row][target.col];
+  const nextRunStats: RunStats = { ...state.runStats };
+  let updatedActor: HeroState = viaShadowHands
+    ? { ...actor, mana: actor.mana - JOB_BALANCE.activeAbilityManaCost }
+    : { ...actor };
+
+  if (isTileActiveTrap(tile)) {
+    tile.disarmed = true;
+    tile.visibility = 'revealed';
+    tile.sealed = false;
+    computeRadarSignals(nextGrid);
+    nextRunStats.trapsDisarmed += 1;
+
+    if (!viaShadowHands) {
+      updatedActor = { ...updatedActor, lockpicks: Math.max(0, updatedActor.lockpicks - 1) };
+    }
+
+    const xpGained = getTrapDisarmXp(updatedActor, state.floor);
+    let party = replaceHeroInParty(state.party, updatedActor);
+    const events: GameEvent[] = [
+      {
+        type: 'trap_disarmed',
+        at: target,
+        xpGained,
+        remainingLockpicks: updatedActor.lockpicks,
+        viaShadowHands,
+      },
+    ];
+
+    party = grantSharedPartyXp(party, xpGained, state.playerCount, events);
+
+    return commitCoopState(
+      state,
+      updatedActor,
+      { grid: nextGrid, party, runStats: nextRunStats, turn: state.turn + 1 },
+      events,
+    );
+  }
+
+  if (isTileLivingMonster(tile) && tile.monster) {
+    tile.visibility = 'revealed';
+    tile.sealed = false;
+    tile.monster.revealLevel = 'full';
+    if (!viaShadowHands) {
+      updatedActor = { ...updatedActor, lockpicks: Math.max(0, updatedActor.lockpicks - 1) };
+    }
+    const party = replaceHeroInParty(state.party, updatedActor);
+    return commitCoopState(
+      state,
+      updatedActor,
+      { grid: nextGrid, party, turn: state.turn + 1 },
+      [
+        {
+          type: 'disarm_hit_monster',
+          at: target,
+          monsterName: tile.monster.name,
+          power: tile.monster.power,
+          remainingLockpicks: updatedActor.lockpicks,
+          viaShadowHands,
+        },
+      ],
+    );
+  }
+
+  // Empty / safe tile: lockpick breaks (unless Shadow Hands) and reveals tile
+  const revealedCoords = floodFillReveal(nextGrid, target);
+  if (!viaShadowHands) {
+    updatedActor = { ...updatedActor, lockpicks: Math.max(0, updatedActor.lockpicks - 1) };
+  }
+  const party = replaceHeroInParty(state.party, updatedActor);
+  return commitCoopState(
+    state,
+    updatedActor,
+    { grid: nextGrid, party, turn: state.turn + 1 },
+    [
+      {
+        type: 'lockpick_broken',
+        at: target,
+        remainingLockpicks: updatedActor.lockpicks,
+        revealedCoords,
+      },
+    ],
+  );
+}
+
+export function coopDisableDevice(
+  state: GameState,
+  playerId: string,
+  target: Coord,
+): GameState {
+  if (state.status !== 'playing') return state;
+  const actor = state.party.find((m) => m.id === playerId);
+  if (!actor || actor.isGhost || actor.atExitPortal) return state;
+
+  const rows = state.grid.length;
+  const cols = state.grid[0]?.length ?? 0;
+  if (!isInBounds(target, rows, cols)) return state;
+  const tile = state.grid[target.row][target.col];
+  if (tile.category === 'VOID' || tile.visibility !== 'hidden') return state;
+  if (!isOctagonallyAdjacent(actor.position, target)) return state;
+
+  if (actor.lockpicks <= 0) {
+    return commitCoopState(state, actor, {}, [
+      { type: 'disarm_blocked', at: target, reason: 'no_lockpicks' },
+    ]);
+  }
+
+  return executeCoopDisableDeviceInternal(state, actor, target, false);
+}
+
+export function coopCastRuneSeal(
+  state: GameState,
+  playerId: string,
+  target: Coord,
+): GameState {
+  if (state.status !== 'playing') return state;
+  const actor = state.party.find((m) => m.id === playerId);
+  if (!actor || actor.isGhost || actor.atExitPortal) return state;
+
+  const rows = state.grid.length;
+  const cols = state.grid[0]?.length ?? 0;
+  if (!isInBounds(target, rows, cols)) return state;
+  const currentTile = state.grid[target.row][target.col];
+  if (currentTile.category === 'VOID') return state;
+
+  if (currentTile.visibility === 'hidden' && currentTile.sealed) {
+    const nextGrid = cloneGrid(state.grid);
+    nextGrid[target.row][target.col].sealed = false;
+    return commitCoopState(state, actor, { grid: nextGrid }, [
+      { type: 'seal_removed', at: target },
+    ]);
+  }
+
+  const isUnsealedHidden = currentTile.visibility === 'hidden' && !currentTile.sealed;
+  const isShadowMonster =
+    currentTile.visibility === 'revealed' &&
+    isTileLivingMonster(currentTile) &&
+    currentTile.monster?.revealLevel === 'shadow';
+
+  if (!isUnsealedHidden && !isShadowMonster) return state;
+
+  if (!isOctagonallyAdjacent(actor.position, target)) {
+    return commitCoopState(state, actor, {}, [
+      { type: 'rune_seal_blocked', at: target, reason: 'out_of_range' },
+    ]);
+  }
+
+  const manaCost = MANA_BALANCE.runeSealCost;
+  if (actor.mana < manaCost) {
+    return commitCoopState(state, actor, {}, [
+      { type: 'mana_insufficient', at: target, required: manaCost, current: actor.mana },
+    ]);
+  }
+
+  const nextGrid = cloneGrid(state.grid);
+  const tile = nextGrid[target.row][target.col];
+  const updatedActor: HeroState = { ...actor, mana: actor.mana - manaCost };
+  const party = replaceHeroInParty(state.party, updatedActor);
+
+  if (isUnsealedHidden) {
+    const result = inspectHiddenTileWithRuneSeal(tile, getEffectivePerception(actor));
+    return commitCoopState(
+      state,
+      updatedActor,
+      { grid: nextGrid, party, turn: state.turn + 1 },
+      [
+        {
+          type: 'rune_seal_cast',
+          at: target,
+          mode: 'inspect_hidden',
+          manaSpent: manaCost,
+          effectivePerception: result.effectivePerception,
+          outcome: result.outcome,
+          monsterName: result.monsterName,
+          power: result.power,
+        },
+      ],
+    );
+  }
+
+  const shadowResult = inspectShadowMonsterWithRuneSeal(tile, getEffectivePerception(actor));
+  return commitCoopState(
+    state,
+    updatedActor,
+    { grid: nextGrid, party, turn: state.turn + 1 },
+    [
+      {
+        type: 'rune_seal_cast',
+        at: target,
+        mode: 'inspect_shadow',
+        manaSpent: manaCost,
+        effectivePerception: shadowResult.effectivePerception,
+        outcome: shadowResult.outcome,
+        monsterName: shadowResult.monsterName,
+        power: shadowResult.power,
+      },
+    ],
+  );
+}
+
+export function coopActivateAbility(
+  state: GameState,
+  playerId: string,
+  abilityId: AbilityId,
+  target?: Coord,
+  targetHeroId?: string,
+): GameState {
+  if (state.status !== 'playing') return state;
+  const actor = state.party.find((m) => m.id === playerId);
+  if (!actor || actor.isGhost || actor.atExitPortal) return state;
+
+  const at = target ?? actor.position;
+  const ability = getJobAbility(actor.job, abilityId);
+  if (!ability || ability.kind === 'passive') return state;
+  if (!isAbilityUnlocked(actor.job, abilityId, actor.level)) return state;
+
+  if (actor.mana < ability.manaCost) {
+    return commitCoopState(state, actor, {}, [
+      { type: 'mana_insufficient', at, required: ability.manaCost, current: actor.mana },
+    ]);
+  }
+
+  // Warrior Lv 3: Golpe Demoledor
+  if (abilityId === 'crushing_blow' && target) {
+    const nextGrid = cloneGrid(state.grid);
+    const res = executeCrushingBlow(actor, nextGrid, target);
+    if (!res.ok) {
+      return commitCoopState(state, actor, {}, [
+        { type: 'ability_blocked', abilityId, at: target, reason: 'invalid_target', detail: res.detail },
+      ]);
+    }
+    const party = replaceHeroInParty(state.party, res.hero);
+    return commitCoopState(
+      state,
+      res.hero,
+      { grid: nextGrid, party, turn: state.turn + 1 },
+      [
+        {
+          type: 'ability_used',
+          abilityId,
+          abilityName: ability.name,
+          at: target,
+          detail: `${res.monsterName} reducido de PWR ${res.previousPower} a ${res.newPower}`,
+        },
+      ],
+    );
+  }
+
+  // Warrior Lv 10 Ultimate: Stun (2 Maná)
+  if (abilityId === 'warrior_stun' && target) {
+    const nextGrid = cloneGrid(state.grid);
+    const res = executeWarriorStun(actor, nextGrid, target);
+    if (!res.ok) {
+      return commitCoopState(state, actor, {}, [
+        { type: 'ability_blocked', abilityId, at: target, reason: 'invalid_target', detail: res.detail },
+      ]);
+    }
+    computeRadarSignals(nextGrid);
+    const party = replaceHeroInParty(state.party, res.hero);
+    return commitCoopState(
+      state,
+      res.hero,
+      { grid: nextGrid, party, turn: state.turn + 1 },
+      [
+        {
+          type: 'ability_used',
+          abilityId,
+          abilityName: ability.name,
+          at: target,
+          detail: `Stun expulsó a ${res.monsterName} del campo de batalla (0 XP)`,
+          expelledVisualId: res.monsterVisualId,
+        },
+      ],
+    );
+  }
+
+  // Rogue Lv 3: Manos de Sombra
+  if (abilityId === 'shadow_hands' && target) {
+    const rows = state.grid.length;
+    const cols = state.grid[0]?.length ?? 0;
+    if (
+      !isInBounds(target, rows, cols) ||
+      !isOctagonallyAdjacent(actor.position, target) ||
+      state.grid[target.row][target.col].category === 'VOID' ||
+      state.grid[target.row][target.col].visibility !== 'hidden'
+    ) {
+      return commitCoopState(state, actor, {}, [
+        {
+          type: 'ability_blocked',
+          abilityId,
+          at: target,
+          reason: 'invalid_target',
+          detail: 'Selecciona una casilla oculta dentro del 3×3.',
+        },
+      ]);
+    }
+    return executeCoopDisableDeviceInternal(state, actor, target, true);
+  }
+
+  // Rogue Lv 10 Ultimate: Sweep (2 Maná)
+  if (abilityId === 'rogue_sweep') {
+    const nextGrid = cloneGrid(state.grid);
+    const res = executeRogueSweep(actor, nextGrid);
+    const party = replaceHeroInParty(state.party, res.hero);
+    return commitCoopState(
+      state,
+      res.hero,
+      { grid: nextGrid, party, turn: state.turn + 1 },
+      [
+        {
+          type: 'ability_used',
+          abilityId,
+          abilityName: ability.name,
+          at: actor.position,
+          detail: `Barrido 3×3 (PER ${res.effectivePerception}): ${res.detected.length} detección${res.detected.length === 1 ? '' : 'es'}`,
+        },
+        ...res.detected.map((d) => ({
+          type: 'monster_detected' as const,
+          at: d.at,
+          level: d.level,
+          monsterName: d.monsterName,
+          power: d.power,
+        })),
+      ],
+    );
+  }
+
+  // Mage Lv 3: Clarividencia 7x7
+  if (abilityId === 'mage_clairvoyance' && target) {
+    const nextGrid = cloneGrid(state.grid);
+    const res = executeMageClairvoyance(actor, nextGrid, target);
+    if (!res.ok) {
+      return commitCoopState(state, actor, {}, [
+        { type: 'ability_blocked', abilityId, at: target, reason: 'invalid_target', detail: res.detail },
+      ]);
+    }
+    const party = replaceHeroInParty(state.party, res.hero);
+    return commitCoopState(
+      state,
+      res.hero,
+      { grid: nextGrid, party, turn: state.turn + 1 },
+      [
+        { type: 'ability_used', abilityId, abilityName: ability.name, at: target, detail: res.detail },
+        ...res.detected.map((d) => ({
+          type: 'monster_detected' as const,
+          at: d.at,
+          level: d.level,
+          monsterName: d.monsterName,
+          power: d.power,
+        })),
+      ],
+    );
+  }
+
+  // Mage Lv 10 Ultimate: Teleport 5x5 (2 Maná, blocks occupied ally tiles)
+  if (abilityId === 'mage_teleport' && target) {
+    const validation = isValidTeleportTarget(actor, state.grid, target);
+    if (!validation.valid) {
+      return commitCoopState(state, actor, {}, [
+        { type: 'ability_blocked', abilityId, at: target, reason: 'blocked_destination', detail: validation.detail },
+      ]);
+    }
+    const occupiedKeys = getLivingOccupiedKeys(state.party, actor.id);
+    if (occupiedKeys.has(coordKey(target))) {
+      return commitCoopState(state, actor, {}, [
+        {
+          type: 'ability_blocked',
+          abilityId,
+          at: target,
+          reason: 'blocked_destination',
+          detail: 'Casilla ocupada por un aliado.',
+        },
+      ]);
+    }
+
+    const dRow = target.row - actor.position.row;
+    const dCol = target.col - actor.position.col;
+    const nextFacing: HeroFacing =
+      Math.abs(dCol) >= Math.abs(dRow)
+        ? dCol < 0
+          ? 'LEFT'
+          : 'RIGHT'
+        : dRow < 0
+          ? 'UP'
+          : 'DOWN';
+
+    const nextGrid = cloneGrid(state.grid);
+    const heroAfterMana: HeroState = { ...actor, mana: actor.mana - ability.manaCost };
+    const preEvents: GameEvent[] = [
+      {
+        type: 'ability_used',
+        abilityId,
+        abilityName: ability.name,
+        at: target,
+        detail: `Salto arcano a (${target.row + 1}, ${target.col + 1}) (-${ability.manaCost} Maná)`,
+      },
+    ];
+    return resolveCoopStepOntoTile(state, nextGrid, heroAfterMana, target, nextFacing, preEvents);
+  }
+
+  // Cleric Lv 3: Cooperative Heal (+2 HP to self or any living ally in 3x3!)
+  if (abilityId === 'cleric_heal') {
+    const livingParty = state.party.filter((m) => !m.isGhost);
+    const targetHero =
+      (targetHeroId ? livingParty.find((m) => m.id === targetHeroId) : undefined) ??
+      (target
+        ? livingParty.find(
+            (m) => m.position.row === target.row && m.position.col === target.col,
+          )
+        : actor);
+
+    if (!targetHero) {
+      return commitCoopState(state, actor, {}, [
+        {
+          type: 'ability_blocked',
+          abilityId,
+          at,
+          reason: 'invalid_target',
+          detail: 'Haz clic sobre un aliado vivo (o sobre ti) en 3×3 para curar.',
+        },
+      ]);
+    }
+
+    const res = executeClericHeal(actor, state.party, targetHero.id);
+    if (!res.ok) {
+      return commitCoopState(state, actor, {}, [
+        { type: 'ability_blocked', abilityId, at: targetHero.position, reason: res.reason, detail: res.detail },
+      ]);
+    }
+    return commitCoopState(
+      state,
+      res.party.find((m) => m.id === actor.id) ?? actor,
+      { party: res.party, turn: state.turn + 1 },
+      [
+        {
+          type: 'ability_used',
+          abilityId,
+          abilityName: ability.name,
+          at: targetHero.position,
+          detail: `+${res.healedAmount} HP restaurado a ${res.targetName}`,
+        },
+      ],
+    );
+  }
+
+  // Cleric Lv 10 Ultimate: Power Infusion (2 Maná, +1 temp POWER to ALL living party members!)
+  if (abilityId === 'power_infusion') {
+    const livingIds = new Set(state.party.filter((m) => !m.isGhost).map((m) => m.id));
+    const res = executePowerInfusion(actor, state.party);
+    if (!res.ok) {
+      return commitCoopState(state, actor, {}, [
+        { type: 'ability_blocked', abilityId, at: actor.position, reason: res.reason, detail: res.detail },
+      ]);
+    }
+    // Keep ghosts unbuffed (only living party members receive Power Infusion)
+    const nextParty = res.party.map((m) =>
+      livingIds.has(m.id)
+        ? m
+        : state.party.find((orig) => orig.id === m.id) ?? m,
+    );
+    return commitCoopState(
+      state,
+      nextParty.find((m) => m.id === actor.id) ?? actor,
+      { party: nextParty, turn: state.turn + 1 },
+      [
+        {
+          type: 'ability_used',
+          abilityId,
+          abilityName: ability.name,
+          at: actor.position,
+          detail: `+${res.bonus} POWER temporal a todo el party vivo durante este piso`,
+        },
+      ],
+    );
+  }
+
+  return state;
+}
+
+/**
+ * Cooperative consumable use, including active Phoenix Scroll (`phoenix_scroll`)
+ * reviving a chosen fallen ally in Ghost Mode with 3 HP & 3 Mana on the nearest safe free tile.
+ */
+export function coopUseInventorySlot(
+  state: GameState,
+  playerId: string,
+  slotIndex: number,
+  targetHeroId?: string,
+): GameState {
+  if (state.status !== 'playing') return state;
+  const actor = state.party.find((m) => m.id === playerId);
+  if (!actor || actor.isGhost || actor.atExitPortal) return state;
+
+  const itemId = actor.inventory[slotIndex];
+  if (!itemId) return state;
+
+  // Active Phoenix Scroll ally revival in Multiplayer
+  if (itemId === 'phoenix_scroll') {
+    const fallenAllies = state.party.filter((m) => m.isGhost && m.id !== actor.id);
+    if (fallenAllies.length === 0) {
+      return {
+        ...state,
+        events: [
+          {
+            type: 'consumable_blocked',
+            at: actor.position,
+            reason: 'no_fallen_allies',
+            itemName: 'Pergamino de Fénix',
+          },
+        ],
+      };
+    }
+
+    const targetAlly =
+      (targetHeroId ? fallenAllies.find((m) => m.id === targetHeroId) : undefined) ??
+      (fallenAllies.length === 1 ? fallenAllies[0] : undefined);
+
+    if (!targetAlly) {
+      return {
+        ...state,
+        events: [
+          {
+            type: 'consumable_blocked',
+            at: actor.position,
+            reason: 'invalid_target',
+            itemName: 'Pergamino de Fénix',
+          },
+        ],
+      };
+    }
+
+    const nextGrid = cloneGrid(state.grid);
+    const occupiedKeys = getLivingOccupiedKeys(state.party);
+    const reviveCoord = findNearestSafeReviveTile(nextGrid, actor.position, occupiedKeys);
+    if (!reviveCoord) {
+      return {
+        ...state,
+        events: [
+          {
+            type: 'consumable_blocked',
+            at: actor.position,
+            reason: 'invalid_target',
+            itemName: 'Pergamino de Fénix',
+          },
+        ],
+      };
+    }
+
+    if (nextGrid[reviveCoord.row][reviveCoord.col].visibility === 'hidden') {
+      floodFillReveal(nextGrid, reviveCoord);
+    }
+
+    const hp = Math.min(targetAlly.maxHp, PHOENIX_BALANCE.reviveHp);
+    const mana = Math.min(targetAlly.maxMana, PHOENIX_BALANCE.reviveMana);
+
+    const updatedCaster: HeroState = {
+      ...actor,
+      inventory: actor.inventory.filter((_, idx) => idx !== slotIndex),
+    };
+    const revivedAlly: HeroState = {
+      ...targetAlly,
+      isGhost: false,
+      hp,
+      mana,
+      position: reviveCoord,
+      atExitPortal: false,
+    };
+
+    const nextParty = state.party.map((m) => {
+      if (m.id === updatedCaster.id) return updatedCaster;
+      if (m.id === revivedAlly.id) return revivedAlly;
+      return m;
+    });
+
+    const events: GameEvent[] = [
+      {
+        type: 'phoenix_ally_revived',
+        at: reviveCoord,
+        casterName: updatedCaster.name,
+        targetHeroId: revivedAlly.id,
+        targetHeroName: revivedAlly.name,
+        hp,
+        mana,
+      },
+    ];
+
+    const detected = runPerceptionDetection(
+      nextGrid,
+      revivedAlly.position,
+      getEffectivePerception(revivedAlly),
+    );
+    for (const d of detected) {
+      events.push({
+        type: 'monster_detected',
+        at: d.at,
+        level: d.level,
+        monsterName: d.monsterName,
+        power: d.power,
+      });
+    }
+
+    return commitCoopState(
+      state,
+      updatedCaster,
+      { grid: nextGrid, party: nextParty, turn: state.turn + 1 },
+      events,
+    );
+  }
+
+  const nextGrid = cloneGrid(state.grid);
+  const result = useConsumableFromSlot(actor, nextGrid, slotIndex);
+  if (!result.used) {
+    return {
+      ...state,
+      events: [
+        {
+          type: 'consumable_blocked',
+          at: actor.position,
+          reason: result.reason,
+          itemName: result.itemName,
+        },
+      ],
+    };
+  }
+
+  const party = replaceHeroInParty(state.party, result.hero);
+  const events: GameEvent[] = [
+    {
+      type: 'consumable_used',
+      at: actor.position,
+      itemId: result.itemId,
+      itemName: result.itemName,
+      detail: result.detail,
+    },
+    ...(result.detected ?? []).map((d) => ({
+      type: 'monster_detected' as const,
+      at: d.at,
+      level: d.level,
+      monsterName: d.monsterName,
+      power: d.power,
+    })),
+  ];
+
+  return commitCoopState(
+    state,
+    result.hero,
+    { grid: nextGrid, party, turn: state.turn + 1 },
+    events,
+  );
+}
+
+export function coopDropInventorySlot(
+  state: GameState,
+  playerId: string,
+  slotIndex: number,
+): GameState {
+  if (state.status !== 'playing') return state;
+  const actor = state.party.find((m) => m.id === playerId);
+  if (!actor || actor.isGhost || actor.atExitPortal) return state;
+
+  const nextGrid = cloneGrid(state.grid);
+  const res = dropConsumableFromSlot(actor, nextGrid, slotIndex);
+  if (!res.dropped) {
+    return {
+      ...state,
+      events: [{ type: 'item_drop_blocked', at: actor.position, reason: res.reason }],
+    };
+  }
+
+  const party = replaceHeroInParty(state.party, res.hero);
+  return commitCoopState(
+    state,
+    res.hero,
+    { grid: nextGrid, party, turn: state.turn + 1 },
+    [
+      {
+        type: 'item_dropped',
+        at: actor.position,
+        itemId: res.itemId,
+        itemName: res.itemName,
+        heroName: actor.name,
+      },
+    ],
+  );
+}
+
+/**
+ * Non-blocking Level-Up choice in Multiplayer (works for both living players and Ghosts!).
+ */
+export function coopChooseLevelUp(
+  state: GameState,
+  playerId: string,
+  choice: LevelUpChoice,
+): GameState {
+  if (state.status !== 'playing' && state.status !== 'floor_cleared') return state;
+  const actor = state.party.find((m) => m.id === playerId);
+  if (!actor || actor.pendingLevelUps <= 0) return state;
+
+  const nextGrid = cloneGrid(state.grid);
+  const { hero: nextActor, hpRecovered, manaRecovered } = applyLevelUpChoiceDetailed(
+    actor,
+    choice,
+  );
+  const party = replaceHeroInParty(state.party, nextActor);
+  const events: GameEvent[] = [
+    {
+      type: 'level_up_chosen',
+      choice,
+      hpRecovered,
+      manaRecovered,
+      isGhost: nextActor.isGhost || nextActor.hp <= 0,
+    },
+  ];
+
+  if (choice === 'perception' && !nextActor.isGhost && state.status === 'playing') {
+    const detected = runPerceptionDetection(
+      nextGrid,
+      nextActor.position,
+      getEffectivePerception(nextActor),
+    );
+    for (const d of detected) {
+      events.push({
+        type: 'monster_detected',
+        at: d.at,
+        level: d.level,
+        monsterName: d.monsterName,
+        power: d.power,
+      });
+    }
+  }
+
+  return commitCoopState(state, nextActor, { grid: nextGrid, party }, events);
+}
+
+/**
+ * Records a player's Campfire choice during `floor_cleared`.
+ * Once all active players have picked, automatically generates the next cooperative floor!
+ */
+export function coopChooseCampfireSupply(
+  state: GameState,
+  playerId: string,
+  supplyId: CampfireSupplyId,
+  requiredPlayerIds?: readonly string[],
+  nextFloorSeed?: number,
+): GameState {
+  if (state.status !== 'floor_cleared') return state;
+  const actor = state.party.find((m) => m.id === playerId);
+  if (!actor || actor.campfirePicked) return state;
+
+  const applied = applyCampfireSupply(actor, supplyId);
+  const updatedActor: HeroState = {
+    ...applied.hero,
+    campfirePicked: true,
+  };
+  const nextParty = replaceHeroInParty(state.party, updatedActor);
+
+  const logged = commitCoopState(
+    state,
+    updatedActor,
+    { party: nextParty },
+    [
+      {
+        type: 'campfire_supply_chosen',
+        supplyId,
+        supplyName: `${actor.name}: ${applied.supplyName}`,
+        detail: applied.detail,
+      },
+    ],
+  );
+
+  const checkIds =
+    requiredPlayerIds && requiredPlayerIds.length > 0
+      ? new Set(requiredPlayerIds)
+      : new Set(logged.party.map((m) => m.id));
+
+  const allPicked = logged.party
+    .filter((m) => checkIds.has(m.id))
+    .every((m) => m.campfirePicked);
+
+  if (!allPicked) {
+    return logged;
+  }
+
+  return createCoopFloor(
+    logged.floor + 1,
+    logged.party.map((m) => ({ id: m.id, name: m.name, job: m.job })),
+    nextFloorSeed,
+    {
+      party: logged.party,
+      runStats: logged.runStats,
+      logs: logged.logs,
+      nextLogId: logged.nextLogId,
+      turn: logged.turn,
+    },
+  );
+}
+
+/**
+ * Hito 6.1: Permanently removes a disconnected (60s timeout) or voluntarily-departed player
+ * from the active cooperative match, freeing their tile/ghost and immediately re-evaluating
+ * EXIT portal completion, Campfire progression, and 0-living party wipe conditions.
+ */
+export function coopRemovePlayer(
+  state: GameState,
+  playerId: string,
+  reason: 'timeout' | 'left',
+  nextFloorSeed?: number,
+): GameState {
+  const departing = state.party.find((m) => m.id === playerId);
+  if (!departing) return state;
+
+  const remainingParty = state.party.filter((m) => m.id !== playerId);
+  const events: GameEvent[] = [
+    {
+      type: 'player_removed_from_match',
+      heroId: departing.id,
+      heroName: departing.name,
+      reason,
+    },
+  ];
+
+  // If no players left at all, mark run lost
+  if (remainingParty.length === 0) {
+    const deathCause = 'Todos los jugadores abandonaron la expedición.';
+    events.push({ type: 'game_lost', deathCause });
+    return commitCoopState(
+      state,
+      departing,
+      {
+        party: [],
+        playerCount: 1,
+        status: 'lost',
+        runStats: { ...state.runStats, deathCause },
+      },
+      events,
+    );
+  }
+
+  const nextGrid = cloneGrid(state.grid);
+  const primaryHero = remainingParty[0];
+  const nextPlayerCount = remainingParty.length;
+
+  // Case 1: Active floor exploration -> re-evaluate 0 living & EXIT portal!
+  if (state.status === 'playing') {
+    const livingRemaining = remainingParty.filter((m) => !m.isGhost);
+    if (livingRemaining.length === 0) {
+      const deathCause =
+        state.runStats.deathCause ??
+        'No quedan aventureros vivos en la expedición.';
+      events.push({ type: 'game_lost', deathCause });
+      return commitCoopState(
+        state,
+        primaryHero,
+        {
+          grid: nextGrid,
+          party: remainingParty,
+          playerCount: nextPlayerCount,
+          status: 'lost',
+          runStats: { ...state.runStats, deathCause },
+        },
+        events,
+      );
+    }
+
+    const exitCheck = evaluateCoordinatedExit(
+      { ...state, playerCount: nextPlayerCount },
+      nextGrid,
+      remainingParty,
+      events,
+    );
+    return commitCoopState(
+      state,
+      exitCheck.party[0],
+      {
+        grid: nextGrid,
+        party: exitCheck.party,
+        playerCount: nextPlayerCount,
+        lastFloorClearXp: exitCheck.floorCleared
+          ? exitCheck.floorClearXp
+          : state.lastFloorClearXp,
+        status: exitCheck.floorCleared ? 'floor_cleared' : 'playing',
+      },
+      events,
+    );
+  }
+
+  // Case 2: Between-floor Campfire -> if everyone remaining already picked, generate next floor!
+  if (state.status === 'floor_cleared') {
+    const logged = commitCoopState(
+      state,
+      primaryHero,
+      {
+        party: remainingParty,
+        playerCount: nextPlayerCount,
+      },
+      events,
+    );
+
+    const allPicked = logged.party.every((m) => m.campfirePicked);
+    if (allPicked) {
+      return createCoopFloor(
+        logged.floor + 1,
+        logged.party.map((m) => ({ id: m.id, name: m.name, job: m.job })),
+        nextFloorSeed,
+        {
+          party: logged.party,
+          runStats: logged.runStats,
+          logs: logged.logs,
+          nextLogId: logged.nextLogId,
+          turn: logged.turn,
+        },
+      );
+    }
+
+    return logged;
+  }
+
+  // Case 3: Already lost
+  return commitCoopState(
+    state,
+    primaryHero,
+    { party: remainingParty, playerCount: nextPlayerCount },
+    events,
+  );
+}

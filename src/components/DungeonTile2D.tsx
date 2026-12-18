@@ -1,0 +1,837 @@
+import { motion } from 'framer-motion';
+import type { MouseEvent } from 'react';
+import { isTileLivingMonster } from '../engine';
+import type { ConsumableItemId, PowerupPayload, Tile } from '../engine';
+import type { ArmedActionId } from './ActionDock';
+import { MonsterSprite } from './MonsterSprite';
+import { SIGNAL_PALETTE } from './signalPalette';
+
+export const TILE_SIZE = 60;
+export const TILE_GAP = 5;
+export const TILE_PITCH = TILE_SIZE + TILE_GAP;
+
+interface DungeonTile2DProps {
+  tile: Tile;
+  heroPower: number;
+  isHeroHere: boolean;
+  isInHero3x3: boolean;
+  isDisarmable: boolean;
+  isCrushingTarget: boolean;
+  isStunTarget: boolean;
+  isTeleportTarget: boolean;
+  isClairvoyanceTarget: boolean;
+  isClericHealTarget: boolean;
+  armedAction: ArmedActionId | null;
+  hasLockpicks: boolean;
+  hasMana: boolean;
+  isHovered: boolean;
+  isSealedBlocked: boolean;
+  onHoverStart: () => void;
+  onHoverEnd: () => void;
+  onLeftClick: () => void;
+  onRightClick: () => void;
+}
+
+/** Subtle geometric Kurzgesagt runes carved into dark fog stone tiles. */
+function StoneFogRune({ variant, highlighted }: { variant: number; highlighted: boolean }) {
+  const stroke = highlighted ? '#6bf4ff' : variant % 2 === 0 ? '#5fd4ea' : '#b77dff';
+  const opacity = highlighted ? 0.88 : 0.42;
+
+  return (
+    <g
+      transform="translate(30, 28)"
+      stroke={stroke}
+      strokeWidth="2.1"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      fill="none"
+      opacity={opacity}
+      pointerEvents="none"
+    >
+      {variant === 0 && (
+        <>
+          <polygon points="0,-11 11,0 0,11 -11,0" />
+          <circle cx="0" cy="0" r="2.2" fill={stroke} stroke="none" />
+        </>
+      )}
+      {variant === 1 && (
+        <>
+          <path d="M-9 -8 L9 -8 L-9 8 L9 8" />
+          <path d="M0 -11 L0 11" opacity="0.65" />
+        </>
+      )}
+      {variant === 2 && (
+        <>
+          <polygon points="0,-11 11,9 -11,9" />
+          <path d="M-5 3 L5 3" />
+        </>
+      )}
+      {variant === 3 && (
+        <>
+          <circle cx="0" cy="0" r="7.5" />
+          <path d="M0 -12 L0 -9 M0 9 L0 12 M-12 0 L-9 0 M9 0 L12 0" />
+        </>
+      )}
+      {variant === 4 && (
+        <>
+          <path d="M-9 -4 L0 -11 L9 -4" />
+          <path d="M0 -11 L0 11 M-7 5 L7 5" />
+        </>
+      )}
+      {variant === 5 && (
+        <>
+          <path d="M-9 -9 L9 9 M9 -9 L-9 9" />
+          <circle cx="0" cy="0" r="3" />
+        </>
+      )}
+      {variant === 6 && (
+        <>
+          <path d="M-8 -8 L8 -8 M-11 0 L11 0 M-6 8 L6 8 M0 -8 L0 8" />
+        </>
+      )}
+      {variant === 7 && (
+        <>
+          <path d="M-8 9 L-8 -9 L8 -9 L8 1 L-2 1" />
+          <circle cx="7" cy="8" r="2.2" fill={stroke} stroke="none" />
+        </>
+      )}
+    </g>
+  );
+}
+
+/** Subtle stone hairline cracks etched into revealed floor slabs. */
+function StoneCracks({ variant }: { variant: number }) {
+  return (
+    <g
+      stroke="rgba(42, 46, 68, 0.2)"
+      strokeWidth="1.3"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      fill="none"
+      pointerEvents="none"
+    >
+      {variant === 0 && <path d="M8 10 L15 16 L12 22" />}
+      {variant === 1 && <path d="M49 9 L43 15 L47 21" />}
+      {variant === 2 && <path d="M10 43 L18 39 L23 44" />}
+      {variant === 3 && <path d="M44 42 L39 36 L46 32" />}
+      {variant === 4 && (
+        <>
+          <path d="M11 13 L17 17" />
+          <path d="M44 41 L49 36" />
+        </>
+      )}
+      {variant === 5 && <path d="M14 46 L19 41" />}
+    </g>
+  );
+}
+
+/** Sello Rúnico (right-click): geometric crimson rune seal. */
+function RuneSeal2D({ pulse }: { pulse: boolean }) {
+  return (
+    <motion.g
+      initial={{ scale: 0.3, opacity: 0 }}
+      animate={pulse ? { scale: [1, 1.22, 0.94, 1], opacity: 1 } : { scale: 1, opacity: 1 }}
+      transition={{ type: 'spring', stiffness: 480, damping: 20 }}
+      transform="translate(30, 28)"
+      pointerEvents="none"
+    >
+      <circle
+        cx="0"
+        cy="0"
+        r="16"
+        fill="rgba(255, 43, 89, 0.2)"
+        stroke="#ff3366"
+        strokeWidth="2.8"
+        filter="url(#redGlow)"
+      />
+      <polygon
+        points="0,-11 11,0 0,11 -11,0"
+        fill="rgba(255, 62, 108, 0.25)"
+        stroke="#ff85a2"
+        strokeWidth="1.9"
+      />
+      <path d="M-5 -5 L5 5 M5 -5 L-5 5" stroke="#fff0f4" strokeWidth="2.4" strokeLinecap="round" />
+    </motion.g>
+  );
+}
+
+/** Pergamino de Radar overlay on hidden DANGER tile: reveals TRAP vs MONSTER without triggering! */
+function RadarDangerSignature({ subtype }: { subtype: 'TRAP' | 'MONSTER' }) {
+  const isTrap = subtype === 'TRAP';
+  return (
+    <motion.g
+      initial={{ scale: 0.5, opacity: 0 }}
+      animate={{ scale: 1, opacity: 1 }}
+      transition={{ type: 'spring', stiffness: 420, damping: 22 }}
+      pointerEvents="none"
+    >
+      <rect
+        x="4"
+        y="4"
+        width="52"
+        height="48"
+        rx="8"
+        fill={isTrap ? 'rgba(255, 190, 59, 0.14)' : 'rgba(255, 46, 91, 0.16)'}
+        stroke={isTrap ? '#fbbf24' : '#ff4778'}
+        strokeWidth="1.8"
+        strokeDasharray="4 3"
+      />
+      {isTrap ? (
+        <g transform="translate(30, 23)">
+          <polygon
+            points="0,-10 2.8,-3.5 9.5,-5.5 4.5,0 8.5,6 2.5,3.5 0,10 -2.5,3.5 -8.5,6 -4.5,0 -9.5,-5.5 -2.8,-3.5"
+            fill="#fbbf24"
+          />
+          <circle cx="0" cy="0" r="3" fill="#1e1b4b" />
+        </g>
+      ) : (
+        <g transform="translate(30, 23)">
+          {/* Horned monster radar silhouette */}
+          <path d="M-8 -4 L-11 -10 L-4 -7 M8 -4 L11 -10 L4 -7" stroke="#ff5c82" strokeWidth="2.2" strokeLinecap="round" fill="none" />
+          <circle cx="0" cy="1" r="8" fill="#ff4778" />
+          <circle cx="-3" cy="0" r="1.7" fill="#1e1b4b" />
+          <circle cx="3" cy="0" r="1.7" fill="#1e1b4b" />
+        </g>
+      )}
+      <text
+        x="30"
+        y="46"
+        textAnchor="middle"
+        fontFamily="'Plus Jakarta Sans', sans-serif"
+        fontWeight="800"
+        fontSize="7.8"
+        letterSpacing="0.04em"
+        fill={isTrap ? '#fde047' : '#ff99b3'}
+      >
+        {isTrap ? 'TRAMPA' : 'MONSTRUO'}
+      </text>
+    </motion.g>
+  );
+}
+
+/** Hover lockpick indicator on orthogonally adjacent hidden tiles. */
+function DisarmHoverCue({ hasLockpicks }: { hasLockpicks: boolean }) {
+  const color = hasLockpicks ? '#38e4ff' : '#ff4d6d';
+  return (
+    <g pointerEvents="none">
+      <rect
+        x="3"
+        y="3"
+        width="54"
+        height="50"
+        rx="9"
+        fill={hasLockpicks ? 'rgba(56, 228, 255, 0.14)' : 'rgba(255, 77, 109, 0.14)'}
+        stroke={color}
+        strokeWidth="2.2"
+        strokeDasharray="6 4"
+      />
+      <g transform="translate(30, 12)">
+        <rect x="-13" y="-8" width="26" height="15" rx="7.5" fill="#111535" stroke={color} strokeWidth="1.5" />
+        {hasLockpicks ? (
+          <g transform="translate(-5, -0.5)">
+            <circle cx="2" cy="0" r="2.4" fill="none" stroke="#fde047" strokeWidth="1.6" />
+            <path d="M4.4 0 L10 0 M8 0 L8 2.4 M10 0 L10 2" stroke="#fde047" strokeWidth="1.6" strokeLinecap="round" />
+          </g>
+        ) : (
+          <path d="M-3 -3 L3 3 M3 -3 L-3 3" stroke="#ff5c7c" strokeWidth="2" strokeLinecap="round" />
+        )}
+      </g>
+    </g>
+  );
+}
+
+/** Radiant Electric Blue EXIT Portal in top-down view. */
+function ExitPortal2D() {
+  return (
+    <g transform="translate(30, 29)" pointerEvents="none">
+      <circle cx="0" cy="0" r="22" fill="url(#exitPortalGrad)" filter="url(#blueGlow)" />
+      <motion.g
+        animate={{ rotate: 360 }}
+        transition={{ duration: 5.5, repeat: Infinity, ease: 'linear' }}
+      >
+        <path
+          d="M0 -16 C10 -16, 15 -7, 11 4 C8 12, -4 14, -10 7 C-14 1, -10 -10, -1 -10 C5 -10, 7 -3, 2 1"
+          fill="none"
+          stroke="#cffafe"
+          strokeWidth="2.8"
+          strokeLinecap="round"
+        />
+      </motion.g>
+      <circle cx="0" cy="0" r="4.5" fill="#ffffff" />
+    </g>
+  );
+}
+
+/** Revealed uncollected POWERUP icon (lockpicks, passive relic, or consumable). */
+function PowerupIcon2D({ payload }: { payload: PowerupPayload }) {
+  return (
+    <motion.g
+      animate={{ y: [0, -3, 0] }}
+      transition={{ duration: 1.9, repeat: Infinity, ease: 'easeInOut' }}
+      transform="translate(30, 28)"
+      filter="url(#goldGlow)"
+      pointerEvents="none"
+    >
+      <circle cx="0" cy="0" r="16" fill="rgba(250, 204, 21, 0.24)" stroke="#fde047" strokeWidth="1.8" />
+      {payload.kind === 'lockpicks' && (
+        <g transform="translate(-8, 0)">
+          <circle cx="4" cy="0" r="4" fill="#fbbf24" stroke="#713f12" strokeWidth="1.4" />
+          <path d="M8 0 L17 0 M13 0 L13 4 M16 0 L16 3" stroke="#fef08a" strokeWidth="2.4" strokeLinecap="round" />
+        </g>
+      )}
+      {payload.kind === 'passive' && payload.itemId === 'arcane_shield' && (
+        <path d="M0 -10 L9 -6 L8 3 C7 7, 3.5 9.5, 0 11 C-3.5 9.5, -7 7, -8 3 L-9 -6 Z" fill="#38bdf8" stroke="#e0f2fe" strokeWidth="1.8" />
+      )}
+      {payload.kind === 'passive' && payload.itemId === 'magic_pouch' && (
+        <g>
+          <rect x="-8" y="-4" width="16" height="13" rx="5" fill="#d97706" stroke="#fef08a" strokeWidth="1.8" />
+          <path d="M-5 -4 L-3 -9 L3 -9 L5 -4" fill="#f59e0b" stroke="#fef08a" strokeWidth="1.5" />
+        </g>
+      )}
+      {payload.kind === 'consumable' && payload.itemId === 'power_elixir' && (
+        <g>
+          <rect x="-3" y="-11" width="6" height="4" rx="1.5" fill="#fde047" />
+          <polygon
+            points="0,-7 9,5 6,11 -6,11 -9,5"
+            fill="#e11d48"
+            stroke="#fde047"
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+          <path d="M-3 5 L3 -1 M0 -1 L3 -1 L3 2" stroke="#fef08a" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+        </g>
+      )}
+      {payload.kind === 'consumable' && payload.itemId === 'clarity_elixir' && (
+        <g>
+          <rect x="-3" y="-11" width="6" height="4" rx="1.5" fill="#bae6fd" />
+          <circle cx="0" cy="2" r="8.5" fill="#0e7490" stroke="#67e8f9" strokeWidth="1.8" />
+          <path d="M-5.5 2 Q0 -2.8 5.5 2 Q0 6.8 -5.5 2 Z" fill="#0f172a" stroke="#67e8f9" strokeWidth="1.1" />
+          <circle cx="0" cy="2" r="1.8" fill="#38e4ff" />
+        </g>
+      )}
+      {payload.kind === 'consumable' && payload.itemId === 'health_potion' && (
+        <g>
+          <rect x="-3" y="-10" width="6" height="4" rx="1.5" fill="#e2e8f0" />
+          <circle cx="0" cy="2" r="8.5" fill="#ff3b6b" stroke="#ffd6e0" strokeWidth="1.8" />
+          <circle cx="-2.5" cy="0" r="2" fill="#ffffff" opacity="0.7" />
+        </g>
+      )}
+      {payload.kind === 'consumable' && payload.itemId === 'mana_potion' && (
+        <g>
+          <rect x="-3" y="-11" width="6" height="4" rx="1.5" fill="#e2e8f0" />
+          <polygon
+            points="0,-6 9,3 0,12 -9,3"
+            fill="#8b5cf6"
+            stroke="#67e8f9"
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+          <circle cx="-2" cy="1.5" r="1.8" fill="#e0f2fe" opacity="0.85" />
+        </g>
+      )}
+      {payload.kind === 'consumable' && payload.itemId === 'radar_scroll' && (
+        <g>
+          <rect x="-8" y="-9" width="16" height="18" rx="3" fill="#fef3c7" stroke="#f59e0b" strokeWidth="1.8" />
+          <circle cx="0" cy="0" r="4.5" fill="none" stroke="#0284c7" strokeWidth="1.8" />
+          <path d="M0 -6 L0 6 M-6 0 L6 0" stroke="#0284c7" strokeWidth="1.4" />
+        </g>
+      )}
+      {payload.kind === 'consumable' && payload.itemId === 'phoenix_scroll' && (
+        <g>
+          <rect x="-8" y="-9" width="16" height="18" rx="3.5" fill="#fff7ed" stroke="#f97316" strokeWidth="2" />
+          <path d="M0 -6 C4 -2, 6 2, 0 7 C-6 2, -4 -2, 0 -6 Z" fill="#ff3b6b" />
+          <path d="M0 -2 C2.2 0.5, 3 3, 0 5.5 C-3 3, -2.2 0.5, 0 -2 Z" fill="#fde047" />
+        </g>
+      )}
+    </motion.g>
+  );
+}
+
+/** Player-dropped consumable resting on a revealed tile (distinct cyan-white ring; not counted by yellow radar). */
+function DroppedItemIcon2D({ itemId }: { itemId: ConsumableItemId }) {
+  return (
+    <g transform="translate(30, 30)" pointerEvents="none">
+      <circle
+        cx="0"
+        cy="0"
+        r="14.5"
+        fill="rgba(15, 23, 56, 0.72)"
+        stroke="#67e8f9"
+        strokeWidth="1.6"
+        strokeDasharray="4 2"
+      />
+      <g transform="scale(0.84)">
+        {itemId === 'health_potion' && (
+          <g>
+            <rect x="-3" y="-10" width="6" height="4" rx="1.5" fill="#e2e8f0" />
+            <circle cx="0" cy="2" r="8.5" fill="#ff3b6b" stroke="#ffd6e0" strokeWidth="1.8" />
+          </g>
+        )}
+        {itemId === 'mana_potion' && (
+          <g>
+            <rect x="-3" y="-11" width="6" height="4" rx="1.5" fill="#e2e8f0" />
+            <polygon points="0,-6 9,3 0,12 -9,3" fill="#8b5cf6" stroke="#67e8f9" strokeWidth="1.8" />
+          </g>
+        )}
+        {itemId === 'radar_scroll' && (
+          <g>
+            <rect x="-8" y="-9" width="16" height="18" rx="3" fill="#fef3c7" stroke="#f59e0b" strokeWidth="1.8" />
+            <circle cx="0" cy="0" r="4.5" fill="none" stroke="#0284c7" strokeWidth="1.8" />
+          </g>
+        )}
+        {itemId === 'power_elixir' && (
+          <g>
+            <rect x="-3" y="-11" width="6" height="4" rx="1.5" fill="#fde047" />
+            <polygon points="0,-7 9,5 6,11 -6,11 -9,5" fill="#e11d48" stroke="#fde047" strokeWidth="1.8" />
+          </g>
+        )}
+        {itemId === 'clarity_elixir' && (
+          <g>
+            <rect x="-3" y="-11" width="6" height="4" rx="1.5" fill="#bae6fd" />
+            <circle cx="0" cy="2" r="8.5" fill="#0e7490" stroke="#67e8f9" strokeWidth="1.8" />
+            <circle cx="0" cy="2" r="2.2" fill="#38e4ff" />
+          </g>
+        )}
+        {itemId === 'phoenix_scroll' && (
+          <g>
+            <rect x="-8" y="-9" width="16" height="18" rx="3.5" fill="#fff7ed" stroke="#f97316" strokeWidth="2" />
+            <path d="M0 -6 C4 -2, 6 2, 0 7 C-6 2, -4 -2, 0 -6 Z" fill="#ff3b6b" />
+            <path d="M0 -2 C2.2 0.5, 3 3, 0 5.5 C-3 3, -2.2 0.5, 0 -2 Z" fill="#fde047" />
+          </g>
+        )}
+      </g>
+    </g>
+  );
+}
+
+export function DungeonTile2D({
+  tile,
+  heroPower,
+  isHeroHere,
+  isInHero3x3,
+  isDisarmable,
+  isCrushingTarget,
+  isStunTarget,
+  isTeleportTarget,
+  isClairvoyanceTarget,
+  isClericHealTarget,
+  armedAction,
+  hasLockpicks,
+  hasMana,
+  isHovered,
+  isSealedBlocked,
+  onHoverStart,
+  onHoverEnd,
+  onLeftClick,
+  onRightClick,
+}: DungeonTile2DProps) {
+  const x = tile.col * TILE_PITCH;
+  const y = tile.row * TILE_PITCH;
+  const isHidden = tile.visibility === 'hidden';
+  const isCheckerEven = (tile.row + tile.col) % 2 === 0;
+
+  const isRevealedExit = !isHidden && tile.category === 'EXIT';
+  const isRevealedPowerup =
+    !isHidden && tile.category === 'POWERUP' && !tile.collected && tile.powerup !== undefined;
+  const isRevealedMonster = !isHidden && isTileLivingMonster(tile) && tile.monster !== undefined;
+  const isShadowMonster = isRevealedMonster && tile.monster?.revealLevel === 'shadow';
+  const isPostMortemTrap =
+    !isHidden &&
+    tile.category === 'DANGER' &&
+    tile.dangerSubtype === 'TRAP' &&
+    !tile.disarmed &&
+    !tile.destroyed;
+
+  const showRadarSignature =
+    isHidden &&
+    tile.radarScanned &&
+    tile.category === 'DANGER' &&
+    tile.dangerSubtype !== undefined &&
+    !tile.disarmed &&
+    !tile.destroyed &&
+    !(tile.monster?.defeated);
+
+  // Rich beveled stone palette inspired by the Kurzgesagt reference image
+  let faceFill = isCheckerEven ? '#d5cbb6' : '#adc3c9';
+  let lipFill = isCheckerEven ? '#8c806a' : '#637d86';
+  let strokeColor = isCheckerEven ? '#e7dfcd' : '#c6dce2';
+
+  if (isHidden) {
+    faceFill = isHovered
+      ? isDisarmable
+        ? '#3e4d88'
+        : '#333d6e'
+      : isInHero3x3
+        ? '#343f74'
+        : '#293059';
+    lipFill = '#141835';
+    strokeColor = isInHero3x3 ? '#5eeeff' : '#4a558c';
+  } else if (isPostMortemTrap) {
+    faceFill = '#6b1a3b';
+    lipFill = '#3b0b20';
+    strokeColor = '#ff4d79';
+  } else if (isRevealedExit) {
+    faceFill = '#15476b';
+    lipFill = '#0b2840';
+    strokeColor = '#38e4ff';
+  } else if (isHeroHere) {
+    strokeColor = '#38e4ff';
+  } else if (isInHero3x3) {
+    strokeColor = '#7ae7ff';
+  }
+
+  const signalColor = tile.signals.color;
+  const showSignalNumber =
+    !isHidden &&
+    tile.signals.total > 0 &&
+    signalColor !== 'none' &&
+    !isRevealedExit &&
+    !isRevealedPowerup &&
+    !isRevealedMonster &&
+    !isPostMortemTrap;
+
+  const signalStyle = signalColor !== 'none' ? SIGNAL_PALETTE[signalColor] : null;
+
+  const handleContextMenu = (event: MouseEvent<SVGGElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    onRightClick();
+  };
+
+  const handleClick = (event: MouseEvent<SVGGElement>) => {
+    event.preventDefault();
+    onLeftClick();
+  };
+
+  const isShadowHandsTarget = isHidden && isDisarmable && armedAction === 'shadow_hands';
+  const isRuneSealTarget =
+    armedAction === 'rune_seal' && isInHero3x3 && (isHidden || isShadowMonster);
+
+  return (
+    <g
+      transform={`translate(${x}, ${y})`}
+      onMouseEnter={onHoverStart}
+      onMouseLeave={onHoverEnd}
+      onClick={handleClick}
+      onContextMenu={handleContextMenu}
+      style={{
+        cursor:
+          isTeleportTarget || isClairvoyanceTarget || isClericHealTarget || isRuneSealTarget
+            ? 'pointer'
+            : isCrushingTarget || isStunTarget
+              ? 'crosshair'
+              : isHidden
+                ? isDisarmable
+                  ? 'pointer'
+                  : 'default'
+                : isShadowMonster && isInHero3x3
+                  ? 'context-menu'
+                  : 'default',
+      }}
+    >
+      <motion.g
+        initial={false}
+        animate={{ y: isHidden && isHovered ? -2.5 : 0 }}
+        transition={{ type: 'spring', stiffness: 450, damping: 28 }}
+      >
+        {/* 3D Bottom Thickness Lip */}
+        <rect
+          x="0"
+          y="4"
+          width={TILE_SIZE}
+          height={TILE_SIZE - 1}
+          rx="11"
+          fill={lipFill}
+          stroke="#0c0f24"
+          strokeWidth="1.2"
+        />
+
+        {/* Top Beveled Stone Face */}
+        <rect
+          x="0"
+          y="0"
+          width={TILE_SIZE}
+          height={TILE_SIZE - 5}
+          rx="10"
+          fill={faceFill}
+          stroke={strokeColor}
+          strokeWidth={isInHero3x3 ? 1.9 : 1.25}
+        />
+
+        {/* Subtle 3x3 radar/interaction zone aura on all 8 surrounding tiles */}
+        {isInHero3x3 && !armedAction && (
+          <rect
+            x="2"
+            y="2"
+            width={TILE_SIZE - 4}
+            height={TILE_SIZE - 9}
+            rx="8"
+            fill={isHidden ? 'rgba(56, 228, 255, 0.07)' : 'rgba(56, 228, 255, 0.09)'}
+            stroke="rgba(103, 232, 249, 0.42)"
+            strokeWidth="1"
+            pointerEvents="none"
+          />
+        )}
+
+        {/* Subtle Inner Chamfer Rim */}
+        <rect
+          x="3"
+          y="3"
+          width={TILE_SIZE - 6}
+          height={TILE_SIZE - 11}
+          rx="7"
+          fill="none"
+          stroke={isHidden ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.28)'}
+          strokeWidth="1"
+          pointerEvents="none"
+        />
+
+        {/* Revealed floor stone hairline cracks */}
+        {!isHidden && !isRevealedExit && <StoneCracks variant={tile.crackVariant} />}
+
+        {/* Hidden fog etched rune */}
+        {isHidden && !tile.sealed && !showRadarSignature && (
+          <StoneFogRune variant={tile.runeVariant} highlighted={isDisarmable && isHovered} />
+        )}
+
+        {/* Radar-scanned / Sello-revealed hidden danger type signature */}
+        {showRadarSignature && tile.dangerSubtype && (
+          <RadarDangerSignature subtype={tile.dangerSubtype} />
+        )}
+
+        {/* Sello Rúnico (right-click): compact corner lock badge when trap is already revealed, full center seal otherwise */}
+        {isHidden && tile.sealed && !showRadarSignature && (
+          <RuneSeal2D pulse={isSealedBlocked} />
+        )}
+        {isHidden && tile.sealed && showRadarSignature && (
+          <motion.g
+            initial={{ scale: 0.4, opacity: 0 }}
+            animate={
+              isSealedBlocked
+                ? { scale: [1, 1.3, 0.95, 1], opacity: 1 }
+                : { scale: 1, opacity: 1 }
+            }
+            transform="translate(47, 11)"
+            pointerEvents="none"
+          >
+            <circle cx="0" cy="0" r="8" fill="#580a22" stroke="#ff3366" strokeWidth="1.8" />
+            <path
+              d="M-3 -3 L3 3 M3 -3 L-3 3"
+              stroke="#fff0f4"
+              strokeWidth="2"
+              strokeLinecap="round"
+            />
+          </motion.g>
+        )}
+
+        {/* Armed Runa de Exploración target highlight in 3x3 */}
+        {isRuneSealTarget && (
+          <rect
+            x="2.5"
+            y="2.5"
+            width="55"
+            height="51"
+            rx="9"
+            fill={isHovered ? 'rgba(168, 85, 247, 0.34)' : 'rgba(168, 85, 247, 0.16)'}
+            stroke={isHovered ? '#e9d5ff' : '#c084fc'}
+            strokeWidth={isHovered ? '2.5' : '1.9'}
+            strokeDasharray={isHovered ? undefined : '5 3'}
+            pointerEvents="none"
+          />
+        )}
+
+        {/* Hover reticle for adjacent Disable Device or armed Shadow Hands */}
+        {isShadowHandsTarget && (
+          <rect
+            x="3"
+            y="3"
+            width="54"
+            height="50"
+            rx="9"
+            fill="rgba(168, 85, 247, 0.22)"
+            stroke="#c084fc"
+            strokeWidth="2.4"
+            strokeDasharray="6 3"
+            pointerEvents="none"
+          />
+        )}
+        {isHidden &&
+          isDisarmable &&
+          isHovered &&
+          !isShadowHandsTarget &&
+          !isRuneSealTarget &&
+          !isTeleportTarget &&
+          !isClairvoyanceTarget &&
+          !isClericHealTarget && <DisarmHoverCue hasLockpicks={hasLockpicks} />}
+
+        {/* Mage Lv 3 Clarividencia 7x7 target highlight */}
+        {isClairvoyanceTarget && (
+          <g pointerEvents="none">
+            <rect
+              x="2.5"
+              y="2.5"
+              width="55"
+              height="51"
+              rx="9"
+              fill={isHovered ? 'rgba(56, 228, 255, 0.3)' : 'rgba(129, 140, 248, 0.14)'}
+              stroke={isHovered ? '#ffffff' : '#818cf8'}
+              strokeWidth={isHovered ? '2.5' : '1.8'}
+              strokeDasharray={isHovered ? undefined : '5 3'}
+            />
+            {isHovered && (
+              <g transform="translate(30, 28)">
+                <path
+                  d="M-13 0 Q0 -10 13 0 Q0 10 -13 0 Z"
+                  fill="rgba(17, 20, 54, 0.85)"
+                  stroke="#67e8f9"
+                  strokeWidth="2"
+                />
+                <circle cx="0" cy="0" r="3.6" fill="#38e4ff" />
+              </g>
+            )}
+          </g>
+        )}
+
+        {/* Cleric Lv 3 Heal 3x3 highlight (including self) */}
+        {isClericHealTarget && (
+          <g pointerEvents="none">
+            <rect
+              x="2.5"
+              y="2.5"
+              width="55"
+              height="51"
+              rx="9"
+              fill={
+                isHeroHere
+                  ? isHovered
+                    ? 'rgba(44, 234, 163, 0.36)'
+                    : 'rgba(44, 234, 163, 0.22)'
+                  : 'rgba(44, 234, 163, 0.1)'
+              }
+              stroke={isHeroHere ? '#2ceaa3' : 'rgba(44, 234, 163, 0.5)'}
+              strokeWidth={isHeroHere ? '2.6' : '1.6'}
+              strokeDasharray={isHeroHere ? undefined : '5 3'}
+            />
+          </g>
+        )}
+
+        {/* Mage 5x5 Teleport valid destination highlight */}
+        {isTeleportTarget && (
+          <g pointerEvents="none">
+            <rect
+              x="2.5"
+              y="2.5"
+              width="55"
+              height="51"
+              rx="9"
+              fill={isHovered ? 'rgba(139, 92, 246, 0.34)' : 'rgba(56, 228, 255, 0.16)'}
+              stroke={isHovered ? '#e9d5ff' : '#38e4ff'}
+              strokeWidth={isHovered ? '2.6' : '2'}
+              strokeDasharray={isHovered ? undefined : '6 3'}
+            />
+            {isHovered && (
+              <g transform="translate(30, 28)">
+                <polygon
+                  points="0,-12 12,0 0,12 -12,0"
+                  fill="rgba(168, 85, 247, 0.35)"
+                  stroke="#ffffff"
+                  strokeWidth="1.8"
+                />
+                <circle cx="0" cy="0" r="3" fill="#67e8f9" />
+              </g>
+            )}
+          </g>
+        )}
+
+        {/* Disarmed / Destroyed trap subtle floor markings */}
+        {!isHidden && tile.disarmed && !showSignalNumber && (
+          <g transform="translate(30, 28)" opacity="0.65" pointerEvents="none">
+            <circle cx="0" cy="0" r="10" fill="none" stroke="#0d9488" strokeWidth="2.2" strokeDasharray="4 3" />
+            <path d="M-4 0.5 L-1 3.8 L5 -3.2" fill="none" stroke="#0f766e" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+          </g>
+        )}
+
+        {!isHidden && tile.destroyed && !showSignalNumber && (
+          <g transform="translate(30, 28)" opacity="0.7" pointerEvents="none">
+            <polygon
+              points="0,-11 3.5,-4 11,-6 5,0 10,7 2.5,4 0,11 -2.5,4 -10,7 -5,0 -11,-6 -3.5,-4"
+              fill="#4c1125"
+              stroke="#9f1239"
+              strokeWidth="1.2"
+            />
+            <circle cx="0" cy="0" r="3.5" fill="#1f0711" />
+          </g>
+        )}
+
+        {/* Color-Mixed Radar Signal Number */}
+        {showSignalNumber && signalStyle && (
+          <motion.g
+            key={`sig-${tile.id}-${tile.signals.total}-${signalColor}`}
+            initial={{ scale: 0.45, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={{ type: 'spring', stiffness: 520, damping: 24 }}
+            pointerEvents="none"
+          >
+            {signalColor === 'white' && (
+              <circle
+                cx={isHeroHere ? 47 : 30}
+                cy={isHeroHere ? 14 : 28}
+                r={isHeroHere ? 9 : 14}
+                fill="rgba(22, 24, 68, 0.72)"
+                filter="url(#whiteGlow)"
+              />
+            )}
+            <text
+              x={isHeroHere ? 47 : 30}
+              y={isHeroHere ? 19 : 36}
+              textAnchor="middle"
+              fontFamily="'Fredoka', 'Plus Jakarta Sans', sans-serif"
+              fontWeight="700"
+              fontSize={isHeroHere ? '15' : '26'}
+              fill={signalStyle.fill}
+              stroke={signalStyle.stroke}
+              strokeWidth={isHeroHere ? '3' : '4.5'}
+              paintOrder="stroke fill"
+            >
+              {tile.signals.total}
+            </text>
+          </motion.g>
+        )}
+
+        {/* Revealed Living Monster (Shadow '?' or Full Sprite + POWER & Trait badges) */}
+        {isRevealedMonster && tile.monster && (
+          <MonsterSprite
+            monster={tile.monster}
+            heroPower={heroPower}
+            isHovered={isHovered}
+            hasMana={hasMana}
+            isCrushingTarget={isCrushingTarget}
+            isStunTarget={isStunTarget}
+          />
+        )}
+
+        {/* Post-mortem active trap on permadeath */}
+        {isPostMortemTrap && (
+          <g transform="translate(30, 28)" pointerEvents="none">
+            <polygon
+              points="0,-13 3.5,-4.5 12,-7 5.5,0 11,7.5 3,4.5 0,12 -3,4.5 -11,7.5 -5.5,0 -12,-7 -3.5,-4.5"
+              fill="#ff2e5b"
+              stroke="#4a0717"
+              strokeWidth="1.2"
+            />
+            <circle cx="0" cy="0" r="4" fill="#ffbe3b" />
+          </g>
+        )}
+
+        {/* Revealed Uncollected POWERUP */}
+        {isRevealedPowerup && tile.powerup && <PowerupIcon2D payload={tile.powerup} />}
+
+        {/* Player-Dropped Consumable Item on Floor (Hito 6B) */}
+        {!isHidden && tile.droppedItem && <DroppedItemIcon2D itemId={tile.droppedItem} />}
+
+        {/* Revealed EXIT Portal */}
+        {isRevealedExit && <ExitPortal2D />}
+      </motion.g>
+    </g>
+  );
+}

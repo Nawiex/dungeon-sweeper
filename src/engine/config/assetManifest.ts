@@ -1,0 +1,93 @@
+import type { JobId, MonsterVisualId } from '../types';
+
+export type SoundEffectId =
+  | 'disarm_success'
+  | 'disarm_fail'
+  | 'combat_win'
+  | 'combat_lose'
+  | 'power_cast'
+  | 'floor_complete';
+
+export type MusicTrackId = 'bgm_exploration';
+
+export type AudioAssetId = SoundEffectId | MusicTrackId;
+
+/**
+ * Clean inline SVG data-URI fallback used if any replaceable file in /public/assets/ is missing.
+ */
+export const FALLBACK_SPRITE_DATA_URI =
+  'data:image/svg+xml;utf8,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60">' +
+      '<rect x="6" y="6" width="48" height="48" rx="14" fill="#1e2248" stroke="#67e8f9" stroke-width="3"/>' +
+      '<polygon points="30,15 44,30 30,45 16,30" fill="#38e4ff" opacity="0.85"/>' +
+      '<circle cx="30" cy="30" r="5" fill="#ffffff"/>' +
+      '</svg>',
+  );
+
+/**
+ * Replaceable hero sprite paths (rendered on the 2D top-down dungeon board).
+ * Swap any SVG inside /public/assets/sprites/heroes/ without touching code.
+ */
+export const HERO_SPRITE_MANIFEST: Record<JobId, string> = {
+  WARRIOR: '/assets/sprites/heroes/warrior.svg',
+  ROGUE: '/assets/sprites/heroes/rogue.svg',
+  MAGE: '/assets/sprites/heroes/mage.svg',
+  CLERIC: '/assets/sprites/heroes/cleric.svg',
+};
+
+/**
+ * Replaceable hero HUD portrait paths (rendered in the top-left Hero HUD).
+ */
+export const HERO_PORTRAIT_MANIFEST: Record<JobId, string> = {
+  WARRIOR: '/assets/sprites/heroes/warrior_portrait.svg',
+  ROGUE: '/assets/sprites/heroes/rogue_portrait.svg',
+  MAGE: '/assets/sprites/heroes/mage_portrait.svg',
+  CLERIC: '/assets/sprites/heroes/cleric_portrait.svg',
+};
+
+/**
+ * Replaceable monster sprite paths spanning Tiers 1 through 5.
+ * Swap any SVG inside /public/assets/sprites/monsters/ without touching code.
+ */
+export const MONSTER_SPRITE_MANIFEST: Record<MonsterVisualId, string> = {
+  slime: '/assets/sprites/monsters/slime.svg',
+  bat: '/assets/sprites/monsters/bat.svg',
+  goblin: '/assets/sprites/monsters/goblin.svg',
+  skeleton: '/assets/sprites/monsters/skeleton.svg',
+  mimic: '/assets/sprites/monsters/mimic.svg',
+  golem: '/assets/sprites/monsters/golem.svg',
+  wraith: '/assets/sprites/monsters/wraith.svg',
+  dragon: '/assets/sprites/monsters/dragon.svg',
+  lich: '/assets/sprites/monsters/lich.svg',
+  titan: '/assets/sprites/monsters/titan.svg',
+};
+
+/**
+ * Replaceable audio asset paths (.wav files inside /public/assets/audio/).
+ */
+export const AUDIO_MANIFEST: Record<AudioAssetId, string> = {
+  bgm_exploration: '/assets/audio/music/bgm_exploration.wav',
+  disarm_success: '/assets/audio/sfx/disarm_success.wav',
+  disarm_fail: '/assets/audio/sfx/disarm_fail.wav',
+  combat_win: '/assets/audio/sfx/combat_win.wav',
+  combat_lose: '/assets/audio/sfx/combat_lose.wav',
+  power_cast: '/assets/audio/sfx/power_cast.wav',
+  floor_complete: '/assets/audio/sfx/floor_complete.wav',
+};
+
+export function getHeroSpritePath(jobId: JobId): string {
+  return HERO_SPRITE_MANIFEST[jobId] ?? FALLBACK_SPRITE_DATA_URI;
+}
+
+export function getHeroPortraitPath(jobId: JobId): string {
+  return HERO_PORTRAIT_MANIFEST[jobId] ?? FALLBACK_SPRITE_DATA_URI;
+}
+
+export function getMonsterSpritePath(visualId: MonsterVisualId): string {
+  return MONSTER_SPRITE_MANIFEST[visualId] ?? FALLBACK_SPRITE_DATA_URI;
+}
+
+export function getAudioPath(soundId: AudioAssetId): string {
+  return AUDIO_MANIFEST[soundId];
+}

@@ -1,0 +1,376 @@
+import { AnimatePresence } from 'framer-motion';
+import { ActionDock } from './components/ActionDock';
+import { BackgroundScene } from './components/BackgroundScene';
+import { DungeonBoard2D } from './components/DungeonBoard2D';
+import { HeroCreationModal } from './components/HeroCreationModal';
+import { HeroHudOverlay } from './components/HeroHudOverlay';
+import { Hud } from './components/Hud';
+import { InventoryBar } from './components/InventoryBar';
+import { MainMenu } from './components/MainMenu';
+import { MultiplayerScreens } from './components/MultiplayerScreens';
+import { PartyPanelOverlay } from './components/PartyPanelOverlay';
+import { PhoenixTargetModal } from './components/PhoenixTargetModal';
+import { RunLogPanel, TopRightControls } from './components/RunLogPanel';
+import { TutorialModal } from './components/TutorialModal';
+import { useCoopGameBridge } from './hooks/useCoopGameBridge';
+import { useDungeonGame } from './hooks/useDungeonGame';
+import { useMultiplayerLobby } from './hooks/useMultiplayerLobby';
+import type { UseMultiplayerLobbyResult } from './hooks/useMultiplayerLobby';
+
+interface CoopDungeonSessionProps {
+  mp: UseMultiplayerLobbyResult;
+  isTutorialOpen: boolean;
+  isLogDrawerOpen: boolean;
+  onToggleLog: () => void;
+  onCloseLog: () => void;
+  onOpenTutorial: () => void;
+}
+
+function CoopDungeonSession({
+  mp,
+  isTutorialOpen,
+  isLogDrawerOpen,
+  onToggleLog,
+  onCloseLog,
+  onOpenTutorial,
+}: CoopDungeonSessionProps) {
+  const coop = useCoopGameBridge({
+    mp,
+    isTutorialOpen,
+    isLogDrawerOpen,
+    closeLogDrawer: onCloseLog,
+  });
+
+  const state = mp.gameState;
+  if (!state) return null;
+
+  const actionsDisabled =
+    isTutorialOpen ||
+    coop.isCombatAnimating ||
+    state.status !== 'playing' ||
+    state.hero.isGhost ||
+    state.hero.atExitPortal;
+
+  return (
+    <main className="fullscreen-dungeon-root">
+      <DungeonBoard2D
+        state={state}
+        isMultiplayer
+        isHost={mp.isHost}
+        visualHeroPosition={coop.visualHeroPosition}
+        armedAction={coop.armedAction}
+        hero3x3TileIds={coop.hero3x3TileIds}
+        disarmableTileIds={coop.disarmableTileIds}
+        crushingTargetIds={coop.crushingTargetIds}
+        stunTargetIds={coop.stunTargetIds}
+        teleportTargetIds={coop.teleportTargetIds}
+        clairvoyanceTargetIds={coop.clairvoyanceTargetIds}
+        clericHealTargetIds={coop.clericHealTargetIds}
+        walkPulse={coop.walkPulse}
+        walkDustFx={coop.walkDustFx}
+        damagePulse={coop.damagePulse}
+        clashShakePulse={coop.clashShakePulse}
+        shieldBreakPulse={coop.shieldBreakPulse}
+        powerCastPulse={coop.powerCastPulse}
+        phoenixPulse={coop.phoenixPulse}
+        combatSequence={coop.combatSequence}
+        stunExpelFx={coop.stunExpelFx}
+        disarmFx={coop.disarmFx}
+        areaPulse={coop.areaPulse}
+        teleportPulse={coop.teleportPulse}
+        sealedBlockedTileId={coop.sealedBlockedTileId}
+        feedbacks={coop.feedbacks}
+        isLevelUpModalOpen={coop.isLevelUpModalOpen}
+        isDeathMinimized={coop.isDeathMinimized}
+        onTileLeftClick={coop.handleTileLeftClick}
+        onTileRightClick={coop.handleTileRightClick}
+        onChooseLevelUp={coop.handleChooseLevelUp}
+        onCloseLevelUp={coop.closeLevelUpModal}
+        onChooseStartingSupply={() => undefined}
+        onChooseCampfire={coop.handleChooseCampfire}
+        onMinimizeDeath={coop.minimizeDeathOverlay}
+        onRestoreDeath={coop.restoreDeathOverlay}
+        onRestartRun={mp.isHost ? mp.returnToLobby : mp.leaveRoom}
+      />
+
+      <div className="hud-overlay-layer">
+        <div className="top-left-hud-stack">
+          <HeroHudOverlay
+            hero={state.hero}
+            manaPulse={coop.manaPulse}
+            onOpenLevelUp={coop.openLevelUpModal}
+          />
+          <PartyPanelOverlay
+            party={state.party}
+            localHeroId={state.hero.id}
+            roomPlayers={mp.currentRoom?.players}
+          />
+        </div>
+
+        <Hud floor={state.floor} />
+
+        <TopRightControls
+          logCount={state.logs.length}
+          isLogOpen={isLogDrawerOpen}
+          isMultiplayer
+          onToggleLog={onToggleLog}
+          onOpenTutorial={onOpenTutorial}
+          onRestart={mp.abandonMatch}
+        />
+
+        <RunLogPanel isOpen={isLogDrawerOpen} logs={state.logs} onClose={onCloseLog} />
+
+        <div className="bottom-center-overlay">
+          <InventoryBar
+            hero={state.hero}
+            disabled={actionsDisabled}
+            onUseSlot={coop.handleUseInventorySlot}
+            onDropSlot={coop.handleDropInventorySlot}
+          />
+          <div className="controls-mini-strip">
+            <span><kbd>WASD</kbd> Mover</span>
+            <span><kbd>Izq</kbd> Ganzúa 3×3</span>
+            <span><kbd>Der</kbd> Runa 3×3</span>
+            <span><kbd>Der Ítem</kbd> Soltar</span>
+            <span><kbd>1–{state.hero.inventorySlots}</kbd> Usar</span>
+          </div>
+        </div>
+
+        <ActionDock
+          hero={state.hero}
+          armedAction={coop.armedAction}
+          disabled={actionsDisabled}
+          lockpickPulse={coop.lockpickPulse}
+          onToggleRuneSeal={coop.handleToggleRuneSeal}
+          onTriggerAbility={coop.handleTriggerAbility}
+        />
+      </div>
+
+      <AnimatePresence>
+        {coop.phoenixPickerSlot !== null && coop.fallenAllies.length > 0 && (
+          <PhoenixTargetModal
+            fallenAllies={coop.fallenAllies}
+            onReviveAlly={coop.confirmPhoenixRevive}
+            onCancel={coop.cancelPhoenixRevive}
+          />
+        )}
+      </AnimatePresence>
+    </main>
+  );
+}
+
+export function App() {
+  const {
+    state,
+    visualHeroPosition,
+    screen,
+    isTutorialOpen,
+    isLogDrawerOpen,
+    isLevelUpModalOpen,
+    isDeathMinimized,
+    isCombatAnimating,
+    lastHeroName,
+    lastJob,
+    armedAction,
+    hero3x3TileIds,
+    disarmableTileIds,
+    crushingTargetIds,
+    stunTargetIds,
+    teleportTargetIds,
+    clairvoyanceTargetIds,
+    clericHealTargetIds,
+    walkPulse,
+    walkDustFx,
+    damagePulse,
+    clashShakePulse,
+    shieldBreakPulse,
+    powerCastPulse,
+    phoenixPulse,
+    combatSequence,
+    stunExpelFx,
+    disarmFx,
+    areaPulse,
+    teleportPulse,
+    lockpickPulse,
+    manaPulse,
+    sealedBlockedTileId,
+    feedbacks,
+    openSetupFromMenu,
+    returnToMenu,
+    openTutorial,
+    closeTutorial,
+    toggleLogDrawer,
+    closeLogDrawer,
+    openLevelUpModal,
+    closeLevelUpModal,
+    minimizeDeathOverlay,
+    restoreDeathOverlay,
+    startExpedition,
+    openNewRunModal,
+    handleTileLeftClick,
+    handleTileRightClick,
+    handleToggleRuneSeal,
+    handleTriggerAbility,
+    handleUseInventorySlot,
+    handleDropInventorySlot,
+    handleChooseLevelUp,
+    handleChooseStartingSupply,
+    handleChooseCampfire,
+  } = useDungeonGame();
+
+  const mp = useMultiplayerLobby();
+  const isMultiplayerOpen = mp.view !== 'closed';
+  const isCoopInGame = mp.view === 'in_game' && mp.gameState !== null;
+
+  const actionsDisabled =
+    isMultiplayerOpen ||
+    screen !== 'playing' ||
+    isTutorialOpen ||
+    isCombatAnimating ||
+    state.status !== 'playing';
+
+  return (
+    <div className="app-shell is-fullscreen-shell">
+      <BackgroundScene />
+
+      {/* Cooperative Multiplayer Real-Time Dungeon Stage (Hito 6B) */}
+      {isCoopInGame && (
+        <CoopDungeonSession
+          mp={mp}
+          isTutorialOpen={isTutorialOpen}
+          isLogDrawerOpen={isLogDrawerOpen}
+          onToggleLog={toggleLogDrawer}
+          onCloseLog={closeLogDrawer}
+          onOpenTutorial={openTutorial}
+        />
+      )}
+
+      {/* Single Player Full-Viewport Interactive Dungeon Stage (100% intact) */}
+      {!isMultiplayerOpen && screen !== 'menu' && (
+        <main className="fullscreen-dungeon-root">
+          <DungeonBoard2D
+            state={state}
+            visualHeroPosition={visualHeroPosition}
+            armedAction={armedAction}
+            hero3x3TileIds={hero3x3TileIds}
+            disarmableTileIds={disarmableTileIds}
+            crushingTargetIds={crushingTargetIds}
+            stunTargetIds={stunTargetIds}
+            teleportTargetIds={teleportTargetIds}
+            clairvoyanceTargetIds={clairvoyanceTargetIds}
+            clericHealTargetIds={clericHealTargetIds}
+            walkPulse={walkPulse}
+            walkDustFx={walkDustFx}
+            damagePulse={damagePulse}
+            clashShakePulse={clashShakePulse}
+            shieldBreakPulse={shieldBreakPulse}
+            powerCastPulse={powerCastPulse}
+            phoenixPulse={phoenixPulse}
+            combatSequence={combatSequence}
+            stunExpelFx={stunExpelFx}
+            disarmFx={disarmFx}
+            areaPulse={areaPulse}
+            teleportPulse={teleportPulse}
+            sealedBlockedTileId={sealedBlockedTileId}
+            feedbacks={feedbacks}
+            isLevelUpModalOpen={isLevelUpModalOpen}
+            isDeathMinimized={isDeathMinimized}
+            onTileLeftClick={handleTileLeftClick}
+            onTileRightClick={handleTileRightClick}
+            onChooseLevelUp={handleChooseLevelUp}
+            onCloseLevelUp={closeLevelUpModal}
+            onChooseStartingSupply={handleChooseStartingSupply}
+            onChooseCampfire={handleChooseCampfire}
+            onMinimizeDeath={minimizeDeathOverlay}
+            onRestoreDeath={restoreDeathOverlay}
+            onRestartRun={openNewRunModal}
+          />
+
+          {/* Floating Clean Semi-Transparent HUD Overlays */}
+          {screen === 'playing' && (
+            <div className="hud-overlay-layer">
+              <HeroHudOverlay
+                hero={state.hero}
+                manaPulse={manaPulse}
+                onOpenLevelUp={openLevelUpModal}
+              />
+              <Hud floor={state.floor} />
+              <TopRightControls
+                logCount={state.logs.length}
+                isLogOpen={isLogDrawerOpen}
+                onToggleLog={toggleLogDrawer}
+                onOpenTutorial={openTutorial}
+                onRestart={openNewRunModal}
+              />
+              <RunLogPanel
+                isOpen={isLogDrawerOpen}
+                logs={state.logs}
+                onClose={closeLogDrawer}
+              />
+              <div className="bottom-center-overlay">
+                <InventoryBar
+                  hero={state.hero}
+                  disabled={actionsDisabled}
+                  onUseSlot={handleUseInventorySlot}
+                  onDropSlot={handleDropInventorySlot}
+                />
+                <div className="controls-mini-strip">
+                  <span><kbd>WASD</kbd> Mover</span>
+                  <span><kbd>Izq</kbd> Ganzúa 3×3</span>
+                  <span><kbd>Der</kbd> Runa 3×3</span>
+                  <span><kbd>Der Ítem</kbd> Soltar</span>
+                  <span><kbd>1–{state.hero.inventorySlots}</kbd> Usar</span>
+                </div>
+              </div>
+              <ActionDock
+                hero={state.hero}
+                armedAction={armedAction}
+                disabled={actionsDisabled}
+                lockpickPulse={lockpickPulse}
+                onToggleRuneSeal={handleToggleRuneSeal}
+                onTriggerAbility={handleTriggerAbility}
+              />
+            </div>
+          )}
+        </main>
+      )}
+
+      {/* Main Menu Screen (3 options: Single Player, Multiplayer LAN, Tutorial + Reconnect CTA if active seat) */}
+      <AnimatePresence>
+        {!isMultiplayerOpen && screen === 'menu' && (
+          <MainMenu
+            onSinglePlayer={openSetupFromMenu}
+            onMultiplayer={mp.openMultiplayerMenu}
+            onOpenTutorial={openTutorial}
+            reconnectableRoom={mp.reconnectableRoom}
+            onReconnectRoom={mp.reconnectToRoom}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* Single Player Hero Name & 4-Job Selection Modal */}
+      <AnimatePresence>
+        {!isMultiplayerOpen && screen === 'setup' && (
+          <HeroCreationModal
+            initialName={lastHeroName}
+            initialJob={lastJob}
+            onStart={startExpedition}
+            onBack={returnToMenu}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* Multiplayer LAN Menu / Create / Join / Lobby / Starting Items */}
+      <AnimatePresence>
+        {isMultiplayerOpen && <MultiplayerScreens mp={mp} />}
+      </AnimatePresence>
+
+      {/* Visual Illustrated Tutorial Modal */}
+      <AnimatePresence>
+        {isTutorialOpen && <TutorialModal onClose={closeTutorial} />}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+export default App;

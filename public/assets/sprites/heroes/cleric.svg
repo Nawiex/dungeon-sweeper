@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <!-- Kurzgesagt Cleric Board Sprite -->
+  <ellipse cx="32" cy="8.5" rx="12" ry="3.2" stroke="#fde047" stroke-width="2.4"/>
+  <!-- Vestments -->
+  <path d="M19 35 L13 55 L51 55 L45 35 Z" fill="#f8fafc" stroke="#f59e0b" stroke-width="1.8" stroke-linejoin="round"/>
+  <path d="M28 36 L26 55 L38 55 L36 36 Z" fill="#fef3c7"/>
+  <path d="M32 39 L32 50 M27.5 44.5 L36.5 44.5" stroke="#f59e0b" stroke-width="2.8" stroke-linecap="round"/>
+  <!-- Mitre / Hood -->
+  <path d="M19 31 C19 15, 25 12, 32 12 C39 12, 45 15, 45 31 Z" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.8"/>
+  <circle cx="32" cy="27.5" r="8.8" fill="#1e1b4b"/>
+  <circle cx="28.6" cy="27" r="2.1" fill="#fef08a"/>
+  <circle cx="35.4" cy="27" r="2.1" fill="#fef08a"/>
+  <circle cx="29.1" cy="26.4" r="0.7" fill="#ffffff"/>
+  <circle cx="35.9" cy="26.4" r="0.7" fill="#ffffff"/>
+  <!-- Sun Staff -->
+  <path d="M51 22 L51 54" stroke="#f59e0b" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="51" cy="17" r="6" fill="#fde047" stroke="#ffffff" stroke-width="1.6"/>
+  <path d="M51 13.5 L51 20.5 M47.5 17 L54.5 17" stroke="#b45309" stroke-width="2" stroke-linecap="round"/>
+</svg>

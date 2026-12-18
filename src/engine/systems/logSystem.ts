@@ -1,0 +1,602 @@
+import { getJobDefinition } from '../data/jobs';
+import type { GameEvent, JobId, LogCategory, RunLogEntry } from '../types';
+
+export interface LogContext {
+  floor: number;
+  turn: number;
+  step: number;
+  heroName: string;
+  job: JobId;
+}
+
+export interface LogAppendResult {
+  logs: RunLogEntry[];
+  nextLogId: number;
+}
+
+function makeEntry(
+  id: number,
+  ctx: LogContext,
+  category: LogCategory,
+  message: string,
+): RunLogEntry {
+  return {
+    id,
+    floor: ctx.floor,
+    turn: ctx.turn,
+    step: ctx.step,
+    category,
+    message,
+  };
+}
+
+/**
+ * Pure decoupled log system translating engine domain events into structured,
+ * color-categorized run history entries for tactical review.
+ */
+export function appendEventsToLog(
+  existingLogs: readonly RunLogEntry[],
+  nextLogId: number,
+  events: readonly GameEvent[],
+  ctx: LogContext,
+): LogAppendResult {
+  let idCounter = nextLogId;
+  const added: RunLogEntry[] = [];
+  const jobName = getJobDefinition(ctx.job).name;
+
+  for (const event of events) {
+    switch (event.type) {
+      case 'floor_started': {
+        const msg =
+          event.floor === 1
+            ? `${ctx.heroName} (${jobName}) inicia la expedición en el Piso 01.`
+            : `${ctx.heroName} desciende al Piso ${String(event.floor).padStart(2, '0')}.`;
+        added.push(makeEntry(idCounter++, ctx, 'loot', msg));
+        break;
+      }
+
+      case 'combat_victory': {
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'combat',
+            `Derrotaste a ${event.monsterName} (Tier ${event.tier}) y ganaste +${event.xpGained} XP.`,
+          ),
+        );
+        break;
+      }
+
+      case 'combat_bounce': {
+        const dmgPart =
+          event.shieldAbsorbed > 0 && event.hpLost === 0
+            ? `Escudo absorbió ${event.shieldAbsorbed} daño`
+            : event.shieldAbsorbed > 0
+              ? `Escudo -${event.shieldAbsorbed}, HP -${event.hpLost}`
+              : `-${event.hpLost} HP`;
+        const armorPart = event.armorBroken
+          ? ' ¡Armadura rota! (absorbió -1 PWR).'
+          : event.powerLost > 0
+            ? ` Se debilita a PWR ${event.newMonsterPower} (-${event.powerLost} PWR).`
+            : ` Permanece en PWR ${event.newMonsterPower}.`;
+        const manaPart =
+          event.manaDrained > 0 ? ` Drenaje: -${event.manaDrained} Maná.` : '';
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'combat',
+            `Rebote contra ${event.monsterName} (${dmgPart}).${armorPart}${manaPart}`,
+          ),
+        );
+        break;
+      }
+
+      case 'monster_detected': {
+        if (event.level === 'full') {
+          added.push(
+            makeEntry(
+              idCounter++,
+              ctx,
+              'perception',
+              `Percepción detectó a ${event.monsterName} (PWR ${event.power}).`,
+            ),
+          );
+        } else {
+          added.push(
+            makeEntry(
+              idCounter++,
+              ctx,
+              'perception',
+              'Percepción detectó un Monstruo Sombrío (?) en las cercanías.',
+            ),
+          );
+        }
+        break;
+      }
+
+      case 'rune_seal_cast': {
+        if (event.mode === 'inspect_hidden') {
+          if (event.outcome === 'trap_revealed') {
+            added.push(
+              makeEntry(
+                idCounter++,
+                ctx,
+                'trap',
+                `Sello Rúnico (-${event.manaSpent} Maná): ¡Trampa revelada y sellada en esa casilla!`,
+              ),
+            );
+          } else if (event.outcome === 'full') {
+            added.push(
+              makeEntry(
+                idCounter++,
+                ctx,
+                'perception',
+                `Sello Rúnico (-${event.manaSpent} Maná, +2 PER → ${event.effectivePerception}): reveló a ${event.monsterName} (PWR ${event.power}).`,
+              ),
+            );
+          } else if (event.outcome === 'shadow') {
+            added.push(
+              makeEntry(
+                idCounter++,
+                ctx,
+                'perception',
+                `Sello Rúnico (-${event.manaSpent} Maná, +2 PER → ${event.effectivePerception}): reveló un Monstruo Sombrío (?).`,
+              ),
+            );
+          } else if (event.outcome === 'undetected_monster') {
+            added.push(
+              makeEntry(
+                idCounter++,
+                ctx,
+                'perception',
+                `Sello Rúnico (-${event.manaSpent} Maná, +2 PER → ${event.effectivePerception}): sello colocado, no logró detectar amenaza.`,
+              ),
+            );
+          } else {
+            added.push(
+              makeEntry(
+                idCounter++,
+                ctx,
+                'perception',
+                `Sello Rúnico (-${event.manaSpent} Maná): sin peligros en esta casilla.`,
+              ),
+            );
+          }
+        } else if (event.outcome === 'full') {
+          added.push(
+            makeEntry(
+              idCounter++,
+              ctx,
+              'perception',
+              `Inspección +4 PER (-${event.manaSpent} Maná, PER ${event.effectivePerception}): la sombra es ${event.monsterName} (PWR ${event.power}).`,
+            ),
+          );
+        } else {
+          added.push(
+            makeEntry(
+              idCounter++,
+              ctx,
+              'perception',
+              `Inspección +4 PER (-${event.manaSpent} Maná, PER ${event.effectivePerception}): el sigilo del enemigo sigue siendo demasiado alto (?).`,
+            ),
+          );
+        }
+        break;
+      }
+
+      case 'rune_seal_blocked': {
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'perception',
+            'Sello Rúnico fuera de alcance (solo dentro del 3×3 alrededor del héroe).',
+          ),
+        );
+        break;
+      }
+
+      case 'seal_removed': {
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'perception',
+            'Retiraste un Sello Rúnico (paso liberado, sin reembolso de Maná).',
+          ),
+        );
+        break;
+      }
+
+      case 'mana_insufficient': {
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'perception',
+            `Maná insuficiente (${event.current}/${event.required}).`,
+          ),
+        );
+        break;
+      }
+
+      case 'ability_unlocked': {
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'loot',
+            `★ Nuevo poder desbloqueado (Nv ${event.unlockLevel}): ${event.abilityName}.`,
+          ),
+        );
+        break;
+      }
+
+      case 'ability_used': {
+        const category: LogCategory =
+          event.abilityId === 'crushing_blow' ||
+          event.abilityId === 'warrior_stun' ||
+          event.abilityId === 'power_infusion'
+            ? 'combat'
+            : event.abilityId === 'rogue_sweep' ||
+                event.abilityId === 'mage_teleport' ||
+                event.abilityId === 'mage_clairvoyance'
+              ? 'perception'
+              : event.abilityId === 'shadow_hands'
+                ? 'trap'
+                : 'loot';
+        const message =
+          event.abilityId === 'warrior_stun'
+            ? `${event.detail}.`
+            : `Poder [${event.abilityName}]: ${event.detail}.`;
+        added.push(makeEntry(idCounter++, ctx, category, message));
+        break;
+      }
+
+      case 'ability_blocked': {
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'perception',
+            `No se pudo usar poder: ${event.detail}`,
+          ),
+        );
+        break;
+      }
+
+      case 'trap_disarmed': {
+        const viaText = event.viaShadowHands
+          ? ' con Manos de Sombra (sin gastar ganzúa)'
+          : ` (-1 ganzúa, quedan ${event.remainingLockpicks})`;
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'trap',
+            `Trampa desarmada${viaText} (+${event.xpGained} XP).`,
+          ),
+        );
+        break;
+      }
+
+      case 'trap_triggered': {
+        const dmgPart =
+          event.shieldAbsorbed > 0 && event.hpLost === 0
+            ? `Escudo absorbió ${event.shieldAbsorbed} daño`
+            : `-${event.hpLost} HP`;
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'trap',
+            `Detonaste una trampa (${dmgPart}). Baldosa despejada.`,
+          ),
+        );
+        break;
+      }
+
+      case 'disarm_hit_monster': {
+        const msg = event.viaShadowHands
+          ? `Manos de Sombra reveló a ${event.monsterName} (PWR ${event.power}) sin romper ganzúa ni recibir daño.`
+          : `Ganzúa rota al revelar a ${event.monsterName} (PWR ${event.power}) sin daño (quedan ${event.remainingLockpicks}).`;
+        added.push(makeEntry(idCounter++, ctx, 'trap', msg));
+        break;
+      }
+
+      case 'lockpick_broken': {
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'trap',
+            `Fallo de Disable Device: se rompió 1 ganzúa (quedan ${event.remainingLockpicks}).`,
+          ),
+        );
+        break;
+      }
+
+      case 'disarm_blocked': {
+        if (event.reason === 'no_lockpicks') {
+          added.push(
+            makeEntry(
+              idCounter++,
+              ctx,
+              'trap',
+              'No tienes ganzúas disponibles para Disable Device.',
+            ),
+          );
+        }
+        break;
+      }
+
+      case 'lockpicks_collected': {
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'loot',
+            `Recogiste +${event.amount} ganzúa${event.amount > 1 ? 's' : ''} (total: ${event.totalLockpicks}).`,
+          ),
+        );
+        break;
+      }
+
+      case 'passive_collected': {
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'loot',
+            `Botín pasivo: ${event.itemName} (${event.shortTag}).`,
+          ),
+        );
+        break;
+      }
+
+      case 'consumable_collected': {
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'loot',
+            `Guardaste ${event.itemName} en tu inventario.`,
+          ),
+        );
+        break;
+      }
+
+      case 'cleric_luck_triggered': {
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'loot',
+            `✦ Blessing of Luck activado: botín extra (${event.bonusDetail}).`,
+          ),
+        );
+        break;
+      }
+
+      case 'inventory_full': {
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'loot',
+            `Inventario lleno: ${event.itemName} permanece en el suelo.`,
+          ),
+        );
+        break;
+      }
+
+      case 'consumable_used': {
+        const category: LogCategory =
+          event.itemId === 'radar_scroll' || event.itemId === 'clarity_elixir'
+            ? 'perception'
+            : event.itemId === 'power_elixir'
+              ? 'combat'
+              : 'loot';
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            category,
+            `Usaste ${event.itemName}: ${event.detail}.`,
+          ),
+        );
+        break;
+      }
+
+      case 'level_up_ready': {
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'loot',
+            `¡Subiste a Nivel ${event.newLevel}! Pulsa LEVEL UP! para elegir +1 stat (+2 HP y +2 MP al reclamar).`,
+          ),
+        );
+        break;
+      }
+
+      case 'level_up_chosen': {
+        const labelMap: Record<typeof event.choice, string> = {
+          power: '+1 POWER',
+          perception: '+1 PERCEPCIÓN',
+          vitality: '+1 HP Máximo',
+          mana: '+1 Maná Máximo',
+        };
+        const recovNote = event.isGhost
+          ? ' (Modo Fantasma: sin recuperación de HP)'
+          : ` (Recuperación: +${event.hpRecovered} HP, +${event.manaRecovered} MP)`;
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'loot',
+            `Mejora elegida: ${labelMap[event.choice]}${recovNote}.`,
+          ),
+        );
+        break;
+      }
+
+      case 'starting_supply_chosen': {
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'loot',
+            `Suministro inicial: ${event.supplyName} (${event.detail}).`,
+          ),
+        );
+        break;
+      }
+
+      case 'campfire_supply_chosen': {
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'loot',
+            `Hoguera: ${event.supplyName} (${event.detail}).`,
+          ),
+        );
+        break;
+      }
+
+      case 'floor_completed': {
+        const vigorPart =
+          event.warriorVigorHealed > 0
+            ? ` Vigor del Guerrero regenera +${event.warriorVigorHealed} HP.`
+            : '';
+        const siphonPart =
+          event.mageSiphonMana > 0
+            ? ` Sifón Arcano recupera +${event.mageSiphonMana} Maná.`
+            : '';
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'loot',
+            `¡Portal alcanzado en el Piso ${String(event.floor).padStart(2, '0')} (+${event.xpGained} XP)!${vigorPart}${siphonPart}`,
+          ),
+        );
+        break;
+      }
+
+      case 'item_dropped': {
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'loot',
+            `${event.heroName ?? ctx.heroName} dejó ${event.itemName} en el suelo.`,
+          ),
+        );
+        break;
+      }
+
+      case 'pending_drop_spawned': {
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'loot',
+            `Inventario lleno (${event.heroName}): ${event.itemName} apareció en el suelo al iniciar el piso.`,
+          ),
+        );
+        break;
+      }
+
+      case 'hero_entered_portal': {
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'loot',
+            `✦ ${event.heroName} entró al portal EXIT (${event.inPortalCount}/${event.livingCount} vivos).`,
+          ),
+        );
+        break;
+      }
+
+      case 'player_removed_from_match': {
+        const reasonText =
+          event.reason === 'timeout'
+            ? 'expiró su tiempo de reconexión (60s)'
+            : 'abandonó la partida';
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'combat',
+            `✕ ${event.heroName} salió de la expedición (${reasonText}).`,
+          ),
+        );
+        break;
+      }
+
+      case 'phoenix_auto_revive': {
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'loot',
+            `🔥 ¡Pergamino de Fénix activado! ${event.heroName} evitó la muerte y revivió con ${event.hp} HP y ${event.mana} Maná.`,
+          ),
+        );
+        break;
+      }
+
+      case 'phoenix_ally_revived': {
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'loot',
+            `🔥 ${event.casterName} usó Pergamino de Fénix y revivió a ${event.targetHeroName} (${event.hp} HP / ${event.mana} Maná).`,
+          ),
+        );
+        break;
+      }
+
+      case 'player_became_ghost': {
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'combat',
+            `👻 ${event.heroName} cayó (${event.cause}) y entró en Modo Fantasma.`,
+          ),
+        );
+        break;
+      }
+
+      case 'game_lost': {
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'combat',
+            `${ctx.heroName} cayó en el Piso ${String(ctx.floor).padStart(2, '0')}: ${event.deathCause}`,
+          ),
+        );
+        break;
+      }
+
+      default:
+        break;
+    }
+  }
+
+  if (added.length === 0) {
+    return { logs: [...existingLogs], nextLogId };
+  }
+
+  return {
+    logs: [...existingLogs, ...added],
+    nextLogId: idCounter,
+  };
+}

@@ -1,0 +1,602 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { INITIAL_PLAYER_STATS } from '../engine';
+import type {
+  AbilityId,
+  CampfireSupplyId,
+  Coord,
+  GameState,
+  HeroFacing,
+  JobId,
+  LevelUpChoice,
+} from '../engine';
+import type { LobbyPlayer, RoomState, RoomSummary } from '../net/protocol';
+import {
+  connectGameSocket,
+  getGameSocket,
+  getMultiplayerServerUrl,
+  getOrCreatePlayerSessionId,
+  getStoredActiveRoomId,
+  getStoredMpPlayerName,
+  setStoredActiveRoomId,
+  setStoredMpPlayerName,
+} from '../net/socketClient';
+
+export type MultiplayerView =
+  | 'closed'
+  | 'menu'
+  | 'create'
+  | 'join'
+  | 'lobby'
+  | 'starting_items'
+  | 'in_game';
+
+export type ConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'error';
+
+export interface MultiplayerNotice {
+  tone: 'info' | 'warning' | 'danger' | 'success';
+  text: string;
+}
+
+export interface UseMultiplayerLobbyResult {
+  view: MultiplayerView;
+  connectionStatus: ConnectionStatus;
+  serverUrl: string;
+  sessionId: string;
+  playerName: string;
+  rooms: RoomSummary[];
+  /** Hito 6.1: Active room where this player holds a reconnectable seat (if any). */
+  reconnectableRoom: RoomSummary | null;
+  currentRoom: RoomState | null;
+  gameState: GameState | null;
+  localPlayer: LobbyPlayer | null;
+  isHost: boolean;
+  canStartMatch: boolean;
+  notice: MultiplayerNotice | null;
+  isBusy: boolean;
+  setPlayerName: (name: string) => void;
+  clearNotice: () => void;
+  openMultiplayerMenu: () => void;
+  closeMultiplayer: () => void;
+  openCreateScreen: () => void;
+  openJoinScreen: () => void;
+  refreshRooms: () => void;
+  createRoom: (playerName: string, roomName?: string, isPrivate?: boolean) => void;
+  joinRoom: (roomId: string, playerName: string) => void;
+  setJob: (job: JobId) => void;
+  toggleReady: () => void;
+  startMatch: () => void;
+  selectStartingSupply: (supplyId: CampfireSupplyId) => void;
+  sendMove: (dRow: number, dCol: number) => void;
+  sendTurn: (facing: HeroFacing) => void;
+  sendDisarm: (target: Coord) => void;
+  sendRuneSeal: (target: Coord) => void;
+  sendAbility: (abilityId: AbilityId, target?: Coord, targetHeroId?: string) => void;
+  sendUseItem: (slotIndex: number, targetHeroId?: string) => void;
+  sendDropItem: (slotIndex: number) => void;
+  sendLevelUp: (choice: LevelUpChoice) => void;
+  sendCampfirePick: (supplyId: CampfireSupplyId) => void;
+  returnToLobby: () => void;
+  /** Hito 6.1: Reconnect directly to a known room ID from Main Menu or Join screen. */
+  reconnectToRoom: (roomId: string) => void;
+  /** Hito 6.1: Immediately leave an active Multiplayer match, clear localStorage, and return to Main Menu. */
+  abandonMatch: () => void;
+  leaveRoom: () => void;
+  closeRoom: () => void;
+}
+
+export function useMultiplayerLobby(): UseMultiplayerLobbyResult {
+  const sessionId = useMemo(() => getOrCreatePlayerSessionId(), []);
+  const serverUrl = useMemo(() => getMultiplayerServerUrl(), []);
+
+  const [view, setView] = useState<MultiplayerView>('closed');
+  const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('disconnected');
+  const [playerName, setPlayerNameState] = useState<string>(
+    () => getStoredMpPlayerName() || INITIAL_PLAYER_STATS.defaultName,
+  );
+  const [rooms, setRooms] = useState<RoomSummary[]>([]);
+  const [currentRoom, setCurrentRoom] = useState<RoomState | null>(null);
+  const [gameState, setGameState] = useState<GameState | null>(null);
+  const [notice, setNotice] = useState<MultiplayerNotice | null>(null);
+  const [isBusy, setIsBusy] = useState<boolean>(false);
+
+  const viewRef = useRef<MultiplayerView>(view);
+  viewRef.current = view;
+  const currentRoomRef = useRef<RoomState | null>(currentRoom);
+  currentRoomRef.current = currentRoom;
+
+  const setPlayerName = useCallback((nextName: string) => {
+    setPlayerNameState(nextName);
+    setStoredMpPlayerName(nextName);
+  }, []);
+
+  const clearNotice = useCallback(() => setNotice(null), []);
+
+  const syncRoomToView = useCallback((room: RoomState) => {
+    setCurrentRoom(room);
+    setStoredActiveRoomId(room.id);
+    if (room.status === 'IN_GAME') {
+      setView('in_game');
+    } else if (room.status === 'STARTING_ITEMS') {
+      setGameState(null);
+      setView('starting_items');
+    } else {
+      setGameState(null);
+      setView('lobby');
+    }
+  }, []);
+
+  const requestRoomsList = useCallback(() => {
+    const socket = getGameSocket();
+    if (!socket.connected) return;
+    socket.emit('rooms:list', { sessionId }, (res) => {
+      if (res.ok) {
+        setRooms(res.data);
+      }
+    });
+  }, [sessionId]);
+
+  // Attach Socket.io listeners + automatic reconnection on page reload if player had an active room
+  useEffect(() => {
+    const socket = getGameSocket();
+
+    const onConnect = () => {
+      setConnectionStatus('connected');
+      requestRoomsList();
+
+      const storedRoomId = currentRoomRef.current?.id ?? getStoredActiveRoomId();
+      if (storedRoomId) {
+        socket.emit('session:reconnect', { sessionId, roomId: storedRoomId }, (res) => {
+          if (res.ok && res.data) {
+            syncRoomToView(res.data);
+            setNotice({
+              tone: 'success',
+              text: `Reconectado automáticamente a "${res.data.name}".`,
+            });
+          } else {
+            setStoredActiveRoomId(null);
+            if (
+              viewRef.current === 'lobby' ||
+              viewRef.current === 'starting_items' ||
+              viewRef.current === 'in_game'
+            ) {
+              setCurrentRoom(null);
+              setGameState(null);
+              setView('join');
+              setNotice({
+                tone: 'warning',
+                text: 'La sala anterior expiró o fue cerrada.',
+              });
+            }
+          }
+        });
+      }
+    };
+
+    const onDisconnect = () => {
+      setConnectionStatus('disconnected');
+    };
+
+    const onConnectError = () => {
+      setConnectionStatus('error');
+    };
+
+    const onRoomsUpdated = (updated: RoomSummary[]) => {
+      setRooms(updated);
+    };
+
+    const onRoomState = (room: RoomState) => {
+      syncRoomToView(room);
+    };
+
+    const onGameState = (nextGame: GameState) => {
+      setGameState(nextGame);
+      setView('in_game');
+    };
+
+    const onRoomClosed = ({ reason }: { roomId: string; reason: string }) => {
+      setStoredActiveRoomId(null);
+      setCurrentRoom(null);
+      setGameState(null);
+      setView('join');
+      setNotice({ tone: 'danger', text: reason || 'El host cerró la sala' });
+      requestRoomsList();
+    };
+
+    socket.on('connect', onConnect);
+    socket.on('disconnect', onDisconnect);
+    socket.on('connect_error', onConnectError);
+    socket.on('rooms:updated', onRoomsUpdated);
+    socket.on('room:state', onRoomState);
+    socket.on('game:state', onGameState);
+    socket.on('room:closed', onRoomClosed);
+
+    // Always probe LAN server silently on load if a stored room exists, or to discover reconnectable seats
+    setConnectionStatus('connecting');
+    connectGameSocket();
+
+    return () => {
+      socket.off('connect', onConnect);
+      socket.off('disconnect', onDisconnect);
+      socket.off('connect_error', onConnectError);
+      socket.off('rooms:updated', onRoomsUpdated);
+      socket.off('room:state', onRoomState);
+      socket.off('game:state', onGameState);
+      socket.off('room:closed', onRoomClosed);
+    };
+  }, [requestRoomsList, sessionId, syncRoomToView]);
+
+  const ensureSocket = useCallback(() => {
+    const socket = connectGameSocket();
+    if (!socket.connected) {
+      setConnectionStatus('connecting');
+    }
+    return socket;
+  }, []);
+
+  const openMultiplayerMenu = useCallback(() => {
+    setNotice(null);
+    ensureSocket();
+    setView('menu');
+    requestRoomsList();
+  }, [ensureSocket, requestRoomsList]);
+
+  const closeMultiplayer = useCallback(() => {
+    setNotice(null);
+    setView('closed');
+  }, []);
+
+  const openCreateScreen = useCallback(() => {
+    setNotice(null);
+    ensureSocket();
+    setView('create');
+  }, [ensureSocket]);
+
+  const openJoinScreen = useCallback(() => {
+    setNotice(null);
+    ensureSocket();
+    setView('join');
+    requestRoomsList();
+  }, [ensureSocket, requestRoomsList]);
+
+  const refreshRooms = useCallback(() => {
+    ensureSocket();
+    requestRoomsList();
+  }, [ensureSocket, requestRoomsList]);
+
+  const createRoom = useCallback(
+    (nameInput: string, roomName?: string, isPrivate = false) => {
+      const cleanName = nameInput.trim() || INITIAL_PLAYER_STATS.defaultName;
+      setPlayerName(cleanName);
+      const socket = ensureSocket();
+      if (!socket.connected) {
+        setNotice({
+          tone: 'danger',
+          text: `No se pudo conectar al servidor (${serverUrl}). Si es el primer acceso en la nube puede tardar ~30s en despertar; en LAN inicia con npm run dev:lan.`,
+        });
+        return;
+      }
+
+      setIsBusy(true);
+      setNotice(null);
+      socket.emit(
+        'room:create',
+        {
+          sessionId,
+          playerName: cleanName,
+          roomName: roomName?.trim() || undefined,
+          isPrivate,
+        },
+        (res) => {
+          setIsBusy(false);
+          if (!res.ok) {
+            setNotice({ tone: 'danger', text: res.error });
+            return;
+          }
+          syncRoomToView(res.data);
+        },
+      );
+    },
+    [ensureSocket, serverUrl, sessionId, setPlayerName, syncRoomToView],
+  );
+
+  const joinRoom = useCallback(
+    (roomId: string, nameInput: string) => {
+      const cleanName = nameInput.trim() || INITIAL_PLAYER_STATS.defaultName;
+      setPlayerName(cleanName);
+      const socket = ensureSocket();
+      if (!socket.connected) {
+        setNotice({
+          tone: 'danger',
+          text: `Sin conexión al servidor LAN (${serverUrl}).`,
+        });
+        return;
+      }
+
+      setIsBusy(true);
+      setNotice(null);
+      socket.emit('room:join', { roomId, sessionId, playerName: cleanName }, (res) => {
+        setIsBusy(false);
+        if (!res.ok) {
+          setNotice({ tone: 'danger', text: res.error });
+          requestRoomsList();
+          return;
+        }
+        syncRoomToView(res.data);
+      });
+    },
+    [ensureSocket, requestRoomsList, serverUrl, sessionId, setPlayerName, syncRoomToView],
+  );
+
+  const setJob = useCallback(
+    (job: JobId) => {
+      if (!currentRoom) return;
+      const socket = getGameSocket();
+      socket.emit('room:set_job', { roomId: currentRoom.id, sessionId, job }, (res) => {
+        if (!res.ok) {
+          setNotice({ tone: 'warning', text: res.error });
+        }
+      });
+    },
+    [currentRoom, sessionId],
+  );
+
+  const localPlayer = useMemo(
+    () => currentRoom?.players.find((p) => p.sessionId === sessionId) ?? null,
+    [currentRoom, sessionId],
+  );
+
+  const toggleReady = useCallback(() => {
+    if (!currentRoom || !localPlayer) return;
+    const socket = getGameSocket();
+    socket.emit(
+      'room:set_ready',
+      { roomId: currentRoom.id, sessionId, ready: !localPlayer.ready },
+      (res) => {
+        if (!res.ok) {
+          setNotice({ tone: 'warning', text: res.error });
+        }
+      },
+    );
+  }, [currentRoom, localPlayer, sessionId]);
+
+  const startMatch = useCallback(() => {
+    if (!currentRoom) return;
+    const socket = getGameSocket();
+    setIsBusy(true);
+    socket.emit('room:start', { roomId: currentRoom.id, sessionId }, (res) => {
+      setIsBusy(false);
+      if (!res.ok) {
+        setNotice({ tone: 'warning', text: res.error });
+        return;
+      }
+      setNotice(null);
+      syncRoomToView(res.data);
+    });
+  }, [currentRoom, sessionId, syncRoomToView]);
+
+  const selectStartingSupply = useCallback(
+    (supplyId: CampfireSupplyId) => {
+      if (!currentRoom) return;
+      const socket = getGameSocket();
+      socket.emit(
+        'room:select_starting_supply',
+        { roomId: currentRoom.id, sessionId, supplyId },
+        (res) => {
+          if (!res.ok) {
+            setNotice({ tone: 'warning', text: res.error });
+          }
+        },
+      );
+    },
+    [currentRoom, sessionId],
+  );
+
+  const sendMove = useCallback(
+    (dRow: number, dCol: number) => {
+      if (!currentRoom) return;
+      getGameSocket().emit('game:move', { roomId: currentRoom.id, sessionId, dRow, dCol });
+    },
+    [currentRoom, sessionId],
+  );
+
+  const sendTurn = useCallback(
+    (facing: HeroFacing) => {
+      if (!currentRoom) return;
+      getGameSocket().emit('game:turn', { roomId: currentRoom.id, sessionId, facing });
+    },
+    [currentRoom, sessionId],
+  );
+
+  const sendDisarm = useCallback(
+    (target: Coord) => {
+      if (!currentRoom) return;
+      getGameSocket().emit('game:disarm', { roomId: currentRoom.id, sessionId, target });
+    },
+    [currentRoom, sessionId],
+  );
+
+  const sendRuneSeal = useCallback(
+    (target: Coord) => {
+      if (!currentRoom) return;
+      getGameSocket().emit('game:rune_seal', { roomId: currentRoom.id, sessionId, target });
+    },
+    [currentRoom, sessionId],
+  );
+
+  const sendAbility = useCallback(
+    (abilityId: AbilityId, target?: Coord, targetHeroId?: string) => {
+      if (!currentRoom) return;
+      getGameSocket().emit('game:ability', {
+        roomId: currentRoom.id,
+        sessionId,
+        abilityId,
+        target,
+        targetHeroId,
+      });
+    },
+    [currentRoom, sessionId],
+  );
+
+  const sendUseItem = useCallback(
+    (slotIndex: number, targetHeroId?: string) => {
+      if (!currentRoom) return;
+      getGameSocket().emit('game:use_item', {
+        roomId: currentRoom.id,
+        sessionId,
+        slotIndex,
+        targetHeroId,
+      });
+    },
+    [currentRoom, sessionId],
+  );
+
+  const sendDropItem = useCallback(
+    (slotIndex: number) => {
+      if (!currentRoom) return;
+      getGameSocket().emit('game:drop_item', {
+        roomId: currentRoom.id,
+        sessionId,
+        slotIndex,
+      });
+    },
+    [currentRoom, sessionId],
+  );
+
+  const sendLevelUp = useCallback(
+    (choice: LevelUpChoice) => {
+      if (!currentRoom) return;
+      getGameSocket().emit('game:level_up', { roomId: currentRoom.id, sessionId, choice });
+    },
+    [currentRoom, sessionId],
+  );
+
+  const sendCampfirePick = useCallback(
+    (supplyId: CampfireSupplyId) => {
+      if (!currentRoom) return;
+      getGameSocket().emit('game:campfire_pick', {
+        roomId: currentRoom.id,
+        sessionId,
+        supplyId,
+      });
+    },
+    [currentRoom, sessionId],
+  );
+
+  const returnToLobby = useCallback(() => {
+    if (!currentRoom) return;
+    getGameSocket().emit('game:return_to_lobby', { roomId: currentRoom.id, sessionId });
+  }, [currentRoom, sessionId]);
+
+  const reconnectToRoom = useCallback(
+    (roomId: string) => {
+      joinRoom(roomId, playerName);
+    },
+    [joinRoom, playerName],
+  );
+
+  const abandonMatch = useCallback(() => {
+    const roomId = currentRoom?.id ?? getStoredActiveRoomId();
+    setStoredActiveRoomId(null);
+    setCurrentRoom(null);
+    setGameState(null);
+    setNotice(null);
+    setView('closed');
+    if (roomId) {
+      const socket = getGameSocket();
+      socket.emit('room:leave', { roomId, sessionId }, () => {
+        requestRoomsList();
+      });
+    }
+  }, [currentRoom, requestRoomsList, sessionId]);
+
+  const leaveRoom = useCallback(() => {
+    if (!currentRoom) {
+      setView('join');
+      return;
+    }
+    const socket = getGameSocket();
+    const roomId = currentRoom.id;
+    setStoredActiveRoomId(null);
+    setCurrentRoom(null);
+    setGameState(null);
+    setNotice(null);
+    setView('join');
+    socket.emit('room:leave', { roomId, sessionId }, () => {
+      requestRoomsList();
+    });
+  }, [currentRoom, requestRoomsList, sessionId]);
+
+  const closeRoom = useCallback(() => {
+    if (!currentRoom) {
+      setView('menu');
+      return;
+    }
+    const socket = getGameSocket();
+    const roomId = currentRoom.id;
+    setStoredActiveRoomId(null);
+    setCurrentRoom(null);
+    setGameState(null);
+    setNotice({ tone: 'info', text: 'Has cerrado la sala.' });
+    setView('menu');
+    socket.emit('room:close', { roomId, sessionId }, () => {
+      requestRoomsList();
+    });
+  }, [currentRoom, requestRoomsList, sessionId]);
+
+  const isHost = Boolean(currentRoom && currentRoom.hostSessionId === sessionId);
+
+  const canStartMatch = useMemo(() => {
+    if (!currentRoom || !isHost || currentRoom.status !== 'LOBBY') return false;
+    const connected = currentRoom.players.filter((p) => p.connected);
+    return connected.length > 0 && connected.every((p) => p.ready);
+  }, [currentRoom, isHost]);
+
+  const reconnectableRoom = useMemo(
+    () => rooms.find((r) => r.canReconnect) ?? null,
+    [rooms],
+  );
+
+  return {
+    view,
+    connectionStatus,
+    serverUrl,
+    sessionId,
+    playerName,
+    rooms,
+    reconnectableRoom,
+    currentRoom,
+    gameState,
+    localPlayer,
+    isHost,
+    canStartMatch,
+    notice,
+    isBusy,
+    setPlayerName,
+    clearNotice,
+    openMultiplayerMenu,
+    closeMultiplayer,
+    openCreateScreen,
+    openJoinScreen,
+    refreshRooms,
+    createRoom,
+    joinRoom,
+    setJob,
+    toggleReady,
+    startMatch,
+    selectStartingSupply,
+    sendMove,
+    sendTurn,
+    sendDisarm,
+    sendRuneSeal,
+    sendAbility,
+    sendUseItem,
+    sendDropItem,
+    sendLevelUp,
+    sendCampfirePick,
+    returnToLobby,
+    reconnectToRoom,
+    abandonMatch,
+    leaveRoom,
+    closeRoom,
+  };
+}

@@ -1,0 +1,158 @@
+import type { Coord, Tile } from './types';
+
+export const ORTHOGONAL_OFFSETS: readonly Coord[] = [
+  { row: -1, col: 0 },
+  { row: 1, col: 0 },
+  { row: 0, col: -1 },
+  { row: 0, col: 1 },
+];
+
+export const OCTAGONAL_OFFSETS: readonly Coord[] = [
+  { row: -1, col: -1 },
+  { row: -1, col: 0 },
+  { row: -1, col: 1 },
+  { row: 0, col: -1 },
+  { row: 0, col: 1 },
+  { row: 1, col: -1 },
+  { row: 1, col: 0 },
+  { row: 1, col: 1 },
+];
+
+export function coordKey(coord: Coord): string {
+  return `${coord.row}-${coord.col}`;
+}
+
+export function coordsEqual(a: Coord, b: Coord): boolean {
+  return a.row === b.row && a.col === b.col;
+}
+
+export function isInBounds(coord: Coord, rows: number, cols: number): boolean {
+  return coord.row >= 0 && coord.row < rows && coord.col >= 0 && coord.col < cols;
+}
+
+export function isOrthogonallyAdjacent(a: Coord, b: Coord): boolean {
+  return Math.abs(a.row - b.row) + Math.abs(a.col - b.col) === 1;
+}
+
+/**
+ * True when `b` is one of the 8 surrounding tiles around `a` (3x3 including diagonals, excluding `a`).
+ */
+export function isOctagonallyAdjacent(a: Coord, b: Coord): boolean {
+  const dRow = Math.abs(a.row - b.row);
+  const dCol = Math.abs(a.col - b.col);
+  return Math.max(dRow, dCol) === 1;
+}
+
+/**
+ * True when `b` is within the 3x3 grid centered on `a` (including `a` itself).
+ */
+export function isWithin3x3Inclusive(a: Coord, b: Coord): boolean {
+  return Math.max(Math.abs(a.row - b.row), Math.abs(a.col - b.col)) <= 1;
+}
+
+export function getNeighbors(
+  coord: Coord,
+  rows: number,
+  cols: number,
+  mode: 'orthogonal' | 'octagonal',
+): Coord[] {
+  const offsets = mode === 'orthogonal' ? ORTHOGONAL_OFFSETS : OCTAGONAL_OFFSETS;
+  const result: Coord[] = [];
+  for (const offset of offsets) {
+    const next: Coord = {
+      row: coord.row + offset.row,
+      col: coord.col + offset.col,
+    };
+    if (isInBounds(next, rows, cols)) {
+      result.push(next);
+    }
+  }
+  return result;
+}
+
+export function isTileActiveTrap(tile: Tile): boolean {
+  return (
+    tile.category === 'DANGER' &&
+    tile.dangerSubtype === 'TRAP' &&
+    !tile.disarmed &&
+    !tile.destroyed
+  );
+}
+
+export function isTileLivingMonster(tile: Tile): boolean {
+  return (
+    tile.category === 'DANGER' &&
+    tile.dangerSubtype === 'MONSTER' &&
+    tile.monster !== undefined &&
+    !tile.monster.defeated
+  );
+}
+
+export function isTileActiveDanger(tile: Tile): boolean {
+  return isTileActiveTrap(tile) || isTileLivingMonster(tile);
+}
+
+export function cloneGrid(grid: readonly (readonly Tile[])[]): Tile[][] {
+  return grid.map((row) =>
+    row.map((tile) => ({
+      ...tile,
+      signals: { ...tile.signals },
+      monster: tile.monster
+        ? { ...tile.monster, abilities: [...tile.monster.abilities] }
+        : undefined,
+      powerup: tile.powerup ? { ...tile.powerup } : undefined,
+    })),
+  );
+}
+
+/**
+ * Flood-fills connected EMPTY tiles when a revealed tile has 0 surrounding signals.
+ * Never auto-reveals VOID, active TRAP, living MONSTER, uncollected POWERUP, or EXIT.
+ */
+export function floodFillReveal(grid: Tile[][], start: Coord): Coord[] {
+  const rows = grid.length;
+  const cols = grid[0]?.length ?? 0;
+  const startTile = grid[start.row][start.col];
+
+  if (
+    startTile.category === 'VOID' ||
+    startTile.visibility === 'revealed' ||
+    isTileActiveDanger(startTile) ||
+    startTile.category === 'EXIT' ||
+    (startTile.category === 'POWERUP' && !startTile.collected)
+  ) {
+    return [];
+  }
+
+  const queue: Coord[] = [start];
+  const visited = new Set<string>([coordKey(start)]);
+  const revealedCoords: Coord[] = [];
+
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+    const tile = grid[current.row][current.col];
+
+    if (tile.visibility === 'revealed' || tile.category === 'VOID') {
+      continue;
+    }
+
+    tile.visibility = 'revealed';
+    tile.sealed = false;
+    revealedCoords.push(current);
+
+    if (tile.signals.total === 0) {
+      const neighbors = getNeighbors(current, rows, cols, 'octagonal');
+      for (const n of neighbors) {
+        const key = coordKey(n);
+        if (visited.has(key)) continue;
+        const nTile = grid[n.row][n.col];
+        if (nTile.category === 'EMPTY' && nTile.visibility === 'hidden') {
+          visited.add(key);
+          queue.push(n);
+        }
+      }
+    }
+  }
+
+  return revealedCoords;
+}

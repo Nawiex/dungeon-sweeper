@@ -1,0 +1,211 @@
+import { COMBAT_BALANCE, PROGRESSION_BALANCE } from '../config/balance';
+import type {
+  MonsterDefinition,
+  MonsterTier,
+  MonsterTrait,
+  TileMonsterInstance,
+} from '../types';
+
+export interface MonsterTraitMeta {
+  id: MonsterTrait;
+  name: string;
+  shortTag: string;
+  description: string;
+}
+
+export const MONSTER_TRAIT_META: Record<MonsterTrait, MonsterTraitMeta> = {
+  BRUTAL: {
+    id: 'BRUTAL',
+    name: 'Brutal',
+    shortTag: '2×',
+    description: `Inflige ${COMBAT_BALANCE.brutalTraitDamage} de daño al rebotar.`,
+  },
+  ARMORED: {
+    id: 'ARMORED',
+    name: 'Acorazado',
+    shortTag: '🛡',
+    description: 'Absorbe el primer desgaste de -1 PWR al rebotar y luego pierde su armadura.',
+  },
+  MANA_DRAIN: {
+    id: 'MANA_DRAIN',
+    name: 'Drenaje',
+    shortTag: '-M',
+    description: `Quita ${COMBAT_BALANCE.manaDrainTraitAmount} Maná adicional al rebotar.`,
+  },
+};
+
+/**
+ * Declarative monster catalog spanning Tiers 1 to 5:
+ * - Tier 1 (3 XP):  power 1–2,  stealth 1–2,  0 traits
+ * - Tier 2 (6 XP):  power 3–4,  stealth 3–4,  1 trait
+ * - Tier 3 (9 XP):  power 5–6,  stealth 5–6,  1–2 traits
+ * - Tier 4 (12 XP): power 7–8,  stealth 7–8,  2 traits
+ * - Tier 5 (15 XP): power 10–12, stealth 9–10, 2 traits (incl. BRUTAL)
+ */
+export const MONSTER_CATALOG: readonly MonsterDefinition[] = [
+  // Tier 1 (3 XP, 0 traits)
+  {
+    id: 'slime_indigo',
+    name: 'Slime Índigo',
+    tier: 1,
+    power: 1,
+    stealth: 1,
+    damage: 1,
+    xpReward: 1 * PROGRESSION_BALANCE.monsterXpPerTier,
+    visualId: 'slime',
+    idleAnimation: 'slime',
+    animationType: 'bounce',
+    abilities: [],
+  },
+  {
+    id: 'shadow_bat',
+    name: 'Murciélago Sombrío',
+    tier: 1,
+    power: 2,
+    stealth: 2,
+    damage: 1,
+    xpReward: 1 * PROGRESSION_BALANCE.monsterXpPerTier,
+    visualId: 'bat',
+    idleAnimation: 'spirit',
+    animationType: 'float',
+    abilities: [],
+  },
+
+  // Tier 2 (6 XP, 1 trait)
+  {
+    id: 'goblin_stalker',
+    name: 'Goblin Acechador',
+    tier: 2,
+    power: 3,
+    stealth: 3,
+    damage: 1,
+    xpReward: 2 * PROGRESSION_BALANCE.monsterXpPerTier,
+    visualId: 'goblin',
+    idleAnimation: 'beast',
+    animationType: 'sway',
+    abilities: ['MANA_DRAIN'],
+  },
+  {
+    id: 'runic_skeleton',
+    name: 'Esqueleto Rúnico',
+    tier: 2,
+    power: 4,
+    stealth: 4,
+    damage: 1,
+    xpReward: 2 * PROGRESSION_BALANCE.monsterXpPerTier,
+    visualId: 'skeleton',
+    idleAnimation: 'beast',
+    animationType: 'sway',
+    abilities: ['ARMORED'],
+  },
+
+  // Tier 3 (9 XP, 1–2 traits)
+  {
+    id: 'crystal_mimic',
+    name: 'Mímico de Cristal',
+    tier: 3,
+    power: 5,
+    stealth: 5,
+    damage: 1,
+    xpReward: 3 * PROGRESSION_BALANCE.monsterXpPerTier,
+    visualId: 'mimic',
+    idleAnimation: 'slime',
+    animationType: 'bounce',
+    abilities: ['BRUTAL'],
+  },
+  {
+    id: 'abyss_golem',
+    name: 'Gólem Abisal',
+    tier: 3,
+    power: 6,
+    stealth: 6,
+    damage: 1,
+    xpReward: 3 * PROGRESSION_BALANCE.monsterXpPerTier,
+    visualId: 'golem',
+    idleAnimation: 'beast',
+    animationType: 'breathe',
+    abilities: ['ARMORED', 'BRUTAL'],
+  },
+
+  // Tier 4 (12 XP, 2 traits)
+  {
+    id: 'void_wraith',
+    name: 'Espectro del Vacío',
+    tier: 4,
+    power: 7,
+    stealth: 7,
+    damage: 1,
+    xpReward: 4 * PROGRESSION_BALANCE.monsterXpPerTier,
+    visualId: 'wraith',
+    idleAnimation: 'spirit',
+    animationType: 'float',
+    abilities: ['MANA_DRAIN', 'BRUTAL'],
+  },
+  {
+    id: 'crystal_wyrm',
+    name: 'Dragón de Cristal',
+    tier: 4,
+    power: 8,
+    stealth: 8,
+    damage: 1,
+    xpReward: 4 * PROGRESSION_BALANCE.monsterXpPerTier,
+    visualId: 'dragon',
+    idleAnimation: 'beast',
+    animationType: 'breathe',
+    abilities: ['ARMORED', 'BRUTAL'],
+  },
+
+  // Tier 5 (15 XP, 2 traits incl. BRUTAL)
+  {
+    id: 'astral_lich',
+    name: 'Liche Astral',
+    tier: 5,
+    power: 10,
+    stealth: 9,
+    damage: 1,
+    xpReward: 5 * PROGRESSION_BALANCE.monsterXpPerTier,
+    visualId: 'lich',
+    idleAnimation: 'spirit',
+    animationType: 'float',
+    abilities: ['MANA_DRAIN', 'BRUTAL'],
+  },
+  {
+    id: 'eclipse_titan',
+    name: 'Titán del Eclipse',
+    tier: 5,
+    power: 12,
+    stealth: 10,
+    damage: 1,
+    xpReward: 5 * PROGRESSION_BALANCE.monsterXpPerTier,
+    visualId: 'titan',
+    idleAnimation: 'beast',
+    animationType: 'breathe',
+    abilities: ['ARMORED', 'BRUTAL'],
+  },
+];
+
+export const MONSTERS_BY_TIER: Record<MonsterTier, readonly MonsterDefinition[]> = {
+  1: MONSTER_CATALOG.filter((m) => m.tier === 1),
+  2: MONSTER_CATALOG.filter((m) => m.tier === 2),
+  3: MONSTER_CATALOG.filter((m) => m.tier === 3),
+  4: MONSTER_CATALOG.filter((m) => m.tier === 4),
+  5: MONSTER_CATALOG.filter((m) => m.tier === 5),
+};
+
+export function createMonsterInstance(definition: MonsterDefinition): TileMonsterInstance {
+  return {
+    definitionId: definition.id,
+    name: definition.name,
+    tier: definition.tier,
+    power: definition.power,
+    stealth: definition.stealth,
+    damage: definition.damage,
+    xpReward: definition.xpReward,
+    visualId: definition.visualId,
+    idleAnimation: definition.idleAnimation,
+    animationType: definition.animationType,
+    abilities: [...definition.abilities],
+    revealLevel: 'hidden',
+    defeated: false,
+  };
+}

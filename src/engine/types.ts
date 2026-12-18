@@ -1,0 +1,521 @@
+export interface Coord {
+  row: number;
+  col: number;
+}
+
+export type HeroFacing = 'UP' | 'DOWN' | 'LEFT' | 'RIGHT';
+
+export type JobId = 'WARRIOR' | 'ROGUE' | 'MAGE' | 'CLERIC';
+
+export type AbilityId =
+  | 'crushing_blow'
+  | 'warrior_vigor'
+  | 'warrior_stun'
+  | 'shadow_hands'
+  | 'trap_master'
+  | 'rogue_sweep'
+  | 'mage_clairvoyance'
+  | 'arcane_siphon'
+  | 'mage_teleport'
+  | 'cleric_heal'
+  | 'blessing_of_luck'
+  | 'power_infusion';
+
+export type AbilityKind = 'active' | 'passive';
+
+export type AbilityTargeting =
+  | 'none'
+  | 'adjacent_monster'
+  | 'adjacent_hidden'
+  | 'teleport_5x5'
+  | 'clairvoyance_7x7'
+  | 'ally_3x3';
+
+export interface JobAbilityDefinition {
+  id: AbilityId;
+  name: string;
+  kind: AbilityKind;
+  unlockLevel: number;
+  manaCost: number;
+  targeting: AbilityTargeting;
+  shortDesc: string;
+  description: string;
+}
+
+export interface JobDefinition {
+  id: JobId;
+  name: string;
+  tagline: string;
+  startingBonusLabel: string;
+  startingBonus: {
+    hp?: number;
+    maxHp?: number;
+    power?: number;
+    perception?: number;
+    maxMana?: number;
+    mana?: number;
+  };
+  abilities: readonly [JobAbilityDefinition, JobAbilityDefinition, JobAbilityDefinition];
+}
+
+export type TileCategory = 'VOID' | 'EMPTY' | 'DANGER' | 'EXIT' | 'POWERUP';
+
+export type DangerSubtype = 'TRAP' | 'MONSTER';
+
+export type MonsterTier = 1 | 2 | 3 | 4 | 5;
+
+export type MonsterRevealLevel = 'hidden' | 'shadow' | 'full';
+
+export type MonsterTrait = 'BRUTAL' | 'ARMORED' | 'MANA_DRAIN';
+
+export type TileVisibility = 'hidden' | 'revealed';
+
+export type SignalColor =
+  | 'none'
+  | 'red'
+  | 'blue'
+  | 'yellow'
+  | 'orange'
+  | 'purple'
+  | 'green'
+  | 'white';
+
+export interface TileSignals {
+  danger: number;
+  exit: number;
+  powerup: number;
+  total: number;
+  color: SignalColor;
+}
+
+export type MonsterVisualId =
+  | 'slime'
+  | 'bat'
+  | 'goblin'
+  | 'skeleton'
+  | 'mimic'
+  | 'golem'
+  | 'wraith'
+  | 'dragon'
+  | 'lich'
+  | 'titan';
+
+export type MonsterIdleType = 'slime' | 'spirit' | 'beast';
+
+export type MonsterAnimationType = 'bounce' | 'float' | 'breathe' | 'sway';
+
+export interface MonsterDefinition {
+  id: string;
+  name: string;
+  tier: MonsterTier;
+  power: number;
+  stealth: number;
+  damage: number;
+  xpReward: number;
+  visualId: MonsterVisualId;
+  idleAnimation: MonsterIdleType;
+  animationType: MonsterAnimationType;
+  abilities: readonly MonsterTrait[];
+}
+
+export interface TileMonsterInstance {
+  definitionId: string;
+  name: string;
+  tier: MonsterTier;
+  power: number;
+  stealth: number;
+  damage: number;
+  xpReward: number;
+  visualId: MonsterVisualId;
+  idleAnimation: MonsterIdleType;
+  animationType: MonsterAnimationType;
+  abilities: MonsterTrait[];
+  revealLevel: MonsterRevealLevel;
+  defeated: boolean;
+}
+
+export type PassiveItemId = 'arcane_shield' | 'magic_pouch';
+
+export type ConsumableItemId =
+  | 'health_potion'
+  | 'mana_potion'
+  | 'radar_scroll'
+  | 'power_elixir'
+  | 'clarity_elixir'
+  | 'phoenix_scroll';
+
+export type ItemId = PassiveItemId | ConsumableItemId;
+
+export type ItemKind = 'passive' | 'consumable';
+
+export type ItemEffect =
+  | { type: 'add_shield'; amount: number }
+  | { type: 'add_inventory_slot'; amount: number }
+  | { type: 'heal_hp'; amount: number }
+  | { type: 'restore_mana'; amount: number }
+  | { type: 'radar_scan'; radius: number }
+  | { type: 'temp_power_floor'; amount: number }
+  | { type: 'temp_perception_floor'; amount: number }
+  | { type: 'phoenix_revive'; reviveHp: number; reviveMana: number };
+
+export interface ItemDefinition {
+  id: ItemId;
+  name: string;
+  kind: ItemKind;
+  description: string;
+  shortTag: string;
+  effect: ItemEffect;
+}
+
+export type PowerupPayload =
+  | { kind: 'lockpicks'; amount: number }
+  | { kind: 'passive'; itemId: PassiveItemId }
+  | { kind: 'consumable'; itemId: ConsumableItemId };
+
+export interface Tile {
+  id: string;
+  row: number;
+  col: number;
+  category: TileCategory;
+  dangerSubtype?: DangerSubtype;
+  monster?: TileMonsterInstance;
+  powerup?: PowerupPayload;
+  /** Hito 6B: Player-dropped consumable item (separate entity that NEVER affects yellow radar counts). */
+  droppedItem?: ConsumableItemId;
+  visibility: TileVisibility;
+  sealed: boolean;
+  disarmed: boolean;
+  destroyed: boolean;
+  collected: boolean;
+  radarScanned: boolean;
+  runeVariant: number;
+  crackVariant: number;
+  signals: TileSignals;
+}
+
+export interface RoomRect {
+  id: number;
+  row: number;
+  col: number;
+  height: number;
+  width: number;
+  center: Coord;
+}
+
+export type LevelUpChoice = 'power' | 'perception' | 'vitality' | 'mana';
+
+export type CampfireSupplyId =
+  | 'heal_2_hp'
+  | 'add_2_lockpicks'
+  | 'add_1_shield'
+  | 'give_health_potion'
+  | 'give_mana_potion'
+  | 'give_radar_scroll'
+  | 'give_power_elixir'
+  | 'give_clarity_elixir'
+  | 'give_phoenix_scroll';
+
+export interface CampfireSupplyOption {
+  id: CampfireSupplyId;
+  name: string;
+  shortTag: string;
+  description: string;
+}
+
+export type LogCategory = 'combat' | 'perception' | 'trap' | 'loot';
+
+export interface RunLogEntry {
+  id: number;
+  floor: number;
+  turn: number;
+  step: number;
+  category: LogCategory;
+  message: string;
+}
+
+export interface RunStats {
+  monstersDefeated: number;
+  trapsDisarmed: number;
+  deathCause: string | null;
+}
+
+export interface HeroState {
+  /** Entity identifier prepared for future Hito 6 cooperative party targeting. */
+  id: string;
+  name: string;
+  job: JobId;
+  position: Coord;
+  facing: HeroFacing;
+  hp: number;
+  maxHp: number;
+  shield: number;
+  mana: number;
+  maxMana: number;
+  power: number;
+  /** Temporary floor-scoped POWER bonus from Cleric Lv 10 Power Infusion. Resets on floor change. */
+  tempPowerBonus: number;
+  powerInfusionActive: boolean;
+  /** Temporary floor-scoped POWER bonus from Elixir de Fuerza (coexists with Power Infusion). */
+  itemTempPowerBonus: number;
+  powerElixirActive: boolean;
+  perception: number;
+  /** Temporary floor-scoped PERCEPTION bonus from Elixir de Claridad. Resets on floor change. */
+  itemTempPerceptionBonus: number;
+  clarityElixirActive: boolean;
+  lockpicks: number;
+  level: number;
+  xp: number;
+  xpToNextLevel: number;
+  pendingLevelUps: number;
+  /** Ordered queue of exact levels reached (e.g. [3, 4]) so each Level-Up modal announces its own power unlock. */
+  pendingLevelUpLevels: number[];
+  inventorySlots: number;
+  inventory: ConsumableItemId[];
+  /** Hito 6.1: Consumable rewards picked when inventory was full; auto-dropped on next floor spawn. */
+  pendingFloorDrops: ConsumableItemId[];
+  steps: number;
+  /** Hito 6B: True when defeated (0 HP) and spectating/roaming in Ghost Mode. */
+  isGhost: boolean;
+  /** Hito 6B MP: True while living hero is standing on or adjacent to the EXIT portal ready to descend. */
+  atExitPortal: boolean;
+  /** Hito 6B MP: Individual between-floor Campfire choices and pick state. */
+  campfireChoices: CampfireSupplyOption[];
+  campfirePicked: boolean;
+}
+
+export type GameStatus = 'starting_supply' | 'playing' | 'floor_cleared' | 'lost';
+
+export interface DungeonConfig {
+  floor: number;
+  gridSize: number;
+  roomCount: number;
+  dangerDensity: number;
+  monsterRatio: number;
+  powerupCount: number;
+  heroName?: string;
+  job?: JobId;
+  seed?: number;
+  /** Number of players in the run (1 for SP, 1..4 for MP) driving dungeon & XP scaling. */
+  playerCount?: number;
+  /** When true on Floor 1, starts in 'starting_supply' modal (1 of 3 non-heal rewards). */
+  withStartingSupply?: boolean;
+}
+
+export interface ResolvedDungeonConfig extends Omit<DungeonConfig, 'heroName' | 'job'> {
+  heroName: string;
+  job: JobId;
+  seed: number;
+  playerCount: number;
+}
+
+export type MoveBlockReason =
+  | 'out_of_bounds'
+  | 'void'
+  | 'sealed'
+  | 'not_adjacent'
+  | 'level_up_pending'
+  | 'game_over';
+
+export type DisarmBlockReason =
+  | 'out_of_bounds'
+  | 'void'
+  | 'not_adjacent'
+  | 'not_hidden'
+  | 'no_lockpicks'
+  | 'level_up_pending'
+  | 'game_over';
+
+export type AbilityBlockReason =
+  | 'locked'
+  | 'passive'
+  | 'no_mana'
+  | 'wrong_job'
+  | 'invalid_target'
+  | 'max_shield'
+  | 'full_hp'
+  | 'already_active'
+  | 'no_targets_in_area'
+  | 'blocked_destination'
+  | 'level_up_pending'
+  | 'game_over';
+
+export type GameEvent =
+  | { type: 'floor_started'; floor: number; start: Coord; revealedCoords: Coord[] }
+  | { type: 'hero_moved'; from: Coord; to: Coord; revealedCoords: Coord[] }
+  | {
+      type: 'monster_detected';
+      at: Coord;
+      level: 'shadow' | 'full';
+      monsterName?: string;
+      power?: number;
+    }
+  | {
+      type: 'combat_victory';
+      from: Coord;
+      at: Coord;
+      monsterName: string;
+      visualId: MonsterVisualId;
+      tier: MonsterTier;
+      xpGained: number;
+    }
+  | {
+      type: 'combat_bounce';
+      from: Coord;
+      at: Coord;
+      monsterName: string;
+      visualId: MonsterVisualId;
+      previousMonsterPower: number;
+      newMonsterPower: number;
+      powerLost: number;
+      armorBroken: boolean;
+      manaDrained: number;
+      damageTaken: number;
+      shieldAbsorbed: number;
+      hpLost: number;
+    }
+  | {
+      type: 'trap_triggered';
+      at: Coord;
+      damageTaken: number;
+      shieldAbsorbed: number;
+      hpLost: number;
+    }
+  | {
+      type: 'trap_disarmed';
+      at: Coord;
+      xpGained: number;
+      remainingLockpicks: number;
+      viaShadowHands?: boolean;
+    }
+  | {
+      type: 'disarm_hit_monster';
+      at: Coord;
+      monsterName: string;
+      power: number;
+      remainingLockpicks: number;
+      viaShadowHands?: boolean;
+    }
+  | {
+      type: 'lockpick_broken';
+      at: Coord;
+      remainingLockpicks: number;
+      revealedCoords: Coord[];
+    }
+  | { type: 'disarm_blocked'; at: Coord; reason: DisarmBlockReason }
+  | {
+      type: 'rune_seal_cast';
+      at: Coord;
+      mode: 'inspect_hidden' | 'inspect_shadow';
+      manaSpent: number;
+      effectivePerception: number;
+      outcome:
+        | 'trap_revealed'
+        | 'full'
+        | 'shadow'
+        | 'undetected_monster'
+        | 'no_danger'
+        | 'still_shadow';
+      monsterName?: string;
+      power?: number;
+    }
+  | { type: 'rune_seal_blocked'; at: Coord; reason: 'out_of_range' }
+  | { type: 'seal_removed'; at: Coord }
+  | { type: 'mana_insufficient'; at: Coord; required: number; current: number }
+  | { type: 'lockpicks_collected'; at: Coord; amount: number; totalLockpicks: number }
+  | { type: 'passive_collected'; at: Coord; itemId: PassiveItemId; itemName: string; shortTag: string }
+  | { type: 'consumable_collected'; at: Coord; itemId: ConsumableItemId; itemName: string }
+  | { type: 'cleric_luck_triggered'; at: Coord; bonusDetail: string }
+  | { type: 'inventory_full'; at: Coord; itemName: string }
+  | { type: 'consumable_used'; at: Coord; itemId: ConsumableItemId; itemName: string; detail: string }
+  | {
+      type: 'consumable_blocked';
+      at: Coord;
+      reason:
+        | 'empty_slot'
+        | 'full_hp'
+        | 'full_mana'
+        | 'already_active'
+        | 'no_fallen_allies'
+        | 'invalid_target'
+        | 'level_up_pending'
+        | 'game_over';
+      itemName?: string;
+    }
+  | { type: 'item_dropped'; at: Coord; itemId: ConsumableItemId; itemName: string; heroName?: string }
+  | { type: 'pending_drop_spawned'; at: Coord; heroName: string; itemId: ConsumableItemId; itemName: string }
+  | { type: 'player_removed_from_match'; heroId: string; heroName: string; reason: 'timeout' | 'left' }
+  | { type: 'hero_entered_portal'; at: Coord; heroId: string; heroName: string; inPortalCount: number; livingCount: number }
+  | {
+      type: 'item_drop_blocked';
+      at: Coord;
+      reason: 'empty_slot' | 'tile_occupied' | 'invalid_tile' | 'ghost_mode' | 'game_over';
+    }
+  | {
+      type: 'phoenix_auto_revive';
+      at: Coord;
+      heroId: string;
+      heroName: string;
+      hp: number;
+      mana: number;
+    }
+  | {
+      type: 'phoenix_ally_revived';
+      at: Coord;
+      casterName: string;
+      targetHeroId: string;
+      targetHeroName: string;
+      hp: number;
+      mana: number;
+    }
+  | { type: 'player_became_ghost'; at: Coord; heroId: string; heroName: string; cause: string }
+  | { type: 'level_up_ready'; newLevel: number; pendingCount: number; manaRefilled: boolean }
+  | {
+      type: 'level_up_chosen';
+      choice: LevelUpChoice;
+      hpRecovered: number;
+      manaRecovered: number;
+      isGhost: boolean;
+    }
+  | { type: 'ability_unlocked'; abilityId: AbilityId; abilityName: string; unlockLevel: number }
+  | {
+      type: 'ability_used';
+      abilityId: AbilityId;
+      abilityName: string;
+      at: Coord;
+      detail: string;
+      expelledVisualId?: MonsterVisualId;
+    }
+  | { type: 'ability_blocked'; abilityId: AbilityId; at: Coord; reason: AbilityBlockReason; detail: string }
+  | { type: 'starting_supply_chosen'; supplyId: CampfireSupplyId; supplyName: string; detail: string }
+  | { type: 'campfire_supply_chosen'; supplyId: CampfireSupplyId; supplyName: string; detail: string }
+  | { type: 'move_blocked'; at: Coord; reason: MoveBlockReason }
+  | {
+      type: 'floor_completed';
+      floor: number;
+      at: Coord;
+      xpGained: number;
+      warriorVigorHealed: number;
+      mageSiphonMana: number;
+    }
+  | { type: 'game_lost'; deathCause: string };
+
+export interface GameState {
+  config: ResolvedDungeonConfig;
+  floor: number;
+  grid: Tile[][];
+  rooms: RoomRect[];
+  exitCoord: Coord;
+  hero: HeroState;
+  /** Hito 6B: All party heroes (length 1 in SP, 1..4 in MP). `hero` mirrors the local/primary hero. */
+  party: HeroState[];
+  /** Number of players in the run (1..4) for cooperative XP scaling. */
+  playerCount: number;
+  status: GameStatus;
+  campfireChoices: CampfireSupplyOption[];
+  lastFloorClearXp: number;
+  runStats: RunStats;
+  turn: number;
+  events: GameEvent[];
+  logs: RunLogEntry[];
+  nextLogId: number;
+}

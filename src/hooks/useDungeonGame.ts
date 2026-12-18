@@ -1,0 +1,1193 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  COMBAT_BALANCE,
+  INITIAL_PLAYER_STATS,
+  JOB_BALANCE,
+  MOVEMENT_BALANCE,
+  activateJobAbility,
+  audioSystem,
+  castRuneSeal,
+  chooseCampfireSupply,
+  chooseLevelUpUpgrade,
+  chooseStartingSupply,
+  createFloor,
+  disableDevice,
+  dropInventorySlot,
+  getClairvoyanceTargets,
+  getClericHealTargets,
+  getCrushingBlowTargets,
+  getDisarmableTileIds,
+  getHero3x3TileIds,
+  getJobAbility,
+  getTeleportTargets,
+  getWarriorStunTargets,
+  moveHeroByDelta,
+  turnHeroFacing,
+  useInventorySlot,
+} from '../engine';
+import type {
+  AbilityId,
+  CampfireSupplyId,
+  Coord,
+  GameState,
+  HeroFacing,
+  JobId,
+  LevelUpChoice,
+  MonsterVisualId,
+} from '../engine';
+import type { ArmedActionId } from '../components/ActionDock';
+import type { ActiveCombatSequence, PowerCastPulse } from '../components/HeroAvatar';
+
+export type AppScreen = 'menu' | 'setup' | 'playing';
+export type FeedbackTone = 'success' | 'danger' | 'warning' | 'info' | 'gold' | 'cyan';
+
+export interface FloatingFeedback {
+  id: number;
+  coord: Coord;
+  text: string;
+  tone: FeedbackTone;
+}
+
+export interface AreaPulseFx {
+  id: number;
+  center: Coord;
+  radius: number;
+  color: string;
+}
+
+export interface DisarmFx {
+  id: number;
+  from: Coord;
+  to: Coord;
+  success: boolean;
+}
+
+export interface WalkDustFx {
+  id: number;
+  at: Coord;
+}
+
+export interface StunExpelFx {
+  id: number;
+  at: Coord;
+  visualId: MonsterVisualId;
+}
+
+const JOB_COLOR_HEX: Record<JobId, string> = {
+  WARRIOR: '#ff4d79',
+  ROGUE: '#2ceaa3',
+  MAGE: '#c084fc',
+  CLERIC: '#fde047',
+};
+
+export interface UseDungeonGameResult {
+  state: GameState;
+  visualHeroPosition: Coord;
+  screen: AppScreen;
+  isTutorialOpen: boolean;
+  isLogDrawerOpen: boolean;
+  isLevelUpModalOpen: boolean;
+  isDeathMinimized: boolean;
+  isCombatAnimating: boolean;
+  lastHeroName: string;
+  lastJob: JobId;
+  armedAction: ArmedActionId | null;
+  hero3x3TileIds: Set<string>;
+  disarmableTileIds: Set<string>;
+  crushingTargetIds: Set<string>;
+  stunTargetIds: Set<string>;
+  teleportTargetIds: Set<string>;
+  clairvoyanceTargetIds: Set<string>;
+  clericHealTargetIds: Set<string>;
+  walkPulse: number;
+  walkDustFx: WalkDustFx | null;
+  damagePulse: number;
+  clashShakePulse: number;
+  shieldBreakPulse: number;
+  powerCastPulse: PowerCastPulse | null;
+  phoenixPulse: { id: number; at: Coord } | null;
+  combatSequence: ActiveCombatSequence | null;
+  stunExpelFx: StunExpelFx | null;
+  disarmFx: DisarmFx | null;
+  areaPulse: AreaPulseFx | null;
+  teleportPulse: { id: number; from: Coord; to: Coord } | null;
+  lockpickPulse: number;
+  manaPulse: number;
+  sealedBlockedTileId: string | null;
+  feedbacks: FloatingFeedback[];
+  openSetupFromMenu: () => void;
+  returnToMenu: () => void;
+  openTutorial: () => void;
+  closeTutorial: () => void;
+  toggleLogDrawer: () => void;
+  closeLogDrawer: () => void;
+  openLevelUpModal: () => void;
+  closeLevelUpModal: () => void;
+  minimizeDeathOverlay: () => void;
+  restoreDeathOverlay: () => void;
+  startExpedition: (heroName: string, job: JobId) => void;
+  openNewRunModal: () => void;
+  handleTileLeftClick: (coord: Coord) => void;
+  handleTileRightClick: (coord: Coord) => void;
+  handleToggleRuneSeal: () => void;
+  handleTriggerAbility: (abilityId: AbilityId) => void;
+  handleUseInventorySlot: (slotIndex: number) => void;
+  handleDropInventorySlot: (slotIndex: number) => void;
+  handleChooseLevelUp: (choice: LevelUpChoice) => void;
+  handleChooseStartingSupply: (supplyId: CampfireSupplyId) => void;
+  handleChooseCampfire: (supplyId: CampfireSupplyId) => void;
+}
+
+export function useDungeonGame(): UseDungeonGameResult {
+  const [screen, setScreen] = useState<AppScreen>('menu');
+  const [isTutorialOpen, setIsTutorialOpen] = useState<boolean>(false);
+  const [isLogDrawerOpen, setIsLogDrawerOpen] = useState<boolean>(false);
+  const [isLevelUpModalOpen, setIsLevelUpModalOpen] = useState<boolean>(false);
+  const [isDeathMinimized, setIsDeathMinimized] = useState<boolean>(false);
+  const [ghostSpectatePos, setGhostSpectatePos] = useState<Coord | null>(null);
+  const [lastHeroName, setLastHeroName] = useState<string>(
+    INITIAL_PLAYER_STATS.defaultName,
+  );
+  const [lastJob, setLastJob] = useState<JobId>(INITIAL_PLAYER_STATS.defaultJob);
+  const [armedAction, setArmedAction] = useState<ArmedActionId | null>(null);
+  const [state, setState] = useState<GameState>(() =>
+    createFloor({
+      floor: 1,
+      heroName: INITIAL_PLAYER_STATS.defaultName,
+      job: INITIAL_PLAYER_STATS.defaultJob,
+    }),
+  );
+
+  // Animation & FX pulses
+  const [walkPulse, setWalkPulse] = useState<number>(0);
+  const [walkDustFx, setWalkDustFx] = useState<WalkDustFx | null>(null);
+  const [damagePulse, setDamagePulse] = useState<number>(0);
+  const [clashShakePulse, setClashShakePulse] = useState<number>(0);
+  const [shieldBreakPulse, setShieldBreakPulse] = useState<number>(0);
+  const [lockpickPulse, setLockpickPulse] = useState<number>(0);
+  const [manaPulse, setManaPulse] = useState<number>(0);
+  const [powerCastPulse, setPowerCastPulse] = useState<PowerCastPulse | null>(null);
+  const [phoenixPulse, setPhoenixPulse] = useState<{ id: number; at: Coord } | null>(null);
+  const [combatSequence, setCombatSequence] = useState<ActiveCombatSequence | null>(null);
+  const [stunExpelFx, setStunExpelFx] = useState<StunExpelFx | null>(null);
+  const [disarmFx, setDisarmFx] = useState<DisarmFx | null>(null);
+  const [areaPulse, setAreaPulse] = useState<AreaPulseFx | null>(null);
+  const [teleportPulse, setTeleportPulse] = useState<{ id: number; from: Coord; to: Coord } | null>(null);
+  const [sealedBlockedTileId, setSealedBlockedTileId] = useState<string | null>(null);
+  const [feedbacks, setFeedbacks] = useState<FloatingFeedback[]>([]);
+
+  const feedbackIdRef = useRef(0);
+  const lastMoveTimeRef = useRef(0);
+  const combatTimersRef = useRef<number[]>([]);
+
+  const isCombatAnimating = combatSequence !== null;
+  const isGameInputPaused = screen !== 'playing' || isTutorialOpen || isCombatAnimating;
+
+  const visualHeroPosition: Coord =
+    state.status === 'lost' && isDeathMinimized && ghostSpectatePos
+      ? ghostSpectatePos
+      : state.hero.position;
+
+  useEffect(() => {
+    audioSystem.playMusic('bgm_exploration');
+  }, []);
+
+  const clearCombatTimers = useCallback(() => {
+    for (const tid of combatTimersRef.current) {
+      window.clearTimeout(tid);
+    }
+    combatTimersRef.current = [];
+  }, []);
+
+  useEffect(() => {
+    return () => clearCombatTimers();
+  }, [clearCombatTimers]);
+
+  const pushFeedback = useCallback((coord: Coord, text: string, tone: FeedbackTone) => {
+    const id = ++feedbackIdRef.current;
+    setFeedbacks((prev) => [...prev.slice(-5), { id, coord, text, tone }]);
+    window.setTimeout(() => {
+      setFeedbacks((prev) => prev.filter((item) => item.id !== id));
+    }, 1500);
+  }, []);
+
+  const triggerWalkDust = useCallback((at: Coord) => {
+    const id = ++feedbackIdRef.current;
+    setWalkPulse((p) => p + 1);
+    setWalkDustFx({ id, at });
+    window.setTimeout(() => {
+      setWalkDustFx((curr) => (curr?.id === id ? null : curr));
+    }, 420);
+  }, []);
+
+  const triggerAreaPulse = useCallback((center: Coord, radius: number, color: string) => {
+    const pulseId = ++feedbackIdRef.current;
+    setAreaPulse({ id: pulseId, center, radius, color });
+    window.setTimeout(() => {
+      setAreaPulse((curr) => (curr?.id === pulseId ? null : curr));
+    }, 820);
+  }, []);
+
+  const triggerPowerWave = useCallback((job: JobId) => {
+    const id = ++feedbackIdRef.current;
+    setPowerCastPulse({ id, job });
+    window.setTimeout(() => {
+      setPowerCastPulse((curr) => (curr?.id === id ? null : curr));
+    }, 640);
+  }, []);
+
+  const triggerDisarmFx = useCallback((from: Coord, to: Coord, success: boolean) => {
+    const id = ++feedbackIdRef.current;
+    setDisarmFx({ id, from, to, success });
+    window.setTimeout(() => {
+      setDisarmFx((curr) => (curr?.id === id ? null : curr));
+    }, 620);
+  }, []);
+
+  const triggerStunExpelFx = useCallback((at: Coord, visualId: MonsterVisualId) => {
+    const id = ++feedbackIdRef.current;
+    setStunExpelFx({ id, at, visualId });
+    window.setTimeout(() => {
+      setStunExpelFx((curr) => (curr?.id === id ? null : curr));
+    }, 760);
+  }, []);
+
+  /**
+   * Choreographs the 2-phase combat sequence (all inputs locked for `COMBAT_ANIMATION_MS`):
+   * - Phase 1 (`attack`, 0–42%): Hero stays in original tile and strikes toward monster tile.
+   * - Phase 2 (`resolve`, 42–100%):
+   *    - Victory: monster shatters & disappears, tile becomes free, hero REMAINS on original tile.
+   *    - Bounce: hero takes damage / shield-break flash in original tile.
+   */
+  const startCombatSequence = useCallback(
+    (
+      seq: Omit<ActiveCombatSequence, 'id' | 'durationMs' | 'phase'>,
+      onResolvePhase?: () => void,
+    ) => {
+      clearCombatTimers();
+      const id = ++feedbackIdRef.current;
+      const durationMs = Math.max(1000, Math.min(3000, COMBAT_BALANCE.COMBAT_ANIMATION_MS));
+      const phase2At = Math.round(durationMs * 0.42);
+
+      setCombatSequence({ ...seq, id, durationMs, phase: 'attack' });
+
+      // Impact shake hits right as the strike connects
+      const tImpact = window.setTimeout(() => {
+        setClashShakePulse((p) => p + 1);
+      }, Math.round(durationMs * 0.16));
+
+      // Phase 2: resolution (monster shatter on win, or hero damage flash on bounce)
+      const tResolve = window.setTimeout(() => {
+        setCombatSequence((curr) => (curr?.id === id ? { ...curr, phase: 'resolve' } : curr));
+        onResolvePhase?.();
+      }, phase2At);
+
+      // End sequence & unlock inputs
+      const tEnd = window.setTimeout(() => {
+        setCombatSequence((curr) => (curr?.id === id ? null : curr));
+        combatTimersRef.current = [];
+      }, durationMs);
+
+      combatTimersRef.current.push(tImpact, tResolve, tEnd);
+    },
+    [clearCombatTimers],
+  );
+
+  const processEvents = useCallback(
+    (next: GameState) => {
+      const heroJob = next.hero.job;
+      const heroPos = next.hero.position;
+
+      for (const event of next.events) {
+        switch (event.type) {
+          case 'hero_moved':
+            triggerWalkDust(event.from);
+            break;
+
+          case 'trap_triggered': {
+            audioSystem.playSfx('combat_lose');
+            setDamagePulse((p) => p + 1);
+            setClashShakePulse((p) => p + 1);
+            if (event.shieldAbsorbed > 0) {
+              setShieldBreakPulse((p) => p + 1);
+            }
+            const msg =
+              event.shieldAbsorbed > 0 && event.hpLost === 0
+                ? 'Escudo absorbió trampa'
+                : '¡Trampa! -1 HP';
+            pushFeedback(event.at, msg, event.hpLost === 0 ? 'cyan' : 'danger');
+            break;
+          }
+
+          case 'trap_disarmed':
+            audioSystem.playSfx('disarm_success');
+            triggerDisarmFx(heroPos, event.at, true);
+            if (!event.viaShadowHands) setLockpickPulse((p) => p + 1);
+            pushFeedback(
+              event.at,
+              event.viaShadowHands
+                ? `✓ +${event.xpGained} XP (sin ganzúa)`
+                : `✓ Desactivada +${event.xpGained} XP`,
+              'success',
+            );
+            break;
+
+          case 'disarm_hit_monster':
+            audioSystem.playSfx('disarm_fail');
+            triggerDisarmFx(heroPos, event.at, false);
+            if (!event.viaShadowHands) setLockpickPulse((p) => p + 1);
+            pushFeedback(
+              event.at,
+              event.viaShadowHands
+                ? `✦ ${event.monsterName} (PWR ${event.power})`
+                : `✕ Ganzúa rota · ${event.monsterName} (PWR ${event.power})`,
+              event.viaShadowHands ? 'cyan' : 'warning',
+            );
+            break;
+
+          case 'lockpick_broken':
+            audioSystem.playSfx('disarm_fail');
+            triggerDisarmFx(heroPos, event.at, false);
+            setLockpickPulse((p) => p + 1);
+            pushFeedback(event.at, '✕ Ganzúa rota', 'warning');
+            break;
+
+          case 'disarm_blocked':
+            if (event.reason === 'no_lockpicks') {
+              audioSystem.playSfx('disarm_fail');
+              setLockpickPulse((p) => p + 1);
+              pushFeedback(event.at, '¡Sin ganzúas!', 'danger');
+            }
+            break;
+
+          case 'monster_detected':
+            if (event.level === 'full') {
+              pushFeedback(event.at, `👁 ${event.monsterName} (PWR ${event.power})`, 'info');
+            } else {
+              pushFeedback(event.at, '👁 Monstruo Sombrío (?)', 'info');
+            }
+            break;
+
+          case 'rune_seal_cast': {
+            audioSystem.playSfx('power_cast');
+            triggerPowerWave(heroJob);
+            setManaPulse((p) => p + 1);
+            if (event.mode === 'inspect_hidden') {
+              if (event.outcome === 'trap_revealed') {
+                pushFeedback(event.at, '⚠ ¡Trampa revelada y sellada!', 'warning');
+              } else if (event.outcome === 'full') {
+                pushFeedback(event.at, `✦ ${event.monsterName} (PWR ${event.power})`, 'cyan');
+              } else if (event.outcome === 'shadow') {
+                pushFeedback(event.at, '✦ Monstruo Sombrío (?)', 'info');
+              } else if (event.outcome === 'undetected_monster') {
+                pushFeedback(event.at, 'Sello colocado (-1 Maná)', 'info');
+              } else {
+                pushFeedback(event.at, '✓ Sin peligros en esta casilla', 'success');
+              }
+            } else if (event.outcome === 'full') {
+              pushFeedback(event.at, `✦ ${event.monsterName} (PWR ${event.power})`, 'cyan');
+            } else {
+              pushFeedback(event.at, 'Sigilo demasiado alto (?)', 'warning');
+            }
+            break;
+          }
+
+          case 'level_up_ready':
+            pushFeedback(heroPos, `★ ¡LEVEL UP! (NV ${event.newLevel})`, 'gold');
+            break;
+
+          case 'rune_seal_blocked':
+            pushFeedback(event.at, 'Solo en área 3×3', 'warning');
+            break;
+
+          case 'cleric_luck_triggered':
+            pushFeedback(event.at, `🍀 Fortuna: ${event.bonusDetail}`, 'gold');
+            break;
+
+          case 'mana_insufficient':
+            setManaPulse((p) => p + 1);
+            pushFeedback(event.at, `¡Necesitas ${event.required} MP!`, 'danger');
+            break;
+
+          case 'ability_unlocked':
+            pushFeedback(next.hero.position, `★ ${event.abilityName} desbloqueado`, 'gold');
+            break;
+
+          case 'ability_used': {
+            audioSystem.playSfx('power_cast');
+            triggerPowerWave(heroJob);
+            setManaPulse((p) => p + 1);
+            const jobColor = JOB_COLOR_HEX[heroJob];
+
+            if (event.abilityId === 'warrior_stun' && event.expelledVisualId) {
+              setClashShakePulse((p) => p + 1);
+              triggerStunExpelFx(event.at, event.expelledVisualId);
+            } else if (event.abilityId === 'rogue_sweep') {
+              triggerAreaPulse(event.at, JOB_BALANCE.rogueSweepRadius, jobColor);
+            } else if (event.abilityId === 'mage_clairvoyance') {
+              triggerAreaPulse(event.at, 1, '#38e4ff');
+            } else if (event.abilityId === 'mage_teleport') {
+              triggerAreaPulse(event.at, JOB_BALANCE.TELEPORT_RADIUS, jobColor);
+            } else if (event.abilityId === 'cleric_heal' || event.abilityId === 'power_infusion') {
+              triggerAreaPulse(event.at, 1, jobColor);
+            }
+            pushFeedback(
+              event.at,
+              event.abilityId === 'warrior_stun'
+                ? '★ ¡Expulsado! (0 XP)'
+                : `⚡ ${event.abilityName}: ${event.detail}`,
+              event.abilityId === 'warrior_stun' ? 'gold' : 'cyan',
+            );
+            break;
+          }
+
+          case 'ability_blocked':
+            pushFeedback(event.at, event.detail, 'warning');
+            break;
+
+          case 'combat_victory':
+            audioSystem.playSfx('combat_win');
+            startCombatSequence(
+              {
+                outcome: 'victory',
+                heroFrom: event.from,
+                monsterAt: event.at,
+                monsterVisualId: event.visualId,
+                monsterName: event.monsterName,
+                shieldBroken: false,
+              },
+              () => {
+                pushFeedback(event.at, `⚔ +${event.xpGained} XP`, 'success');
+              },
+            );
+            break;
+
+          case 'combat_bounce': {
+            audioSystem.playSfx('combat_lose');
+            if (event.manaDrained > 0) setManaPulse((p) => p + 1);
+            const wearLabel = event.armorBroken
+              ? '🛡 Armadura rota'
+              : event.powerLost > 0
+                ? `-${event.powerLost} PWR`
+                : `PWR ${event.newMonsterPower}`;
+            const dmgLabel =
+              event.shieldAbsorbed > 0 && event.hpLost === 0
+                ? `Escudo -${event.shieldAbsorbed}`
+                : `-${event.hpLost} HP`;
+            const drainLabel = event.manaDrained > 0 ? ` · -${event.manaDrained}M` : '';
+
+            startCombatSequence(
+              {
+                outcome: 'bounce',
+                heroFrom: event.from,
+                monsterAt: event.at,
+                monsterVisualId: event.visualId,
+                monsterName: event.monsterName,
+                shieldBroken: event.shieldAbsorbed > 0,
+              },
+              () => {
+                setDamagePulse((p) => p + 1);
+                if (event.shieldAbsorbed > 0) {
+                  setShieldBreakPulse((p) => p + 1);
+                }
+                pushFeedback(event.at, `${wearLabel} · ${dmgLabel}${drainLabel}`, 'warning');
+              },
+            );
+            break;
+          }
+
+          case 'floor_completed':
+            audioSystem.playSfx('floor_complete');
+            break;
+
+          case 'lockpicks_collected':
+            setLockpickPulse((p) => p + 1);
+            pushFeedback(
+              event.at,
+              `+${event.amount} Ganzúa${event.amount > 1 ? 's' : ''}`,
+              'gold',
+            );
+            break;
+
+          case 'passive_collected':
+            pushFeedback(event.at, `${event.itemName} (${event.shortTag})`, 'gold');
+            break;
+
+          case 'consumable_collected':
+            pushFeedback(event.at, `+ ${event.itemName}`, 'cyan');
+            break;
+
+          case 'inventory_full':
+            pushFeedback(event.at, `Inventario lleno (${event.itemName})`, 'warning');
+            break;
+
+          case 'consumable_used':
+            if (event.itemId === 'mana_potion') {
+              audioSystem.playSfx('power_cast');
+              setManaPulse((p) => p + 1);
+            }
+            if (event.itemId === 'power_elixir') {
+              audioSystem.playSfx('power_cast');
+              triggerPowerWave(heroJob);
+            }
+            if (event.itemId === 'clarity_elixir') {
+              audioSystem.playSfx('power_cast');
+              triggerAreaPulse(event.at, 1, '#38e4ff');
+            }
+            if (event.itemId === 'radar_scroll') {
+              audioSystem.playSfx('power_cast');
+              triggerAreaPulse(event.at, 1, '#38e4ff');
+            }
+            pushFeedback(event.at, `${event.itemName}: ${event.detail}`, 'cyan');
+            break;
+
+          case 'consumable_blocked':
+            if (event.reason === 'full_hp') pushFeedback(event.at, 'Vida al máximo', 'info');
+            if (event.reason === 'full_mana') pushFeedback(event.at, 'Maná al máximo', 'info');
+            if (event.reason === 'already_active') {
+              pushFeedback(event.at, 'Buff ya activo en este piso', 'warning');
+            }
+            if (event.reason === 'no_fallen_allies') {
+              pushFeedback(event.at, 'Auto-revive al morir (3 HP/3 MP)', 'gold');
+            }
+            break;
+
+          case 'item_dropped':
+            pushFeedback(event.at, `↓ ${event.itemName} soltado`, 'info');
+            break;
+
+          case 'pending_drop_spawned':
+            pushFeedback(event.at, `↓ Inv. lleno: ${event.itemName} en el suelo`, 'gold');
+            break;
+
+          case 'item_drop_blocked':
+            if (event.reason === 'tile_occupied' || event.reason === 'invalid_tile') {
+              pushFeedback(event.at, 'No puedes soltar aquí', 'warning');
+            }
+            break;
+
+          case 'phoenix_auto_revive': {
+            audioSystem.playSfx('floor_complete');
+            const pid = ++feedbackIdRef.current;
+            setPhoenixPulse({ id: pid, at: event.at });
+            window.setTimeout(() => {
+              setPhoenixPulse((curr) => (curr?.id === pid ? null : curr));
+            }, 820);
+            pushFeedback(
+              event.at,
+              `🔥 ¡Fénix! Reviviste (${event.hp} HP / ${event.mana} MP)`,
+              'gold',
+            );
+            break;
+          }
+
+          case 'move_blocked':
+            if (event.reason === 'sealed') {
+              setSealedBlockedTileId(`${event.at.row}-${event.at.col}`);
+              pushFeedback(event.at, 'Sello activo', 'info');
+            }
+            break;
+
+          case 'level_up_chosen': {
+            const labelMap: Record<LevelUpChoice, string> = {
+              power: '+1 Power',
+              perception: '+1 Percepción',
+              vitality: '+1 HP Máx',
+              mana: '+1 Maná Máx',
+            };
+            if (!event.isGhost && event.manaRecovered > 0) {
+              setManaPulse((p) => p + 1);
+            }
+            const recovParts: string[] = [];
+            if (!event.isGhost && event.hpRecovered > 0) recovParts.push(`+${event.hpRecovered} HP`);
+            if (!event.isGhost && event.manaRecovered > 0) recovParts.push(`+${event.manaRecovered} MP`);
+            const suffix = recovParts.length > 0 ? ` (${recovParts.join(', ')})` : '';
+            pushFeedback(next.hero.position, `${labelMap[event.choice]}${suffix}`, 'gold');
+            break;
+          }
+
+          default:
+            break;
+        }
+      }
+    },
+    [
+      pushFeedback,
+      startCombatSequence,
+      triggerAreaPulse,
+      triggerDisarmFx,
+      triggerPowerWave,
+      triggerStunExpelFx,
+      triggerWalkDust,
+    ],
+  );
+
+  useEffect(() => {
+    if (!sealedBlockedTileId) return undefined;
+    const timer = window.setTimeout(() => setSealedBlockedTileId(null), 320);
+    return () => window.clearTimeout(timer);
+  }, [sealedBlockedTileId]);
+
+  const clearCombatLock = useCallback(() => {
+    clearCombatTimers();
+    setCombatSequence(null);
+  }, [clearCombatTimers]);
+
+  const openSetupFromMenu = useCallback(() => {
+    audioSystem.unlockFromUserGesture();
+    setArmedAction(null);
+    setScreen('setup');
+  }, []);
+
+  const returnToMenu = useCallback(() => {
+    clearCombatLock();
+    setArmedAction(null);
+    setIsLogDrawerOpen(false);
+    setScreen('menu');
+  }, [clearCombatLock]);
+
+  const openTutorial = useCallback(() => {
+    audioSystem.unlockFromUserGesture();
+    setArmedAction(null);
+    setIsTutorialOpen(true);
+  }, []);
+
+  const closeTutorial = useCallback(() => {
+    setIsTutorialOpen(false);
+  }, []);
+
+  const toggleLogDrawer = useCallback(() => {
+    setIsLogDrawerOpen((prev) => !prev);
+  }, []);
+
+  const closeLogDrawer = useCallback(() => {
+    setIsLogDrawerOpen(false);
+  }, []);
+
+  // Hito 6.2: Strict modal priority — entering FLOOR_REWARD / STARTING_SUPPLY always closes
+  // LevelUpModal and clears any residual combat animation lock so floor reward cards are never blocked.
+  useEffect(() => {
+    if (state.status === 'floor_cleared' || state.status === 'starting_supply') {
+      setIsLevelUpModalOpen(false);
+      clearCombatLock();
+      setArmedAction(null);
+    }
+  }, [clearCombatLock, state.status]);
+
+  const openLevelUpModal = useCallback(() => {
+    if (state.status === 'floor_cleared' || state.status === 'starting_supply') {
+      pushFeedback(state.hero.position, 'Elige primero tu recompensa de piso', 'info');
+      return;
+    }
+    setArmedAction(null);
+    setIsLevelUpModalOpen(true);
+  }, [pushFeedback, state.hero.position, state.status]);
+
+  const closeLevelUpModal = useCallback(() => {
+    setIsLevelUpModalOpen(false);
+  }, []);
+
+  const minimizeDeathOverlay = useCallback(() => {
+    setGhostSpectatePos({ ...state.hero.position });
+    setIsDeathMinimized(true);
+  }, [state.hero.position]);
+
+  const restoreDeathOverlay = useCallback(() => {
+    setIsDeathMinimized(false);
+  }, []);
+
+  const startExpedition = useCallback(
+    (heroName: string, job: JobId) => {
+      audioSystem.unlockFromUserGesture();
+      audioSystem.playMusic('bgm_exploration');
+      clearCombatLock();
+      const cleanName = heroName.trim() || INITIAL_PLAYER_STATS.defaultName;
+      setLastHeroName(cleanName);
+      setLastJob(job);
+      setState(
+        createFloor({
+          floor: 1,
+          heroName: cleanName,
+          job,
+          withStartingSupply: true,
+        }),
+      );
+      setArmedAction(null);
+      setFeedbacks([]);
+      setSealedBlockedTileId(null);
+      setIsLogDrawerOpen(false);
+      setIsLevelUpModalOpen(false);
+      setIsDeathMinimized(false);
+      setGhostSpectatePos(null);
+      setScreen('playing');
+    },
+    [clearCombatLock],
+  );
+
+  const openNewRunModal = useCallback(() => {
+    clearCombatLock();
+    setArmedAction(null);
+    setIsLogDrawerOpen(false);
+    setScreen('setup');
+  }, [clearCombatLock]);
+
+  const handleToggleRuneSeal = useCallback(() => {
+    if (isGameInputPaused || state.status !== 'playing') {
+      return;
+    }
+    if (armedAction === 'rune_seal') {
+      setArmedAction(null);
+      return;
+    }
+    if (state.hero.mana < 1) {
+      setManaPulse((p) => p + 1);
+      pushFeedback(state.hero.position, '¡Sin Maná!', 'danger');
+      return;
+    }
+    setArmedAction('rune_seal');
+  }, [
+    armedAction,
+    isGameInputPaused,
+    pushFeedback,
+    state.hero.mana,
+    state.hero.pendingLevelUps,
+    state.hero.position,
+    state.status,
+  ]);
+
+  const handleTriggerAbility = useCallback(
+    (abilityId: AbilityId) => {
+      if (isGameInputPaused || state.status !== 'playing') {
+        return;
+      }
+
+      const ability = getJobAbility(state.hero.job, abilityId);
+      if (!ability || ability.kind === 'passive') return;
+
+      if (ability.targeting !== 'none') {
+        if (armedAction === abilityId) {
+          setArmedAction(null);
+          return;
+        }
+        if (state.hero.mana < ability.manaCost) {
+          setManaPulse((p) => p + 1);
+          pushFeedback(state.hero.position, `¡Necesitas ${ability.manaCost} MP!`, 'danger');
+          return;
+        }
+        setArmedAction(abilityId);
+        return;
+      }
+
+      setArmedAction(null);
+      setState((prev) => {
+        const next = activateJobAbility(prev, abilityId);
+        processEvents(next);
+        return next;
+      });
+    },
+    [
+      armedAction,
+      isGameInputPaused,
+      processEvents,
+      pushFeedback,
+      state.hero.job,
+      state.hero.mana,
+      state.hero.pendingLevelUps,
+      state.hero.position,
+      state.status,
+    ],
+  );
+
+  const handleTileLeftClick = useCallback(
+    (coord: Coord) => {
+      if (isGameInputPaused) return;
+
+      if (armedAction === 'rune_seal') {
+        setState((prev) => {
+          const next = castRuneSeal(prev, coord);
+          const wasBlocked = next.events.some((e) => e.type === 'rune_seal_blocked');
+          if (!wasBlocked) {
+            setArmedAction(null);
+          }
+          processEvents(next);
+          return next;
+        });
+        return;
+      }
+
+      if (armedAction) {
+        const chosenAbility = armedAction;
+        const originPos = { ...state.hero.position };
+        setState((prev) => {
+          const next = activateJobAbility(prev, chosenAbility, coord);
+          const wasBlocked = next.events.some((e) => e.type === 'ability_blocked');
+          if (!wasBlocked) {
+            setArmedAction(null);
+            if (chosenAbility === 'mage_teleport') {
+              const tpId = ++feedbackIdRef.current;
+              setTeleportPulse({ id: tpId, from: originPos, to: coord });
+              window.setTimeout(() => {
+                setTeleportPulse((curr) => (curr?.id === tpId ? null : curr));
+              }, 520);
+            }
+          }
+          processEvents(next);
+          return next;
+        });
+        return;
+      }
+
+      setState((prev) => {
+        const next = disableDevice(prev, coord);
+        processEvents(next);
+        return next;
+      });
+    },
+    [armedAction, isGameInputPaused, processEvents, state.hero.position],
+  );
+
+  const handleTileRightClick = useCallback(
+    (coord: Coord) => {
+      if (isGameInputPaused) return;
+      if (armedAction) {
+        setArmedAction(null);
+        return;
+      }
+      setState((prev) => {
+        const next = castRuneSeal(prev, coord);
+        processEvents(next);
+        return next;
+      });
+    },
+    [armedAction, isGameInputPaused, processEvents],
+  );
+
+  const handleUseInventorySlot = useCallback(
+    (slotIndex: number) => {
+      if (isGameInputPaused) return;
+      setArmedAction(null);
+      setState((prev) => {
+        const next = useInventorySlot(prev, slotIndex);
+        processEvents(next);
+        return next;
+      });
+    },
+    [isGameInputPaused, processEvents],
+  );
+
+  const handleDropInventorySlot = useCallback(
+    (slotIndex: number) => {
+      if (isGameInputPaused) return;
+      setArmedAction(null);
+      setState((prev) => {
+        const next = dropInventorySlot(prev, slotIndex);
+        processEvents(next);
+        return next;
+      });
+    },
+    [isGameInputPaused, processEvents],
+  );
+
+  const handleChooseLevelUp = useCallback(
+    (choice: LevelUpChoice) => {
+      if (isGameInputPaused) return;
+      setState((prev) => {
+        const next = chooseLevelUpUpgrade(prev, choice);
+        if (next.hero.pendingLevelUps <= 0) {
+          setIsLevelUpModalOpen(false);
+        }
+        processEvents(next);
+        return next;
+      });
+    },
+    [isGameInputPaused, processEvents],
+  );
+
+  const handleChooseStartingSupply = useCallback(
+    (supplyId: CampfireSupplyId) => {
+      setArmedAction(null);
+      setState((prev) => {
+        const next = chooseStartingSupply(prev, supplyId);
+        processEvents(next);
+        return next;
+      });
+    },
+    [processEvents],
+  );
+
+  const handleChooseCampfire = useCallback(
+    (supplyId: CampfireSupplyId) => {
+      clearCombatLock();
+      setIsLevelUpModalOpen(false);
+      setArmedAction(null);
+      setFeedbacks([]);
+      setSealedBlockedTileId(null);
+      setState((prev) => {
+        const next = chooseCampfireSupply(prev, supplyId);
+        processEvents(next);
+        return next;
+      });
+    },
+    [clearCombatLock, processEvents],
+  );
+
+  // Keyboard bindings with strict anti-repeat, stepCooldownMs & combat animation lock
+  useEffect(() => {
+    if (isGameInputPaused) return undefined;
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const targetTag = (event.target as HTMLElement | null)?.tagName;
+      if (targetTag === 'INPUT' || targetTag === 'TEXTAREA') return;
+
+      const key = event.key.toLowerCase();
+
+      if (key === 'escape') {
+        if (isLevelUpModalOpen) {
+          event.preventDefault();
+          setIsLevelUpModalOpen(false);
+          return;
+        }
+        if (armedAction) {
+          event.preventDefault();
+          setArmedAction(null);
+          return;
+        }
+        if (isLogDrawerOpen) {
+          event.preventDefault();
+          setIsLogDrawerOpen(false);
+          return;
+        }
+      }
+
+      if (key === 'r') {
+        event.preventDefault();
+        openNewRunModal();
+        return;
+      }
+
+      if (key === 'enter' && state.status === 'lost') {
+        event.preventDefault();
+        openNewRunModal();
+        return;
+      }
+
+      if (/^[1-8]$/.test(key)) {
+        const num = Number(key);
+        event.preventDefault();
+
+        if (state.status === 'starting_supply') {
+          const choice = state.campfireChoices[num - 1];
+          if (choice) handleChooseStartingSupply(choice.id);
+          return;
+        }
+
+        if (state.status === 'floor_cleared') {
+          const choice = state.campfireChoices[num - 1];
+          if (choice) handleChooseCampfire(choice.id);
+          return;
+        }
+
+        if (isLevelUpModalOpen && state.hero.pendingLevelUps > 0) {
+          const choices: LevelUpChoice[] = ['power', 'perception', 'vitality', 'mana'];
+          const chosen = choices[num - 1];
+          if (!chosen) return;
+          setState((prev) => {
+            const next = chooseLevelUpUpgrade(prev, chosen);
+            if (next.hero.pendingLevelUps <= 0) setIsLevelUpModalOpen(false);
+            processEvents(next);
+            return next;
+          });
+          return;
+        }
+
+        setState((prev) => {
+          const next = useInventorySlot(prev, num - 1);
+          processEvents(next);
+          return next;
+        });
+        return;
+      }
+
+      let dRow = 0;
+      let dCol = 0;
+      let facingDir: HeroFacing | null = null;
+      if (key === 'arrowup' || key === 'w') {
+        dRow = -1;
+        facingDir = 'UP';
+      } else if (key === 'arrowdown' || key === 's') {
+        dRow = 1;
+        facingDir = 'DOWN';
+      } else if (key === 'arrowleft' || key === 'a') {
+        dCol = -1;
+        facingDir = 'LEFT';
+      } else if (key === 'arrowright' || key === 'd') {
+        dCol = 1;
+        facingDir = 'RIGHT';
+      } else {
+        return;
+      }
+
+      event.preventDefault();
+      if (event.repeat) return;
+
+      if (event.shiftKey && facingDir) {
+        setState((prev) => turnHeroFacing(prev, facingDir!));
+        return;
+      }
+
+      // Ghost Mode free camera/spirit roaming after minimizing death overlay in SP
+      if (state.status === 'lost' && isDeathMinimized) {
+        setGhostSpectatePos((prevPos) => {
+          const base = prevPos ?? state.hero.position;
+          const nr = base.row + dRow;
+          const nc = base.col + dCol;
+          if (
+            nr >= 0 &&
+            nr < state.grid.length &&
+            nc >= 0 &&
+            nc < (state.grid[0]?.length ?? 0) &&
+            state.grid[nr][nc].category !== 'VOID'
+          ) {
+            return { row: nr, col: nc };
+          }
+          return base;
+        });
+        return;
+      }
+
+      if (isLevelUpModalOpen) return;
+
+      const now = performance.now();
+      if (now - lastMoveTimeRef.current < MOVEMENT_BALANCE.stepCooldownMs) {
+        return;
+      }
+      lastMoveTimeRef.current = now;
+      setArmedAction(null);
+
+      setState((prev) => {
+        const next = moveHeroByDelta(prev, dRow, dCol);
+        processEvents(next);
+        return next;
+      });
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    armedAction,
+    handleChooseCampfire,
+    handleChooseStartingSupply,
+    isDeathMinimized,
+    isGameInputPaused,
+    isLevelUpModalOpen,
+    isLogDrawerOpen,
+    openNewRunModal,
+    processEvents,
+    state.campfireChoices,
+    state.grid,
+    state.hero.pendingLevelUps,
+    state.hero.position,
+    state.status,
+  ]);
+
+  const hero3x3TileIds = useMemo(
+    () => (isGameInputPaused ? new Set<string>() : getHero3x3TileIds(state)),
+    [isGameInputPaused, state],
+  );
+
+  const disarmableTileIds = useMemo(
+    () => (isGameInputPaused ? new Set<string>() : getDisarmableTileIds(state)),
+    [isGameInputPaused, state],
+  );
+
+  const crushingTargetIds = useMemo(
+    () =>
+      armedAction === 'crushing_blow' ? getCrushingBlowTargets(state) : new Set<string>(),
+    [armedAction, state],
+  );
+
+  const stunTargetIds = useMemo(
+    () =>
+      armedAction === 'warrior_stun' ? getWarriorStunTargets(state) : new Set<string>(),
+    [armedAction, state],
+  );
+
+  const teleportTargetIds = useMemo(
+    () =>
+      armedAction === 'mage_teleport' ? getTeleportTargets(state) : new Set<string>(),
+    [armedAction, state],
+  );
+
+  const clairvoyanceTargetIds = useMemo(
+    () =>
+      armedAction === 'mage_clairvoyance'
+        ? getClairvoyanceTargets(state)
+        : new Set<string>(),
+    [armedAction, state],
+  );
+
+  const clericHealTargetIds = useMemo(
+    () =>
+      armedAction === 'cleric_heal' ? getClericHealTargets(state) : new Set<string>(),
+    [armedAction, state],
+  );
+
+  return {
+    state,
+    visualHeroPosition,
+    screen,
+    isTutorialOpen,
+    isLogDrawerOpen,
+    isLevelUpModalOpen,
+    isDeathMinimized,
+    isCombatAnimating,
+    lastHeroName,
+    lastJob,
+    armedAction,
+    hero3x3TileIds,
+    disarmableTileIds,
+    crushingTargetIds,
+    stunTargetIds,
+    teleportTargetIds,
+    clairvoyanceTargetIds,
+    clericHealTargetIds,
+    walkPulse,
+    walkDustFx,
+    damagePulse,
+    clashShakePulse,
+    shieldBreakPulse,
+    powerCastPulse,
+    phoenixPulse,
+    combatSequence,
+    stunExpelFx,
+    disarmFx,
+    areaPulse,
+    teleportPulse,
+    lockpickPulse,
+    manaPulse,
+    sealedBlockedTileId,
+    feedbacks,
+    openSetupFromMenu,
+    returnToMenu,
+    openTutorial,
+    closeTutorial,
+    toggleLogDrawer,
+    closeLogDrawer,
+    openLevelUpModal,
+    closeLevelUpModal,
+    minimizeDeathOverlay,
+    restoreDeathOverlay,
+    startExpedition,
+    openNewRunModal,
+    handleTileLeftClick,
+    handleTileRightClick,
+    handleToggleRuneSeal,
+    handleTriggerAbility,
+    handleUseInventorySlot,
+    handleDropInventorySlot,
+    handleChooseLevelUp,
+    handleChooseStartingSupply,
+    handleChooseCampfire,
+  };
+}

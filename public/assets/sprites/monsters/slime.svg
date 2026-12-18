@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60" fill="none">
+  <!-- Tier 1: Slime Índigo -->
+  <path d="M12 41 C12 24, 21 15, 30 15 C39 15, 48 24, 48 41 C48 46, 42 48, 30 48 C18 48, 12 46, 12 41 Z" fill="#a855f7" stroke="#4c1d95" stroke-width="2"/>
+  <path d="M17 36 C17 24, 23 19, 30 19 C36 19, 41 24, 42 33 C37 29, 25 30, 17 36 Z" fill="#d8b4fe" opacity="0.58"/>
+  <circle cx="23.5" cy="34" r="3" fill="#1e1b4b"/>
+  <circle cx="36.5" cy="34" r="3" fill="#1e1b4b"/>
+  <circle cx="24.5" cy="33" r="1.1" fill="#ffffff"/>
+  <circle cx="37.5" cy="33" r="1.1" fill="#ffffff"/>
+  <path d="M27 40 Q30 42.5 33 40" stroke="#1e1b4b" stroke-width="2" stroke-linecap="round"/>
+</svg>

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <!-- Kurzgesagt Mage Board Sprite -->
+  <path d="M18 35 L11 55 L53 55 L46 35 Z" fill="#4c1d95" stroke="#c084fc" stroke-width="1.6" stroke-linejoin="round"/>
+  <path d="M27 36 L24 55 L40 55 L37 36 Z" fill="#6d28d9"/>
+  <rect x="21" y="42" width="22" height="3.5" rx="1.8" fill="#38e4ff"/>
+  <!-- Face -->
+  <circle cx="32" cy="29" r="10.5" fill="#0f0c29" stroke="#a78bfa" stroke-width="1.6"/>
+  <circle cx="28" cy="29" r="2.3" fill="#38e4ff"/>
+  <circle cx="36" cy="29" r="2.3" fill="#38e4ff"/>
+  <circle cx="28.6" cy="28.3" r="0.8" fill="#ffffff"/>
+  <circle cx="36.6" cy="28.3" r="0.8" fill="#ffffff"/>
+  <!-- Pointed Wizard Hat -->
+  <ellipse cx="32" cy="22" rx="19" ry="4.6" fill="#5b21b6" stroke="#ddd6fe" stroke-width="1.6"/>
+  <polygon points="32,4 44,21 20,21" fill="#7c3aed" stroke="#ddd6fe" stroke-width="1.6" stroke-linejoin="round"/>
+  <path d="M23 18 Q32 21 41 18" stroke="#38e4ff" stroke-width="2.2" stroke-linecap="round"/>
+  <!-- Arcane Staff & Crystal -->
+  <path d="M51 20 L51 54" stroke="#a78bfa" stroke-width="3" stroke-linecap="round"/>
+  <polygon points="51,10 57,17 51,24 45,17" fill="#38e4ff" stroke="#ffffff" stroke-width="1.4" stroke-linejoin="round"/>
+  <circle cx="51" cy="17" r="2.4" fill="#ffffff"/>
+</svg>

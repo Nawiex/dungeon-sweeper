@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60" fill="none">
+  <!-- Tier 2: Goblin Acechador -->
+  <polygon points="18,28 8,22 16,35" fill="#10b981" stroke="#064e3b" stroke-width="1.8" stroke-linejoin="round"/>
+  <polygon points="42,28 52,22 44,35" fill="#10b981" stroke="#064e3b" stroke-width="1.8" stroke-linejoin="round"/>
+  <rect x="17" y="16" width="26" height="27" rx="11" fill="#059669" stroke="#064e3b" stroke-width="2"/>
+  <path d="M18 24 C22 17, 38 17, 42 24 Z" fill="#34d399" opacity="0.55"/>
+  <circle cx="25" cy="29" r="3" fill="#fef08a"/>
+  <circle cx="35" cy="29" r="3" fill="#fef08a"/>
+  <circle cx="25.5" cy="29" r="1.4" fill="#1e1b4b"/>
+  <circle cx="35.5" cy="29" r="1.4" fill="#1e1b4b"/>
+  <path d="M24 37 L36 37" stroke="#064e3b" stroke-width="2.4" stroke-linecap="round"/>
+</svg>

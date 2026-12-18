@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60" fill="none">
+  <!-- Tier 4: Espectro del Vacío -->
+  <path d="M30 10 L46 24 L43 45 L36 40 L30 47 L24 40 L17 45 L14 24 Z" fill="#3b0764" stroke="#a855f7" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M21 26 L30 16 L39 26 L30 33 Z" fill="#0f0a24"/>
+  <circle cx="25.5" cy="25.5" r="2.6" fill="#38e4ff"/>
+  <circle cx="34.5" cy="25.5" r="2.6" fill="#38e4ff"/>
+  <polygon points="30,33 34,38 30,43 26,38" fill="#67e8f9" opacity="0.9"/>
+</svg>

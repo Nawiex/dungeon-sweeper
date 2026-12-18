@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60" fill="none">
+  <!-- Tier 4: Dragón de Cristal -->
+  <polygon points="20,21 11,10 25,16" fill="#38e4ff" stroke="#0c4a6e" stroke-width="1.6" stroke-linejoin="round"/>
+  <polygon points="40,21 49,10 35,16" fill="#38e4ff" stroke="#0c4a6e" stroke-width="1.6" stroke-linejoin="round"/>
+  <polygon points="30,13 45,25 39,45 30,48 21,45 15,25" fill="#0284c7" stroke="#082f49" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="30,15 41,25 30,32 19,25" fill="#38bdf8" opacity="0.7"/>
+  <polygon points="21,28 28,30 23,33" fill="#fde047"/>
+  <polygon points="39,28 32,30 37,33" fill="#fde047"/>
+  <path d="M24 39 L30 42 L36 39" stroke="#e0f2fe" stroke-width="2.2" stroke-linecap="round"/>
+</svg>
