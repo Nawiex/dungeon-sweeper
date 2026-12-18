@@ -8,9 +8,9 @@
     "dev:server": "tsx watch server/index.ts",
     "server": "tsx server/index.ts",
     "dev:lan": "concurrently -n SERVER,CLIENT -c cyan,magenta \"npm run dev:server\" \"npm run dev\"",
-    "typecheck:server": "tsc -p server/tsconfig.json --noEmit",
+    "typecheck:server": "tsc -p tsconfig.server.json --noEmit",
     "build": "tsc && vite build",
-    "build:server": "tsc -p server/tsconfig.json --noEmit && node scripts/buildServer.mjs",
+    "build:server": "tsc -p tsconfig.server.json --noEmit && node scripts/buildServer.mjs",
     "start:server": "node dist-server/index.mjs",
     "preview": "vite preview --host",
     "test": "vitest run"

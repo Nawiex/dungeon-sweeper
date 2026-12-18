@@ -1,13 +1,13 @@
 import http from 'node:http';
 import os from 'node:os';
 import { Server } from 'socket.io';
-import type { ClientToServerEvents, ServerToClientEvents } from '../src/net/protocol';
+import type { ClientToServerEvents, ServerToClientEvents } from '../src/engine/netProtocol';
 import {
   EMPTY_ROOM_TTL_MS,
   MAX_ROOMS,
   PLAYER_RECONNECT_TIMEOUT_MS,
   SOCKET_MAX_EVENTS_PER_SEC,
-} from '../src/net/protocol';
+} from '../src/engine/netProtocol';
 import { RoomManager } from './roomManager';
 import {
   SocketRateLimiter,

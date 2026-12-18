@@ -10,7 +10,7 @@ import type {
   Tile,
   TileMonsterInstance,
 } from '../src/engine/types';
-import { MAX_NAME_LENGTH, SOCKET_MAX_EVENTS_PER_SEC } from '../src/net/protocol';
+import { MAX_NAME_LENGTH, SOCKET_MAX_EVENTS_PER_SEC } from '../src/engine/netProtocol';
 
 const VALID_JOBS: ReadonlySet<string> = new Set<JobId>([
   'WARRIOR',

@@ -1,0 +1,33 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "types": ["node"]
+  },
+  "include": ["server/**/*.ts", "src/engine/**/*.ts"],
+  "exclude": [
+    "**/*.test.ts",
+    "**/*.spec.ts",
+    "**/*.tsx",
+    "src/components",
+    "src/components/**",
+    "src/hooks",
+    "src/hooks/**",
+    "src/main.tsx",
+    "src/App.tsx",
+    "src/net",
+    "src/net/**",
+    "dist",
+    "dist-server",
+    "node_modules"
+  ]
+}

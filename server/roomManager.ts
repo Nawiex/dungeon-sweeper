@@ -31,13 +31,13 @@ import {
   MAX_ROOM_PLAYERS,
   PLAYER_RECONNECT_TIMEOUT_MS,
   ROOM_CODE_LENGTH,
-} from '../src/net/protocol';
+} from '../src/engine/netProtocol';
 import type {
   AckResult,
   LobbyPlayer,
   RoomState,
   RoomSummary,
-} from '../src/net/protocol';
+} from '../src/engine/netProtocol';
 import {
   sanitizeDisplayText,
   sanitizeRoomCode,
