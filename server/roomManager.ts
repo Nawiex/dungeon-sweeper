@@ -4,6 +4,7 @@ import {
   coopCastRuneSeal,
   coopChooseCampfireSupply,
   coopChooseLevelUp,
+  coopConfirmExitPortal,
   coopDisableDevice,
   coopDropInventorySlot,
   coopMovePlayer,
@@ -752,6 +753,12 @@ export class RoomManager {
   public gameLevelUp(roomId: string, sessionId: string, choice: LevelUpChoice): boolean {
     return this.mutateGame(roomId, sessionId, (state) =>
       coopChooseLevelUp(state, sessionId, choice),
+    );
+  }
+
+  public gameConfirmExit(roomId: string, sessionId: string): boolean {
+    return this.mutateGame(roomId, sessionId, (state) =>
+      coopConfirmExitPortal(state, sessionId),
     );
   }
 

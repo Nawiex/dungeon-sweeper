@@ -106,10 +106,14 @@ export const PROGRESSION_BALANCE = {
   FLOOR_CLEAR_XP_MULTIPLIER: 3,
   /** Multiplier for monster XP reward: `tier * 3` (T1:3, T2:6, T3:9, T4:12, T5:15). */
   monsterXpPerTier: 3,
-  /** Hito 6.2: Fixed HP recovered once per level-up (living heroes only, capped at maxHp). */
+  /** Hito 6.2/8F: Base HP recovered once per level-up (living heroes only, capped at maxHp). */
   LEVEL_UP_HP_RECOVER,
-  /** Hito 6.2: Fixed Mana recovered once per level-up (living heroes only, capped at maxMana). */
+  /** Hito 6.2/8F: Base Mana recovered once per level-up (living heroes only, capped at maxMana). */
   LEVEL_UP_MANA_RECOVER,
+  /** Hito 8F: Immediate +1 current HP bonus when choosing +1 maxHp (Vitality) on level-up. */
+  LEVEL_UP_STAT_VITALITY_HEAL: 1,
+  /** Hito 8F: Immediate +1 current Mana bonus when choosing +1 maxMana (Mana) on level-up. */
+  LEVEL_UP_STAT_MANA_RECOVER: 1,
 } as const;
 
 export const MANA_BALANCE = {
@@ -278,8 +282,8 @@ export const CAMPFIRE_SUPPLY_POOL: readonly CampfireSupplyOption[] = [
   {
     id: 'heal_2_hp',
     name: 'Descanso Reparador',
-    shortTag: '+2 HP',
-    description: 'Recupera hasta 2 corazones de HP antes del siguiente piso.',
+    shortTag: '+2 HP · +2 MP',
+    description: 'Recupera hasta +2 HP y +2 Maná antes de descender al siguiente piso.',
   },
   {
     id: 'add_2_lockpicks',

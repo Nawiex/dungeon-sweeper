@@ -163,5 +163,16 @@
 
 ---
 
+### Hito 8F: Fix de Bugs UI/MP, Modo Táctil Neutro, Feedback Efímero, Confirmaciones y Balance de Maná *(Completado)*
+**Objetivo:** Pulir la usabilidad táctil sin toques accidentales, aislar el feedback de daño en Multiplayer, añadir toasts efímeros de eventos, exigir confirmación en Suministros y Portal `EXIT`, y mejorar la economía de Maná/HP.
+
+- [x] **Bugfixes UI y MP:** Cierre limpio e inmediato del modal de Resumen y estado Fantasma al pulsar *Volver a iniciar*; cierre automático de tooltips/popovers y ocultamiento de la Patita de Gato en móvil al abrir la Bitácora; y aislamiento estricto de la animación de daño (shake/flash rojo) al `heroId` que recibió el impacto en Multiplayer (manteniendo XP y sonidos compartidos).
+- [x] **Modo Táctil Neutro por Defecto (`ActionDock.tsx`, `DungeonBoard2D.tsx`, hooks SP/MP):** Ningún poder empieza pre-activado en móvil; tocar un monstruo revelado solo abre su ficha de inspección y tocar casillas ocultas en Neutro no gasta Maná ni lanza avisos. Los poderes/Runa/Ganzúa se activan explícitamente desde la Patita de Gato y vuelven a Neutro al lanzarse o cancelarse.
+- [x] **Feedback Efímero en 2 Capas (`EphemeralToastFeed.tsx` + números flotantes):** Números flotantes (`-X HP`, `+X XP`, `~1.2 s`) sobre el sprite + mini-feed de píldoras efímeras (`3 s`, máx. 3 visibles) para botín recogido, ítems consumidos y poderes activados.
+- [x] **Confirmaciones Anti-Accidente (`FloorOverlay.tsx`, `DungeonBoard2D.tsx`, `gameEngine.ts`, `coopEngine.ts`, `/server`):** Las tarjetas de Suministro se seleccionan y confirman con botón **`Elegir`**; pisar el portal **`EXIT`** abre un modal compacto (**`Descender`** / **`Seguir explorando`**) tanto en Single Player como en Multiplayer (`game:confirm_exit`).
+- [x] **Balance de Economía de Maná y Salud (`balance.ts`, `abilitySystem.ts`, `progressionSystem.ts`):** La recuperación de fin de piso restaura **`+2 HP y +2 MP`**; al subir de nivel se recupera **`+2 MP`** (y `+2 HP`) como bono base, y elegir **`+1 MP máx`** o **`+1 HP máx`** suma inmediatamente **`+1`** actual adicional sobre el nuevo máximo.
+
+---
+
 ### Hito 7B: Despliegue en la Nube (Vercel + Render) *(Actual)*
 - [ ] Publicación del frontend en Vercel y del servidor autoritativo en Render/Koyeb con monitoreo continuo.

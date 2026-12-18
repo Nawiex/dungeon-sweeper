@@ -131,6 +131,13 @@ export function GameTooltip({
     if (disabled) setOpen(false);
   }, [disabled]);
 
+  // Hito 8F: Automatically close any open tooltip when Bitácora or a modal requests global tooltip dismissal
+  useEffect(() => {
+    const handleDismissAll = () => setOpen(false);
+    window.addEventListener('ds:close-tooltips', handleDismissAll);
+    return () => window.removeEventListener('ds:close-tooltips', handleDismissAll);
+  }, []);
+
   return (
     <div
       ref={triggerRef}

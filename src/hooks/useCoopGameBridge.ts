@@ -29,6 +29,7 @@ import type {
   MonsterVisualId,
 } from '../engine';
 import type { ArmedActionId } from '../components/ActionDock';
+import type { EphemeralToast, EphemeralToastKind } from '../components/EphemeralToastFeed';
 import type { ActiveCombatSequence, PowerCastPulse } from '../components/HeroAvatar';
 import type {
   AreaPulseFx,
@@ -153,6 +154,7 @@ export interface UseCoopGameBridgeResult {
   walkPulse: number;
   walkDustFx: WalkDustFx | null;
   damagePulse: number;
+  allyDamagePulses: Record<string, number>;
   rollbackPulse: number;
   clashShakePulse: number;
   shieldBreakPulse: number;
@@ -167,6 +169,8 @@ export interface UseCoopGameBridgeResult {
   manaPulse: number;
   sealedBlockedTileId: string | null;
   feedbacks: FloatingFeedback[];
+  toasts: EphemeralToast[];
+  isExitConfirmOpen: boolean;
   openLevelUpModal: () => void;
   closeLevelUpModal: () => void;
   minimizeDeathOverlay: () => void;
@@ -177,6 +181,7 @@ export interface UseCoopGameBridgeResult {
   handleTileRightClick: (coord: Coord) => void;
   handleToggleRuneSeal: () => void;
   handleToggleDisarmMode: () => void;
+  handleCancelArmedAction: () => void;
   handleTriggerAbility: (abilityId: AbilityId) => void;
   handleVirtualDirDown: (facing: HeroFacing) => void;
   handleVirtualDirUp: (facing: HeroFacing) => void;
@@ -185,6 +190,8 @@ export interface UseCoopGameBridgeResult {
   handleDropInventorySlot: (slotIndex: number) => void;
   handleChooseLevelUp: (choice: LevelUpChoice) => void;
   handleChooseCampfire: (supplyId: CampfireSupplyId) => void;
+  handleConfirmExit: () => void;
+  handleCancelExit: () => void;
 }
 
 export function useCoopGameBridge({
@@ -200,6 +207,7 @@ export function useCoopGameBridge({
 
   const [armedAction, setArmedAction] = useState<ArmedActionId | null>(null);
   const [isLevelUpModalOpen, setIsLevelUpModalOpen] = useState(false);
+  const [isExitConfirmOpen, setIsExitConfirmOpen] = useState(false);
   const [isDeathMinimized, setIsDeathMinimized] = useState(false);
   const [phoenixPickerSlot, setPhoenixPickerSlot] = useState<number | null>(null);
   const [ghostSpectatePos, setGhostSpectatePos] = useState<Coord | null>(null);
@@ -209,6 +217,7 @@ export function useCoopGameBridge({
   const [walkPulse, setWalkPulse] = useState(0);
   const [walkDustFx, setWalkDustFx] = useState<WalkDustFx | null>(null);
   const [damagePulse, setDamagePulse] = useState(0);
+  const [allyDamagePulses, setAllyDamagePulses] = useState<Record<string, number>>({});
   const [rollbackPulse, setRollbackPulse] = useState(0);
   const [clashShakePulse, setClashShakePulse] = useState(0);
   const [shieldBreakPulse, setShieldBreakPulse] = useState(0);
@@ -223,6 +232,7 @@ export function useCoopGameBridge({
   const [teleportPulse, setTeleportPulse] = useState<{ id: number; from: Coord; to: Coord } | null>(null);
   const [sealedBlockedTileId, setSealedBlockedTileId] = useState<string | null>(null);
   const [feedbacks, setFeedbacks] = useState<FloatingFeedback[]>([]);
+  const [toasts, setToasts] = useState<EphemeralToast[]>([]);
 
   const fxIdRef = useRef(0);
   const lastMoveTimeRef = useRef(0);
@@ -313,14 +323,24 @@ export function useCoopGameBridge({
     if (!state) {
       setGhostSpectatePos(null);
       setIsDeathMinimized(false);
+      setIsExitConfirmOpen(false);
       setArmedAction(null);
       setPhoenixPickerSlot(null);
+      setToasts([]);
       clearInputQueue();
       return;
     }
     if (!state.hero.isGhost && state.status !== 'lost') {
       setGhostSpectatePos(null);
       setIsDeathMinimized(false);
+    }
+    if (
+      state.status !== 'playing' ||
+      state.hero.isGhost ||
+      state.hero.atExitPortal ||
+      state.grid[state.hero.position.row]?.[state.hero.position.col]?.category !== 'EXIT'
+    ) {
+      setIsExitConfirmOpen(false);
     }
     if (state.status !== 'playing') {
       setArmedAction(null);
@@ -333,14 +353,32 @@ export function useCoopGameBridge({
         setCombatSequence(null);
       }
     }
-  }, [clearCombatTimers, clearInputQueue, clearPredictions, state?.floor, state?.hero.isGhost, state?.status]);
+  }, [
+    clearCombatTimers,
+    clearInputQueue,
+    clearPredictions,
+    state?.floor,
+    state?.grid,
+    state?.hero.atExitPortal,
+    state?.hero.isGhost,
+    state?.hero.position,
+    state?.status,
+  ]);
 
   const pushFeedback = useCallback((coord: Coord, text: string, tone: FeedbackTone) => {
     const id = ++fxIdRef.current;
     setFeedbacks((prev) => [...prev.slice(-6), { id, coord, text, tone }]);
     window.setTimeout(() => {
       setFeedbacks((prev) => prev.filter((item) => item.id !== id));
-    }, 1500);
+    }, 1200);
+  }, []);
+
+  const pushToast = useCallback((icon: string, text: string, kind: EphemeralToastKind) => {
+    const id = ++fxIdRef.current;
+    setToasts((prev) => [...prev.slice(-2), { id, icon, text, kind }]);
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((item) => item.id !== id));
+    }, 3000);
   }, []);
 
   const triggerAreaPulse = useCallback((center: Coord, radius: number, color: string) => {
@@ -437,6 +475,7 @@ export function useCoopGameBridge({
         e.type === 'move_blocked' ||
         e.type === 'ability_used' ||
         e.type === 'phoenix_auto_revive' ||
+        e.type === 'hero_arrived_exit' ||
         e.type === 'hero_entered_portal' ||
         e.type === 'floor_completed' ||
         e.type === 'player_became_ghost',
@@ -538,17 +577,31 @@ export function useCoopGameBridge({
           }
           break;
 
+        case 'hero_arrived_exit':
+          if (event.heroId === hero.id) {
+            setIsExitConfirmOpen(true);
+          }
+          break;
+
         case 'trap_triggered': {
           audioSystem.playSfx('combat_lose');
-          setDamagePulse((p) => p + 1);
-          setClashShakePulse((p) => p + 1);
-          if (event.shieldAbsorbed > 0) setShieldBreakPulse((p) => p + 1);
+          // Hito 8F: Isolate damage shake/flash strictly to the player who took damage
+          const isLocalVictim = !event.heroId || event.heroId === hero.id;
+          if (isLocalVictim) {
+            setDamagePulse((p) => p + 1);
+            setClashShakePulse((p) => p + 1);
+            if (event.shieldAbsorbed > 0) setShieldBreakPulse((p) => p + 1);
+          } else if (event.heroId) {
+            const victimId = event.heroId;
+            setAllyDamagePulses((prevMap) => ({
+              ...prevMap,
+              [victimId]: (prevMap[victimId] ?? 0) + 1,
+            }));
+          }
           pushFeedback(
             event.at,
-            event.shieldAbsorbed > 0 && event.hpLost === 0
-              ? 'Escudo absorbió trampa'
-              : '¡Trampa! -1 HP',
-            event.hpLost === 0 ? 'cyan' : 'danger',
+            event.hpLost > 0 ? `-${event.hpLost} HP` : `-${event.shieldAbsorbed} 🛡`,
+            event.hpLost > 0 ? 'danger' : 'cyan',
           );
           break;
         }
@@ -557,12 +610,13 @@ export function useCoopGameBridge({
           audioSystem.playSfx('disarm_success');
           triggerDisarmFx(heroPos, event.at, true);
           if (!event.viaShadowHands) setLockpickPulse((p) => p + 1);
-          pushFeedback(
-            event.at,
+          pushFeedback(event.at, `+${event.xpGained} XP`, 'gold');
+          pushToast(
+            '🗝️',
             event.viaShadowHands
-              ? `✓ +${event.xpGained} XP (sin ganzúa)`
-              : `✓ Desactivada +${event.xpGained} XP`,
-            'success',
+              ? `Trampa desarmada sin ganzúa (+${event.xpGained} XP)`
+              : `Trampa desarmada (+${event.xpGained} XP)`,
+            'power',
           );
           break;
 
@@ -611,15 +665,22 @@ export function useCoopGameBridge({
           if (event.mode === 'inspect_hidden') {
             if (event.outcome === 'trap_revealed') {
               pushFeedback(event.at, '⚠ ¡Trampa revelada y sellada!', 'warning');
+              pushToast('🔮', 'Runa: Trampa revelada y sellada', 'power');
             } else if (event.outcome === 'shadow') {
               pushFeedback(event.at, '✦ Monstruo Sombrío (?)', 'info');
+              pushToast('🔮', 'Runa: Monstruo Sombrío revelado (?)', 'power');
             } else if (event.revealedCategory === 'EXIT') {
               pushFeedback(event.at, '✦ ¡Portal EXIT revelado!', 'cyan');
+              pushToast('🔮', 'Runa: ¡Portal EXIT revelado!', 'power');
             } else if (event.revealedCategory === 'POWERUP') {
               pushFeedback(event.at, '✦ ¡Botín revelado!', 'gold');
+              pushToast('🔮', 'Runa: Botín revelado', 'power');
+            } else {
+              pushToast('🔮', 'Runa: Casilla segura revelada', 'power');
             }
           } else {
             pushFeedback(event.at, `✦ ${event.monsterName} (PWR ${event.power})`, 'cyan');
+            pushToast('🔮', `Runa: ${event.monsterName} (PWR ${event.power})`, 'power');
           }
           break;
         }
@@ -634,7 +695,7 @@ export function useCoopGameBridge({
           break;
 
         case 'cleric_luck_triggered':
-          pushFeedback(event.at, `🍀 Fortuna: ${event.bonusDetail}`, 'gold');
+          pushToast('🍀', `Fortuna: ${event.bonusDetail}`, 'loot');
           break;
 
         case 'level_up_ready':
@@ -667,9 +728,10 @@ export function useCoopGameBridge({
             event.at,
             event.abilityId === 'warrior_stun'
               ? '★ ¡Expulsado! (0 XP)'
-              : `✦ ${event.abilityName}: ${event.detail}`,
+              : `⚡ ${event.abilityName}`,
             event.abilityId === 'warrior_stun' ? 'gold' : 'cyan',
           );
+          pushToast('⚡', `${event.abilityName}: ${event.detail}`, 'power');
           if (event.abilityId === 'warrior_stun' && event.expelledVisualId) {
             triggerStunExpelFx(event.at, event.expelledVisualId);
             setClashShakePulse((p) => p + 1);
@@ -713,15 +775,17 @@ export function useCoopGameBridge({
           } else {
             setClashShakePulse((p) => p + 1);
           }
-          pushFeedback(event.at, `⚔ ¡Derrotado! +${event.xpGained} XP`, 'gold');
+          pushFeedback(event.from, `+${event.xpGained} XP`, 'gold');
           break;
         }
 
         case 'combat_bounce': {
           audioSystem.playSfx('combat_lose');
-          const isLocalCombat =
-            event.from.row === heroPos.row && event.from.col === heroPos.col;
-          if (isLocalCombat) {
+          // Hito 8F: Isolate damage shake/flash strictly to the heroId who took damage
+          const isLocalVictim = event.heroId
+            ? event.heroId === hero.id
+            : event.from.row === heroPos.row && event.from.col === heroPos.col;
+          if (isLocalVictim) {
             startCombatSequence({
               outcome: 'bounce',
               heroFrom: event.from,
@@ -730,10 +794,21 @@ export function useCoopGameBridge({
               monsterName: event.monsterName,
               shieldBroken: event.shieldAbsorbed > 0,
             });
+            setDamagePulse((p) => p + 1);
+            if (event.shieldAbsorbed > 0) setShieldBreakPulse((p) => p + 1);
+            if (event.manaDrained > 0) setManaPulse((p) => p + 1);
+          } else if (event.heroId) {
+            const victimId = event.heroId;
+            setAllyDamagePulses((prevMap) => ({
+              ...prevMap,
+              [victimId]: (prevMap[victimId] ?? 0) + 1,
+            }));
           }
-          setDamagePulse((p) => p + 1);
-          if (event.shieldAbsorbed > 0) setShieldBreakPulse((p) => p + 1);
-          if (event.manaDrained > 0) setManaPulse((p) => p + 1);
+          pushFeedback(
+            event.from,
+            event.hpLost > 0 ? `-${event.hpLost} HP` : `-${event.shieldAbsorbed} 🛡`,
+            event.hpLost > 0 ? 'danger' : 'cyan',
+          );
           pushFeedback(
             event.at,
             event.armorBroken ? '🛡 Armadura rota' : `-1 PWR (→ ${event.newMonsterPower})`,
@@ -744,19 +819,19 @@ export function useCoopGameBridge({
 
         case 'lockpicks_collected':
           setLockpickPulse((p) => p + 1);
-          pushFeedback(
-            event.at,
+          pushToast(
+            '🗝️',
             `+${event.amount} Ganzúa${event.amount > 1 ? 's' : ''}`,
-            'gold',
+            'loot',
           );
           break;
 
         case 'passive_collected':
-          pushFeedback(event.at, `${event.itemName} (${event.shortTag})`, 'gold');
+          pushToast('🛡️', `${event.itemName} (${event.shortTag})`, 'loot');
           break;
 
         case 'consumable_collected':
-          pushFeedback(event.at, `+ ${event.itemName}`, 'cyan');
+          pushToast('✨', `+1 ${event.itemName}`, 'loot');
           break;
 
         case 'consumable_used':
@@ -768,7 +843,7 @@ export function useCoopGameBridge({
           } else if (event.itemId === 'power_elixir') {
             triggerPowerWave(heroJob);
           }
-          pushFeedback(event.at, `✦ ${event.itemName}: ${event.detail}`, 'cyan');
+          pushToast('🧪', `${event.itemName} (${event.detail})`, 'consume');
           break;
 
         case 'consumable_blocked':
@@ -865,6 +940,7 @@ export function useCoopGameBridge({
     }
   }, [
     pushFeedback,
+    pushToast,
     startCombatSequence,
     state,
     clearBuffer,
@@ -948,6 +1024,8 @@ export function useCoopGameBridge({
   isTutorialOpenRef.current = isTutorialOpen;
   const isLevelUpModalOpenRef = useRef(isLevelUpModalOpen);
   isLevelUpModalOpenRef.current = isLevelUpModalOpen;
+  const isExitConfirmOpenRef = useRef(isExitConfirmOpen);
+  isExitConfirmOpenRef.current = isExitConfirmOpen;
   const isDeathMinimizedRef = useRef(isDeathMinimized);
   isDeathMinimizedRef.current = isDeathMinimized;
   const phoenixPickerSlotRef = useRef(phoenixPickerSlot);
@@ -969,7 +1047,12 @@ export function useCoopGameBridge({
       if (!curr || curr.status !== 'playing' || curr.hero.isGhost || curr.hero.atExitPortal) {
         return;
       }
-      if (isCombatAnimatingRef.current || isTutorialOpenRef.current || isLevelUpModalOpenRef.current) {
+      if (
+        isCombatAnimatingRef.current ||
+        isTutorialOpenRef.current ||
+        isLevelUpModalOpenRef.current ||
+        isExitConfirmOpenRef.current
+      ) {
         return;
       }
 
@@ -1076,6 +1159,7 @@ export function useCoopGameBridge({
         isCombatAnimatingRef.current ||
         isTutorialOpenRef.current ||
         isLevelUpModalOpenRef.current ||
+        isExitConfirmOpenRef.current ||
         phoenixPickerSlotRef.current !== null
       ) {
         return;
@@ -1113,6 +1197,7 @@ export function useCoopGameBridge({
         isCombatAnimatingRef.current ||
         isTutorialOpenRef.current ||
         isLevelUpModalOpenRef.current ||
+        isExitConfirmOpenRef.current ||
         phoenixPickerSlotRef.current !== null
       ) {
         return;
@@ -1168,12 +1253,33 @@ export function useCoopGameBridge({
   );
 
   // Actions
+  const handleConfirmExit = useCallback(() => {
+    setIsExitConfirmOpen(false);
+    setArmedAction(null);
+    clearInputQueue();
+    mp.sendConfirmExit();
+  }, [clearInputQueue, mp]);
+
+  const handleCancelExit = useCallback(() => {
+    setIsExitConfirmOpen(false);
+  }, []);
+
+  const handleCancelArmedAction = useCallback(() => {
+    setArmedAction(null);
+  }, []);
+
   const handleToggleRuneSeal = useCallback(() => {
-    if (!state || state.status !== 'playing' || state.hero.isGhost || state.hero.atExitPortal || isCombatAnimating) return;
-    if (isTouchModeRef.current) {
-      setArmedAction(null);
+    if (
+      !state ||
+      state.status !== 'playing' ||
+      state.hero.isGhost ||
+      state.hero.atExitPortal ||
+      isCombatAnimating ||
+      isExitConfirmOpen
+    ) {
       return;
     }
+    // Hito 8F: Explicit toggle in BOTH PC and Touch Mode (Neutral default in Touch Mode!)
     if (armedAction === 'rune_seal') {
       setArmedAction(null);
       return;
@@ -1184,10 +1290,19 @@ export function useCoopGameBridge({
       return;
     }
     setArmedAction('rune_seal');
-  }, [armedAction, isCombatAnimating, pushFeedback, state]);
+  }, [armedAction, isCombatAnimating, isExitConfirmOpen, pushFeedback, state]);
 
   const handleToggleDisarmMode = useCallback(() => {
-    if (!state || state.status !== 'playing' || state.hero.isGhost || state.hero.atExitPortal || isCombatAnimating) return;
+    if (
+      !state ||
+      state.status !== 'playing' ||
+      state.hero.isGhost ||
+      state.hero.atExitPortal ||
+      isCombatAnimating ||
+      isExitConfirmOpen
+    ) {
+      return;
+    }
     if (armedAction === 'disable_device') {
       setArmedAction(null);
       return;
@@ -1198,11 +1313,20 @@ export function useCoopGameBridge({
       return;
     }
     setArmedAction('disable_device');
-  }, [armedAction, isCombatAnimating, pushFeedback, state]);
+  }, [armedAction, isCombatAnimating, isExitConfirmOpen, pushFeedback, state]);
 
   const handleTriggerAbility = useCallback(
     (abilityId: AbilityId) => {
-      if (!state || state.status !== 'playing' || state.hero.isGhost || state.hero.atExitPortal || isCombatAnimating) return;
+      if (
+        !state ||
+        state.status !== 'playing' ||
+        state.hero.isGhost ||
+        state.hero.atExitPortal ||
+        isCombatAnimating ||
+        isExitConfirmOpen
+      ) {
+        return;
+      }
       const def = getJobAbility(state.hero.job, abilityId);
       if (!def || def.kind !== 'active') return;
 
@@ -1253,12 +1377,21 @@ export function useCoopGameBridge({
       // Immediate abilities: rogue_sweep, cleric_power_infusion
       mp.sendAbility(abilityId);
     },
-    [armedAction, isCombatAnimating, mp, pushFeedback, state],
+    [armedAction, isCombatAnimating, isExitConfirmOpen, mp, pushFeedback, state],
   );
 
   const handleUseInventorySlot = useCallback(
     (slotIndex: number) => {
-      if (!state || state.status !== 'playing' || state.hero.isGhost || state.hero.atExitPortal || isCombatAnimating) return;
+      if (
+        !state ||
+        state.status !== 'playing' ||
+        state.hero.isGhost ||
+        state.hero.atExitPortal ||
+        isCombatAnimating ||
+        isExitConfirmOpen
+      ) {
+        return;
+      }
       const itemId = state.hero.inventory[slotIndex];
       if (!itemId) return;
 
@@ -1281,15 +1414,24 @@ export function useCoopGameBridge({
 
       mp.sendUseItem(slotIndex);
     },
-    [fallenAllies, isCombatAnimating, mp, pushFeedback, state],
+    [fallenAllies, isCombatAnimating, isExitConfirmOpen, mp, pushFeedback, state],
   );
 
   const handleDropInventorySlot = useCallback(
     (slotIndex: number) => {
-      if (!state || state.status !== 'playing' || state.hero.isGhost || state.hero.atExitPortal || isCombatAnimating) return;
+      if (
+        !state ||
+        state.status !== 'playing' ||
+        state.hero.isGhost ||
+        state.hero.atExitPortal ||
+        isCombatAnimating ||
+        isExitConfirmOpen
+      ) {
+        return;
+      }
       mp.sendDropItem(slotIndex);
     },
-    [isCombatAnimating, mp, state],
+    [isCombatAnimating, isExitConfirmOpen, mp, state],
   );
 
   const confirmPhoenixRevive = useCallback(
@@ -1307,7 +1449,16 @@ export function useCoopGameBridge({
 
   const handleTileLeftClick = useCallback(
     (coord: Coord) => {
-      if (!state || state.status !== 'playing' || state.hero.isGhost || state.hero.atExitPortal || isCombatAnimating) return;
+      if (
+        !state ||
+        state.status !== 'playing' ||
+        state.hero.isGhost ||
+        state.hero.atExitPortal ||
+        isCombatAnimating ||
+        isExitConfirmOpen
+      ) {
+        return;
+      }
       const key = `${coord.row}-${coord.col}`;
 
       if (armedAction === 'disable_device') {
@@ -1389,9 +1540,8 @@ export function useCoopGameBridge({
         return;
       }
 
-      // Hito 8A Touch Mode: default tile tap applies Runa de Exploración
+      // Hito 8F Neutral Touch Mode: tapping a tile without an armed power never casts Runa or shows errors
       if (isTouchModeRef.current) {
-        mp.sendRuneSeal(coord);
         return;
       }
 
@@ -1405,6 +1555,7 @@ export function useCoopGameBridge({
       crushingTargetIds,
       disarmableTileIds,
       isCombatAnimating,
+      isExitConfirmOpen,
       mp,
       pushFeedback,
       state,
@@ -1415,14 +1566,23 @@ export function useCoopGameBridge({
 
   const handleTileRightClick = useCallback(
     (coord: Coord) => {
-      if (!state || state.status !== 'playing' || state.hero.isGhost || state.hero.atExitPortal || isCombatAnimating) return;
+      if (
+        !state ||
+        state.status !== 'playing' ||
+        state.hero.isGhost ||
+        state.hero.atExitPortal ||
+        isCombatAnimating ||
+        isExitConfirmOpen
+      ) {
+        return;
+      }
       if (armedAction !== null) {
         setArmedAction(null);
         return;
       }
       mp.sendRuneSeal(coord);
     },
-    [armedAction, isCombatAnimating, mp, state],
+    [armedAction, isCombatAnimating, isExitConfirmOpen, mp, state],
   );
 
   const handleChooseLevelUp = useCallback(
@@ -1492,6 +1652,7 @@ export function useCoopGameBridge({
         isCombatAnimatingRef.current ||
         isTutorialOpenRef.current ||
         isLevelUpModalOpenRef.current ||
+        isExitConfirmOpenRef.current ||
         phoenixPickerSlotRef.current !== null ||
         performance.now() < rollbackLockUntilRef.current
       ) {
@@ -1577,6 +1738,11 @@ export function useCoopGameBridge({
       if (isTutorialOpenRef.current) return;
 
       if (event.key === 'Escape') {
+        if (isExitConfirmOpenRef.current) {
+          event.preventDefault();
+          setIsExitConfirmOpen(false);
+          return;
+        }
         if (phoenixPickerSlotRef.current !== null) {
           event.preventDefault();
           setPhoenixPickerSlot(null);
@@ -1599,14 +1765,10 @@ export function useCoopGameBridge({
         return;
       }
 
-      // Campfire hotkeys (1-3) take strict priority over LevelUpModal during floor_cleared
+      if (isExitConfirmOpenRef.current) return;
+
+      // Campfire hotkeys (1-3 select, Enter confirms) are handled by FloorOverlay
       if (curr.status === 'floor_cleared' && !curr.hero.campfirePicked) {
-        const idx = Number(event.key) - 1;
-        const choices = curr.hero.campfireChoices;
-        if (idx >= 0 && idx < choices.length) {
-          event.preventDefault();
-          mp.sendCampfirePick(choices[idx].id);
-        }
         return;
       }
 
@@ -1742,6 +1904,7 @@ export function useCoopGameBridge({
     walkPulse,
     walkDustFx,
     damagePulse,
+    allyDamagePulses,
     rollbackPulse,
     clashShakePulse,
     shieldBreakPulse,
@@ -1756,6 +1919,8 @@ export function useCoopGameBridge({
     manaPulse,
     sealedBlockedTileId,
     feedbacks,
+    toasts,
+    isExitConfirmOpen,
     openLevelUpModal,
     closeLevelUpModal,
     minimizeDeathOverlay,
@@ -1766,6 +1931,7 @@ export function useCoopGameBridge({
     handleTileRightClick,
     handleToggleRuneSeal,
     handleToggleDisarmMode,
+    handleCancelArmedAction,
     handleTriggerAbility,
     handleVirtualDirDown,
     handleVirtualDirUp,
@@ -1774,5 +1940,7 @@ export function useCoopGameBridge({
     handleDropInventorySlot,
     handleChooseLevelUp,
     handleChooseCampfire,
+    handleConfirmExit,
+    handleCancelExit,
   };
 }

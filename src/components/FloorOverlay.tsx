@@ -1,4 +1,5 @@
 import { motion } from 'framer-motion';
+import { useEffect, useState } from 'react';
 import { getJobDefinition } from '../engine';
 import type { CampfireSupplyId, GameState } from '../engine';
 
@@ -25,9 +26,41 @@ export function FloorOverlay({
   const isCleared = state.status === 'floor_cleared';
   const jobDef = getJobDefinition(state.hero.job);
 
+  // Hito 8F Anti-Accident Selection: clicking/tapping a card selects it; explicit "Elegir" button confirms!
+  const [selectedSupplyId, setSelectedSupplyId] = useState<CampfireSupplyId | null>(null);
+
+  const choicesKey = state.campfireChoices.map((c) => c.id).join('|');
+  useEffect(() => {
+    setSelectedSupplyId(null);
+  }, [state.status, state.floor, choicesKey]);
+
+  const onPick = isStartingSupply ? onChooseStartingSupply : onChooseCampfire;
+  const alreadyPickedMp = isMultiplayer && isCleared && state.hero.campfirePicked;
+
+  // Keyboard support: 1-3 select card, Enter confirms selected card
+  useEffect(() => {
+    if ((!isStartingSupply && !isCleared) || alreadyPickedMp) return undefined;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+
+      const idx = Number(event.key) - 1;
+      if (idx >= 0 && idx < state.campfireChoices.length) {
+        event.preventDefault();
+        setSelectedSupplyId(state.campfireChoices[idx].id);
+        return;
+      }
+      if (event.key === 'Enter' && selectedSupplyId) {
+        event.preventDefault();
+        onPick(selectedSupplyId);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [alreadyPickedMp, isCleared, isStartingSupply, onPick, selectedSupplyId, state.campfireChoices]);
+
   if (isStartingSupply || isCleared) {
-    const onPick = isStartingSupply ? onChooseStartingSupply : onChooseCampfire;
-    const alreadyPickedMp = isMultiplayer && isCleared && state.hero.campfirePicked;
+    const selectedOption = state.campfireChoices.find((c) => c.id === selectedSupplyId) ?? null;
 
     return (
       <motion.div
@@ -85,33 +118,51 @@ export function FloorOverlay({
               <p className="overlay-subtitle">
                 {isStartingSupply ? (
                   <>
-                    Antes de explorar el Piso 01, elige <strong>1 de 3 suministros</strong> para tu inventario o equipo inicial:
+                    Toca una tarjeta para seleccionarla y pulsa <strong>Elegir</strong> para comenzar el Piso 01:
                   </>
                 ) : (
                   <>
-                    Elige <strong>1 de 3 suministros</strong> para preparar el siguiente piso (los buffs temporales de piso se reinician al descender):
+                    Selecciona <strong>1 de 3 suministros</strong> y confirma con <strong>Elegir</strong> (los buffs temporales se reinician al descender):
                   </>
                 )}
               </p>
 
               <div className="campfire-grid">
-                {state.campfireChoices.map((supply, idx) => (
-                  <motion.button
-                    key={supply.id}
-                    type="button"
-                    className={`campfire-card ${
-                      supply.id === 'give_phoenix_scroll' ? 'is-phoenix-supply' : ''
-                    }`}
-                    whileHover={{ y: -4 }}
-                    whileTap={{ scale: 0.97 }}
-                    onClick={() => onPick(supply.id)}
-                  >
-                    <span className="card-key">[{idx + 1}]</span>
-                    <span className="campfire-tag">{supply.shortTag}</span>
-                    <h3>{supply.name}</h3>
-                    <p>{supply.description}</p>
-                  </motion.button>
-                ))}
+                {state.campfireChoices.map((supply, idx) => {
+                  const isSelected = selectedSupplyId === supply.id;
+                  return (
+                    <motion.button
+                      key={supply.id}
+                      type="button"
+                      className={`campfire-card ${
+                        supply.id === 'give_phoenix_scroll' ? 'is-phoenix-supply' : ''
+                      } ${isSelected ? 'is-selected' : ''}`}
+                      whileHover={{ y: -3 }}
+                      whileTap={{ scale: 0.97 }}
+                      aria-pressed={isSelected}
+                      onClick={() => setSelectedSupplyId(supply.id)}
+                    >
+                      <span className="card-key">[{idx + 1}]</span>
+                      {isSelected && <span className="campfire-selected-check">✓</span>}
+                      <span className="campfire-tag">{supply.shortTag}</span>
+                      <h3>{supply.name}</h3>
+                      <p>{supply.description}</p>
+                    </motion.button>
+                  );
+                })}
+              </div>
+
+              <div className="campfire-confirm-bar">
+                <button
+                  type="button"
+                  className="primary-cta is-portal campfire-confirm-btn"
+                  disabled={!selectedOption}
+                  onClick={() => {
+                    if (selectedOption) onPick(selectedOption.id);
+                  }}
+                >
+                  {selectedOption ? `Elegir: ${selectedOption.name}` : 'Elegir'}
+                </button>
               </div>
             </>
           )}
@@ -185,7 +236,7 @@ export function FloorOverlay({
             <button type="button" className="primary-cta is-retry" onClick={onRestartRun}>
               {isMultiplayer
                 ? 'Volver al Lobby (Host)'
-                : 'Nueva Expedición desde Piso 01 (Enter)'}
+                : 'Volver a iniciar (Piso 01)'}
             </button>
           ) : (
             <p className="mp-subtitle" style={{ textAlign: 'center' }}>

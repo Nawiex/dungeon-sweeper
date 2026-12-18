@@ -14,6 +14,7 @@ interface ActionDockProps {
   lockpickPulse: number;
   isTouchMode?: boolean;
   isLevelUpModalOpen?: boolean;
+  isLogOpen?: boolean;
   onToggleRuneSeal: () => void;
   onToggleDisarmMode: () => void;
   onTriggerAbility: (abilityId: AbilityId) => void;
@@ -244,6 +245,7 @@ export function ActionDock({
   lockpickPulse,
   isTouchMode = false,
   isLevelUpModalOpen = false,
+  isLogOpen = false,
   onToggleRuneSeal,
   onToggleDisarmMode,
   onTriggerAbility,
@@ -308,7 +310,6 @@ export function ActionDock({
 
   // Mobile Touch Mode: Popover for locked skills, Passive Nv 7, and 350ms Long-Press inspection
   const [touchInspectCard, setTouchInspectCard] = useState<TouchInspectCard | null>(null);
-  const [showRuneTouchBanner, setShowRuneTouchBanner] = useState<boolean>(false);
   const clusterRef = useRef<HTMLElement | null>(null);
   const inspectPopoverRef = useRef<HTMLDivElement | null>(null);
   const inspectTimerRef = useRef<number | null>(null);
@@ -348,11 +349,10 @@ export function ActionDock({
     };
   }, [clearInspectTimer, clearLongPressTimer]);
 
-  // Close touch inspect popover on outside pointerdown or mode switch
+  // Close touch inspect popover on outside pointerdown, mode switch, or Bitácora open
   useEffect(() => {
-    if (!isTouchMode) {
+    if (!isTouchMode || isLogOpen) {
       setTouchInspectCard(null);
-      setShowRuneTouchBanner(false);
       return undefined;
     }
     if (!touchInspectCard) return undefined;
@@ -368,22 +368,12 @@ export function ActionDock({
     };
     window.addEventListener('pointerdown', handleOutside);
     return () => window.removeEventListener('pointerdown', handleOutside);
-  }, [clearInspectTimer, isTouchMode, touchInspectCard]);
-
-  // Auto-hide Runa info banner when another action becomes armed or hero moves/casts
-  useEffect(() => {
-    if (armedAction !== null) {
-      setShowRuneTouchBanner(false);
-    }
-  }, [armedAction]);
-
-  useEffect(() => {
-    setShowRuneTouchBanner(false);
-  }, [hero.position.row, hero.position.col, hero.mana]);
+  }, [clearInspectTimer, isLogOpen, isTouchMode, touchInspectCard]);
 
   const canCastRune = !disabled && hero.mana >= 1;
   const isRuneArmed = armedAction === 'rune_seal';
-  const isRuneDefaultActive = isTouchMode ? armedAction === null || isRuneArmed : isRuneArmed;
+  // Hito 8F: Neutral Touch Mode by default — Runa is ONLY active when explicitly armed!
+  const isRuneDefaultActive = isRuneArmed;
 
   const isDisarmArmed = armedAction === 'disable_device';
   const canDisarm = !disabled && hero.lockpicks > 0;
@@ -431,7 +421,7 @@ export function ActionDock({
     badge: '1 MP',
     description:
       'En 3×3: revela casillas seguras (vacía, ítem o EXIT), revela y sella trampas, revela monstruos ocultos como Sombrío (?) y una 2ª Runa revela sus stats reales.',
-    status: hero.mana >= 1 ? 'Modo por defecto al tocar el tablero' : 'Sin Maná suficiente (1 MP)',
+    status: hero.mana >= 1 ? 'Pulsa para activar apuntado (3×3)' : 'Sin Maná suficiente (1 MP)',
     tone: hero.mana >= 1 ? 'cyan' : 'danger',
   };
 
@@ -520,12 +510,12 @@ export function ActionDock({
       };
     }
 
-    if (armedAction === 'rune_seal' || (armedAction === null && showRuneTouchBanner)) {
+    if (armedAction === 'rune_seal') {
       return {
         title: 'Runa de Exploración',
         costBadge: '1 MP',
         effect: 'Revela casilla segura, sella trampa, o revela monstruo por capas (? → completo).',
-        instruction: 'Toca una casilla en tu área 3×3',
+        instruction: 'Toca una casilla resaltada en 3×3',
         tone: 'violet' as const,
       };
     }
@@ -549,7 +539,6 @@ export function ActionDock({
   const touchBanner = getTouchContextualBanner();
 
   const handleCancelBanner = () => {
-    setShowRuneTouchBanner(false);
     if (armedAction !== null) {
       if (onCancelArmedAction) {
         onCancelArmedAction();
@@ -631,7 +620,9 @@ export function ActionDock({
 
       <section
         ref={clusterRef}
-        className={`unified-paw-cluster ${isTouchMode ? 'is-touch-mode' : 'is-pc-mode'}`}
+        className={`unified-paw-cluster ${isTouchMode ? 'is-touch-mode' : 'is-pc-mode'} ${
+          isLogOpen ? 'is-hidden-for-log' : ''
+        }`}
         aria-label="Panel radial de acciones y habilidades"
         onContextMenu={(e) => e.preventDefault()}
       >
@@ -669,18 +660,11 @@ export function ActionDock({
                   longPressTriggeredRef.current = false;
                   return;
                 }
-                if (isTouchMode) {
-                  setTouchInspectCard(null);
-                  if (armedAction !== null) {
-                    onToggleRuneSeal();
-                    setShowRuneTouchBanner(false);
-                  } else if (hero.mana < 1) {
-                    openTouchInspect(runeInspectCard);
-                  } else {
-                    setShowRuneTouchBanner((prev) => !prev);
-                  }
+                if (isTouchMode && !canCastRune && !isRuneArmed) {
+                  openTouchInspect(runeInspectCard);
                   return;
                 }
+                setTouchInspectCard(null);
                 onToggleRuneSeal();
               }}
               aria-pressed={isRuneDefaultActive}

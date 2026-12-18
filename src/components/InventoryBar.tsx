@@ -8,6 +8,7 @@ interface InventoryBarProps {
   hero: HeroState;
   disabled: boolean;
   isTouchMode?: boolean;
+  isLogOpen?: boolean;
   onUseSlot: (slotIndex: number) => void;
   onDropSlot?: (slotIndex: number) => void;
 }
@@ -94,6 +95,7 @@ export function InventoryBar({
   hero,
   disabled,
   isTouchMode = false,
+  isLogOpen = false,
   onUseSlot,
   onDropSlot,
 }: InventoryBarProps) {
@@ -119,8 +121,8 @@ export function InventoryBar({
   }, [disabled, isTouchMode, openTouchSlot, slots]);
 
   useEffect(() => {
-    if (!isTouchMode) setOpenTouchSlot(null);
-  }, [isTouchMode]);
+    if (!isTouchMode || isLogOpen) setOpenTouchSlot(null);
+  }, [isLogOpen, isTouchMode]);
 
   return (
     <div

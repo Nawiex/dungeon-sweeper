@@ -7308,3 +7308,254 @@ body,
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
+
+/* ==================== HITO 8F: EPHEMERAL TOAST FEED, CONFIRMATIONS & UI FIXES ==================== */
+
+/* Ensure Hero Setup / New Run modal always sits cleanly above any transitioning overlay */
+.modal-fullscreen-backdrop {
+  z-index: 60;
+}
+
+/* Layer-2 Ephemeral Event Toasts (max 3 visible, 3s TTL, top-center below top bar) */
+.ephemeral-toast-feed {
+  position: fixed;
+  top: calc(var(--hud-top-bar-h, 66px) + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 26;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  pointer-events: none;
+  max-width: min(92vw, 390px);
+}
+
+.ephemeral-toast-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(11, 15, 42, 0.92);
+  border: 1.5px solid rgba(126, 158, 255, 0.45);
+  color: #f1f5f9;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.76rem;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  box-shadow: 0 8px 20px rgba(4, 5, 22, 0.52);
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ephemeral-toast-pill.is-loot {
+  background: linear-gradient(135deg, rgba(22, 34, 72, 0.96), rgba(34, 24, 68, 0.96));
+  border-color: #fde047;
+  color: #fef9c3;
+  box-shadow: 0 0 14px rgba(253, 224, 71, 0.34), 0 8px 20px rgba(4, 5, 22, 0.56);
+}
+
+.ephemeral-toast-pill.is-consume {
+  border-color: rgba(44, 234, 163, 0.72);
+  color: #a7f3d0;
+}
+
+.ephemeral-toast-pill.is-power {
+  border-color: rgba(192, 132, 252, 0.72);
+  color: #e9d5ff;
+}
+
+.ephemeral-toast-icon {
+  font-size: 0.88rem;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.ephemeral-toast-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Floor Supply Modal: Explicit Selection + "Elegir" Confirm Button */
+.campfire-card {
+  position: relative;
+}
+
+.campfire-card.is-selected {
+  border-color: #38e4ff !important;
+  background: linear-gradient(165deg, rgba(20, 48, 86, 0.96), rgba(16, 22, 56, 0.98)) !important;
+  box-shadow:
+    0 0 0 2px rgba(56, 228, 255, 0.38),
+    0 0 26px rgba(56, 228, 255, 0.32),
+    0 14px 28px rgba(4, 5, 22, 0.62) !important;
+  transform: translateY(-3px);
+}
+
+.campfire-selected-check {
+  position: absolute;
+  top: 8px;
+  left: 9px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(56, 228, 255, 0.22);
+  border: 1.2px solid #38e4ff;
+  color: #a5f3fc;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.campfire-confirm-bar {
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.campfire-confirm-btn {
+  min-width: 196px;
+  padding: 11px 26px;
+  font-size: 0.94rem;
+}
+
+.campfire-confirm-btn:disabled {
+  opacity: 0.44;
+  cursor: not-allowed;
+  filter: grayscale(0.4);
+  box-shadow: none;
+}
+
+/* EXIT Portal Anti-Accident Confirmation Modal */
+.exit-confirm-modal {
+  width: min(440px, 92vw);
+  padding: 22px 24px;
+  border-radius: 22px;
+  background: linear-gradient(165deg, rgba(16, 22, 58, 0.97), rgba(10, 12, 34, 0.98));
+  border: 1.8px solid rgba(56, 228, 255, 0.6);
+  box-shadow:
+    0 0 36px rgba(56, 228, 255, 0.2),
+    0 24px 60px rgba(3, 4, 18, 0.78);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.exit-confirm-title {
+  margin: 2px 0 0;
+  font-family: 'Outfit', sans-serif;
+  font-size: 1.22rem;
+  font-weight: 800;
+  line-height: 1.25;
+  color: #ffffff;
+}
+
+.exit-confirm-sub {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.45;
+  color: #cbd5e1;
+  max-width: 370px;
+}
+
+.exit-confirm-actions {
+  margin-top: 8px;
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.exit-stay-btn,
+.exit-go-btn {
+  width: 100%;
+  justify-content: center;
+  padding: 11px 14px !important;
+  font-size: 0.86rem !important;
+}
+
+/* Bitácora Drawer: solid clean surface above HUD + hide Patita de Gato on mobile/touch when open */
+.log-drawer-overlay {
+  z-index: 38;
+}
+
+.is-touch-shell .unified-paw-cluster.is-hidden-for-log {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  visibility: hidden !important;
+}
+
+@media (pointer: coarse), (max-width: 900px) and (orientation: landscape), (max-height: 520px) {
+  .unified-paw-cluster.is-hidden-for-log {
+    opacity: 0 !important;
+    pointer-events: none !important;
+    visibility: hidden !important;
+  }
+
+  .log-drawer-overlay {
+    top: 48px;
+    right: 8px;
+    bottom: 10px;
+    width: min(310px, 56vw);
+    background: rgba(9, 12, 34, 0.98) !important;
+    z-index: 42;
+  }
+
+  .ephemeral-toast-feed {
+    top: 48px;
+    gap: 3px;
+  }
+
+  .ephemeral-toast-pill {
+    padding: 3px 9px;
+    font-size: 0.66rem;
+    gap: 5px;
+    box-shadow: 0 4px 12px rgba(3, 4, 16, 0.55);
+  }
+
+  .campfire-confirm-bar {
+    margin-top: 8px;
+  }
+
+  .campfire-confirm-btn {
+    min-width: 150px;
+    padding: 7px 18px;
+    font-size: 0.78rem;
+  }
+
+  .campfire-selected-check {
+    top: 5px;
+    left: 6px;
+    padding: 1px 5px;
+    font-size: 0.54rem;
+  }
+
+  .campfire-hotkey {
+    display: none;
+  }
+
+  .exit-confirm-modal {
+    padding: 14px 16px;
+    gap: 7px;
+  }
+
+  .exit-confirm-title {
+    font-size: 1rem;
+  }
+
+  .exit-confirm-sub {
+    font-size: 0.74rem;
+  }
+
+  .exit-stay-btn,
+  .exit-go-btn {
+    padding: 8px 10px !important;
+    font-size: 0.76rem !important;
+  }
+}

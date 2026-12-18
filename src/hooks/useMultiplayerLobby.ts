@@ -77,6 +77,7 @@ export interface UseMultiplayerLobbyResult {
   sendDropItem: (slotIndex: number) => void;
   sendLevelUp: (choice: LevelUpChoice) => void;
   sendCampfirePick: (supplyId: CampfireSupplyId) => void;
+  sendConfirmExit: () => void;
   returnToLobby: () => void;
   /** Hito 6.1: Reconnect directly to a known room ID from Main Menu or Join screen. */
   reconnectToRoom: (roomId: string) => void;
@@ -523,6 +524,14 @@ export function useMultiplayerLobby(): UseMultiplayerLobbyResult {
     [currentRoom, sessionId],
   );
 
+  const sendConfirmExit = useCallback(() => {
+    if (!currentRoom) return;
+    getGameSocket().emit('game:confirm_exit', {
+      roomId: currentRoom.id,
+      sessionId,
+    });
+  }, [currentRoom, sessionId]);
+
   const returnToLobby = useCallback(() => {
     if (!currentRoom) return;
     getGameSocket().emit('game:return_to_lobby', { roomId: currentRoom.id, sessionId });
@@ -635,6 +644,7 @@ export function useMultiplayerLobby(): UseMultiplayerLobbyResult {
     sendDropItem,
     sendLevelUp,
     sendCampfirePick,
+    sendConfirmExit,
     returnToLobby,
     reconnectToRoom,
     abandonMatch,

@@ -161,6 +161,11 @@ export interface ClientToServerEvents {
     sessionId: string;
     supplyId: CampfireSupplyId;
   }) => void;
+  /** Hito 8F: Confirms entering the EXIT portal after standing on it (anti-accident). */
+  'game:confirm_exit': (payload: {
+    roomId: string;
+    sessionId: string;
+  }) => void;
   'game:return_to_lobby': (
     payload: { roomId: string; sessionId: string },
     ack?: (res: AckResult<RoomState>) => void,

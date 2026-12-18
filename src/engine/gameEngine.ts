@@ -567,6 +567,7 @@ function resolveStepOntoTile(
 
     events.push({
       type: 'combat_bounce',
+      heroId: damagedHero.id,
       from,
       at: target,
       monsterName: monster.name,
@@ -634,6 +635,7 @@ function resolveStepOntoTile(
 
     events.push({
       type: 'trap_triggered',
+      heroId: nextHero.id,
       at: target,
       damageTaken: damage.damageTaken,
       shieldAbsorbed: damage.shieldAbsorbed,
@@ -693,7 +695,7 @@ function resolveStepOntoTile(
     );
   }
 
-  // 3. EXIT Portal: award floor-clear XP (`floor * 3`) -> Warrior Vigor + Mage Sifón Arcano -> 3 Campfire supplies
+  // 3. EXIT Portal (Hito 8F): step onto EXIT and prompt confirmation modal before descending!
   if (tile.category === 'EXIT') {
     const newlyRevealed = tile.visibility === 'hidden' ? [target] : [];
     tile.visibility = 'revealed';
@@ -706,39 +708,21 @@ function resolveStepOntoTile(
       steps: baseHero.steps + 1,
     };
 
-    const xpGained = getFloorClearXp(state.floor);
-    const xpResult = grantXp(steppedHero, xpGained);
-
-    const vigor = applyWarriorVigorOnFloorClear(xpResult.hero);
-    const siphon = applyMageArcaneSiphonOnFloorClear(vigor.hero);
-    const campfireRng = createSeededRNG(state.config.seed ^ (state.turn * 2654435761));
-    const campfireChoices = rollCampfireChoices(campfireRng);
-
     events.push({ type: 'hero_moved', from, to: target, revealedCoords: newlyRevealed });
-    events.push({
-      type: 'floor_completed',
-      floor: state.floor,
-      at: target,
-      xpGained,
-      warriorVigorHealed: vigor.healed,
-      mageSiphonMana: siphon.manaRecovered,
-    });
+    events.push({ type: 'hero_arrived_exit', at: target, heroId: steppedHero.id });
 
-    for (const unlocked of xpResult.unlockedAbilities) {
+    const detected = runPerceptionDetection(
+      nextGrid,
+      steppedHero.position,
+      getEffectivePerception(steppedHero),
+    );
+    for (const d of detected) {
       events.push({
-        type: 'ability_unlocked',
-        abilityId: unlocked.id,
-        abilityName: unlocked.name,
-        unlockLevel: unlocked.unlockLevel,
-      });
-    }
-
-    if (xpResult.leveledUp) {
-      events.push({
-        type: 'level_up_ready',
-        newLevel: siphon.hero.level,
-        pendingCount: siphon.hero.pendingLevelUps,
-        manaRefilled: xpResult.manaRefilled,
+        type: 'monster_detected',
+        at: d.at,
+        level: d.level,
+        monsterName: d.monsterName,
+        power: d.power,
       });
     }
 
@@ -746,10 +730,7 @@ function resolveStepOntoTile(
       state,
       {
         grid: nextGrid,
-        hero: siphon.hero,
-        campfireChoices,
-        lastFloorClearXp: xpGained,
-        status: 'floor_cleared',
+        hero: steppedHero,
         turn: state.turn + 1,
       },
       events,
@@ -1675,6 +1656,64 @@ export function castRuneSeal(state: GameState, target: Coord): GameState {
 }
 
 export const toggleRuneSeal = castRuneSeal;
+
+/**
+ * Hito 8F: Confirms entering the EXIT portal once the hero is standing on it.
+ * Awards floor-clear XP, Warrior Vigor, Mage Sifón Arcano, and rolls 3 Campfire supplies.
+ */
+export function confirmExitPortal(state: GameState): GameState {
+  if (state.status !== 'playing' || state.hero.isGhost) return state;
+  const pos = state.hero.position;
+  const tile = state.grid[pos.row]?.[pos.col];
+  if (!tile || tile.category !== 'EXIT') return state;
+
+  const events: GameEvent[] = [];
+  const xpGained = getFloorClearXp(state.floor);
+  const xpResult = grantXp(state.hero, xpGained);
+  const vigor = applyWarriorVigorOnFloorClear(xpResult.hero);
+  const siphon = applyMageArcaneSiphonOnFloorClear(vigor.hero);
+  const campfireRng = createSeededRNG(state.config.seed ^ (state.turn * 2654435761));
+  const campfireChoices = rollCampfireChoices(campfireRng);
+
+  events.push({
+    type: 'floor_completed',
+    floor: state.floor,
+    at: pos,
+    xpGained,
+    warriorVigorHealed: vigor.healed,
+    mageSiphonMana: siphon.manaRecovered,
+  });
+
+  for (const unlocked of xpResult.unlockedAbilities) {
+    events.push({
+      type: 'ability_unlocked',
+      abilityId: unlocked.id,
+      abilityName: unlocked.name,
+      unlockLevel: unlocked.unlockLevel,
+    });
+  }
+
+  if (xpResult.leveledUp) {
+    events.push({
+      type: 'level_up_ready',
+      newLevel: siphon.hero.level,
+      pendingCount: siphon.hero.pendingLevelUps,
+      manaRefilled: xpResult.manaRefilled,
+    });
+  }
+
+  return withLoggedEvents(
+    state,
+    {
+      hero: siphon.hero,
+      campfireChoices,
+      lastFloorClearXp: xpGained,
+      status: 'floor_cleared',
+      turn: state.turn + 1,
+    },
+    events,
+  );
+}
 
 export function useInventorySlot(state: GameState, slotIndex: number): GameState {
   if (state.status !== 'playing') {

@@ -21,9 +21,11 @@ import {
   chooseLevelUpUpgrade,
   chooseStartingSupply,
   computeBfsDistances,
+  confirmExitPortal,
   coopActivateAbility,
   coopChooseCampfireSupply,
   coopChooseLevelUp,
+  coopConfirmExitPortal,
   coopDropInventorySlot,
   coopMovePlayer,
   coopRemovePlayer,
@@ -201,7 +203,7 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     expect(multi.hero.pendingLevelUpLevels[0]).toBe(3); // Lv 3 unlock banner displays here!
     multi = chooseLevelUpUpgrade(multi, 'mana');
     expect(multi.hero.maxMana).toBe(5); // 4 + 1 = 5
-    expect(multi.hero.mana).toBe(4); // 2 + 2 = 4 (NO duplicate +1!)
+    expect(multi.hero.mana).toBe(5); // Hito 8F: 2 + 2 base + 1 mana stat = 5 (capped at 5)
     expect(multi.hero.pendingLevelUpLevels).toEqual([]);
 
     state = { ...state, hero: { ...multi.hero, level: 10, hp: 3, mana: 4, pendingLevelUps: 0 } };
@@ -353,7 +355,11 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     };
     const exitCoord = { row: lvUp.hero.position.row - 1, col: lvUp.hero.position.col };
     lvUp.grid[exitCoord.row][exitCoord.col].category = 'EXIT';
+    // Hito 8F: Stepping onto EXIT prompts confirmation first (stays playing until confirmExitPortal)
     lvUp = moveHeroByDelta(lvUp, -1, 0);
+    expect(lvUp.status).toBe('playing');
+    expect(lvUp.events.some((e) => e.type === 'hero_arrived_exit')).toBe(true);
+    lvUp = confirmExitPortal(lvUp);
 
     expect(lvUp.status).toBe('floor_cleared');
     expect(lvUp.lastFloorClearXp).toBe(6); // Floor 2 * 3 = +6 XP (16 + 6 = 22 -> reaches Lv 3!)
@@ -762,13 +768,18 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
       ),
     };
 
-    // p1 enters EXIT -> locked inside (cannot step back out!), waiting for living p2
+    // p1 steps onto EXIT -> prompted (still not locked, can keep exploring), then confirms -> locked inside!
     coop = coopMovePlayer(coop, 'p1', exitPos.row - exitAdj.row, exitPos.col - exitAdj.col);
     expect(coop.status).toBe('playing');
-    expect(coop.party[0].atExitPortal).toBe(true);
+    expect(coop.party[0].atExitPortal).toBe(false);
     expect(coop.party[0].position).toEqual(exitPos);
+    expect(coop.events.some((e) => e.type === 'hero_arrived_exit')).toBe(true);
 
-    // No-return check: p1 cannot walk back out of EXIT
+    coop = coopConfirmExitPortal(coop, 'p1');
+    expect(coop.status).toBe('playing');
+    expect(coop.party[0].atExitPortal).toBe(true);
+
+    // No-return check: once confirmed, p1 cannot walk back out of EXIT
     const triedLeavePortal = coopMovePlayer(
       coop,
       'p1',
@@ -785,8 +796,11 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
         m.id === 'p2' ? { ...m, position: { ...exitAdj }, atExitPortal: false } : m,
       ),
     };
-    // Now p2 steps ONTO the same EXIT tile occupied by p1 -> overlap allowed & floor completes!
+    // Now p2 steps ONTO the same EXIT tile occupied by p1 -> overlap allowed, then confirms -> floor completes!
     coop = coopMovePlayer(coop, 'p2', exitPos.row - exitAdj.row, exitPos.col - exitAdj.col);
+    expect(coop.status).toBe('playing');
+    expect(coop.party[1].position).toEqual(exitPos);
+    coop = coopConfirmExitPortal(coop, 'p2');
     expect(coop.status).toBe('floor_cleared');
     expect(coop.party[1].position).toEqual(exitPos);
 
@@ -898,7 +912,7 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     expect(LEVEL_UP_HP_RECOVER).toBe(2);
     expect(LEVEL_UP_MANA_RECOVER).toBe(2);
 
-    // 1. Vitality raises maxHp first, then applies ONLY +2 HP and +2 MP (no extra +1!)
+    // 1. Hito 8F: Vitality raises maxHp +1 AND adds +1 current HP on top of base +2 HP (+3 total) & +2 MP!
     let sp = createFloor({ floor: 1, seed: 6201, job: 'WARRIOR' });
     sp = {
       ...sp,
@@ -914,9 +928,9 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     };
     sp = chooseLevelUpUpgrade(sp, 'vitality');
     expect(sp.hero.maxHp).toBe(4);
-    expect(sp.hero.hp).toBe(3); // 1 + 2 = 3 (NOT 4!)
-    expect(sp.hero.mana).toBe(2); // 0 + 2 = 2 (NOT full refill 4!)
-    expect(sp.logs.some((l) => l.message.includes('+2 HP, +2 MP'))).toBe(true);
+    expect(sp.hero.hp).toBe(4); // 1 + 2 base + 1 vitality = 4
+    expect(sp.hero.mana).toBe(2); // 0 + 2 base = 2
+    expect(sp.logs.some((l) => l.message.includes('+3 HP, +2 MP'))).toBe(true);
 
     // 2. Coop EXIT XP triggers Level-Up -> Campfire succeeds immediately while pendingLevelUps > 0
     //    and carries pendingLevelUps into Floor 2; Ghost gets stat without HP recovery!
@@ -952,8 +966,9 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
       ),
     };
 
-    // p1 steps into EXIT -> Floor 2 clears (+6 XP) and BOTH p1 & Ghost p2 level up!
+    // p1 steps into EXIT & confirms -> Floor 2 clears (+6 XP) and BOTH p1 & Ghost p2 level up!
     coop = coopMovePlayer(coop, 'p1', exit.row - adj.row, exit.col - adj.col);
+    coop = coopConfirmExitPortal(coop, 'p1');
     expect(coop.status).toBe('floor_cleared');
     expect(coop.party[0].pendingLevelUps).toBe(1);
     expect(coop.party[1].pendingLevelUps).toBe(1);
@@ -1037,21 +1052,21 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     };
 
     for (const runCase of [verifySinglePlayer, verifyMultiplayer]) {
-      // Caso Maná A: 1/3 Mana -> elige Maná -> 3/4 Mana
-      const manaA = runCase({ hp: 3, maxHp: 3, mana: 1, maxMana: 3 }, 'mana');
+      // Caso Maná A (Hito 8F): 0/3 Mana -> elige Maná -> +1 maxMana (4), +2 base +1 stat = 3/4 Mana!
+      const manaA = runCase({ hp: 3, maxHp: 3, mana: 0, maxMana: 3 }, 'mana');
       expect(manaA.maxMana).toBe(4);
       expect(manaA.mana).toBe(3);
       expect(manaA.pendingLevelUps).toBe(0);
 
-      // Caso Maná B: 3/3 Mana -> elige Maná -> 4/4 Mana
-      const manaB = runCase({ hp: 3, maxHp: 3, mana: 3, maxMana: 3 }, 'mana');
+      // Caso Maná B: 1/3 Mana -> elige Maná -> 4/4 Mana (1 + 2 base + 1 stat = 4)
+      const manaB = runCase({ hp: 3, maxHp: 3, mana: 1, maxMana: 3 }, 'mana');
       expect(manaB.maxMana).toBe(4);
       expect(manaB.mana).toBe(4);
 
-      // Caso HP A: 1/3 HP -> elige Vitalidad -> 3/4 HP
-      const hpA = runCase({ hp: 1, maxHp: 3, mana: 3, maxMana: 3 }, 'vitality');
-      expect(hpA.maxHp).toBe(4);
-      expect(hpA.hp).toBe(3);
+      // Caso HP A (Hito 8F): 1/4 HP -> elige Vitalidad -> +1 maxHp (5), +2 base +1 stat = 4/5 HP!
+      const hpA = runCase({ hp: 1, maxHp: 4, mana: 3, maxMana: 3 }, 'vitality');
+      expect(hpA.maxHp).toBe(5);
+      expect(hpA.hp).toBe(4);
 
       // Caso HP B: 3/3 HP -> elige Vitalidad -> 4/4 HP
       const hpB = runCase({ hp: 3, maxHp: 3, mana: 3, maxMana: 3 }, 'vitality');
@@ -1225,5 +1240,42 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
       monsterName: highStealthBoss.name,
       power: highStealthBoss.power,
     });
+  });
+
+  it('Hito 8F: Campfire recovery restores +2 HP & +2 MP, and Portal allows continuing exploration before confirming descent', () => {
+    let sp = createFloor({ floor: 1, seed: 8601, job: 'MAGE' });
+    const start = sp.hero.position;
+    const exitCoord = { row: start.row, col: start.col + 1 };
+    sp.grid[exitCoord.row][exitCoord.col].category = 'EXIT';
+    sp.grid[exitCoord.row][exitCoord.col].visibility = 'revealed';
+
+    // Lower HP & MP to verify campfire heal_2_hp restores BOTH +2 HP and +2 MP!
+    sp = {
+      ...sp,
+      hero: { ...sp.hero, hp: 1, maxHp: 4, mana: 1, maxMana: 5 },
+    };
+
+    // 1. Step onto EXIT -> stays in 'playing' so player can decline and keep exploring!
+    sp = moveHeroByDelta(sp, 0, 1);
+    expect(sp.status).toBe('playing');
+    expect(sp.hero.position).toEqual(exitCoord);
+    expect(sp.events.some((e) => e.type === 'hero_arrived_exit')).toBe(true);
+
+    // 2. Player chooses "Seguir explorando" -> walks off EXIT freely!
+    sp = moveHeroByDelta(sp, 0, -1);
+    expect(sp.status).toBe('playing');
+    expect(sp.hero.position).toEqual(start);
+
+    // 3. Player steps back onto EXIT and confirms "Descender" -> floor_cleared!
+    sp = moveHeroByDelta(sp, 0, 1);
+    expect(sp.events.some((e) => e.type === 'hero_arrived_exit')).toBe(true);
+    sp = confirmExitPortal(sp);
+    expect(sp.status).toBe('floor_cleared');
+
+    // 4. Choosing Campfire recovery restores +2 HP AND +2 MP (capped at max)
+    const floor2 = chooseCampfireSupply(sp, 'heal_2_hp', 8602);
+    expect(floor2.floor).toBe(2);
+    expect(floor2.hero.hp).toBe(3); // 1 + 2 = 3
+    expect(floor2.hero.mana).toBe(3); // 1 + 2 = 3
   });
 });

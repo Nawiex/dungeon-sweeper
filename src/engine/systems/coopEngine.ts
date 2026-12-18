@@ -282,9 +282,8 @@ function evaluateCoordinatedExit(
     if (m.isGhost || !exitRevealed) {
       return { ...m, atExitPortal: false };
     }
-    const isOnExit =
-      m.position.row === state.exitCoord.row && m.position.col === state.exitCoord.col;
-    return { ...m, atExitPortal: m.atExitPortal || isOnExit };
+    // Hito 8F: Only players who explicitly confirmed entering EXIT are marked atExitPortal
+    return m;
   });
 
   const livingSynced = syncedParty.filter((m) => !m.isGhost);
@@ -595,6 +594,7 @@ function resolveCoopStepOntoTile(
 
     events.push({
       type: 'combat_bounce',
+      heroId: damagedActor.id,
       from,
       at: target,
       monsterName: monster.name,
@@ -671,6 +671,7 @@ function resolveCoopStepOntoTile(
 
     events.push({
       type: 'trap_triggered',
+      heroId: nextActor.id,
       at: target,
       damageTaken: damage.damageTaken,
       shieldAbsorbed: damage.shieldAbsorbed,
@@ -750,7 +751,7 @@ function resolveCoopStepOntoTile(
     );
   }
 
-  // 3. EXIT Portal (Hito 6.1: multi-player overlap allowed, no-return lock once inside)
+  // 3. EXIT Portal (Hito 8F): allow standing on EXIT & prompt confirmation before locking ready to descend
   if (tile.category === 'EXIT') {
     const newlyRevealed = tile.visibility === 'hidden' ? [target] : [];
     tile.visibility = 'revealed';
@@ -761,32 +762,34 @@ function resolveCoopStepOntoTile(
       position: { ...target },
       facing: nextFacing,
       steps: actor.steps + 1,
-      atExitPortal: true,
+      atExitPortal: false,
     };
 
     events.push({ type: 'hero_moved', from, to: target, revealedCoords: newlyRevealed });
+    events.push({ type: 'hero_arrived_exit', at: target, heroId: steppedActor.id });
     party = replaceHeroInParty(party, steppedActor);
 
-    const livingNow = party.filter((m) => !m.isGhost);
-    const inPortalNow = livingNow.filter((m) => m.atExitPortal).length;
-    events.push({
-      type: 'hero_entered_portal',
-      at: target,
-      heroId: steppedActor.id,
-      heroName: steppedActor.name,
-      inPortalCount: inPortalNow,
-      livingCount: livingNow.length,
-    });
+    const detected = runPerceptionDetection(
+      nextGrid,
+      steppedActor.position,
+      getEffectivePerception(steppedActor),
+    );
+    for (const d of detected) {
+      events.push({
+        type: 'monster_detected',
+        at: d.at,
+        level: d.level,
+        monsterName: d.monsterName,
+        power: d.power,
+      });
+    }
 
-    const exitCheck = evaluateCoordinatedExit(state, nextGrid, party, events);
     return commitCoopState(
       state,
       steppedActor,
       {
         grid: nextGrid,
-        party: exitCheck.party,
-        lastFloorClearXp: exitCheck.floorCleared ? exitCheck.floorClearXp : state.lastFloorClearXp,
-        status: exitCheck.floorCleared ? 'floor_cleared' : 'playing',
+        party,
         turn: state.turn + 1,
       },
       events,
@@ -1077,6 +1080,44 @@ export function coopMovePlayer(
 
   const nextGrid = cloneGrid(state.grid);
   return resolveCoopStepOntoTile(state, nextGrid, actor, target, nextFacing);
+}
+
+export function coopConfirmExitPortal(state: GameState, playerId: string): GameState {
+  if (state.status !== 'playing') return state;
+  const actor = state.party.find((m) => m.id === playerId);
+  if (!actor || actor.isGhost || actor.atExitPortal) return state;
+
+  const pos = actor.position;
+  const tile = state.grid[pos.row]?.[pos.col];
+  if (!tile || tile.category !== 'EXIT') return state;
+
+  const confirmedActor: HeroState = { ...actor, atExitPortal: true };
+  const party = replaceHeroInParty(state.party, confirmedActor);
+  const events: GameEvent[] = [];
+
+  const livingNow = party.filter((m) => !m.isGhost);
+  const inPortalNow = livingNow.filter((m) => m.atExitPortal).length;
+  events.push({
+    type: 'hero_entered_portal',
+    at: pos,
+    heroId: confirmedActor.id,
+    heroName: confirmedActor.name,
+    inPortalCount: inPortalNow,
+    livingCount: livingNow.length,
+  });
+
+  const exitCheck = evaluateCoordinatedExit(state, state.grid, party, events);
+  return commitCoopState(
+    state,
+    confirmedActor,
+    {
+      party: exitCheck.party,
+      lastFloorClearXp: exitCheck.floorCleared ? exitCheck.floorClearXp : state.lastFloorClearXp,
+      status: exitCheck.floorCleared ? 'floor_cleared' : 'playing',
+      turn: state.turn + 1,
+    },
+    events,
+  );
 }
 
 export function coopTurnPlayer(

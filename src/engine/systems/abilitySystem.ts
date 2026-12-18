@@ -670,11 +670,16 @@ export function applyCampfireSupply(
   switch (supplyId) {
     case 'heal_2_hp': {
       const nextHp = Math.min(hero.maxHp, hero.hp + 2);
-      const gained = nextHp - hero.hp;
+      const nextMana = Math.min(hero.maxMana, hero.mana + 2);
+      const gainedHp = nextHp - hero.hp;
+      const gainedMp = nextMana - hero.mana;
+      const parts: string[] = [];
+      if (gainedHp > 0) parts.push(`+${gainedHp} HP`);
+      if (gainedMp > 0) parts.push(`+${gainedMp} MP`);
       return {
-        hero: { ...hero, hp: nextHp },
+        hero: { ...hero, hp: nextHp, mana: nextMana },
         supplyName: option.name,
-        detail: gained > 0 ? `+${gained} HP restaurado` : 'HP ya al máximo',
+        detail: parts.length > 0 ? `${parts.join(' y ')} restaurado` : 'HP y Maná ya al máximo',
       };
     }
     case 'add_2_lockpicks':

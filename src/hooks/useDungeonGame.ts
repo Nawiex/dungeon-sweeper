@@ -10,6 +10,7 @@ import {
   chooseCampfireSupply,
   chooseLevelUpUpgrade,
   chooseStartingSupply,
+  confirmExitPortal,
   createFloor,
   disableDevice,
   dropInventorySlot,
@@ -40,6 +41,7 @@ import type {
   MonsterVisualId,
 } from '../engine';
 import type { ArmedActionId } from '../components/ActionDock';
+import type { EphemeralToast, EphemeralToastKind } from '../components/EphemeralToastFeed';
 import type { ActiveCombatSequence, PowerCastPulse } from '../components/HeroAvatar';
 
 export type AppScreen = 'menu' | 'setup' | 'playing';
@@ -157,6 +159,8 @@ export interface UseDungeonGameResult {
   manaPulse: number;
   sealedBlockedTileId: string | null;
   feedbacks: FloatingFeedback[];
+  toasts: EphemeralToast[];
+  isExitConfirmOpen: boolean;
   openSetupFromMenu: () => void;
   returnToMenu: () => void;
   openTutorial: () => void;
@@ -173,6 +177,7 @@ export interface UseDungeonGameResult {
   handleTileRightClick: (coord: Coord) => void;
   handleToggleRuneSeal: () => void;
   handleToggleDisarmMode: () => void;
+  handleCancelArmedAction: () => void;
   handleTriggerAbility: (abilityId: AbilityId) => void;
   handleVirtualDirDown: (facing: HeroFacing) => void;
   handleVirtualDirUp: (facing: HeroFacing) => void;
@@ -182,6 +187,8 @@ export interface UseDungeonGameResult {
   handleChooseLevelUp: (choice: LevelUpChoice) => void;
   handleChooseStartingSupply: (supplyId: CampfireSupplyId) => void;
   handleChooseCampfire: (supplyId: CampfireSupplyId) => void;
+  handleConfirmExit: () => void;
+  handleCancelExit: () => void;
 }
 
 export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
@@ -191,6 +198,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
   const [isTutorialOpen, setIsTutorialOpen] = useState<boolean>(false);
   const [isLogDrawerOpen, setIsLogDrawerOpen] = useState<boolean>(false);
   const [isLevelUpModalOpen, setIsLevelUpModalOpen] = useState<boolean>(false);
+  const [isExitConfirmOpen, setIsExitConfirmOpen] = useState<boolean>(false);
   const [isDeathMinimized, setIsDeathMinimized] = useState<boolean>(false);
   const [ghostSpectatePos, setGhostSpectatePos] = useState<Coord | null>(null);
   const [lastHeroName, setLastHeroName] = useState<string>(
@@ -223,6 +231,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
   const [teleportPulse, setTeleportPulse] = useState<{ id: number; from: Coord; to: Coord } | null>(null);
   const [sealedBlockedTileId, setSealedBlockedTileId] = useState<string | null>(null);
   const [feedbacks, setFeedbacks] = useState<FloatingFeedback[]>([]);
+  const [toasts, setToasts] = useState<EphemeralToast[]>([]);
 
   const feedbackIdRef = useRef(0);
   const lastMoveTimeRef = useRef(0);
@@ -262,7 +271,8 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
   }, [clearSpBuffer, stopSpAutoAdvanceTimers]);
 
   const isCombatAnimating = combatSequence !== null;
-  const isGameInputPaused = screen !== 'playing' || isTutorialOpen || isCombatAnimating;
+  const isGameInputPaused =
+    screen !== 'playing' || isTutorialOpen || isCombatAnimating || isExitConfirmOpen;
 
   const visualHeroPosition: Coord =
     state.status === 'lost' && isDeathMinimized && ghostSpectatePos
@@ -292,7 +302,15 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
     setFeedbacks((prev) => [...prev.slice(-5), { id, coord, text, tone }]);
     window.setTimeout(() => {
       setFeedbacks((prev) => prev.filter((item) => item.id !== id));
-    }, 1500);
+    }, 1200);
+  }, []);
+
+  const pushToast = useCallback((icon: string, text: string, kind: EphemeralToastKind) => {
+    const id = ++feedbackIdRef.current;
+    setToasts((prev) => [...prev.slice(-2), { id, icon, text, kind }]);
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((item) => item.id !== id));
+    }, 3000);
   }, []);
 
   const triggerWalkDust = useCallback((at: Coord) => {
@@ -391,6 +409,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
           ev.type === 'combat_bounce' ||
           ev.type === 'level_up_ready' ||
           ev.type === 'floor_completed' ||
+          ev.type === 'hero_arrived_exit' ||
           ev.type === 'move_blocked' ||
           ev.type === 'game_lost',
       );
@@ -405,6 +424,11 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
             triggerWalkDust(event.from);
             break;
 
+          case 'hero_arrived_exit':
+            setArmedAction(null);
+            setIsExitConfirmOpen(true);
+            break;
+
           case 'trap_triggered': {
             audioSystem.playSfx('combat_lose');
             setDamagePulse((p) => p + 1);
@@ -414,8 +438,8 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
             }
             const msg =
               event.shieldAbsorbed > 0 && event.hpLost === 0
-                ? 'Escudo absorbió trampa'
-                : '¡Trampa! -1 HP';
+                ? `-${event.shieldAbsorbed} 🛡`
+                : `-${event.hpLost} HP`;
             pushFeedback(event.at, msg, event.hpLost === 0 ? 'cyan' : 'danger');
             break;
           }
@@ -424,13 +448,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
             audioSystem.playSfx('disarm_success');
             triggerDisarmFx(heroPos, event.at, true);
             if (!event.viaShadowHands) setLockpickPulse((p) => p + 1);
-            pushFeedback(
-              event.at,
-              event.viaShadowHands
-                ? `✓ +${event.xpGained} XP (sin ganzúa)`
-                : `✓ Desactivada +${event.xpGained} XP`,
-              'success',
-            );
+            pushFeedback(event.at, `+${event.xpGained} XP`, 'gold');
             break;
 
           case 'disarm_hit_monster':
@@ -476,15 +494,22 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
             if (event.mode === 'inspect_hidden') {
               if (event.outcome === 'trap_revealed') {
                 pushFeedback(event.at, '⚠ ¡Trampa revelada y sellada!', 'warning');
+                pushToast('✦', 'Runa: Trampa revelada y sellada', 'power');
               } else if (event.outcome === 'shadow') {
                 pushFeedback(event.at, '✦ Monstruo Sombrío (?)', 'info');
+                pushToast('✦', 'Runa: Monstruo Sombrío (?)', 'power');
               } else if (event.revealedCategory === 'EXIT') {
                 pushFeedback(event.at, '✦ ¡Portal EXIT revelado!', 'cyan');
+                pushToast('✦', 'Runa: Portal EXIT revelado', 'power');
               } else if (event.revealedCategory === 'POWERUP') {
                 pushFeedback(event.at, '✦ ¡Botín revelado!', 'gold');
+                pushToast('✦', 'Runa: Botín revelado', 'power');
+              } else {
+                pushToast('✦', 'Runa: Casilla segura revelada', 'power');
               }
             } else {
               pushFeedback(event.at, `✦ ${event.monsterName} (PWR ${event.power})`, 'cyan');
+              pushToast('✦', `Runa reveló a ${event.monsterName} (PWR ${event.power})`, 'power');
             }
             break;
           }
@@ -532,9 +557,10 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
               event.at,
               event.abilityId === 'warrior_stun'
                 ? '★ ¡Expulsado! (0 XP)'
-                : `⚡ ${event.abilityName}: ${event.detail}`,
+                : `⚡ ${event.abilityName}`,
               event.abilityId === 'warrior_stun' ? 'gold' : 'cyan',
             );
+            pushToast('⚡', `${event.abilityName}: ${event.detail}`, 'power');
             break;
           }
 
@@ -554,7 +580,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
                 shieldBroken: false,
               },
               () => {
-                pushFeedback(event.at, `⚔ +${event.xpGained} XP`, 'success');
+                pushFeedback(event.from, `+${event.xpGained} XP`, 'gold');
               },
             );
             break;
@@ -567,10 +593,6 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
               : event.powerLost > 0
                 ? `-${event.powerLost} PWR`
                 : `PWR ${event.newMonsterPower}`;
-            const dmgLabel =
-              event.shieldAbsorbed > 0 && event.hpLost === 0
-                ? `Escudo -${event.shieldAbsorbed}`
-                : `-${event.hpLost} HP`;
             const drainLabel = event.manaDrained > 0 ? ` · -${event.manaDrained}M` : '';
 
             startCombatSequence(
@@ -587,7 +609,12 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
                 if (event.shieldAbsorbed > 0) {
                   setShieldBreakPulse((p) => p + 1);
                 }
-                pushFeedback(event.at, `${wearLabel} · ${dmgLabel}${drainLabel}`, 'warning');
+                pushFeedback(
+                  event.from,
+                  event.hpLost > 0 ? `-${event.hpLost} HP` : `-${event.shieldAbsorbed} 🛡`,
+                  event.hpLost > 0 ? 'danger' : 'cyan',
+                );
+                pushFeedback(event.at, `${wearLabel}${drainLabel}`, 'warning');
               },
             );
             break;
@@ -599,19 +626,19 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
 
           case 'lockpicks_collected':
             setLockpickPulse((p) => p + 1);
-            pushFeedback(
-              event.at,
+            pushToast(
+              '🗝️',
               `+${event.amount} Ganzúa${event.amount > 1 ? 's' : ''}`,
-              'gold',
+              'loot',
             );
             break;
 
           case 'passive_collected':
-            pushFeedback(event.at, `${event.itemName} (${event.shortTag})`, 'gold');
+            pushToast('🛡️', `${event.itemName} (${event.shortTag})`, 'loot');
             break;
 
           case 'consumable_collected':
-            pushFeedback(event.at, `+ ${event.itemName}`, 'cyan');
+            pushToast('✨', `+1 ${event.itemName}`, 'loot');
             break;
 
           case 'inventory_full':
@@ -635,7 +662,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
               audioSystem.playSfx('power_cast');
               triggerAreaPulse(event.at, 1, '#38e4ff');
             }
-            pushFeedback(event.at, `${event.itemName}: ${event.detail}`, 'cyan');
+            pushToast('🧪', `${event.itemName} (${event.detail})`, 'consume');
             break;
 
           case 'consumable_blocked':
@@ -711,6 +738,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
     [
       clearSpBuffer,
       pushFeedback,
+      pushToast,
       startCombatSequence,
       stopSpAutoAdvanceTimers,
       triggerAreaPulse,
@@ -756,7 +784,13 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
   }, []);
 
   const toggleLogDrawer = useCallback(() => {
-    setIsLogDrawerOpen((prev) => !prev);
+    setIsLogDrawerOpen((prev) => {
+      const next = !prev;
+      if (next && typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('ds:close-tooltips'));
+      }
+      return next;
+    });
   }, []);
 
   const closeLogDrawer = useCallback(() => {
@@ -768,8 +802,11 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
   useEffect(() => {
     if (state.status === 'floor_cleared' || state.status === 'starting_supply') {
       setIsLevelUpModalOpen(false);
+      setIsExitConfirmOpen(false);
       clearCombatLock();
       setArmedAction(null);
+    } else if (state.status !== 'playing') {
+      setIsExitConfirmOpen(false);
     }
   }, [clearCombatLock, state.status]);
 
@@ -813,9 +850,11 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
       );
       setArmedAction(null);
       setFeedbacks([]);
+      setToasts([]);
       setSealedBlockedTileId(null);
       setIsLogDrawerOpen(false);
       setIsLevelUpModalOpen(false);
+      setIsExitConfirmOpen(false);
       setIsDeathMinimized(false);
       setGhostSpectatePos(null);
       setScreen('playing');
@@ -823,22 +862,45 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
     [clearCombatLock],
   );
 
+  // Hito 8F: Cleanly clear Game Over summary, Ghost state, and pending modals before showing Hero Setup
   const openNewRunModal = useCallback(() => {
     clearCombatLock();
+    clearSpInputQueue();
     setArmedAction(null);
+    setFeedbacks([]);
+    setToasts([]);
     setIsLogDrawerOpen(false);
+    setIsLevelUpModalOpen(false);
+    setIsExitConfirmOpen(false);
+    setIsDeathMinimized(false);
+    setGhostSpectatePos(null);
     setScreen('setup');
-  }, [clearCombatLock]);
+  }, [clearCombatLock, clearSpInputQueue]);
+
+  const handleConfirmExit = useCallback(() => {
+    setIsExitConfirmOpen(false);
+    setArmedAction(null);
+    clearSpInputQueue();
+    setState((prev) => {
+      const next = confirmExitPortal(prev);
+      processEvents(next);
+      return next;
+    });
+  }, [clearSpInputQueue, processEvents]);
+
+  const handleCancelExit = useCallback(() => {
+    setIsExitConfirmOpen(false);
+  }, []);
+
+  const handleCancelArmedAction = useCallback(() => {
+    setArmedAction(null);
+  }, []);
 
   const handleToggleRuneSeal = useCallback(() => {
     if (isGameInputPaused || state.status !== 'playing') {
       return;
     }
-    // In touch mode, tapping the central Runa button returns to default Runa mode cleanly
-    if (isTouchModeRef.current) {
-      setArmedAction(null);
-      return;
-    }
+    // Hito 8F: Explicit toggle in BOTH PC and Touch Mode (Neutral default in Touch Mode!)
     if (armedAction === 'rune_seal') {
       setArmedAction(null);
       return;
@@ -973,13 +1035,8 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
         return;
       }
 
-      // Hito 8A Touch Mode: default tile tap applies Runa de Exploración (Sello Rúnico)
+      // Hito 8F Neutral Touch Mode: tapping a tile without an armed power never casts Runa or shows errors
       if (isTouchModeRef.current) {
-        setState((prev) => {
-          const next = castRuneSeal(prev, coord);
-          processEvents(next);
-          return next;
-        });
         return;
       }
 
@@ -1081,6 +1138,8 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
   isGameInputPausedRef.current = isGameInputPaused;
   const isLevelUpModalOpenRef = useRef(isLevelUpModalOpen);
   isLevelUpModalOpenRef.current = isLevelUpModalOpen;
+  const isExitConfirmOpenRef = useRef(isExitConfirmOpen);
+  isExitConfirmOpenRef.current = isExitConfirmOpen;
   const isDeathMinimizedRef = useRef(isDeathMinimized);
   isDeathMinimizedRef.current = isDeathMinimized;
   const isLogDrawerOpenRef = useRef(isLogDrawerOpen);
@@ -1289,6 +1348,13 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.repeat) return;
+      if (isExitConfirmOpenRef.current) {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          setIsExitConfirmOpen(false);
+        }
+        return;
+      }
       if (isGameInputPausedRef.current) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       const targetEl = event.target as HTMLElement | null;
@@ -1347,15 +1413,8 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
         const num = Number(key);
         event.preventDefault();
 
-        if (curr.status === 'starting_supply') {
-          const choice = curr.campfireChoices[num - 1];
-          if (choice) handleChooseStartingSupply(choice.id);
-          return;
-        }
-
-        if (curr.status === 'floor_cleared') {
-          const choice = curr.campfireChoices[num - 1];
-          if (choice) handleChooseCampfire(choice.id);
+        if (curr.status === 'starting_supply' || curr.status === 'floor_cleared') {
+          // Handled by FloorOverlay (1-3 selects card; Enter / "Elegir" confirms)
           return;
         }
 
@@ -1499,6 +1558,8 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
     manaPulse,
     sealedBlockedTileId,
     feedbacks,
+    toasts,
+    isExitConfirmOpen,
     openSetupFromMenu,
     returnToMenu,
     openTutorial,
@@ -1515,6 +1576,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
     handleTileRightClick,
     handleToggleRuneSeal,
     handleToggleDisarmMode,
+    handleCancelArmedAction,
     handleTriggerAbility,
     handleVirtualDirDown,
     handleVirtualDirUp,
@@ -1524,5 +1586,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
     handleChooseLevelUp,
     handleChooseStartingSupply,
     handleChooseCampfire,
+    handleConfirmExit,
+    handleCancelExit,
   };
 }

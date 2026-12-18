@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActionDock } from './components/ActionDock';
 import { BackgroundScene } from './components/BackgroundScene';
 import { DungeonBoard2D } from './components/DungeonBoard2D';
+import { EphemeralToastFeed } from './components/EphemeralToastFeed';
 import { HeroCreationModal } from './components/HeroCreationModal';
 import { HeroHudOverlay } from './components/HeroHudOverlay';
 import { Hud } from './components/Hud';
@@ -63,6 +64,7 @@ function CoopDungeonSession({
   const actionsDisabled =
     isTutorialOpen ||
     coop.isCombatAnimating ||
+    coop.isExitConfirmOpen ||
     state.status !== 'playing' ||
     state.hero.isGhost ||
     state.hero.atExitPortal;
@@ -71,6 +73,7 @@ function CoopDungeonSession({
     isTutorialOpen ||
     coop.isCombatAnimating ||
     coop.isLevelUpModalOpen ||
+    coop.isExitConfirmOpen ||
     coop.phoenixPickerSlot !== null ||
     (state.status === 'playing' && state.hero.atExitPortal) ||
     (state.status !== 'playing' && !(state.status === 'lost' && coop.isDeathMinimized));
@@ -93,6 +96,7 @@ function CoopDungeonSession({
         walkPulse={coop.walkPulse}
         walkDustFx={coop.walkDustFx}
         damagePulse={coop.damagePulse}
+        allyDamagePulses={coop.allyDamagePulses}
         rollbackPulse={coop.rollbackPulse}
         clashShakePulse={coop.clashShakePulse}
         shieldBreakPulse={coop.shieldBreakPulse}
@@ -107,6 +111,8 @@ function CoopDungeonSession({
         feedbacks={coop.feedbacks}
         isLevelUpModalOpen={coop.isLevelUpModalOpen}
         isDeathMinimized={coop.isDeathMinimized}
+        isLogOpen={isLogDrawerOpen}
+        isExitConfirmOpen={coop.isExitConfirmOpen}
         isTouchMode={isTouchMode}
         lowPerfMode={isRealMobile || isTouchMode}
         onTileLeftClick={coop.handleTileLeftClick}
@@ -115,6 +121,8 @@ function CoopDungeonSession({
         onCloseLevelUp={coop.closeLevelUpModal}
         onChooseStartingSupply={() => undefined}
         onChooseCampfire={coop.handleChooseCampfire}
+        onConfirmExit={coop.handleConfirmExit}
+        onCancelExit={coop.handleCancelExit}
         onMinimizeDeath={coop.minimizeDeathOverlay}
         onRestoreDeath={coop.restoreDeathOverlay}
         onRestartRun={mp.isHost ? mp.returnToLobby : mp.leaveRoom}
@@ -162,6 +170,8 @@ function CoopDungeonSession({
           </div>
         </div>
 
+        <EphemeralToastFeed toasts={coop.toasts} />
+
         <RunLogPanel isOpen={isLogDrawerOpen} logs={state.logs} onClose={onCloseLog} />
 
         <div className={`bottom-center-overlay ${isTouchMode ? 'is-touch-bottom' : ''}`}>
@@ -169,6 +179,7 @@ function CoopDungeonSession({
             hero={state.hero}
             disabled={actionsDisabled}
             isTouchMode={isTouchMode}
+            isLogOpen={isLogDrawerOpen}
             onUseSlot={coop.handleUseInventorySlot}
             onDropSlot={coop.handleDropInventorySlot}
           />
@@ -202,10 +213,11 @@ function CoopDungeonSession({
           lockpickPulse={coop.lockpickPulse}
           isTouchMode={isTouchMode}
           isLevelUpModalOpen={coop.isLevelUpModalOpen}
+          isLogOpen={isLogDrawerOpen}
           onToggleRuneSeal={coop.handleToggleRuneSeal}
           onToggleDisarmMode={coop.handleToggleDisarmMode}
           onTriggerAbility={coop.handleTriggerAbility}
-          onCancelArmedAction={coop.handleToggleRuneSeal}
+          onCancelArmedAction={coop.handleCancelArmedAction}
         />
       </div>
 
@@ -277,6 +289,8 @@ export function App() {
     manaPulse,
     sealedBlockedTileId,
     feedbacks,
+    toasts,
+    isExitConfirmOpen,
     openSetupFromMenu,
     returnToMenu,
     openTutorial,
@@ -293,6 +307,7 @@ export function App() {
     handleTileRightClick,
     handleToggleRuneSeal,
     handleToggleDisarmMode,
+    handleCancelArmedAction,
     handleTriggerAbility,
     handleVirtualDirDown,
     handleVirtualDirUp,
@@ -302,6 +317,8 @@ export function App() {
     handleChooseLevelUp,
     handleChooseStartingSupply,
     handleChooseCampfire,
+    handleConfirmExit,
+    handleCancelExit,
   } = useDungeonGame(isTouchMode);
 
   const mp = useMultiplayerLobby();
@@ -324,6 +341,7 @@ export function App() {
     screen !== 'playing' ||
     isTutorialOpen ||
     isCombatAnimating ||
+    isExitConfirmOpen ||
     state.status !== 'playing';
 
   const spDpadDisabled =
@@ -332,6 +350,7 @@ export function App() {
     isTutorialOpen ||
     isCombatAnimating ||
     isLevelUpModalOpen ||
+    isExitConfirmOpen ||
     (state.status !== 'playing' && !(state.status === 'lost' && isDeathMinimized));
 
   return (
@@ -385,6 +404,9 @@ export function App() {
             feedbacks={feedbacks}
             isLevelUpModalOpen={isLevelUpModalOpen}
             isDeathMinimized={isDeathMinimized}
+            isLogOpen={isLogDrawerOpen}
+            isExitConfirmOpen={isExitConfirmOpen}
+            suppressModals={screen !== 'playing'}
             isTouchMode={isTouchMode}
             lowPerfMode={mobileDisplay.isRealMobile || isTouchMode}
             onTileLeftClick={handleTileLeftClick}
@@ -393,6 +415,8 @@ export function App() {
             onCloseLevelUp={closeLevelUpModal}
             onChooseStartingSupply={handleChooseStartingSupply}
             onChooseCampfire={handleChooseCampfire}
+            onConfirmExit={handleConfirmExit}
+            onCancelExit={handleCancelExit}
             onMinimizeDeath={minimizeDeathOverlay}
             onRestoreDeath={restoreDeathOverlay}
             onRestartRun={openNewRunModal}
@@ -434,6 +458,8 @@ export function App() {
                 </div>
               </div>
 
+              <EphemeralToastFeed toasts={toasts} />
+
               <RunLogPanel
                 isOpen={isLogDrawerOpen}
                 logs={state.logs}
@@ -445,6 +471,7 @@ export function App() {
                   hero={state.hero}
                   disabled={actionsDisabled}
                   isTouchMode={isTouchMode}
+                  isLogOpen={isLogDrawerOpen}
                   onUseSlot={handleUseInventorySlot}
                   onDropSlot={handleDropInventorySlot}
                 />
@@ -478,10 +505,11 @@ export function App() {
                 lockpickPulse={lockpickPulse}
                 isTouchMode={isTouchMode}
                 isLevelUpModalOpen={isLevelUpModalOpen}
+                isLogOpen={isLogDrawerOpen}
                 onToggleRuneSeal={handleToggleRuneSeal}
                 onToggleDisarmMode={handleToggleDisarmMode}
                 onTriggerAbility={handleTriggerAbility}
-                onCancelArmedAction={handleToggleRuneSeal}
+                onCancelArmedAction={handleCancelArmedAction}
               />
             </div>
           )}

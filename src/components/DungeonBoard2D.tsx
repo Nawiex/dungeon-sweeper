@@ -48,6 +48,8 @@ interface DungeonBoard2DProps {
   walkPulse: number;
   walkDustFx: WalkDustFx | null;
   damagePulse: number;
+  /** Hito 8F MP: Isolated per-ally damage pulse map so damage shakes/flashes ONLY on the hurt player. */
+  allyDamagePulses?: Record<string, number>;
   rollbackPulse?: number;
   clashShakePulse: number;
   shieldBreakPulse: number;
@@ -63,13 +65,18 @@ interface DungeonBoard2DProps {
   isLevelUpModalOpen: boolean;
   isDeathMinimized?: boolean;
   isTouchMode?: boolean;
+  isLogOpen?: boolean;
   lowPerfMode?: boolean;
+  isExitConfirmOpen?: boolean;
+  suppressModals?: boolean;
   onTileLeftClick: (coord: Coord) => void;
   onTileRightClick: (coord: Coord) => void;
   onChooseLevelUp: (choice: LevelUpChoice) => void;
   onCloseLevelUp?: () => void;
   onChooseStartingSupply: (supplyId: CampfireSupplyId) => void;
   onChooseCampfire: (supplyId: CampfireSupplyId) => void;
+  onConfirmExit?: () => void;
+  onCancelExit?: () => void;
   onMinimizeDeath?: () => void;
   onRestoreDeath?: () => void;
   onRestartRun: () => void;
@@ -149,6 +156,7 @@ export function DungeonBoard2D({
   walkPulse,
   walkDustFx,
   damagePulse,
+  allyDamagePulses,
   rollbackPulse = 0,
   clashShakePulse,
   shieldBreakPulse,
@@ -164,18 +172,24 @@ export function DungeonBoard2D({
   isLevelUpModalOpen,
   isDeathMinimized = false,
   isTouchMode = false,
+  isLogOpen = false,
   lowPerfMode = false,
+  isExitConfirmOpen = false,
+  suppressModals = false,
   onTileLeftClick,
   onTileRightClick,
   onChooseLevelUp,
   onCloseLevelUp,
   onChooseStartingSupply,
   onChooseCampfire,
+  onConfirmExit,
+  onCancelExit,
   onMinimizeDeath,
   onRestoreDeath,
   onRestartRun,
 }: DungeonBoard2DProps) {
   const [hoveredTileId, setHoveredTileId] = useState<string | null>(null);
+  const [touchInspectedMonsterTileId, setTouchInspectedMonsterTileId] = useState<string | null>(null);
   const shakeControls = useAnimationControls();
 
   const handleTileHoverStart = useCallback((tileId: string) => {
@@ -185,6 +199,39 @@ export function DungeonBoard2D({
   const handleTileHoverEnd = useCallback((tileId: string) => {
     setHoveredTileId((curr) => (curr === tileId ? null : curr));
   }, []);
+
+  // Hito 8F: Close monster inspection card automatically when Bitácora opens, action is armed, or floor changes
+  useEffect(() => {
+    if (isLogOpen || armedAction !== null || state.status !== 'playing') {
+      setTouchInspectedMonsterTileId(null);
+      setHoveredTileId(null);
+    }
+  }, [armedAction, isLogOpen, state.floor, state.status]);
+
+  // Hito 8F Neutral Touch Mode: tapping a revealed monster inspects it; tapping anything else dismisses it
+  const handleBoardTileLeftClick = useCallback(
+    (coord: Coord) => {
+      if (isTouchMode && armedAction === null) {
+        const tappedTile = state.grid[coord.row]?.[coord.col];
+        if (
+          tappedTile &&
+          tappedTile.visibility === 'revealed' &&
+          isTileLivingMonster(tappedTile) &&
+          tappedTile.monster
+        ) {
+          setTouchInspectedMonsterTileId((curr) =>
+            curr === tappedTile.id ? null : tappedTile.id,
+          );
+          return;
+        }
+        setTouchInspectedMonsterTileId(null);
+        return;
+      }
+      setTouchInspectedMonsterTileId(null);
+      onTileLeftClick(coord);
+    },
+    [armedAction, isTouchMode, onTileLeftClick, state.grid],
+  );
 
   useEffect(() => {
     if (clashShakePulse <= 0) return;
@@ -206,8 +253,10 @@ export function DungeonBoard2D({
   }, [state.grid]);
 
   const hoveredMonsterTile = useMemo(() => {
-    if (!hoveredTileId) return null;
-    const found = walkableTiles.find((t) => t.id === hoveredTileId);
+    if (isLogOpen) return null;
+    const activeId = isTouchMode ? touchInspectedMonsterTileId : hoveredTileId;
+    if (!activeId) return null;
+    const found = walkableTiles.find((t) => t.id === activeId);
     if (
       found &&
       found.visibility === 'revealed' &&
@@ -217,7 +266,7 @@ export function DungeonBoard2D({
       return found;
     }
     return null;
-  }, [hoveredTileId, walkableTiles]);
+  }, [hoveredTileId, isLogOpen, isTouchMode, touchInspectedMonsterTileId, walkableTiles]);
 
   const heroCenterX = visualHeroPosition.col * TILE_PITCH + TILE_SIZE / 2;
   const heroCenterY = visualHeroPosition.row * TILE_PITCH + TILE_SIZE / 2;
@@ -574,7 +623,7 @@ export function DungeonBoard2D({
                   lowPerfMode={lowPerfMode}
                   onHoverStart={handleTileHoverStart}
                   onHoverEnd={handleTileHoverEnd}
-                  onLeftClick={onTileLeftClick}
+                  onLeftClick={handleBoardTileLeftClick}
                   onRightClick={onTileRightClick}
                 />
               );
@@ -802,7 +851,7 @@ export function DungeonBoard2D({
             )}
           </AnimatePresence>
 
-          {/* Teammates Layer (Multiplayer LAN) */}
+          {/* Teammates Layer (Multiplayer LAN — isolated per-ally damagePulse!) */}
           {teammates.map((ally) => (
             <HeroAvatar
               key={ally.id}
@@ -811,7 +860,7 @@ export function DungeonBoard2D({
               facing={ally.facing}
               hasShield={!ally.isGhost && ally.shield > 0}
               walkPulse={ally.steps}
-              damagePulse={0}
+              damagePulse={allyDamagePulses?.[ally.id] ?? 0}
               shieldBreakPulse={0}
               powerCastPulse={null}
               combatSequence={null}
@@ -1126,14 +1175,72 @@ export function DungeonBoard2D({
         </motion.g>
       </svg>
 
-      {/* Hito 8E: Strict-priority Portal Modals mounted on document.body (outside stage-frame transform context)
-          so Floor Reward ALWAYS takes top priority over Level Up & touch HUD controls. */}
-      {typeof document !== 'undefined' &&
+      {/* Hito 8E/8F: Strict-priority Portal Modals mounted on document.body (outside stage-frame transform context)
+          so Floor Reward ALWAYS takes top priority over Level Up & touch HUD controls, and never lingers on setup/menu. */}
+      {!suppressModals &&
+        typeof document !== 'undefined' &&
         createPortal(
           <>
             <AnimatePresence>
+              {isExitConfirmOpen &&
+                state.status === 'playing' &&
+                !state.hero.isGhost &&
+                !state.hero.atExitPortal &&
+                onConfirmExit &&
+                onCancelExit && (
+                  <motion.div
+                    className="overlay-backdrop"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.18 }}
+                    onClick={onCancelExit}
+                  >
+                    <motion.div
+                      className="exit-confirm-modal"
+                      role="dialog"
+                      aria-modal="true"
+                      aria-label="Confirmar descenso por el portal EXIT"
+                      initial={{ scale: 0.9, y: 14, opacity: 0 }}
+                      animate={{ scale: 1, y: 0, opacity: 1 }}
+                      exit={{ scale: 0.94, opacity: 0 }}
+                      transition={{ type: 'spring', stiffness: 380, damping: 26 }}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div className="overlay-kicker is-blue">✦ PORTAL DE SALIDA (EXIT)</div>
+                      <h2 className="exit-confirm-title">
+                        ¿Entrar al portal y descender al siguiente piso?
+                      </h2>
+                      <p className="exit-confirm-sub">
+                        {isMultiplayer
+                          ? 'Al confirmar quedarás listo dentro del portal esperando a que el resto del equipo confirme el descenso.'
+                          : `Completarás el Piso ${String(state.floor).padStart(2, '0')} y pasarás a elegir tu suministro en la hoguera.`}
+                      </p>
+                      <div className="exit-confirm-actions">
+                        <button
+                          type="button"
+                          className="menu-secondary-btn exit-stay-btn"
+                          onClick={onCancelExit}
+                        >
+                          Seguir explorando
+                        </button>
+                        <button
+                          type="button"
+                          className="primary-cta is-portal exit-go-btn"
+                          onClick={onConfirmExit}
+                        >
+                          Descender
+                        </button>
+                      </div>
+                    </motion.div>
+                  </motion.div>
+                )}
+            </AnimatePresence>
+
+            <AnimatePresence>
               {state.status !== 'starting_supply' &&
                 state.status !== 'floor_cleared' &&
+                !isExitConfirmOpen &&
                 !combatSequence &&
                 state.status === 'playing' &&
                 isLevelUpModalOpen &&

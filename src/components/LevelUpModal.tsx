@@ -268,7 +268,7 @@ export function LevelUpModal({
               </svg>
             </div>
             <h3>VITALIDAD</h3>
-            <p className="card-highlight">+1 HP Máx</p>
+            <p className="card-highlight">+1 HP Máx · +1 HP</p>
             <span className="card-desc">
               HP Máx: {hero.maxHp} → <strong>{hero.maxHp + 1}</strong>
             </span>
@@ -296,7 +296,7 @@ export function LevelUpModal({
               </svg>
             </div>
             <h3>MANÁ</h3>
-            <p className="card-highlight">+1 Maná Máx</p>
+            <p className="card-highlight">+1 MP Máx · +1 MP</p>
             <span className="card-desc">
               Maná Máx: {hero.maxMana} → <strong>{hero.maxMana + 1}</strong>
             </span>

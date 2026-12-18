@@ -360,6 +360,7 @@ export type GameEvent =
     }
   | {
       type: 'combat_bounce';
+      heroId?: string;
       from: Coord;
       at: Coord;
       monsterName: string;
@@ -375,6 +376,7 @@ export type GameEvent =
     }
   | {
       type: 'trap_triggered';
+      heroId?: string;
       at: Coord;
       damageTaken: number;
       shieldAbsorbed: number;
@@ -483,6 +485,7 @@ export type GameEvent =
   | { type: 'ability_blocked'; abilityId: AbilityId; at: Coord; reason: AbilityBlockReason; detail: string }
   | { type: 'starting_supply_chosen'; supplyId: CampfireSupplyId; supplyName: string; detail: string }
   | { type: 'campfire_supply_chosen'; supplyId: CampfireSupplyId; supplyName: string; detail: string }
+  | { type: 'hero_arrived_exit'; at: Coord; heroId: string }
   | { type: 'move_blocked'; at: Coord; reason: MoveBlockReason }
   | {
       type: 'floor_completed';

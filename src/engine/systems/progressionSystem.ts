@@ -128,22 +128,22 @@ export function applyLevelUpChoiceDetailed(
       break;
   }
 
-  // Step 2 — Apply fixed recovery ONLY if living (hp > 0 and not Ghost)
+  // Step 2 — Apply base recovery + immediate +1 bonus when raising maxHp or maxMana (living heroes only)
   let hpRecovered = 0;
   let manaRecovered = 0;
 
   if (!nextHero.isGhost && nextHero.hp > 0) {
-    const nextHp = Math.min(
-      nextHero.maxHp,
-      nextHero.hp + PROGRESSION_BALANCE.LEVEL_UP_HP_RECOVER,
-    );
+    const hpBonus =
+      PROGRESSION_BALANCE.LEVEL_UP_HP_RECOVER +
+      (choice === 'vitality' ? PROGRESSION_BALANCE.LEVEL_UP_STAT_VITALITY_HEAL : 0);
+    const nextHp = Math.min(nextHero.maxHp, nextHero.hp + hpBonus);
     hpRecovered = nextHp - nextHero.hp;
     nextHero.hp = nextHp;
 
-    const nextMana = Math.min(
-      nextHero.maxMana,
-      nextHero.mana + PROGRESSION_BALANCE.LEVEL_UP_MANA_RECOVER,
-    );
+    const manaBonus =
+      PROGRESSION_BALANCE.LEVEL_UP_MANA_RECOVER +
+      (choice === 'mana' ? PROGRESSION_BALANCE.LEVEL_UP_STAT_MANA_RECOVER : 0);
+    const nextMana = Math.min(nextHero.maxMana, nextHero.mana + manaBonus);
     manaRecovered = nextMana - nextHero.mana;
     nextHero.mana = nextMana;
   }

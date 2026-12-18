@@ -442,6 +442,16 @@ io.on('connection', (socket) => {
     }
   });
 
+  socket.on('game:confirm_exit', (payload) => {
+    if (!checkRateLimit()) return;
+    const roomId = sanitizeRoomCode(payload?.roomId);
+    const sessionId = sanitizeSessionId(payload?.sessionId);
+    if (!roomId || !sessionId) return;
+    if (roomManager.gameConfirmExit(roomId, sessionId)) {
+      broadcastGameStateToRoom(roomId);
+    }
+  });
+
   socket.on('game:return_to_lobby', (payload, ack) => {
     if (!checkRateLimit(ack)) return;
     const roomId = sanitizeRoomCode(payload?.roomId);
