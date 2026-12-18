@@ -5358,3 +5358,529 @@ body,
   background: rgba(20, 68, 102, 0.96);
   color: #ffffff;
 }
+
+
+/* ==================== HITO 8A: PC SKILL PROMINENCE [Q]/[E] & MOBILE TOUCH CONTROLS ==================== */
+.fullscreen-dungeon-root,
+.hud-overlay-layer,
+.stage-frame {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+}
+
+/* Larger, prominent [Q] Ability 1 and [E] Ultimate buttons in Desktop ActionDock */
+.dock-btn.is-hero-skill {
+  width: 68px;
+  height: 68px;
+  border-radius: 17px;
+  border-width: 2px;
+}
+
+.dock-btn.is-hero-skill.is-ultimate {
+  border-color: rgba(253, 224, 71, 0.55);
+  background: linear-gradient(155deg, rgba(54, 30, 88, 0.94), rgba(20, 22, 58, 0.96));
+}
+
+.dock-btn.is-hero-skill.is-ready {
+  border-color: #38e4ff;
+  box-shadow: 0 0 18px rgba(56, 228, 255, 0.34), inset 0 0 14px rgba(56, 228, 255, 0.14);
+  animation: skillReadyPulse 2.1s ease-in-out infinite;
+}
+
+.dock-btn.is-hero-skill.is-ultimate.is-ready {
+  border-color: #fde047;
+  box-shadow: 0 0 20px rgba(253, 224, 71, 0.4), inset 0 0 14px rgba(253, 224, 71, 0.16);
+  animation: ultReadyPulse 2.1s ease-in-out infinite;
+}
+
+.dock-hotkey-badge {
+  position: absolute;
+  top: -7px;
+  left: -6px;
+  padding: 2px 6px;
+  border-radius: 7px;
+  background: #0e1330;
+  border: 1.5px solid #67e8f9;
+  color: #e0f7ff;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.66rem;
+  font-weight: 900;
+  line-height: 1.1;
+  box-shadow: 0 4px 10px rgba(4, 5, 22, 0.65);
+  pointer-events: none;
+}
+
+.dock-btn.is-ultimate .dock-hotkey-badge {
+  border-color: #fde047;
+  color: #fef08a;
+}
+
+.dock-btn.is-locked .dock-hotkey-badge,
+.dock-btn.is-no-mana .dock-hotkey-badge {
+  border-color: rgba(148, 163, 184, 0.45);
+  color: #94a3b8;
+}
+
+@keyframes skillReadyPulse {
+  0%, 100% {
+    box-shadow: 0 0 12px rgba(56, 228, 255, 0.28), inset 0 0 10px rgba(56, 228, 255, 0.12);
+  }
+  50% {
+    box-shadow: 0 0 24px rgba(56, 228, 255, 0.6), inset 0 0 16px rgba(56, 228, 255, 0.24);
+  }
+}
+
+@keyframes ultReadyPulse {
+  0%, 100% {
+    box-shadow: 0 0 14px rgba(253, 224, 71, 0.3), inset 0 0 10px rgba(253, 224, 71, 0.14);
+  }
+  50% {
+    box-shadow: 0 0 26px rgba(253, 224, 71, 0.66), inset 0 0 18px rgba(253, 224, 71, 0.26);
+  }
+}
+
+/* Touch Mode Top-Right Toggle */
+.tr-btn.is-touch-toggle.is-active {
+  border-color: #2ceaa3;
+  background: rgba(12, 68, 56, 0.9);
+  box-shadow: 0 0 14px rgba(44, 234, 163, 0.34);
+}
+
+/* ==================== LEFT THUMB: VIRTUAL D-PAD ==================== */
+.mobile-dpad-cluster {
+  position: fixed;
+  left: 18px;
+  bottom: 18px;
+  z-index: 28;
+  width: 156px;
+  height: 156px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  pointer-events: auto;
+}
+
+.mobile-dpad-cluster.is-disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+.dpad-center-hub {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 46px;
+  height: 46px;
+  transform: translate(-50%, -50%);
+  border-radius: 14px;
+  background: rgba(14, 18, 46, 0.56);
+  border: 1.4px solid rgba(126, 158, 255, 0.26);
+  backdrop-filter: blur(10px);
+}
+
+.dpad-btn {
+  position: absolute;
+  width: 54px;
+  height: 54px;
+  border-radius: 16px;
+  border: 1.8px solid rgba(126, 158, 255, 0.45);
+  background: rgba(14, 20, 52, 0.72);
+  color: #e2e8f0;
+  font-size: 1.15rem;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 8px 22px rgba(4, 5, 22, 0.55);
+  touch-action: none;
+  cursor: pointer;
+  transition: transform 0.08s ease, background 0.1s ease, border-color 0.1s ease;
+}
+
+.dpad-btn:active {
+  transform: scale(0.92);
+  background: rgba(34, 82, 126, 0.92);
+  border-color: #38e4ff;
+  color: #ffffff;
+}
+
+.dpad-btn.is-up {
+  top: 0;
+  left: 50%;
+  margin-left: -27px;
+}
+
+.dpad-btn.is-down {
+  bottom: 0;
+  left: 50%;
+  margin-left: -27px;
+}
+
+.dpad-btn.is-left {
+  left: 0;
+  top: 50%;
+  margin-top: -27px;
+}
+
+.dpad-btn.is-right {
+  right: 0;
+  top: 50%;
+  margin-top: -27px;
+}
+
+/* ==================== RIGHT THUMB: RADIAL "PATITA DE GATO" CLUSTER ==================== */
+.mobile-paw-cluster {
+  position: fixed;
+  right: 18px;
+  bottom: 16px;
+  z-index: 28;
+  width: 178px;
+  height: 178px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  pointer-events: none;
+}
+
+.paw-btn {
+  position: absolute;
+  border-radius: 50%;
+  border: 2px solid rgba(126, 158, 255, 0.45);
+  background: rgba(14, 18, 48, 0.78);
+  color: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 10px 26px rgba(4, 5, 22, 0.62);
+  touch-action: none;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+/* Big Central Pad (~76px): Runa de Exploración (Default board tap mode) */
+.paw-btn.is-central-rune {
+  width: 78px;
+  height: 78px;
+  right: 6px;
+  bottom: 6px;
+  border-color: rgba(192, 132, 252, 0.65);
+  background: linear-gradient(155deg, rgba(46, 22, 88, 0.86), rgba(16, 22, 58, 0.9));
+}
+
+.paw-btn.is-central-rune.is-active-mode {
+  border-width: 2.6px;
+  border-color: #38e4ff;
+  box-shadow: 0 0 0 4px rgba(56, 228, 255, 0.24), 0 0 26px rgba(56, 228, 255, 0.56);
+}
+
+.paw-label {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.54rem;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: #e9d5ff;
+}
+
+/* Satellite 1 (Left of big pad, ~54px): Disable Device */
+.paw-btn.is-sat-disarm {
+  width: 54px;
+  height: 54px;
+  right: 98px;
+  bottom: 14px;
+  border-color: rgba(255, 216, 77, 0.62);
+  background: linear-gradient(155deg, rgba(64, 46, 14, 0.84), rgba(20, 22, 52, 0.9));
+}
+
+/* Satellite 2 (Top-Left of arc, ~56px): Habilidad 1 (Nv 3) */
+.paw-btn.is-sat-ab1 {
+  width: 56px;
+  height: 56px;
+  right: 84px;
+  bottom: 84px;
+}
+
+/* Satellite 3 (Top-Right / Highest, ~56px): Ultimate (Nv 10) */
+.paw-btn.is-sat-ult {
+  width: 56px;
+  height: 56px;
+  right: 16px;
+  bottom: 102px;
+  border-color: rgba(253, 224, 71, 0.58);
+}
+
+.paw-btn.is-armed {
+  border-width: 2.5px;
+  border-color: #38e4ff;
+  background: rgba(16, 64, 96, 0.94);
+  box-shadow: 0 0 0 3px rgba(56, 228, 255, 0.28), 0 0 22px rgba(56, 228, 255, 0.58);
+}
+
+.paw-btn.is-sat-disarm.is-armed {
+  border-color: #ffd84d;
+  box-shadow: 0 0 0 3px rgba(255, 216, 77, 0.28), 0 0 22px rgba(255, 216, 77, 0.55);
+}
+
+.paw-btn.is-ready {
+  border-color: #38e4ff;
+  animation: skillReadyPulse 2s ease-in-out infinite;
+}
+
+.paw-btn.is-sat-ult.is-ready {
+  border-color: #fde047;
+  animation: ultReadyPulse 2s ease-in-out infinite;
+}
+
+.paw-btn.is-locked {
+  opacity: 0.44;
+  filter: grayscale(0.6);
+  cursor: not-allowed;
+}
+
+.paw-btn.is-no-mana:not(.is-locked),
+.paw-btn.is-empty-resource {
+  opacity: 0.56;
+}
+
+.paw-cost-pill,
+.paw-lock-badge,
+.paw-count-badge {
+  position: absolute;
+  bottom: -5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.58rem;
+  font-weight: 900;
+  background: #101436;
+  border: 1px solid rgba(168, 85, 247, 0.65);
+  color: #ddd6fe;
+  pointer-events: none;
+}
+
+.paw-cost-pill.is-depleted {
+  border-color: rgba(255, 59, 107, 0.65);
+  color: #ff8da8;
+}
+
+.paw-cost-pill.is-gold {
+  border-color: #fde047;
+  color: #fef08a;
+}
+
+.paw-count-badge {
+  border-color: rgba(255, 216, 77, 0.72);
+  color: #fde047;
+}
+
+.paw-count-badge.is-zero {
+  border-color: rgba(255, 59, 107, 0.72);
+  color: #ff8da8;
+}
+
+/* ==================== TOUCH INVENTORY POPOVER (USAR / SOLTAR) ==================== */
+.inv-slot-anchor {
+  position: relative;
+}
+
+.inv-slot.is-popover-open {
+  border-color: #38e4ff;
+  box-shadow: 0 0 18px rgba(56, 228, 255, 0.46);
+}
+
+.touch-inv-popover {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 196px;
+  padding: 10px 11px;
+  border-radius: 14px;
+  background: rgba(12, 16, 44, 0.97);
+  border: 1.6px solid rgba(56, 228, 255, 0.65);
+  box-shadow: 0 16px 38px rgba(3, 4, 18, 0.85);
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tip-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.tip-pop-head strong {
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.8rem;
+  color: #ffffff;
+}
+
+.tip-pop-head span {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.62rem;
+  font-weight: 800;
+  color: #7ae7ff;
+}
+
+.tip-pop-desc {
+  margin: 0;
+  font-size: 0.68rem;
+  line-height: 1.35;
+  color: #cbd5e1;
+}
+
+.tip-pop-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.tip-pop-btn {
+  flex: 1;
+  padding: 7px 8px;
+  border-radius: 9px;
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.74rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.tip-pop-btn.is-use {
+  background: linear-gradient(135deg, #0ea5e9, #38e4ff);
+  border: 1px solid #99f3ff;
+  color: #081226;
+}
+
+.tip-pop-btn.is-drop {
+  background: rgba(46, 36, 18, 0.92);
+  border: 1px solid rgba(253, 224, 71, 0.62);
+  color: #fef08a;
+}
+
+/* ==================== MOBILE LANDSCAPE RESPONSIVE POLISH (max-height: 500px) ==================== */
+@media (max-height: 500px) {
+  .hud-hero-overlay,
+  .top-left-hud-stack {
+    top: 8px;
+    left: 8px;
+    width: 242px;
+  }
+
+  .hud-hero-overlay {
+    padding: 8px 9px;
+    gap: 6px;
+    border-radius: 15px;
+  }
+
+  .hud-portrait-box {
+    width: 48px;
+    height: 48px;
+    border-radius: 13px;
+  }
+
+  .hud-portrait-img {
+    width: 40px;
+    height: 40px;
+  }
+
+  .hud-hero-name {
+    font-size: 0.84rem;
+  }
+
+  .hud-bar-track {
+    height: 14px;
+  }
+
+  .hud-levelup-cta {
+    padding: 6px 8px;
+    font-size: 0.74rem;
+  }
+
+  .party-mini-panel {
+    padding: 6px 8px;
+    gap: 4px;
+  }
+
+  .top-center-hud {
+    top: 8px;
+    padding: 4px 10px;
+    transform: translateX(-50%) scale(0.86);
+    transform-origin: top center;
+  }
+
+  .top-right-toolbar {
+    top: 8px;
+    right: 8px;
+    gap: 5px;
+  }
+
+  .bottom-center-overlay.is-touch-bottom {
+    bottom: 8px;
+    transform: translateX(-50%) scale(0.88);
+    transform-origin: bottom center;
+  }
+
+  .mobile-dpad-cluster {
+    left: 10px;
+    bottom: 10px;
+    width: 136px;
+    height: 136px;
+  }
+
+  .dpad-btn {
+    width: 46px;
+    height: 46px;
+    font-size: 1rem;
+  }
+
+  .dpad-btn.is-up,
+  .dpad-btn.is-down {
+    margin-left: -23px;
+  }
+
+  .dpad-btn.is-left,
+  .dpad-btn.is-right {
+    margin-top: -23px;
+  }
+
+  .mobile-paw-cluster {
+    right: 10px;
+    bottom: 8px;
+    width: 162px;
+    height: 162px;
+  }
+
+  .paw-btn.is-central-rune {
+    width: 72px;
+    height: 72px;
+  }
+
+  .paw-btn.is-sat-disarm {
+    width: 50px;
+    height: 50px;
+    right: 88px;
+    bottom: 10px;
+  }
+
+  .paw-btn.is-sat-ab1 {
+    width: 52px;
+    height: 52px;
+    right: 76px;
+    bottom: 74px;
+  }
+
+  .paw-btn.is-sat-ult {
+    width: 52px;
+    height: 52px;
+    right: 12px;
+    bottom: 92px;
+  }
+}

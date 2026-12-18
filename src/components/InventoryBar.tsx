@@ -1,4 +1,5 @@
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
+import { useEffect, useRef, useState } from 'react';
 import { getItemDefinition } from '../engine';
 import type { ConsumableItemId, HeroState } from '../engine';
 import { GameTooltip } from './GameTooltip';
@@ -6,6 +7,7 @@ import { GameTooltip } from './GameTooltip';
 interface InventoryBarProps {
   hero: HeroState;
   disabled: boolean;
+  isTouchMode?: boolean;
   onUseSlot: (slotIndex: number) => void;
   onDropSlot?: (slotIndex: number) => void;
 }
@@ -88,66 +90,154 @@ function ConsumableGlyph({ itemId }: { itemId: ConsumableItemId }) {
   );
 }
 
-export function InventoryBar({ hero, disabled, onUseSlot, onDropSlot }: InventoryBarProps) {
+export function InventoryBar({
+  hero,
+  disabled,
+  isTouchMode = false,
+  onUseSlot,
+  onDropSlot,
+}: InventoryBarProps) {
   const slots = Array.from({ length: hero.inventorySlots }, (_, idx) => hero.inventory[idx] ?? null);
+  const [openTouchSlot, setOpenTouchSlot] = useState<number | null>(null);
+  const barRef = useRef<HTMLDivElement | null>(null);
+
+  // Close touch popover when tapping outside or when slot empties / mode switches
+  useEffect(() => {
+    if (!isTouchMode || openTouchSlot === null) return undefined;
+    if (!slots[openTouchSlot] || disabled) {
+      setOpenTouchSlot(null);
+      return undefined;
+    }
+
+    const handleOutside = (event: PointerEvent) => {
+      if (barRef.current && !barRef.current.contains(event.target as Node)) {
+        setOpenTouchSlot(null);
+      }
+    };
+    window.addEventListener('pointerdown', handleOutside);
+    return () => window.removeEventListener('pointerdown', handleOutside);
+  }, [disabled, isTouchMode, openTouchSlot, slots]);
+
+  useEffect(() => {
+    if (!isTouchMode) setOpenTouchSlot(null);
+  }, [isTouchMode]);
 
   return (
-    <div className="inventory-bar-shell is-overlay" aria-label="Barra de inventario de consumibles">
+    <div
+      ref={barRef}
+      className={`inventory-bar-shell is-overlay ${isTouchMode ? 'is-touch-inv' : ''}`}
+      aria-label="Barra de inventario de consumibles"
+    >
       <div className="inventory-slots-row">
         {slots.map((itemId, idx) => {
           const def = itemId ? getItemDefinition(itemId) : null;
+          const isPopoverOpen = isTouchMode && openTouchSlot === idx && def !== null;
 
           return (
-            <GameTooltip
-              key={`slot-${idx}`}
-              title={def ? def.name : `Ranura ${idx + 1} (Vacía)`}
-              category="item"
-              badge={def ? def.shortTag : `Tecla ${idx + 1}`}
-              description={
-                def
-                  ? def.description
-                  : 'Recoge pociones, elixires o pergaminos en las casillas amarillas (o del suelo) para guardarlos aquí.'
-              }
-              metaRows={
-                def
-                  ? [
-                      { label: 'Usar', value: `Clic Izq / Tecla ${idx + 1}`, tone: 'cyan' },
-                      ...(onDropSlot
-                        ? [{ label: 'Soltar al piso', value: 'Clic Derecho', tone: 'gold' as const }]
-                        : []),
-                    ]
-                  : undefined
-              }
-              placement="top"
-            >
-              <motion.button
-                type="button"
-                className={`inv-slot ${def ? 'has-item' : 'is-empty'} ${
-                  itemId === 'phoenix_scroll' ? 'is-phoenix' : ''
-                }`}
-                disabled={!def || disabled}
-                whileTap={def && !disabled ? { scale: 0.93 } : undefined}
-                onClick={() => onUseSlot(idx)}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  if (def && !disabled && onDropSlot) {
-                    onDropSlot(idx);
-                  }
-                }}
-                aria-label={def ? `[${idx + 1}] ${def.name}` : `Ranura ${idx + 1} vacía`}
-              >
-                <span className="inv-key-badge">{idx + 1}</span>
-                {def && itemId ? (
-                  <>
-                    <ConsumableGlyph itemId={itemId} />
-                    <span className="inv-item-tag">{def.shortTag}</span>
-                  </>
-                ) : (
-                  <span className="inv-empty-dot" />
+            <div key={`slot-${idx}`} className="inv-slot-anchor">
+              {/* Hito 8A Touch Inventory Popover: info + Usar + Soltar */}
+              <AnimatePresence>
+                {isPopoverOpen && def && (
+                  <motion.div
+                    className="touch-inv-popover"
+                    role="dialog"
+                    aria-label={`Opciones de ${def.name}`}
+                    initial={{ opacity: 0, y: 8, scale: 0.92 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 6, scale: 0.94 }}
+                    transition={{ duration: 0.14 }}
+                  >
+                    <div className="tip-pop-head">
+                      <strong>{def.name}</strong>
+                      <span>{def.shortTag}</span>
+                    </div>
+                    <p className="tip-pop-desc">{def.description}</p>
+                    <div className="tip-pop-actions">
+                      <button
+                        type="button"
+                        className="tip-pop-btn is-use"
+                        onClick={() => {
+                          setOpenTouchSlot(null);
+                          onUseSlot(idx);
+                        }}
+                      >
+                        Usar
+                      </button>
+                      {onDropSlot && (
+                        <button
+                          type="button"
+                          className="tip-pop-btn is-drop"
+                          onClick={() => {
+                            setOpenTouchSlot(null);
+                            onDropSlot(idx);
+                          }}
+                        >
+                          Soltar
+                        </button>
+                      )}
+                    </div>
+                  </motion.div>
                 )}
-              </motion.button>
-            </GameTooltip>
+              </AnimatePresence>
+
+              <GameTooltip
+                title={def ? def.name : `Ranura ${idx + 1} (Vacía)`}
+                category="item"
+                badge={def ? def.shortTag : `Tecla ${idx + 1}`}
+                description={
+                  def
+                    ? def.description
+                    : 'Recoge pociones, elixires o pergaminos en las casillas amarillas (o del suelo) para guardarlos aquí.'
+                }
+                metaRows={
+                  def
+                    ? [
+                        { label: 'Usar', value: `Clic Izq / Tecla ${idx + 1}`, tone: 'cyan' },
+                        ...(onDropSlot
+                          ? [{ label: 'Soltar al piso', value: 'Clic Derecho', tone: 'gold' as const }]
+                          : []),
+                      ]
+                    : undefined
+                }
+                placement="top"
+                disabled={isTouchMode}
+              >
+                <motion.button
+                  type="button"
+                  className={`inv-slot ${def ? 'has-item' : 'is-empty'} ${
+                    itemId === 'phoenix_scroll' ? 'is-phoenix' : ''
+                  } ${isPopoverOpen ? 'is-popover-open' : ''}`}
+                  disabled={!def || disabled}
+                  whileTap={def && !disabled ? { scale: 0.93 } : undefined}
+                  onClick={() => {
+                    if (!def || disabled) return;
+                    if (isTouchMode) {
+                      setOpenTouchSlot((curr) => (curr === idx ? null : idx));
+                      return;
+                    }
+                    onUseSlot(idx);
+                  }}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (!isTouchMode && def && !disabled && onDropSlot) {
+                      onDropSlot(idx);
+                    }
+                  }}
+                  aria-label={def ? `[${idx + 1}] ${def.name}` : `Ranura ${idx + 1} vacía`}
+                >
+                  {!isTouchMode && <span className="inv-key-badge">{idx + 1}</span>}
+                  {def && itemId ? (
+                    <>
+                      <ConsumableGlyph itemId={itemId} />
+                      <span className="inv-item-tag">{def.shortTag}</span>
+                    </>
+                  ) : (
+                    <span className="inv-empty-dot" />
+                  )}
+                </motion.button>
+              </GameTooltip>
+            </div>
           );
         })}
       </div>

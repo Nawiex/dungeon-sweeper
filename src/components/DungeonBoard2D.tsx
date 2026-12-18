@@ -109,6 +109,8 @@ const DUST_PUFFS = [
 
 function getArmedBannerText(armedAction: ArmedActionId): string {
   switch (armedAction) {
+    case 'disable_device':
+      return '🗝 Disable Device (1 Ganzúa) — Toca una casilla oculta resaltada en 3×3 para desarmar';
     case 'rune_seal':
       return '✦ Runa de Exploración (1 MP) — Clic Izq en una casilla del 3×3 (Esc / Clic Der cancelar)';
     case 'crushing_blow':

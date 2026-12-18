@@ -1,4 +1,5 @@
 import { AnimatePresence } from 'framer-motion';
+import { useCallback, useState } from 'react';
 import { ActionDock } from './components/ActionDock';
 import { BackgroundScene } from './components/BackgroundScene';
 import { DungeonBoard2D } from './components/DungeonBoard2D';
@@ -7,6 +8,7 @@ import { HeroHudOverlay } from './components/HeroHudOverlay';
 import { Hud } from './components/Hud';
 import { InventoryBar } from './components/InventoryBar';
 import { MainMenu } from './components/MainMenu';
+import { MobileTouchControls } from './components/MobileTouchControls';
 import { MultiplayerScreens } from './components/MultiplayerScreens';
 import { PartyPanelOverlay } from './components/PartyPanelOverlay';
 import { PhoenixTargetModal } from './components/PhoenixTargetModal';
@@ -17,10 +19,23 @@ import { useDungeonGame } from './hooks/useDungeonGame';
 import { useMultiplayerLobby } from './hooks/useMultiplayerLobby';
 import type { UseMultiplayerLobbyResult } from './hooks/useMultiplayerLobby';
 
+function detectInitialTouchMode(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const coarse = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+    const hasTouch = 'ontouchstart' in window;
+    return coarse || hasTouch;
+  } catch {
+    return false;
+  }
+}
+
 interface CoopDungeonSessionProps {
   mp: UseMultiplayerLobbyResult;
   isTutorialOpen: boolean;
   isLogDrawerOpen: boolean;
+  isTouchMode: boolean;
+  onToggleTouchMode: () => void;
   onToggleLog: () => void;
   onCloseLog: () => void;
   onOpenTutorial: () => void;
@@ -30,6 +45,8 @@ function CoopDungeonSession({
   mp,
   isTutorialOpen,
   isLogDrawerOpen,
+  isTouchMode,
+  onToggleTouchMode,
   onToggleLog,
   onCloseLog,
   onOpenTutorial,
@@ -38,6 +55,7 @@ function CoopDungeonSession({
     mp,
     isTutorialOpen,
     isLogDrawerOpen,
+    isTouchMode,
     closeLogDrawer: onCloseLog,
   });
 
@@ -51,8 +69,16 @@ function CoopDungeonSession({
     state.hero.isGhost ||
     state.hero.atExitPortal;
 
+  const dpadDisabled =
+    isTutorialOpen ||
+    coop.isCombatAnimating ||
+    coop.isLevelUpModalOpen ||
+    coop.phoenixPickerSlot !== null ||
+    (state.status === 'playing' && state.hero.atExitPortal) ||
+    (state.status !== 'playing' && !(state.status === 'lost' && coop.isDeathMinimized));
+
   return (
-    <main className="fullscreen-dungeon-root">
+    <main className={`fullscreen-dungeon-root ${isTouchMode ? 'is-touch-mode' : ''}`}>
       <DungeonBoard2D
         state={state}
         isMultiplayer
@@ -113,6 +139,8 @@ function CoopDungeonSession({
           logCount={state.logs.length}
           isLogOpen={isLogDrawerOpen}
           isMultiplayer
+          isTouchMode={isTouchMode}
+          onToggleTouchMode={onToggleTouchMode}
           onToggleLog={onToggleLog}
           onOpenTutorial={onOpenTutorial}
           onRestart={mp.abandonMatch}
@@ -120,30 +148,51 @@ function CoopDungeonSession({
 
         <RunLogPanel isOpen={isLogDrawerOpen} logs={state.logs} onClose={onCloseLog} />
 
-        <div className="bottom-center-overlay">
+        <div className={`bottom-center-overlay ${isTouchMode ? 'is-touch-bottom' : ''}`}>
           <InventoryBar
             hero={state.hero}
             disabled={actionsDisabled}
+            isTouchMode={isTouchMode}
             onUseSlot={coop.handleUseInventorySlot}
             onDropSlot={coop.handleDropInventorySlot}
           />
-          <div className="controls-mini-strip">
-            <span><kbd>WASD</kbd> Mover</span>
-            <span><kbd>Izq</kbd> Ganzúa 3×3</span>
-            <span><kbd>Der</kbd> Runa 3×3</span>
-            <span><kbd>Der Ítem</kbd> Soltar</span>
-            <span><kbd>1–{state.hero.inventorySlots}</kbd> Usar</span>
-          </div>
+          {!isTouchMode && (
+            <div className="controls-mini-strip">
+              <span><kbd>WASD</kbd> Mover</span>
+              <span><kbd>Izq</kbd> Ganzúa</span>
+              <span><kbd>Der</kbd> Runa</span>
+              <span><kbd>Q</kbd>/<kbd>E</kbd> Poderes</span>
+              <span><kbd>Der Ítem</kbd> Soltar</span>
+              <span><kbd>1–{state.hero.inventorySlots}</kbd> Usar</span>
+            </div>
+          )}
         </div>
 
-        <ActionDock
-          hero={state.hero}
-          armedAction={coop.armedAction}
-          disabled={actionsDisabled}
-          lockpickPulse={coop.lockpickPulse}
-          onToggleRuneSeal={coop.handleToggleRuneSeal}
-          onTriggerAbility={coop.handleTriggerAbility}
-        />
+        {isTouchMode ? (
+          <MobileTouchControls
+            hero={state.hero}
+            armedAction={coop.armedAction}
+            disabled={actionsDisabled}
+            dpadDisabled={dpadDisabled}
+            lockpickPulse={coop.lockpickPulse}
+            onDirDown={coop.handleVirtualDirDown}
+            onDirUp={coop.handleVirtualDirUp}
+            onDirCancel={coop.handleVirtualDirCancel}
+            onSelectRuneDefault={coop.handleToggleRuneSeal}
+            onToggleDisarmMode={coop.handleToggleDisarmMode}
+            onTriggerAbility={coop.handleTriggerAbility}
+          />
+        ) : (
+          <ActionDock
+            hero={state.hero}
+            armedAction={coop.armedAction}
+            disabled={actionsDisabled}
+            lockpickPulse={coop.lockpickPulse}
+            showKeyHints
+            onToggleRuneSeal={coop.handleToggleRuneSeal}
+            onTriggerAbility={coop.handleTriggerAbility}
+          />
+        )}
       </div>
 
       <AnimatePresence>
@@ -160,6 +209,11 @@ function CoopDungeonSession({
 }
 
 export function App() {
+  const [isTouchMode, setIsTouchMode] = useState<boolean>(() => detectInitialTouchMode());
+  const toggleTouchMode = useCallback(() => {
+    setIsTouchMode((prev) => !prev);
+  }, []);
+
   const {
     state,
     visualHeroPosition,
@@ -210,13 +264,17 @@ export function App() {
     handleTileLeftClick,
     handleTileRightClick,
     handleToggleRuneSeal,
+    handleToggleDisarmMode,
     handleTriggerAbility,
+    handleVirtualDirDown,
+    handleVirtualDirUp,
+    handleVirtualDirCancel,
     handleUseInventorySlot,
     handleDropInventorySlot,
     handleChooseLevelUp,
     handleChooseStartingSupply,
     handleChooseCampfire,
-  } = useDungeonGame();
+  } = useDungeonGame(isTouchMode);
 
   const mp = useMultiplayerLobby();
   const isMultiplayerOpen = mp.view !== 'closed';
@@ -229,25 +287,35 @@ export function App() {
     isCombatAnimating ||
     state.status !== 'playing';
 
+  const spDpadDisabled =
+    isMultiplayerOpen ||
+    screen !== 'playing' ||
+    isTutorialOpen ||
+    isCombatAnimating ||
+    isLevelUpModalOpen ||
+    (state.status !== 'playing' && !(state.status === 'lost' && isDeathMinimized));
+
   return (
-    <div className="app-shell is-fullscreen-shell">
+    <div className={`app-shell is-fullscreen-shell ${isTouchMode ? 'is-touch-shell' : ''}`}>
       <BackgroundScene />
 
-      {/* Cooperative Multiplayer Real-Time Dungeon Stage (Hito 6B) */}
+      {/* Cooperative Multiplayer Real-Time Dungeon Stage */}
       {isCoopInGame && (
         <CoopDungeonSession
           mp={mp}
           isTutorialOpen={isTutorialOpen}
           isLogDrawerOpen={isLogDrawerOpen}
+          isTouchMode={isTouchMode}
+          onToggleTouchMode={toggleTouchMode}
           onToggleLog={toggleLogDrawer}
           onCloseLog={closeLogDrawer}
           onOpenTutorial={openTutorial}
         />
       )}
 
-      {/* Single Player Full-Viewport Interactive Dungeon Stage (100% intact) */}
+      {/* Single Player Full-Viewport Interactive Dungeon Stage */}
       {!isMultiplayerOpen && screen !== 'menu' && (
-        <main className="fullscreen-dungeon-root">
+        <main className={`fullscreen-dungeon-root ${isTouchMode ? 'is-touch-mode' : ''}`}>
           <DungeonBoard2D
             state={state}
             visualHeroPosition={visualHeroPosition}
@@ -298,6 +366,8 @@ export function App() {
               <TopRightControls
                 logCount={state.logs.length}
                 isLogOpen={isLogDrawerOpen}
+                isTouchMode={isTouchMode}
+                onToggleTouchMode={toggleTouchMode}
                 onToggleLog={toggleLogDrawer}
                 onOpenTutorial={openTutorial}
                 onRestart={openNewRunModal}
@@ -307,29 +377,50 @@ export function App() {
                 logs={state.logs}
                 onClose={closeLogDrawer}
               />
-              <div className="bottom-center-overlay">
+              <div className={`bottom-center-overlay ${isTouchMode ? 'is-touch-bottom' : ''}`}>
                 <InventoryBar
                   hero={state.hero}
                   disabled={actionsDisabled}
+                  isTouchMode={isTouchMode}
                   onUseSlot={handleUseInventorySlot}
                   onDropSlot={handleDropInventorySlot}
                 />
-                <div className="controls-mini-strip">
-                  <span><kbd>WASD</kbd> Mover</span>
-                  <span><kbd>Izq</kbd> Ganzúa 3×3</span>
-                  <span><kbd>Der</kbd> Runa 3×3</span>
-                  <span><kbd>Der Ítem</kbd> Soltar</span>
-                  <span><kbd>1–{state.hero.inventorySlots}</kbd> Usar</span>
-                </div>
+                {!isTouchMode && (
+                  <div className="controls-mini-strip">
+                    <span><kbd>WASD</kbd> Mover</span>
+                    <span><kbd>Izq</kbd> Ganzúa</span>
+                    <span><kbd>Der</kbd> Runa</span>
+                    <span><kbd>Q</kbd>/<kbd>E</kbd> Poderes</span>
+                    <span><kbd>Der Ítem</kbd> Soltar</span>
+                    <span><kbd>1–{state.hero.inventorySlots}</kbd> Usar</span>
+                  </div>
+                )}
               </div>
-              <ActionDock
-                hero={state.hero}
-                armedAction={armedAction}
-                disabled={actionsDisabled}
-                lockpickPulse={lockpickPulse}
-                onToggleRuneSeal={handleToggleRuneSeal}
-                onTriggerAbility={handleTriggerAbility}
-              />
+              {isTouchMode ? (
+                <MobileTouchControls
+                  hero={state.hero}
+                  armedAction={armedAction}
+                  disabled={actionsDisabled}
+                  dpadDisabled={spDpadDisabled}
+                  lockpickPulse={lockpickPulse}
+                  onDirDown={handleVirtualDirDown}
+                  onDirUp={handleVirtualDirUp}
+                  onDirCancel={handleVirtualDirCancel}
+                  onSelectRuneDefault={handleToggleRuneSeal}
+                  onToggleDisarmMode={handleToggleDisarmMode}
+                  onTriggerAbility={handleTriggerAbility}
+                />
+              ) : (
+                <ActionDock
+                  hero={state.hero}
+                  armedAction={armedAction}
+                  disabled={actionsDisabled}
+                  lockpickPulse={lockpickPulse}
+                  showKeyHints
+                  onToggleRuneSeal={handleToggleRuneSeal}
+                  onTriggerAbility={handleTriggerAbility}
+                />
+              )}
             </div>
           )}
         </main>

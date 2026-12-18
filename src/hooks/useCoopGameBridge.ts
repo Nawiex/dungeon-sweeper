@@ -10,6 +10,7 @@ import {
   getDisarmableTileIds,
   getHero3x3TileIds,
   getJobAbility,
+  getJobDefinition,
   getTeleportTargets,
   getWarriorStunTargets,
   isInBounds,
@@ -111,6 +112,7 @@ interface UseCoopGameBridgeOptions {
   mp: UseMultiplayerLobbyResult;
   isTutorialOpen: boolean;
   isLogDrawerOpen: boolean;
+  isTouchMode?: boolean;
   closeLogDrawer: () => void;
 }
 
@@ -154,7 +156,11 @@ export interface UseCoopGameBridgeResult {
   handleTileLeftClick: (coord: Coord) => void;
   handleTileRightClick: (coord: Coord) => void;
   handleToggleRuneSeal: () => void;
+  handleToggleDisarmMode: () => void;
   handleTriggerAbility: (abilityId: AbilityId) => void;
+  handleVirtualDirDown: (facing: HeroFacing) => void;
+  handleVirtualDirUp: (facing: HeroFacing) => void;
+  handleVirtualDirCancel: () => void;
   handleUseInventorySlot: (slotIndex: number) => void;
   handleDropInventorySlot: (slotIndex: number) => void;
   handleChooseLevelUp: (choice: LevelUpChoice) => void;
@@ -165,9 +171,12 @@ export function useCoopGameBridge({
   mp,
   isTutorialOpen,
   isLogDrawerOpen,
+  isTouchMode = false,
   closeLogDrawer,
 }: UseCoopGameBridgeOptions): UseCoopGameBridgeResult {
   const state = mp.gameState;
+  const isTouchModeRef = useRef(isTouchMode);
+  isTouchModeRef.current = isTouchMode;
 
   const [armedAction, setArmedAction] = useState<ArmedActionId | null>(null);
   const [isLevelUpModalOpen, setIsLevelUpModalOpen] = useState(false);
@@ -1088,6 +1097,10 @@ export function useCoopGameBridge({
   // Actions
   const handleToggleRuneSeal = useCallback(() => {
     if (!state || state.status !== 'playing' || state.hero.isGhost || state.hero.atExitPortal || isCombatAnimating) return;
+    if (isTouchModeRef.current) {
+      setArmedAction(null);
+      return;
+    }
     if (armedAction === 'rune_seal') {
       setArmedAction(null);
       return;
@@ -1098,6 +1111,20 @@ export function useCoopGameBridge({
       return;
     }
     setArmedAction('rune_seal');
+  }, [armedAction, isCombatAnimating, pushFeedback, state]);
+
+  const handleToggleDisarmMode = useCallback(() => {
+    if (!state || state.status !== 'playing' || state.hero.isGhost || state.hero.atExitPortal || isCombatAnimating) return;
+    if (armedAction === 'disable_device') {
+      setArmedAction(null);
+      return;
+    }
+    if (state.hero.lockpicks <= 0) {
+      setLockpickPulse((p) => p + 1);
+      pushFeedback(state.hero.position, '¡Sin ganzúas!', 'danger');
+      return;
+    }
+    setArmedAction('disable_device');
   }, [armedAction, isCombatAnimating, pushFeedback, state]);
 
   const handleTriggerAbility = useCallback(
@@ -1210,6 +1237,12 @@ export function useCoopGameBridge({
       if (!state || state.status !== 'playing' || state.hero.isGhost || state.hero.atExitPortal || isCombatAnimating) return;
       const key = `${coord.row}-${coord.col}`;
 
+      if (armedAction === 'disable_device') {
+        mp.sendDisarm(coord);
+        setArmedAction(null);
+        return;
+      }
+
       if (armedAction === 'rune_seal') {
         mp.sendRuneSeal(coord);
         setArmedAction(null);
@@ -1283,7 +1316,13 @@ export function useCoopGameBridge({
         return;
       }
 
-      // Default Left-Click: Disable Device (3x3)
+      // Hito 8A Touch Mode: default tile tap applies Runa de Exploración
+      if (isTouchModeRef.current) {
+        mp.sendRuneSeal(coord);
+        return;
+      }
+
+      // Default PC Left-Click: Disable Device (3x3)
       mp.sendDisarm(coord);
     },
     [
@@ -1351,7 +1390,100 @@ export function useCoopGameBridge({
     setIsDeathMinimized(false);
   }, []);
 
-  // Hito 7.2: Tactical Keyboard Controls (Strict !e.repeat + 260ms DAS + 155ms Safe Auto-Advance + 70ms Buffer)
+  const handleTriggerAbilityRef = useRef(handleTriggerAbility);
+  handleTriggerAbilityRef.current = handleTriggerAbility;
+
+  const triggerCoopDirectionalDown = useCallback(
+    (dir: DirCommand) => {
+      const curr = stateRef.current;
+      if (!curr) return;
+
+      // Ghost free camera roaming
+      const isGhostCameraActive =
+        (curr.status === 'playing' && curr.hero.isGhost) ||
+        (curr.status === 'lost' && isDeathMinimizedRef.current);
+
+      if (isGhostCameraActive) {
+        setGhostSpectatePos((prevGhost) => {
+          const base = prevGhost ?? curr.hero.position;
+          const nextRow = Math.max(0, Math.min(curr.grid.length - 1, base.row + dir.dRow));
+          const nextCol = Math.max(0, Math.min((curr.grid[0]?.length ?? 1) - 1, base.col + dir.dCol));
+          return { row: nextRow, col: nextCol };
+        });
+        return;
+      }
+
+      if (
+        curr.status !== 'playing' ||
+        curr.hero.atExitPortal ||
+        isCombatAnimatingRef.current ||
+        isTutorialOpenRef.current ||
+        isLevelUpModalOpenRef.current ||
+        phoenixPickerSlotRef.current !== null
+      ) {
+        return;
+      }
+
+      pressedDirsRef.current = [
+        ...pressedDirsRef.current.filter((d) => d.facing !== dir.facing),
+        dir,
+      ];
+
+      const elapsed = performance.now() - lastMoveTimeRef.current;
+      const remaining = MOVEMENT_BALANCE.stepCooldownMs - elapsed;
+
+      if (remaining <= 0) {
+        clearBuffer();
+        dispatchPredictedMove(dir);
+        startDasTimer();
+      } else if (remaining <= MOVEMENT_BALANCE.inputBufferWindowMs) {
+        stopAutoAdvanceTimers();
+        bufferedDirRef.current = dir;
+        scheduleBufferedMove(remaining);
+      }
+    },
+    [clearBuffer, dispatchPredictedMove, scheduleBufferedMove, startDasTimer, stopAutoAdvanceTimers],
+  );
+
+  const triggerCoopDirectionalUp = useCallback(
+    (facing: HeroFacing) => {
+      pressedDirsRef.current = pressedDirsRef.current.filter((d) => d.facing !== facing);
+      clearBuffer();
+      stopAutoAdvanceTimers();
+      if (pressedDirsRef.current.length > 0) {
+        startDasTimer();
+      }
+    },
+    [clearBuffer, startDasTimer, stopAutoAdvanceTimers],
+  );
+
+  const handleVirtualDirDown = useCallback(
+    (facing: HeroFacing) => {
+      const dir: DirCommand =
+        facing === 'UP'
+          ? { dRow: -1, dCol: 0, facing }
+          : facing === 'DOWN'
+            ? { dRow: 1, dCol: 0, facing }
+            : facing === 'LEFT'
+              ? { dRow: 0, dCol: -1, facing }
+              : { dRow: 0, dCol: 1, facing };
+      triggerCoopDirectionalDown(dir);
+    },
+    [triggerCoopDirectionalDown],
+  );
+
+  const handleVirtualDirUp = useCallback(
+    (facing: HeroFacing) => {
+      triggerCoopDirectionalUp(facing);
+    },
+    [triggerCoopDirectionalUp],
+  );
+
+  const handleVirtualDirCancel = useCallback(() => {
+    clearInputQueue();
+  }, [clearInputQueue]);
+
+  // Hito 7.2 + 8A: Tactical Keyboard Controls (Q/E skills + Strict !e.repeat + 260ms DAS + 155ms Safe Auto-Advance + 70ms Buffer)
   useEffect(() => {
     if (mp.view !== 'in_game') return undefined;
 
@@ -1424,30 +1556,36 @@ export function useCoopGameBridge({
 
       if (phoenixPickerSlotRef.current !== null) return;
 
-      const dir = keyToDir(event.key);
+      const lowerKey = event.key.toLowerCase();
 
-      // Ghost free camera roaming
-      const isGhostCameraActive =
-        (curr.status === 'playing' && curr.hero.isGhost) ||
-        (curr.status === 'lost' && isDeathMinimizedRef.current);
-
-      if (isGhostCameraActive) {
-        if (dir) {
+      // Hito 8A: Q -> Ability 1 (Nv 3), E -> Ultimate (Nv 10)
+      if (
+        (lowerKey === 'q' || lowerKey === 'e') &&
+        curr.status === 'playing' &&
+        !curr.hero.isGhost &&
+        !curr.hero.atExitPortal &&
+        !isCombatAnimatingRef.current
+      ) {
+        const jobDef = getJobDefinition(curr.hero.job);
+        const ab = lowerKey === 'q' ? jobDef.abilities[0] : jobDef.abilities[2];
+        if (ab) {
           event.preventDefault();
-          setGhostSpectatePos((prevGhost) => {
-            const base = prevGhost ?? curr.hero.position;
-            const nextRow = Math.max(0, Math.min(curr.grid.length - 1, base.row + dir.dRow));
-            const nextCol = Math.max(0, Math.min((curr.grid[0]?.length ?? 1) - 1, base.col + dir.dCol));
-            return { row: nextRow, col: nextCol };
-          });
+          handleTriggerAbilityRef.current(ab.id);
         }
         return;
       }
 
-      if (curr.status !== 'playing' || curr.hero.atExitPortal || isCombatAnimatingRef.current) return;
+      const dir = keyToDir(event.key);
 
       // Inventory hotkeys 1..N
-      if (/^[1-8]$/.test(event.key)) {
+      if (
+        !dir &&
+        curr.status === 'playing' &&
+        !curr.hero.isGhost &&
+        !curr.hero.atExitPortal &&
+        !isCombatAnimatingRef.current &&
+        /^[1-8]$/.test(event.key)
+      ) {
         const slotIdx = Number(event.key) - 1;
         if (slotIdx < curr.hero.inventorySlots) {
           event.preventDefault();
@@ -1459,43 +1597,18 @@ export function useCoopGameBridge({
       if (!dir) return;
       event.preventDefault();
 
-      if (event.shiftKey) {
+      if (event.shiftKey && curr.status === 'playing' && !curr.hero.isGhost && !curr.hero.atExitPortal) {
         mp.sendTurn(dir.facing);
         return;
       }
 
-      // Register held direction (latest pressed takes priority)
-      pressedDirsRef.current = [
-        ...pressedDirsRef.current.filter((d) => d.facing !== dir.facing),
-        dir,
-      ];
-
-      const elapsed = performance.now() - lastMoveTimeRef.current;
-      const remaining = MOVEMENT_BALANCE.stepCooldownMs - elapsed;
-
-      if (remaining <= 0) {
-        clearBuffer();
-        dispatchPredictedMove(dir);
-        // Wait full 260ms DAS before engaging continuous auto-advance!
-        startDasTimer();
-      } else if (remaining <= MOVEMENT_BALANCE.inputBufferWindowMs) {
-        // Fresh physical tap within last 70ms of cooldown -> buffer 1 exact step
-        stopAutoAdvanceTimers();
-        bufferedDirRef.current = dir;
-        scheduleBufferedMove(remaining);
-      }
+      triggerCoopDirectionalDown(dir);
     };
 
     const handleKeyUp = (event: KeyboardEvent) => {
       const dir = keyToDir(event.key);
       if (!dir) return;
-      pressedDirsRef.current = pressedDirsRef.current.filter((d) => d.facing !== dir.facing);
-      // Hito 7.2: Immediately clear inputBuffer and stop auto-advance on key release!
-      clearBuffer();
-      stopAutoAdvanceTimers();
-      if (pressedDirsRef.current.length > 0) {
-        startDasTimer();
-      }
+      triggerCoopDirectionalUp(dir.facing);
     };
 
     const handleBlur = () => {
@@ -1511,15 +1624,12 @@ export function useCoopGameBridge({
       window.removeEventListener('blur', handleBlur);
     };
   }, [
-    clearBuffer,
     clearInputQueue,
     closeLogDrawer,
-    dispatchPredictedMove,
     handleUseInventorySlot,
     mp,
-    scheduleBufferedMove,
-    startDasTimer,
-    stopAutoAdvanceTimers,
+    triggerCoopDirectionalDown,
+    triggerCoopDirectionalUp,
   ]);
 
   const visualHeroPosition: Coord = useMemo(() => {
@@ -1580,7 +1690,11 @@ export function useCoopGameBridge({
     handleTileLeftClick,
     handleTileRightClick,
     handleToggleRuneSeal,
+    handleToggleDisarmMode,
     handleTriggerAbility,
+    handleVirtualDirDown,
+    handleVirtualDirUp,
+    handleVirtualDirCancel,
     handleUseInventorySlot,
     handleDropInventorySlot,
     handleChooseLevelUp,

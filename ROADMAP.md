@@ -114,5 +114,15 @@
 
 ---
 
+### Hito 8A: Controles PC (`Q`/`E` + HUD Mejorado) y Controles Táctiles Móvil *(Completado)*
+**Objetivo:** Mejorar la ergonomía en escritorio y ofrecer una experiencia jugable completa en móvil horizontal mediante overlays táctiles dedicados, sin modificar `/src/engine` ni `/server`.
+
+- [x] **Controles PC y Protagonismo de Habilidades (`ActionDock.tsx`):** Atajos `Q` (Habilidad 1) y `E` (Ultimate) en SP y MP, botones de habilidades más grandes y llamativos con badges `[Q]`/`[E]` y pulso brillante al estar disponibles, e inversión visual de iconos (`Disable Device` a la izquierda = Clic IZQ, `Runa de Exploración` a la derecha = Clic DER).
+- [x] **Modo Táctil Automático + Toggle `📱`:** Detección `pointer: coarse` / `ontouchstart` + botón manual `📱` en la barra superior para tablets o pruebas en PC.
+- [x] **Cruceta Virtual (D-Pad) y Clúster "Patita de Gato" (`MobileTouchControls.tsx`):** D-Pad conectado al DAS táctico del Parche 7.2 (`onPointerDown`/`Up`/`Cancel`, `touch-action: none`) + clúster radial derecho con botón central de Runa (modo por defecto al tocar tablero) y 3 satélites (Disable Device, Habilidad 1 y Ultimate) con retorno automático a Runa tras usar.
+- [x] **Inventario Táctil y Pulido CSS Móvil:** Popover compacto (`Usar` / `Soltar` + info) sobre el slot tocado, `user-select: none`, `-webkit-touch-callout: none`, `touch-action: manipulation` y ajustes responsive para pantallas horizontales (`max-height: 500px`).
+
+---
+
 ### Hito 7B: Despliegue en la Nube (Vercel + Render) *(Actual)*
 - [ ] Publicación del frontend en Vercel y del servidor autoritativo en Render/Koyeb con monitoreo continuo.

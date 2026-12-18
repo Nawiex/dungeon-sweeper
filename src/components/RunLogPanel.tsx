@@ -8,6 +8,8 @@ interface TopRightControlsProps {
   logCount: number;
   isLogOpen: boolean;
   isMultiplayer?: boolean;
+  isTouchMode?: boolean;
+  onToggleTouchMode?: () => void;
   onToggleLog: () => void;
   onOpenTutorial: () => void;
   onRestart: () => void;
@@ -68,6 +70,8 @@ export function TopRightControls({
   logCount,
   isLogOpen,
   isMultiplayer = false,
+  isTouchMode = false,
+  onToggleTouchMode,
   onToggleLog,
   onOpenTutorial,
   onRestart,
@@ -121,6 +125,28 @@ export function TopRightControls({
           <span className="tr-log-count">{logCount}</span>
         </button>
       </GameTooltip>
+
+      {onToggleTouchMode && (
+        <GameTooltip
+          title="Modo Táctil (Móvil / Tablet)"
+          category="action"
+          badge={isTouchMode ? 'Activo' : 'PC'}
+          description="Activa o desactiva la cruceta virtual (D-Pad), el clúster radial de habilidades y el inventario táctil."
+          placement="bottom"
+        >
+          <button
+            type="button"
+            className={`tr-btn is-icon-only is-touch-toggle ${isTouchMode ? 'is-active' : ''}`}
+            onClick={onToggleTouchMode}
+            aria-pressed={isTouchMode}
+            aria-label="Activar o desactivar modo táctil"
+          >
+            <span aria-hidden="true" style={{ fontSize: '0.96rem', lineHeight: 1 }}>
+              📱
+            </span>
+          </button>
+        </GameTooltip>
+      )}
 
       <GameTooltip
         title="Cómo Jugar"

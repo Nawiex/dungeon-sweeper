@@ -19,6 +19,7 @@ import {
   getDisarmableTileIds,
   getHero3x3TileIds,
   getJobAbility,
+  getJobDefinition,
   getTeleportTargets,
   getWarriorStunTargets,
   isInBounds,
@@ -171,7 +172,11 @@ export interface UseDungeonGameResult {
   handleTileLeftClick: (coord: Coord) => void;
   handleTileRightClick: (coord: Coord) => void;
   handleToggleRuneSeal: () => void;
+  handleToggleDisarmMode: () => void;
   handleTriggerAbility: (abilityId: AbilityId) => void;
+  handleVirtualDirDown: (facing: HeroFacing) => void;
+  handleVirtualDirUp: (facing: HeroFacing) => void;
+  handleVirtualDirCancel: () => void;
   handleUseInventorySlot: (slotIndex: number) => void;
   handleDropInventorySlot: (slotIndex: number) => void;
   handleChooseLevelUp: (choice: LevelUpChoice) => void;
@@ -179,7 +184,9 @@ export interface UseDungeonGameResult {
   handleChooseCampfire: (supplyId: CampfireSupplyId) => void;
 }
 
-export function useDungeonGame(): UseDungeonGameResult {
+export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
+  const isTouchModeRef = useRef(isTouchMode);
+  isTouchModeRef.current = isTouchMode;
   const [screen, setScreen] = useState<AppScreen>('menu');
   const [isTutorialOpen, setIsTutorialOpen] = useState<boolean>(false);
   const [isLogDrawerOpen, setIsLogDrawerOpen] = useState<boolean>(false);
@@ -831,6 +838,11 @@ export function useDungeonGame(): UseDungeonGameResult {
     if (isGameInputPaused || state.status !== 'playing') {
       return;
     }
+    // In touch mode, tapping the central Runa button returns to default Runa mode cleanly
+    if (isTouchModeRef.current) {
+      setArmedAction(null);
+      return;
+    }
     if (armedAction === 'rune_seal') {
       setArmedAction(null);
       return;
@@ -846,7 +858,29 @@ export function useDungeonGame(): UseDungeonGameResult {
     isGameInputPaused,
     pushFeedback,
     state.hero.mana,
-    state.hero.pendingLevelUps,
+    state.hero.position,
+    state.status,
+  ]);
+
+  const handleToggleDisarmMode = useCallback(() => {
+    if (isGameInputPaused || state.status !== 'playing') {
+      return;
+    }
+    if (armedAction === 'disable_device') {
+      setArmedAction(null);
+      return;
+    }
+    if (state.hero.lockpicks <= 0) {
+      setLockpickPulse((p) => p + 1);
+      pushFeedback(state.hero.position, '¡Sin ganzúas!', 'danger');
+      return;
+    }
+    setArmedAction('disable_device');
+  }, [
+    armedAction,
+    isGameInputPaused,
+    pushFeedback,
+    state.hero.lockpicks,
     state.hero.position,
     state.status,
   ]);
@@ -911,6 +945,16 @@ export function useDungeonGame(): UseDungeonGameResult {
         return;
       }
 
+      if (armedAction === 'disable_device') {
+        setState((prev) => {
+          const next = disableDevice(prev, coord);
+          setArmedAction(null);
+          processEvents(next);
+          return next;
+        });
+        return;
+      }
+
       if (armedAction) {
         const chosenAbility = armedAction;
         const originPos = { ...state.hero.position };
@@ -927,6 +971,16 @@ export function useDungeonGame(): UseDungeonGameResult {
               }, 520);
             }
           }
+          processEvents(next);
+          return next;
+        });
+        return;
+      }
+
+      // Hito 8A Touch Mode: default tile tap applies Runa de Exploración (Sello Rúnico)
+      if (isTouchModeRef.current) {
+        setState((prev) => {
+          const next = castRuneSeal(prev, coord);
           processEvents(next);
           return next;
         });
@@ -1144,7 +1198,96 @@ export function useDungeonGame(): UseDungeonGameResult {
     [executeSpMove, startSpDasTimer],
   );
 
-  // Hito 7.2: Tactical Keyboard bindings (Strict !e.repeat + 260ms DAS + 155ms Safe Auto-Advance + 70ms Buffer)
+  const handleTriggerAbilityRef = useRef(handleTriggerAbility);
+  handleTriggerAbilityRef.current = handleTriggerAbility;
+
+  const triggerSpDirectionalDown = useCallback(
+    (dir: SpDirCommand) => {
+      const curr = spStateRef.current;
+      if (isGameInputPausedRef.current) return;
+
+      // Ghost Mode free camera roaming after minimizing death overlay in SP
+      if (curr.status === 'lost' && isDeathMinimizedRef.current) {
+        setGhostSpectatePos((prevPos) => {
+          const base = prevPos ?? curr.hero.position;
+          const nr = base.row + dir.dRow;
+          const nc = base.col + dir.dCol;
+          if (
+            nr >= 0 &&
+            nr < curr.grid.length &&
+            nc >= 0 &&
+            nc < (curr.grid[0]?.length ?? 0) &&
+            curr.grid[nr][nc].category !== 'VOID'
+          ) {
+            return { row: nr, col: nc };
+          }
+          return base;
+        });
+        return;
+      }
+
+      if (isLevelUpModalOpenRef.current || curr.status !== 'playing') return;
+
+      spPressedDirsRef.current = [
+        ...spPressedDirsRef.current.filter((d) => d.facing !== dir.facing),
+        dir,
+      ];
+
+      const elapsed = performance.now() - lastMoveTimeRef.current;
+      const remaining = MOVEMENT_BALANCE.stepCooldownMs - elapsed;
+
+      if (remaining <= 0) {
+        clearSpBuffer();
+        executeSpMove(dir);
+        startSpDasTimer();
+      } else if (remaining <= MOVEMENT_BALANCE.inputBufferWindowMs) {
+        stopSpAutoAdvanceTimers();
+        spBufferedDirRef.current = dir;
+        scheduleSpBufferedMove(remaining);
+      }
+    },
+    [clearSpBuffer, executeSpMove, scheduleSpBufferedMove, startSpDasTimer, stopSpAutoAdvanceTimers],
+  );
+
+  const triggerSpDirectionalUp = useCallback(
+    (facing: HeroFacing) => {
+      spPressedDirsRef.current = spPressedDirsRef.current.filter((d) => d.facing !== facing);
+      clearSpBuffer();
+      stopSpAutoAdvanceTimers();
+      if (spPressedDirsRef.current.length > 0) {
+        startSpDasTimer();
+      }
+    },
+    [clearSpBuffer, startSpDasTimer, stopSpAutoAdvanceTimers],
+  );
+
+  const handleVirtualDirDown = useCallback(
+    (facing: HeroFacing) => {
+      const dir: SpDirCommand =
+        facing === 'UP'
+          ? { dRow: -1, dCol: 0, facing }
+          : facing === 'DOWN'
+            ? { dRow: 1, dCol: 0, facing }
+            : facing === 'LEFT'
+              ? { dRow: 0, dCol: -1, facing }
+              : { dRow: 0, dCol: 1, facing };
+      triggerSpDirectionalDown(dir);
+    },
+    [triggerSpDirectionalDown],
+  );
+
+  const handleVirtualDirUp = useCallback(
+    (facing: HeroFacing) => {
+      triggerSpDirectionalUp(facing);
+    },
+    [triggerSpDirectionalUp],
+  );
+
+  const handleVirtualDirCancel = useCallback(() => {
+    clearSpInputQueue();
+  }, [clearSpInputQueue]);
+
+  // Hito 7.2 + 8A: Tactical Keyboard bindings (Q/E skills + Strict !e.repeat + 260ms DAS + 155ms Safe Auto-Advance + 70ms Buffer)
   useEffect(() => {
     if (screen !== 'playing') return undefined;
 
@@ -1152,8 +1295,13 @@ export function useDungeonGame(): UseDungeonGameResult {
       if (event.repeat) return;
       if (isGameInputPausedRef.current) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
-      const targetTag = (event.target as HTMLElement | null)?.tagName;
-      if (targetTag === 'INPUT' || targetTag === 'TEXTAREA') return;
+      const targetEl = event.target as HTMLElement | null;
+      if (
+        targetEl &&
+        (targetEl.tagName === 'INPUT' || targetEl.tagName === 'TEXTAREA' || targetEl.isContentEditable)
+      ) {
+        return;
+      }
 
       const curr = spStateRef.current;
       const key = event.key.toLowerCase();
@@ -1185,6 +1333,17 @@ export function useDungeonGame(): UseDungeonGameResult {
       if (key === 'enter' && curr.status === 'lost') {
         event.preventDefault();
         openNewRunModal();
+        return;
+      }
+
+      // Hito 8A: Q -> Ability 1 (Nv 3), E -> Ultimate (Nv 10)
+      if ((key === 'q' || key === 'e') && curr.status === 'playing' && !isLevelUpModalOpenRef.current) {
+        const jobDef = getJobDefinition(curr.hero.job);
+        const ab = key === 'q' ? jobDef.abilities[0] : jobDef.abilities[2];
+        if (ab) {
+          event.preventDefault();
+          handleTriggerAbilityRef.current(ab.id);
+        }
         return;
       }
 
@@ -1235,59 +1394,13 @@ export function useDungeonGame(): UseDungeonGameResult {
         return;
       }
 
-      // Ghost Mode free camera/spirit roaming after minimizing death overlay in SP
-      if (curr.status === 'lost' && isDeathMinimizedRef.current) {
-        setGhostSpectatePos((prevPos) => {
-          const base = prevPos ?? curr.hero.position;
-          const nr = base.row + dir.dRow;
-          const nc = base.col + dir.dCol;
-          if (
-            nr >= 0 &&
-            nr < curr.grid.length &&
-            nc >= 0 &&
-            nc < (curr.grid[0]?.length ?? 0) &&
-            curr.grid[nr][nc].category !== 'VOID'
-          ) {
-            return { row: nr, col: nc };
-          }
-          return base;
-        });
-        return;
-      }
-
-      if (isLevelUpModalOpenRef.current || curr.status !== 'playing') return;
-
-      spPressedDirsRef.current = [
-        ...spPressedDirsRef.current.filter((d) => d.facing !== dir.facing),
-        dir,
-      ];
-
-      const elapsed = performance.now() - lastMoveTimeRef.current;
-      const remaining = MOVEMENT_BALANCE.stepCooldownMs - elapsed;
-
-      if (remaining <= 0) {
-        clearSpBuffer();
-        executeSpMove(dir);
-        // Wait full 260ms DAS before enabling continuous held-key auto-advance!
-        startSpDasTimer();
-      } else if (remaining <= MOVEMENT_BALANCE.inputBufferWindowMs) {
-        // Fresh physical tap inside the last 70ms of cooldown -> buffer 1 exact step
-        stopSpAutoAdvanceTimers();
-        spBufferedDirRef.current = dir;
-        scheduleSpBufferedMove(remaining);
-      }
+      triggerSpDirectionalDown(dir);
     };
 
     const onKeyUp = (event: KeyboardEvent) => {
       const dir = spKeyToDir(event.key.toLowerCase());
       if (!dir) return;
-      spPressedDirsRef.current = spPressedDirsRef.current.filter((d) => d.facing !== dir.facing);
-      // Hito 7.2: Immediately clear inputBuffer and stop auto-advance on key release!
-      clearSpBuffer();
-      stopSpAutoAdvanceTimers();
-      if (spPressedDirsRef.current.length > 0) {
-        startSpDasTimer();
-      }
+      triggerSpDirectionalUp(dir.facing);
     };
 
     const onBlur = () => {
@@ -1303,17 +1416,14 @@ export function useDungeonGame(): UseDungeonGameResult {
       window.removeEventListener('blur', onBlur);
     };
   }, [
-    clearSpBuffer,
     clearSpInputQueue,
-    executeSpMove,
     handleChooseCampfire,
     handleChooseStartingSupply,
     openNewRunModal,
     processEvents,
-    scheduleSpBufferedMove,
     screen,
-    startSpDasTimer,
-    stopSpAutoAdvanceTimers,
+    triggerSpDirectionalDown,
+    triggerSpDirectionalUp,
   ]);
 
   const hero3x3TileIds = useMemo(
@@ -1408,7 +1518,11 @@ export function useDungeonGame(): UseDungeonGameResult {
     handleTileLeftClick,
     handleTileRightClick,
     handleToggleRuneSeal,
+    handleToggleDisarmMode,
     handleTriggerAbility,
+    handleVirtualDirDown,
+    handleVirtualDirUp,
+    handleVirtualDirCancel,
     handleUseInventorySlot,
     handleDropInventorySlot,
     handleChooseLevelUp,

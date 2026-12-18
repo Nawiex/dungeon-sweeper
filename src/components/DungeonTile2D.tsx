@@ -508,6 +508,7 @@ function DungeonTile2DInner({
   const handleMouseLeave = () => onHoverEnd(tile.id);
 
   const isShadowHandsTarget = isHidden && isDisarmable && armedAction === 'shadow_hands';
+  const isDisarmModeTarget = isHidden && isDisarmable && armedAction === 'disable_device';
   const isRuneSealTarget =
     armedAction === 'rune_seal' && isInHero3x3 && (isHidden || isShadowMonster);
 
@@ -659,9 +660,26 @@ function DungeonTile2DInner({
             pointerEvents="none"
           />
         )}
+        {isDisarmModeTarget && (
+          <g pointerEvents="none">
+            <rect
+              x="2.5"
+              y="2.5"
+              width="55"
+              height="51"
+              rx="9"
+              fill="rgba(255, 216, 77, 0.24)"
+              stroke="#ffd84d"
+              strokeWidth="2.5"
+              strokeDasharray="6 3"
+            />
+            <DisarmHoverCue hasLockpicks={hasLockpicks} />
+          </g>
+        )}
         {isHidden &&
           isDisarmable &&
           isHovered &&
+          !isDisarmModeTarget &&
           !isShadowHandsTarget &&
           !isRuneSealTarget &&
           !isTeleportTarget &&
