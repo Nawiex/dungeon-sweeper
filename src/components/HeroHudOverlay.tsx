@@ -8,9 +8,9 @@ import {
   getEffectivePerception,
   getEffectivePower,
   getHeroPortraitPath,
-  getJobDefinition,
 } from '../engine';
 import type { HeroState, JobId } from '../engine';
+import { useI18n } from '../i18n/I18nProvider';
 import { GameTooltip } from './GameTooltip';
 
 interface HeroHudOverlayProps {
@@ -20,7 +20,6 @@ interface HeroHudOverlayProps {
   onOpenLevelUp: () => void;
 }
 
-/** Replaceable HUD portrait loaded from /public/assets/sprites/heroes/*_portrait.svg with clean fallback. */
 function JobHeroPortrait({ jobId, jobName }: { jobId: JobId; jobName: string }) {
   const [src, setSrc] = useState<string>(() => getHeroPortraitPath(jobId));
 
@@ -31,7 +30,7 @@ function JobHeroPortrait({ jobId, jobName }: { jobId: JobId; jobName: string }) 
   return (
     <img
       src={src}
-      alt={`Retrato de ${jobName}`}
+      alt={jobName}
       width={54}
       height={54}
       className="hud-portrait-img"
@@ -51,7 +50,9 @@ export function HeroHudOverlay({
   isFloorRewardPending = false,
   onOpenLevelUp,
 }: HeroHudOverlayProps) {
-  const jobDef = getJobDefinition(hero.job);
+  const { t } = useI18n();
+  const hh = t.inGame.heroHud;
+  const jobCopy = t.jobs[hero.job];
   const effectivePower = getEffectivePower(hero);
   const totalTempPower = hero.tempPowerBonus + hero.itemTempPowerBonus;
   const effectivePerception = getEffectivePerception(hero);
@@ -64,33 +65,39 @@ export function HeroHudOverlay({
   const manaPct = hero.maxMana > 0 ? Math.round((hero.mana / hero.maxMana) * 100) : 0;
 
   return (
-    <aside className="hud-hero-overlay" aria-label="Ficha del héroe">
+    <aside className="hud-hero-overlay" aria-label={hero.name}>
       <div className="hud-hero-top">
-        {/* Distinct Job Portrait */}
-        <div className={`hud-portrait-box is-${hero.job.toLowerCase()} ${hero.isGhost ? 'is-ghost' : ''}`}>
-          <JobHeroPortrait jobId={hero.job} jobName={jobDef.name} />
+        <div
+          className={`hud-portrait-box is-${hero.job.toLowerCase()} ${hero.isGhost ? 'is-ghost' : ''}`}
+        >
+          <JobHeroPortrait jobId={hero.job} jobName={jobCopy.name} />
           <span className="hud-lvl-chip">
-            {hero.isGhost ? '👻 FANTASMA' : `NV ${hero.level}`}
+            {hero.isGhost ? hh.ghostTag : `${t.levelPrefix.toUpperCase()} ${hero.level}`}
           </span>
         </div>
 
-        {/* Identity + HP/MP Bars */}
         <div className="hud-hero-vitals">
           <div className="hud-identity-row">
             <h2 className="hud-hero-name" title={hero.name}>
               {hero.name}
             </h2>
-            <span className={`hud-job-tag is-${hero.job.toLowerCase()}`}>{jobDef.name}</span>
+            <span className={`hud-job-tag is-${hero.job.toLowerCase()}`}>{jobCopy.name}</span>
           </div>
 
-          {/* Thin XP Bar */}
+          {/* XP Bar */}
           <GameTooltip
-            title={`Experiencia · Nivel ${hero.level}`}
+            title={hh.xpTitle(hero.level)}
             category="stat"
             badge={`${hero.xp} / ${hero.xpToNextLevel} XP`}
-            description={`Sube de nivel derrotando monstruos, desarmando trampas o cruzando el portal EXIT. Al reclamar el nivel eliges +1 directo a cualquier stat y recuperas +${LEVEL_UP_HP_RECOVER} HP y +${LEVEL_UP_MANA_RECOVER} Maná.`}
+            description={hh.xpDesc(LEVEL_UP_HP_RECOVER, LEVEL_UP_MANA_RECOVER)}
             metaRows={[
-              { label: 'Desbloqueos de Job', value: Object.values(JOB_BALANCE.abilityUnlockLevels).map((l) => `Nv ${l}`).join(' · '), tone: 'violet' },
+              {
+                label: hh.unlocksLabel,
+                value: Object.values(JOB_BALANCE.abilityUnlockLevels)
+                  .map((l) => `${t.levelPrefix} ${l}`)
+                  .join(' · '),
+                tone: 'violet',
+              },
             ]}
             placement="right"
           >
@@ -111,14 +118,25 @@ export function HeroHudOverlay({
 
           {/* HP + Shield Bar */}
           <GameTooltip
-            title="Vida (HP) y Escudo"
+            title={hh.hpTitle}
             category="stat"
-            badge={hero.shield > 0 ? `${hero.hp}/${hero.maxHp} HP + ${hero.shield}🛡` : `${hero.hp}/${hero.maxHp} HP`}
-            description="Si tu HP llega a 0 termina la expedición (Permadeath). Los puntos de Escudo (segmento azul) absorben daño antes que tu vida."
-            metaRows={[
-              { label: 'HP actual', value: `${hero.hp} / ${hero.maxHp}`, tone: 'danger' },
-              { label: 'Escudo activo', value: `${hero.shield} / ${JOB_BALANCE.MAX_SHIELD}`, tone: 'cyan' },
-            ]}
+            badge={
+              hero.shield > 0
+                ? `${hero.hp}/${hero.maxHp} HP + ${hero.shield}`
+                : `${hero.hp}/${hero.maxHp} HP`
+            }
+            description={hh.hpDesc}
+            metaRows={
+              hero.shield > 0
+                ? [
+                    {
+                      label: hh.shieldLabel,
+                      value: `${hero.shield} / ${JOB_BALANCE.MAX_SHIELD}`,
+                      tone: 'cyan',
+                    },
+                  ]
+                : undefined
+            }
             placement="right"
           >
             <div className="hud-bar-row">
@@ -140,28 +158,25 @@ export function HeroHudOverlay({
                 )}
                 <span className="hud-bar-value">
                   {hero.hp}/{hero.maxHp}
-                  {hero.shield > 0 && <em className="hud-shield-inline"> +{hero.shield}🛡</em>}
+                  {hero.shield > 0 && <em className="hud-shield-inline"> +{hero.shield}</em>}
                 </span>
               </div>
             </div>
           </GameTooltip>
 
-          {/* MP / Mana Bar */}
+          {/* MP Bar */}
           <GameTooltip
-            title="Maná (MP)"
+            title={hh.mpTitle}
             category="stat"
             badge={`${hero.mana} / ${hero.maxMana} MP`}
-            description="Energía arcana para lanzar la Runa de Exploración (Clic Der) y los poderes activos de tu Job."
-            metaRows={[
-              { label: 'Recarga', value: 'Pociones de Maná o Subir Nivel', tone: 'violet' },
-            ]}
+            description={hh.mpDesc}
             placement="right"
           >
             <motion.div
               className="hud-bar-row"
               key={`mp-bar-${manaPulse}`}
               animate={manaPulse > 0 ? { scale: [1, 1.03, 1] } : undefined}
-              transition={{ duration: 0.24 }}
+              transition={{ duration: 0.2 }}
             >
               <span className="hud-bar-label is-mp">MP</span>
               <div className="hud-bar-track is-mp">
@@ -180,27 +195,39 @@ export function HeroHudOverlay({
         </div>
       </div>
 
-      {/* Bottom Compact Core Stats Row: POWER & PERCEPTION */}
+      {/* Core Stats: POWER & PERCEPTION (jargon-free 2-line tooltips) */}
       <div className="hud-stats-strip">
         <GameTooltip
-          title="POWER (Fuerza de Combate)"
+          title={hh.powerTitle}
           category="stat"
           badge={`PWR ${effectivePower}`}
-          description="El combate es 100% determinista: si tu POWER es mayor o igual al del monstruo, ganas sin sufrir daño (permaneciendo en tu casilla). Los buffs temporales duran hasta completar el piso actual."
-          metaRows={[
-            { label: 'Base', value: String(hero.power) },
-            ...(hero.tempPowerBonus > 0
-              ? [{ label: 'Power Infusion (Piso)', value: `+${hero.tempPowerBonus} PWR`, tone: 'gold' as const }]
-              : []),
-            ...(hero.itemTempPowerBonus > 0
-              ? [{ label: 'Elixir de Fuerza (Piso)', value: `+${hero.itemTempPowerBonus} PWR`, tone: 'danger' as const }]
-              : []),
-          ]}
-          footer={
+          description={hh.powerDesc}
+          metaRows={
             totalTempPower > 0
-              ? 'Los bonos temporales se reinician al bajar al siguiente piso.'
+              ? [
+                  { label: hh.baseStat, value: String(hero.power) },
+                  ...(hero.tempPowerBonus > 0
+                    ? [
+                        {
+                          label: t.jobs.CLERIC.abilities.power_infusion.name,
+                          value: `+${hero.tempPowerBonus} PWR`,
+                          tone: 'gold' as const,
+                        },
+                      ]
+                    : []),
+                  ...(hero.itemTempPowerBonus > 0
+                    ? [
+                        {
+                          label: t.inGame.inventory.items.power_elixir.name,
+                          value: `+${hero.itemTempPowerBonus} PWR`,
+                          tone: 'danger' as const,
+                        },
+                      ]
+                    : []),
+                ]
               : undefined
           }
+          footer={totalTempPower > 0 ? hh.tempFloorNote : undefined}
           placement="bottom"
         >
           <div className={`hud-stat-chip is-power ${totalTempPower > 0 ? 'is-buffed' : ''}`}>
@@ -213,34 +240,35 @@ export function HeroHudOverlay({
                 strokeLinejoin="round"
               />
             </svg>
-            <span className="hud-stat-name">POWER</span>
+            <span className="hud-stat-name">{hh.powerLabel}</span>
             <strong className="hud-stat-val">{effectivePower}</strong>
-            {totalTempPower > 0 && (
-              <span className="hud-buff-dot">+{totalTempPower}</span>
-            )}
+            {totalTempPower > 0 && <span className="hud-buff-dot">+{totalTempPower}</span>}
           </div>
         </GameTooltip>
 
         <GameTooltip
-          title="PERCEPCIÓN (Detección Pasiva 3×3)"
+          title={hh.perceptionTitle}
           category="stat"
           badge={`PER ${effectivePerception}`}
-          description="Detecta monstruos ocultos automáticamente al caminar (área 3×3): si Sigilo − PER ≤ 0 se revela completo; si es 1–2 aparece como Monstruo Sombrío (?); si ≥ 3 permanece oculto."
-          metaRows={[
-            { label: 'Base', value: String(hero.perception) },
-            ...(totalTempPerception > 0
-              ? [{ label: 'Elixir de Claridad (Piso)', value: `+${totalTempPerception} PER`, tone: 'cyan' as const }]
-              : []),
-            { label: 'Runa de Exploración', value: 'Determinista (1 MP)', tone: 'violet' },
-          ]}
-          footer={
+          description={hh.perceptionDesc}
+          metaRows={
             totalTempPerception > 0
-              ? 'El Elixir de Claridad dura hasta completar el piso actual.'
-              : 'La Runa (1 MP) siempre revela por capas sin depender de PER.'
+              ? [
+                  { label: hh.baseStat, value: String(hero.perception) },
+                  {
+                    label: t.inGame.inventory.items.clarity_elixir.name,
+                    value: `+${totalTempPerception} PER`,
+                    tone: 'cyan' as const,
+                  },
+                ]
+              : undefined
           }
+          footer={totalTempPerception > 0 ? hh.tempFloorNote : undefined}
           placement="bottom"
         >
-          <div className={`hud-stat-chip is-perception ${totalTempPerception > 0 ? 'is-buffed-cyan' : ''}`}>
+          <div
+            className={`hud-stat-chip is-perception ${totalTempPerception > 0 ? 'is-buffed-cyan' : ''}`}
+          >
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" aria-hidden="true">
               <path
                 d="M2.5 12 Q12 4.5 21.5 12 Q12 19.5 2.5 12 Z"
@@ -250,7 +278,7 @@ export function HeroHudOverlay({
               />
               <circle cx="12" cy="12" r="3" fill="#38e4ff" />
             </svg>
-            <span className="hud-stat-name">PERCEPCIÓN</span>
+            <span className="hud-stat-name">{hh.perceptionLabel}</span>
             <strong className="hud-stat-val">{effectivePerception}</strong>
             {totalTempPerception > 0 && (
               <span className="hud-buff-dot is-cyan">+{totalTempPerception}</span>
@@ -259,23 +287,18 @@ export function HeroHudOverlay({
         </GameTooltip>
       </div>
 
-      {/* Non-blocking bright LEVEL UP! button (hidden during pending Floor Reward so supply choice always takes priority) */}
+      {/* Non-blocking flat ES/EN LEVEL UP button (no outer glow) */}
       {hero.pendingLevelUps > 0 && !isFloorRewardPending && (
-        <motion.button
+        <button
           type="button"
-          className="hud-levelup-cta"
-          initial={{ scale: 0.9, opacity: 0 }}
-          animate={{ scale: [1, 1.03, 1], opacity: 1 }}
-          transition={{ duration: 1.5, repeat: Infinity, ease: 'easeInOut' }}
-          whileHover={{ scale: 1.04 }}
-          whileTap={{ scale: 0.96 }}
+          className="hud-levelup-cta is-flat-levelup"
           onClick={onOpenLevelUp}
         >
-          <span>★ LEVEL UP!</span>
+          <span>★ {hh.levelUpBtn}</span>
           {hero.pendingLevelUps > 1 && (
             <span className="hud-levelup-badge">×{hero.pendingLevelUps}</span>
           )}
-        </motion.button>
+        </button>
       )}
     </aside>
   );

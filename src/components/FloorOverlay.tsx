@@ -1,7 +1,10 @@
 import { motion } from 'framer-motion';
 import { useEffect, useState } from 'react';
-import { getJobDefinition } from '../engine';
+import { FALLBACK_SPRITE_DATA_URI, getHeroPortraitPath } from '../engine';
 import type { CampfireSupplyId, GameState } from '../engine';
+import { useI18n } from '../i18n/I18nProvider';
+import { LockpickDockIcon } from './ActionDock';
+import { ConsumableGlyph } from './InventoryBar';
 
 interface FloorOverlayProps {
   state: GameState;
@@ -13,6 +16,121 @@ interface FloorOverlayProps {
   onRestartRun: () => void;
 }
 
+/** Real SVG icon for each supply card (reuses exact item glyphs + crisp buff icons). */
+function SupplyCardSvg({ id }: { id: CampfireSupplyId }) {
+  switch (id) {
+    case 'give_health_potion':
+      return <ConsumableGlyph itemId="health_potion" size={38} />;
+    case 'give_mana_potion':
+      return <ConsumableGlyph itemId="mana_potion" size={38} />;
+    case 'give_radar_scroll':
+      return <ConsumableGlyph itemId="radar_scroll" size={38} />;
+    case 'give_power_elixir':
+      return <ConsumableGlyph itemId="power_elixir" size={38} />;
+    case 'give_clarity_elixir':
+      return <ConsumableGlyph itemId="clarity_elixir" size={38} />;
+    case 'give_phoenix_scroll':
+      return <ConsumableGlyph itemId="phoenix_scroll" size={38} />;
+    case 'add_2_lockpicks':
+      return <LockpickDockIcon size={36} />;
+    case 'add_1_shield':
+      return (
+        <svg viewBox="0 0 36 36" width="38" height="38" fill="none" aria-hidden="true">
+          <path
+            d="M18 4 L30 9 L28.5 21 C27.4 27 22.8 31 18 33 C13.2 31 8.6 27 7.5 21 L6 9 Z"
+            fill="rgba(56, 189, 248, 0.28)"
+            stroke="#38e4ff"
+            strokeWidth="2.2"
+            strokeLinejoin="round"
+          />
+          <path d="M18 11 L18 25 M12 18 L24 18" stroke="#e0f2fe" strokeWidth="2.4" strokeLinecap="round" />
+        </svg>
+      );
+    case 'heal_2_hp':
+    default:
+      return (
+        <svg viewBox="0 0 36 36" width="38" height="38" fill="none" aria-hidden="true">
+          <path
+            d="M18 30 C18 30 6 22.5 6 14.2 C6 10.2 9.2 7.2 13 7.2 C15.2 7.2 17 8.4 18 10.1 C19 8.4 20.8 7.2 23 7.2 C26.8 7.2 30 10.2 30 14.2 C30 22.5 18 30 18 30 Z"
+            fill="rgba(44, 234, 163, 0.25)"
+            stroke="#2ceaa3"
+            strokeWidth="2.2"
+            strokeLinejoin="round"
+          />
+          <path d="M18 13 L18 23 M13 18 L23 18" stroke="#ffffff" strokeWidth="2.4" strokeLinecap="round" />
+        </svg>
+      );
+  }
+}
+
+/** Monochrome linear SVG Ghost icon (replaces raw emoji 👻 on death modal CTA). */
+function GhostLinearIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="17"
+      height="17"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M5 20V11a7 7 0 0 1 14 0v9l-2.5-2-2.2 2-2.3-2-2.3 2-2.2-2Z" />
+      <circle cx="9.5" cy="11" r="1" fill="currentColor" stroke="none" />
+      <circle cx="14.5" cy="11" r="1" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+/** Crisp SVG icons for the 2x2 Death Summary Stats Grid & Death Cause. */
+function DeathStatIcon({ kind }: { kind: 'floor' | 'level' | 'monsters' | 'traps' | 'skull' }) {
+  return (
+    <svg
+      viewBox="0 0 20 20"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {kind === 'floor' && (
+        <>
+          <path d="M3 16h4v-4h4V8h4V4h2" />
+          <path d="M3 16h14" />
+        </>
+      )}
+      {kind === 'level' && (
+        <polygon points="10,2.5 12.2,7.2 17.4,7.8 13.5,11.3 14.5,16.5 10,13.9 5.5,16.5 6.5,11.3 2.6,7.8 7.8,7.2" />
+      )}
+      {kind === 'monsters' && (
+        <>
+          <path d="M4 16 L14 6 M10 4 L16 4 L16 10" />
+          <path d="M6 12 L8 14" />
+        </>
+      )}
+      {kind === 'traps' && (
+        <>
+          <circle cx="10" cy="10" r="6.5" />
+          <path d="M10 3.5 V6 M10 14 V16.5 M3.5 10 H6 M14 10 H16.5" />
+          <circle cx="10" cy="10" r="1.8" fill="currentColor" stroke="none" />
+        </>
+      )}
+      {kind === 'skull' && (
+        <>
+          <path d="M5 10.5a5 5 0 1 1 10 0c0 1.8-.9 3.1-2 3.8V16H7v-1.7c-1.1-.7-2-2-2-3.8Z" />
+          <circle cx="8.2" cy="10" r="1" fill="currentColor" stroke="none" />
+          <circle cx="11.8" cy="10" r="1" fill="currentColor" stroke="none" />
+        </>
+      )}
+    </svg>
+  );
+}
+
 export function FloorOverlay({
   state,
   isMultiplayer = false,
@@ -22,11 +140,13 @@ export function FloorOverlay({
   onMinimizeDeath,
   onRestartRun,
 }: FloorOverlayProps) {
+  const { t } = useI18n();
+  const sup = t.inGame.supplies;
+  const dth = t.inGame.death;
   const isStartingSupply = state.status === 'starting_supply';
   const isCleared = state.status === 'floor_cleared';
-  const jobDef = getJobDefinition(state.hero.job);
+  const jobCopy = t.jobs[state.hero.job];
 
-  // Hito 8F Anti-Accident Selection: clicking/tapping a card selects it; explicit "Elegir" button confirms!
   const [selectedSupplyId, setSelectedSupplyId] = useState<CampfireSupplyId | null>(null);
 
   const choicesKey = state.campfireChoices.map((c) => c.id).join('|');
@@ -37,7 +157,7 @@ export function FloorOverlay({
   const onPick = isStartingSupply ? onChooseStartingSupply : onChooseCampfire;
   const alreadyPickedMp = isMultiplayer && isCleared && state.hero.campfirePicked;
 
-  // Keyboard support: 1-3 select card, Enter confirms selected card
+  // Silent PC keyboard shortcuts: 1-3 select card, Enter confirms
   useEffect(() => {
     if ((!isStartingSupply && !isCleared) || alreadyPickedMp) return undefined;
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -59,8 +179,10 @@ export function FloorOverlay({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [alreadyPickedMp, isCleared, isStartingSupply, onPick, selectedSupplyId, state.campfireChoices]);
 
+  // --- A. Starting Supply & Floor Reward (Unified Clean Supplies Modal) ---
   if (isStartingSupply || isCleared) {
     const selectedOption = state.campfireChoices.find((c) => c.id === selectedSupplyId) ?? null;
+    const selectedCopy = selectedOption ? sup.items[selectedOption.id] : null;
 
     return (
       <motion.div
@@ -68,86 +190,76 @@ export function FloorOverlay({
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        transition={{ duration: 0.22 }}
+        transition={{ duration: 0.16 }}
       >
         <motion.div
-          className="campfire-modal"
-          initial={{ scale: 0.86, y: 18, opacity: 0 }}
+          className="campfire-modal is-clean-supplies"
+          initial={{ scale: 0.94, y: 12, opacity: 0 }}
           animate={{ scale: 1, y: 0, opacity: 1 }}
-          exit={{ scale: 0.92, opacity: 0 }}
-          transition={{ type: 'spring', stiffness: 360, damping: 26 }}
+          exit={{ scale: 0.96, opacity: 0 }}
+          transition={{ duration: 0.18, ease: 'easeOut' }}
           role="dialog"
           aria-modal="true"
-          aria-label={isStartingSupply ? 'Suministro inicial' : 'Descanso entre pisos'}
+          aria-label={isStartingSupply ? sup.startingTitle : sup.clearedTitle(state.floor + 1)}
         >
-          <div className="overlay-kicker is-blue">
-            {isStartingSupply
-              ? `INICIO DE EXPEDICIÓN · PISO 01 · ${jobDef.name.toUpperCase()}`
-              : `PISO ${String(state.floor).padStart(2, '0')} COMPLETADO · HOGUERA`}
-          </div>
-
-          <h2 className="overlay-title" style={{ color: '#fde047' }}>
-            {isStartingSupply
-              ? 'Elige tu Suministro Inicial'
-              : `Descanso Antes del Piso ${String(state.floor + 1).padStart(2, '0')}`}
-          </h2>
-
-          {isCleared && state.lastFloorClearXp > 0 && (
-            <div className="floor-xp-reward-pill">
-              ★ Recompensa de piso{isMultiplayer ? ' (equipo)' : ''}:{' '}
-              <strong>+{state.lastFloorClearXp} XP</strong>
+          {/* Compact plain top header (no bordered kicker pill, no "HOGUERA", no instruction paragraph) */}
+          <div className="supplies-header">
+            <span className="supplies-eyebrow">
+              {isStartingSupply
+                ? sup.startingKicker(jobCopy.name)
+                : sup.clearedKicker(state.floor)}
+            </span>
+            <div className="supplies-title-row">
+              <h2 className="overlay-title supplies-title">
+                {isStartingSupply ? sup.startingTitle : sup.clearedTitle(state.floor + 1)}
+              </h2>
+              {isCleared && state.lastFloorClearXp > 0 && (
+                <span className="floor-xp-reward-pill">★ +{state.lastFloorClearXp} XP</span>
+              )}
             </div>
-          )}
+          </div>
 
           {alreadyPickedMp ? (
             <div className="mp-campfire-wait-box">
-              <strong>✓ Suministro elegido · Esperando a tus compañeros...</strong>
+              <strong>{sup.mpWaitingTitle}</strong>
               <div className="mp-campfire-status-row">
                 {state.party.map((m) => (
                   <span
                     key={m.id}
                     className={`mp-ready-pill ${m.campfirePicked ? 'is-ready' : 'is-waiting'}`}
                   >
-                    {m.name}: {m.campfirePicked ? '✓ Listo' : 'Eligiendo...'}
+                    {m.name}: {m.campfirePicked ? sup.mpReady : sup.mpChoosing}
                   </span>
                 ))}
               </div>
             </div>
           ) : (
             <>
-              <p className="overlay-subtitle">
-                {isStartingSupply ? (
-                  <>
-                    Toca una tarjeta para seleccionarla y pulsa <strong>Elegir</strong> para comenzar el Piso 01:
-                  </>
-                ) : (
-                  <>
-                    Selecciona <strong>1 de 3 suministros</strong> y confirma con <strong>Elegir</strong> (los buffs temporales se reinician al descender):
-                  </>
-                )}
-              </p>
-
-              <div className="campfire-grid">
-                {state.campfireChoices.map((supply, idx) => {
+              <div className="campfire-grid is-clean-3col">
+                {state.campfireChoices.map((supply) => {
                   const isSelected = selectedSupplyId === supply.id;
+                  const copy = sup.items[supply.id];
+                  const destText =
+                    copy.destination === 'inventory' ? sup.toInventory : sup.instantEffect;
+
                   return (
-                    <motion.button
+                    <button
                       key={supply.id}
                       type="button"
-                      className={`campfire-card ${
+                      className={`campfire-card is-clean-card ${
                         supply.id === 'give_phoenix_scroll' ? 'is-phoenix-supply' : ''
                       } ${isSelected ? 'is-selected' : ''}`}
-                      whileHover={{ y: -3 }}
-                      whileTap={{ scale: 0.97 }}
                       aria-pressed={isSelected}
                       onClick={() => setSelectedSupplyId(supply.id)}
                     >
-                      <span className="card-key">[{idx + 1}]</span>
                       {isSelected && <span className="campfire-selected-check">✓</span>}
-                      <span className="campfire-tag">{supply.shortTag}</span>
-                      <h3>{supply.name}</h3>
-                      <p>{supply.description}</p>
-                    </motion.button>
+                      <div className="supply-card-icon">
+                        <SupplyCardSvg id={supply.id} />
+                      </div>
+                      <h3>{copy.name}</h3>
+                      <span className="campfire-tag">{copy.shortTag}</span>
+                      <span className="supply-dest-line">{destText}</span>
+                    </button>
                   );
                 })}
               </div>
@@ -155,13 +267,13 @@ export function FloorOverlay({
               <div className="campfire-confirm-bar">
                 <button
                   type="button"
-                  className="primary-cta is-portal campfire-confirm-btn"
+                  className="flat-cta is-cyan campfire-confirm-btn"
                   disabled={!selectedOption}
                   onClick={() => {
                     if (selectedOption) onPick(selectedOption.id);
                   }}
                 >
-                  {selectedOption ? `Elegir: ${selectedOption.name}` : 'Elegir'}
+                  {selectedCopy ? `${sup.choosePrefix} ${selectedCopy.name}` : sup.chooseIdle}
                 </button>
               </div>
             </>
@@ -171,78 +283,136 @@ export function FloorOverlay({
     );
   }
 
+  // --- B. Redesigned Death Screen (Ghost Portrait + Rotating Cryptic Epitaphs + 2x2 SVG Grid + Mobile 2-Col) ---
+  const rawCause = state.runStats.deathCause ?? '';
+  const isTrapDeath = /trampa|trap/i.test(rawCause);
+  const epitaphPool = isTrapDeath ? dth.trapEpitaphs : dth.monsterEpitaphs;
+  const epitaphIdx =
+    Math.abs((state.config.seed || 7) + state.floor * 13 + state.turn * 5) % epitaphPool.length;
+  const epitaph = epitaphPool[epitaphIdx];
+
+  // Clean 1-line death cause removing redundant floor suffix if engine included one
+  const cleanCause = rawCause
+    .replace(/\s*\(?en el piso\s*\d+\)?/gi, '')
+    .replace(/\s*·\s*piso\s*\d+/gi, '')
+    .replace(/^derrotado por\s+/i, '')
+    .replace(/^cayó en una?\s+/i, '')
+    .trim();
+
+  const hasLivingAllies =
+    isMultiplayer && state.party.some((m) => m.id !== state.hero.id && !m.isGhost);
+
   return (
     <motion.div
       className="overlay-backdrop"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      transition={{ duration: 0.22 }}
+      transition={{ duration: 0.18 }}
     >
       <motion.div
-        className="overlay-card is-lost is-summary"
-        initial={{ scale: 0.84, y: 18, opacity: 0 }}
+        className="overlay-card is-lost is-summary is-death-redesign"
+        initial={{ scale: 0.94, y: 12, opacity: 0 }}
         animate={{ scale: 1, y: 0, opacity: 1 }}
-        exit={{ scale: 0.9, opacity: 0 }}
-        transition={{ type: 'spring', stiffness: 380, damping: 26 }}
+        exit={{ scale: 0.96, opacity: 0 }}
+        transition={{ duration: 0.2, ease: 'easeOut' }}
         role="dialog"
         aria-modal="true"
-        aria-label="Expedición Fallida"
+        aria-label={state.hero.name}
       >
-        <div className="overlay-kicker is-red">PERMADEATH · EXPEDICIÓN FALLIDA</div>
+        <div className="death-layout-grid">
+          {/* Left Column (Portrait + Identity + Epitaph + Cause) */}
+          <div className="death-identity-col">
+            <div className="death-ghost-portrait" aria-hidden="true">
+              <img
+                src={getHeroPortraitPath(state.hero.job)}
+                alt={jobCopy.name}
+                width={66}
+                height={66}
+                onError={(e) => {
+                  (e.currentTarget as HTMLImageElement).src = FALLBACK_SPRITE_DATA_URI;
+                }}
+              />
+            </div>
 
-        <h2 className="overlay-title" style={{ color: '#ff5c82' }}>
-          {isMultiplayer ? `Equipo Caído (${state.party.length}P)` : `${state.hero.name} (${jobDef.name})`}
-        </h2>
-
-        {state.runStats.deathCause && (
-          <div className="death-cause-box">
-            <span>Causa de muerte</span>
-            <strong>{state.runStats.deathCause}</strong>
-          </div>
-        )}
-
-        <div className="summary-stats-grid">
-          <div className="overlay-stat-box">
-            <strong>Piso {String(state.floor).padStart(2, '0')}</strong>
-            <span>Piso alcanzado</span>
-          </div>
-          <div className="overlay-stat-box">
-            <strong>NV {state.hero.level}</strong>
-            <span>Nivel final</span>
-          </div>
-          <div className="overlay-stat-box">
-            <strong>{state.runStats.monstersDefeated}</strong>
-            <span>Monstruos</span>
-          </div>
-          <div className="overlay-stat-box">
-            <strong>{state.runStats.trapsDisarmed}</strong>
-            <span>Trampas</span>
-          </div>
-        </div>
-
-        <div className="death-actions-stack">
-          {onMinimizeDeath && (
-            <button
-              type="button"
-              className="menu-secondary-btn"
-              onClick={onMinimizeDeath}
-            >
-              👻 Minimizar / Ver Mapa (Modo Fantasma)
-            </button>
-          )}
-
-          {(!isMultiplayer || isHost) ? (
-            <button type="button" className="primary-cta is-retry" onClick={onRestartRun}>
+            <h2 className="overlay-title death-hero-heading">
               {isMultiplayer
-                ? 'Volver al Lobby (Host)'
-                : 'Volver a iniciar (Piso 01)'}
-            </button>
-          ) : (
-            <p className="mp-subtitle" style={{ textAlign: 'center' }}>
-              Esperando a que el Host vuelva al Lobby o cierre la sala...
-            </p>
-          )}
+                ? dth.partyFallen(state.party.length)
+                : `${state.hero.name} · ${jobCopy.name}`}
+            </h2>
+
+            <p className="death-epitaph">“{epitaph}”</p>
+
+            {cleanCause && (
+              <div className="death-cause-pill">
+                <DeathStatIcon kind={isTrapDeath ? 'traps' : 'skull'} />
+                <span>{cleanCause}</span>
+              </div>
+            )}
+          </div>
+
+          {/* Right Column (2x2 SVG Stats + Clean Flat Actions) */}
+          <div className="death-stats-actions-col">
+            <div className="summary-stats-grid">
+              <div className="overlay-stat-box">
+                <span className="death-stat-icon is-cyan">
+                  <DeathStatIcon kind="floor" />
+                </span>
+                <strong>{String(state.floor).padStart(2, '0')}</strong>
+                <span>{dth.floorStat}</span>
+              </div>
+              <div className="overlay-stat-box">
+                <span className="death-stat-icon is-gold">
+                  <DeathStatIcon kind="level" />
+                </span>
+                <strong>
+                  {t.levelPrefix} {state.hero.level}
+                </strong>
+                <span>{dth.levelStat}</span>
+              </div>
+              <div className="overlay-stat-box">
+                <span className="death-stat-icon is-red">
+                  <DeathStatIcon kind="monsters" />
+                </span>
+                <strong>{state.runStats.monstersDefeated}</strong>
+                <span>{dth.monstersStat}</span>
+              </div>
+              <div className="overlay-stat-box">
+                <span className="death-stat-icon is-violet">
+                  <DeathStatIcon kind="traps" />
+                </span>
+                <strong>{state.runStats.trapsDisarmed}</strong>
+                <span>{dth.trapsStat}</span>
+              </div>
+            </div>
+
+            <div className="death-actions-stack">
+              {onMinimizeDeath && (
+                <button
+                  type="button"
+                  className="menu-secondary-btn death-ghost-btn"
+                  onClick={onMinimizeDeath}
+                >
+                  <GhostLinearIcon />
+                  <span>{hasLivingAllies ? dth.spectateTeam : dth.viewMapGhost}</span>
+                </button>
+              )}
+
+              {!isMultiplayer || isHost ? (
+                <button
+                  type="button"
+                  className="flat-cta is-cyan death-retry-btn"
+                  onClick={onRestartRun}
+                >
+                  {isMultiplayer ? dth.returnLobbyHost : dth.newExpedition}
+                </button>
+              ) : (
+                <p className="mp-subtitle" style={{ textAlign: 'center' }}>
+                  {dth.waitingHost}
+                </p>
+              )}
+            </div>
+          </div>
         </div>
       </motion.div>
     </motion.div>

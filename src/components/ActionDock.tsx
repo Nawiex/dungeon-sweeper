@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { JOB_BALANCE, getJobAbility, getJobDefinition, isAbilityUnlocked } from '../engine';
 import type { AbilityId, HeroState } from '../engine';
+import { useI18n } from '../i18n/I18nProvider';
 import { GameTooltip } from './GameTooltip';
 
 export type ArmedActionId = AbilityId | 'rune_seal' | 'disable_device';
@@ -34,45 +35,120 @@ interface TouchInspectCard {
 const LONG_PRESS_MS = 350;
 const INSPECT_AUTO_HIDE_MS = 4500;
 
-export function RuneIcon({ size = 24 }: { size?: number }) {
+/** Descriptive Arcane Eye / Runic Radar Glyph for Exploration Rune. */
+export function RuneIcon({ size = 32 }: { size?: number }) {
   return (
-    <svg viewBox="0 0 28 28" width={size} height={size} fill="none" aria-hidden="true">
-      <polygon
-        points="14,3 25,14 14,25 3,14"
-        fill="rgba(168, 85, 247, 0.24)"
+    <svg viewBox="0 0 32 32" width={size} height={size} fill="none" aria-hidden="true">
+      {/* Outer arcane radar arc */}
+      <circle
+        cx="16"
+        cy="16"
+        r="12.5"
         stroke="#c084fc"
-        strokeWidth="2.1"
+        strokeWidth="1.8"
+        strokeDasharray="5 3"
+        opacity="0.72"
+      />
+      {/* Eye silhouette */}
+      <path
+        d="M4.5 16 Q16 7.5 27.5 16 Q16 24.5 4.5 16 Z"
+        fill="rgba(139, 92, 246, 0.28)"
+        stroke="#67e8f9"
+        strokeWidth="2.2"
         strokeLinejoin="round"
       />
-      <circle cx="14" cy="14" r="4.2" fill="#38e4ff" />
+      {/* Iris & runic pupil */}
+      <circle cx="16" cy="16" r="4.6" fill="#0e2a47" stroke="#38e4ff" strokeWidth="1.9" />
+      <polygon points="16,12.6 18.4,16 16,19.4 13.6,16" fill="#e0f2fe" />
     </svg>
   );
 }
 
-export function LockpickDockIcon({ size = 24 }: { size?: number }) {
+/** Descriptive Crossed Locksmith Picks / Tension Wrench SVG for Disable Device. */
+export function LockpickDockIcon({ size = 28 }: { size?: number }) {
   return (
-    <svg viewBox="0 0 28 28" width={size} height={size} fill="none" aria-hidden="true">
-      <circle
-        cx="9.5"
-        cy="10.5"
-        r="4.5"
-        stroke="#ffd84d"
-        strokeWidth="2.2"
-        fill="rgba(255, 216, 77, 0.2)"
-      />
+    <svg viewBox="0 0 32 32" width={size} height={size} fill="none" aria-hidden="true">
+      {/* Pick 1: hooked rake */}
       <path
-        d="M13 13.5 L22.5 23 M18.5 19 L21.5 16 M20.5 21 L23.5 18"
+        d="M7 25 L21 11 L24 12 L25 9 L22 7"
         stroke="#ffd84d"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <rect
+        x="4.5"
+        y="22.5"
+        width="6.5"
+        height="4.2"
+        rx="1.8"
+        transform="rotate(-45 7.5 24.5)"
+        fill="#f59e0b"
+        stroke="#fef08a"
+        strokeWidth="1.2"
+      />
+      {/* Pick 2: tension wrench crossed */}
+      <path
+        d="M25 25 L10 10 L7 12.5"
+        stroke="#fde68a"
         strokeWidth="2.3"
         strokeLinecap="round"
+        strokeLinejoin="round"
       />
+      <circle cx="24" cy="24" r="2.6" fill="#1e1b4b" stroke="#ffd84d" strokeWidth="1.8" />
+    </svg>
+  );
+}
+
+/** Mini SVG Mouse icon highlighting left (gold) or right (cyan/violet) mouse button for PC hints. */
+function MouseHintIcon({ side }: { side: 'left' | 'right' }) {
+  const accent = side === 'left' ? '#ffd84d' : '#67e8f9';
+  return (
+    <svg viewBox="0 0 18 22" width="14" height="17" fill="none" aria-hidden="true">
+      <rect
+        x="2"
+        y="1.5"
+        width="14"
+        height="19"
+        rx="7"
+        fill="#0d112b"
+        stroke="rgba(186, 200, 255, 0.55)"
+        strokeWidth="1.4"
+      />
+      {side === 'left' ? (
+        <path d="M2.6 9.5 V8.2 C2.6 4.7 5.2 2.2 8.8 2.1 V9.5 Z" fill={accent} />
+      ) : (
+        <path d="M9.2 9.5 V2.1 C12.8 2.2 15.4 4.7 15.4 8.2 V9.5 Z" fill={accent} />
+      )}
+      <line x1="9" y1="2" x2="9" y2="9.8" stroke="#0d112b" strokeWidth="1.2" />
+      <line x1="2.5" y1="9.8" x2="15.5" y2="9.8" stroke="rgba(186, 200, 255, 0.45)" strokeWidth="1.1" />
+    </svg>
+  );
+}
+
+/** Tiny monochrome linear padlock icon for locked level badges (`Nv 2`, `Nv 4`, `Nv 7`). */
+function MiniPadlockIcon() {
+  return (
+    <svg
+      viewBox="0 0 14 14"
+      width="10"
+      height="10"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="3" y="6.2" width="8" height="6" rx="1.5" />
+      <path d="M5 6.2V4.5a2 2 0 0 1 4 0v1.7" />
     </svg>
   );
 }
 
 export function AbilityIcon({
   abilityId,
-  size = 26,
+  size = 32,
 }: {
   abilityId: AbilityId;
   size?: number;
@@ -82,25 +158,25 @@ export function AbilityIcon({
       return (
         <svg viewBox="0 0 28 28" width={size} height={size} fill="none" aria-hidden="true">
           <path
-            d="M6 22 L19 9 M15 6 L22 6 L22 13"
+            d="M5 23 L19 9 M14 6 L22 6 L22 14"
             stroke="#ff7597"
-            strokeWidth="2.5"
+            strokeWidth="2.8"
             strokeLinecap="round"
             strokeLinejoin="round"
           />
-          <path d="M7 10 L11 10 L9 14" stroke="#ffd84d" strokeWidth="2.1" strokeLinecap="round" />
+          <path d="M6 10 L11 10 L8.5 15" stroke="#fde047" strokeWidth="2.3" strokeLinecap="round" />
         </svg>
       );
     case 'warrior_vigor':
       return (
         <svg viewBox="0 0 28 28" width={size} height={size} fill="none" aria-hidden="true">
           <path
-            d="M14 23 C14 23 4.5 17 4.5 10.5 C4.5 7.5 6.8 5.5 9.5 5.5 C11.4 5.5 13 6.6 14 8.2 C15 6.6 16.6 5.5 18.5 5.5 C21.2 5.5 23.5 7.5 23.5 10.5 C23.5 17 14 23 14 23 Z"
-            fill="rgba(255, 59, 107, 0.25)"
-            stroke="#ff5c8a"
-            strokeWidth="2.1"
+            d="M14 23.5 C14 23.5 4.2 17.2 4.2 10.4 C4.2 7.2 6.6 5.2 9.4 5.2 C11.4 5.2 13 6.4 14 8.1 C15 6.4 16.6 5.2 18.6 5.2 C21.4 5.2 23.8 7.2 23.8 10.4 C23.8 17.2 14 23.5 14 23.5 Z"
+            fill="rgba(255, 59, 107, 0.34)"
+            stroke="#ff6b96"
+            strokeWidth="2.2"
           />
-          <path d="M14 11 L14 17 M11 14 L17 14" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" />
+          <path d="M14 10.5 L14 17.5 M10.5 14 L17.5 14" stroke="#ffffff" strokeWidth="2.3" strokeLinecap="round" />
         </svg>
       );
     case 'warrior_stun':
@@ -109,17 +185,17 @@ export function AbilityIcon({
           <circle
             cx="14"
             cy="14"
-            r="9.5"
-            fill="rgba(253, 224, 71, 0.16)"
+            r="10"
+            fill="rgba(253, 224, 71, 0.18)"
             stroke="#fde047"
-            strokeWidth="1.8"
+            strokeWidth="2"
             strokeDasharray="5 3"
           />
           <polygon
-            points="14,5 16.5,11.5 23,11.5 17.8,15.5 19.8,22 14,18 8.2,22 10.2,15.5 5,11.5 11.5,11.5"
+            points="14,4.5 16.7,11.3 23.5,11.3 18,15.6 20,22.5 14,18.2 8,22.5 10,15.6 4.5,11.3 11.3,11.3"
             fill="#fde047"
             stroke="#ff4d79"
-            strokeWidth="1.4"
+            strokeWidth="1.5"
             strokeLinejoin="round"
           />
         </svg>
@@ -130,16 +206,16 @@ export function AbilityIcon({
           <circle
             cx="14"
             cy="14"
-            r="9"
-            fill="rgba(168, 85, 247, 0.2)"
+            r="9.8"
+            fill="rgba(168, 85, 247, 0.24)"
             stroke="#c084fc"
-            strokeWidth="2"
-            strokeDasharray="4 2"
+            strokeWidth="2.2"
+            strokeDasharray="4 2.5"
           />
           <path
-            d="M10 14 L13 17 L19 11"
+            d="M9.5 14.2 L12.8 17.6 L19.5 10.5"
             stroke="#2ceaa3"
-            strokeWidth="2.4"
+            strokeWidth="2.8"
             strokeLinecap="round"
             strokeLinejoin="round"
           />
@@ -149,10 +225,10 @@ export function AbilityIcon({
       return (
         <svg viewBox="0 0 28 28" width={size} height={size} fill="none" aria-hidden="true">
           <polygon
-            points="14,4 17,11 24,11 18.5,15.5 20.5,23 14,18.5 7.5,23 9.5,15.5 4,11 11,11"
-            fill="rgba(255, 216, 77, 0.24)"
+            points="14,3.5 17.2,10.8 24.5,11.2 18.8,15.8 20.8,23.5 14,19 7.2,23.5 9.2,15.8 3.5,11.2 10.8,10.8"
+            fill="rgba(255, 216, 77, 0.3)"
             stroke="#ffd84d"
-            strokeWidth="1.9"
+            strokeWidth="2.1"
             strokeLinejoin="round"
           />
         </svg>
@@ -160,56 +236,56 @@ export function AbilityIcon({
     case 'rogue_sweep':
       return (
         <svg viewBox="0 0 28 28" width={size} height={size} fill="none" aria-hidden="true">
-          <circle cx="14" cy="14" r="9.5" stroke="#38e4ff" strokeWidth="2" />
-          <circle cx="14" cy="14" r="5" stroke="#2ceaa3" strokeWidth="1.8" />
-          <path d="M14 14 L21 7" stroke="#ffffff" strokeWidth="2.2" strokeLinecap="round" />
+          <circle cx="14" cy="14" r="10" stroke="#38e4ff" strokeWidth="2.2" />
+          <circle cx="14" cy="14" r="5.2" stroke="#2ceaa3" strokeWidth="2" />
+          <path d="M14 14 L21.5 6.5" stroke="#ffffff" strokeWidth="2.4" strokeLinecap="round" />
         </svg>
       );
     case 'mage_clairvoyance':
       return (
         <svg viewBox="0 0 28 28" width={size} height={size} fill="none" aria-hidden="true">
           <path
-            d="M3 14 Q14 5 25 14 Q14 23 3 14 Z"
-            fill="rgba(56, 228, 255, 0.2)"
+            d="M2.5 14 Q14 4.5 25.5 14 Q14 23.5 2.5 14 Z"
+            fill="rgba(56, 228, 255, 0.24)"
             stroke="#67e8f9"
-            strokeWidth="2.1"
+            strokeWidth="2.3"
           />
-          <circle cx="14" cy="14" r="4" fill="#a855f7" stroke="#ffffff" strokeWidth="1.4" />
+          <circle cx="14" cy="14" r="4.3" fill="#a855f7" stroke="#ffffff" strokeWidth="1.6" />
         </svg>
       );
     case 'arcane_siphon':
       return (
         <svg viewBox="0 0 28 28" width={size} height={size} fill="none" aria-hidden="true">
           <polygon
-            points="14,3 22,14 14,25 6,14"
-            fill="rgba(139, 92, 246, 0.28)"
+            points="14,3 22.5,14 14,25 5.5,14"
+            fill="rgba(139, 92, 246, 0.34)"
             stroke="#c4b5fd"
-            strokeWidth="2"
+            strokeWidth="2.2"
           />
-          <circle cx="14" cy="14" r="3" fill="#38e4ff" />
+          <circle cx="14" cy="14" r="3.4" fill="#38e4ff" />
         </svg>
       );
     case 'mage_teleport':
       return (
         <svg viewBox="0 0 28 28" width={size} height={size} fill="none" aria-hidden="true">
-          <circle cx="14" cy="14" r="9" stroke="#c084fc" strokeWidth="2" strokeDasharray="5 3" />
-          <polygon points="14,7 20,14 14,21 8,14" fill="#38e4ff" opacity="0.88" />
+          <circle cx="14" cy="14" r="9.6" stroke="#c084fc" strokeWidth="2.2" strokeDasharray="5 3" />
+          <polygon points="14,6.5 20.5,14 14,21.5 7.5,14" fill="#38e4ff" />
         </svg>
       );
     case 'cleric_heal':
       return (
         <svg viewBox="0 0 28 28" width={size} height={size} fill="none" aria-hidden="true">
-          <circle cx="14" cy="14" r="10" fill="rgba(44, 234, 163, 0.2)" stroke="#2ceaa3" strokeWidth="2" />
-          <path d="M14 8 L14 20 M8 14 L20 14" stroke="#6effc8" strokeWidth="3" strokeLinecap="round" />
+          <circle cx="14" cy="14" r="10.2" fill="rgba(44, 234, 163, 0.24)" stroke="#2ceaa3" strokeWidth="2.2" />
+          <path d="M14 7.5 L14 20.5 M7.5 14 L20.5 14" stroke="#6effc8" strokeWidth="3.2" strokeLinecap="round" />
         </svg>
       );
     case 'blessing_of_luck':
       return (
         <svg viewBox="0 0 28 28" width={size} height={size} fill="none" aria-hidden="true">
-          <circle cx="10.5" cy="10.5" r="4.2" fill="rgba(253, 224, 71, 0.25)" stroke="#fde047" strokeWidth="1.8" />
-          <circle cx="17.5" cy="10.5" r="4.2" fill="rgba(253, 224, 71, 0.25)" stroke="#fde047" strokeWidth="1.8" />
-          <circle cx="10.5" cy="17.5" r="4.2" fill="rgba(253, 224, 71, 0.25)" stroke="#fde047" strokeWidth="1.8" />
-          <circle cx="17.5" cy="17.5" r="4.2" fill="rgba(253, 224, 71, 0.25)" stroke="#fde047" strokeWidth="1.8" />
+          <circle cx="10.2" cy="10.2" r="4.4" fill="rgba(253, 224, 71, 0.3)" stroke="#fde047" strokeWidth="1.9" />
+          <circle cx="17.8" cy="10.2" r="4.4" fill="rgba(253, 224, 71, 0.3)" stroke="#fde047" strokeWidth="1.9" />
+          <circle cx="10.2" cy="17.8" r="4.4" fill="rgba(253, 224, 71, 0.3)" stroke="#fde047" strokeWidth="1.9" />
+          <circle cx="17.8" cy="17.8" r="4.4" fill="rgba(253, 224, 71, 0.3)" stroke="#fde047" strokeWidth="1.9" />
         </svg>
       );
     case 'power_infusion':
@@ -217,10 +293,10 @@ export function AbilityIcon({
       return (
         <svg viewBox="0 0 28 28" width={size} height={size} fill="none" aria-hidden="true">
           <polygon
-            points="14,3 17,11 25,14 17,17 14,25 11,17 3,14 11,11"
-            fill="rgba(253, 224, 71, 0.3)"
+            points="14,2.8 17.2,10.8 25.2,14 17.2,17.2 14,25.2 10.8,17.2 2.8,14 10.8,10.8"
+            fill="rgba(253, 224, 71, 0.34)"
             stroke="#fde047"
-            strokeWidth="2"
+            strokeWidth="2.1"
             strokeLinejoin="round"
           />
         </svg>
@@ -228,16 +304,6 @@ export function AbilityIcon({
   }
 }
 
-/**
- * Hito 8B/8C Unified Radial "Patita de Gato" Action Cluster for BOTH PC and Mobile:
- * - Big Central Pad: Runa de Exploración (1 MP, [DER] in PC, default tap mode in Touch)
- * - Left Satellite: Disable Device / Ganzúas ([IZQ] in PC)
- * - Top-Left Satellite: Habilidad 1 / Nv 2 ([Q] in PC)
- * - Top-Right Satellite: Ultimate / Nv 7 ([E] in PC)
- * - Discrete Side Emblem: Pasiva / Nv 4 (with full GameTooltip / touch popover)
- * - Hito 8C: Celebratory "¡NUEVO!" glow on newly unlocked skills + Mobile Contextual Targeting
- *   Banner (with Cancelar) + 350ms Long-Press inspection without triggering skills.
- */
 export function ActionDock({
   hero,
   armedAction,
@@ -251,14 +317,20 @@ export function ActionDock({
   onTriggerAbility,
   onCancelArmedAction,
 }: ActionDockProps) {
+  const { t } = useI18n();
+  const dk = t.inGame.dock;
   const jobDef = getJobDefinition(hero.job);
+  const jobCopy = t.jobs[hero.job];
   const ability1 = jobDef.abilities[0];
   const passive = jobDef.abilities[1];
   const ultimate = jobDef.abilities[2];
 
+  const ab1Copy = jobCopy.abilities[ability1.id];
+  const passiveCopy = jobCopy.abilities[passive.id];
+  const ultCopy = jobCopy.abilities[ultimate.id];
+
   const showKeyHints = !isTouchMode;
 
-  // Track newly unlocked abilities (Levels 2, 4, 7 — read dynamically from JOB_BALANCE) for radiant "¡NUEVO!" HUD celebration
   const [newlyUnlockedIds, setNewlyUnlockedIds] = useState<Set<AbilityId>>(() => new Set());
   const prevHeroSnapRef = useRef<{ id: string; job: HeroState['job']; level: number }>({
     id: hero.id,
@@ -301,14 +373,12 @@ export function ActionDock({
     });
   }, []);
 
-  // Also dismiss "¡NUEVO!" if player triggered the skill via [Q] / [E] hotkey
   useEffect(() => {
     if (armedAction && armedAction !== 'rune_seal' && armedAction !== 'disable_device') {
       dismissNewBadge(armedAction);
     }
   }, [armedAction, dismissNewBadge]);
 
-  // Mobile Touch Mode: Popover for locked skills, Passive Nv 4, and 350ms Long-Press inspection
   const [touchInspectCard, setTouchInspectCard] = useState<TouchInspectCard | null>(null);
   const clusterRef = useRef<HTMLElement | null>(null);
   const inspectPopoverRef = useRef<HTMLDivElement | null>(null);
@@ -349,7 +419,6 @@ export function ActionDock({
     };
   }, [clearInspectTimer, clearLongPressTimer]);
 
-  // Close touch inspect popover on outside pointerdown, mode switch, or Bitácora open
   useEffect(() => {
     if (!isTouchMode || isLogOpen) {
       setTouchInspectCard(null);
@@ -372,9 +441,6 @@ export function ActionDock({
 
   const canCastRune = !disabled && hero.mana >= 1;
   const isRuneArmed = armedAction === 'rune_seal';
-  // Hito 8F: Neutral Touch Mode by default — Runa is ONLY active when explicitly armed!
-  const isRuneDefaultActive = isRuneArmed;
-
   const isDisarmArmed = armedAction === 'disable_device';
   const canDisarm = !disabled && hero.lockpicks > 0;
 
@@ -396,83 +462,74 @@ export function ActionDock({
   const ultIsNew = !isLevelUpModalOpen && newlyUnlockedIds.has(ultimate.id);
 
   const ab1Status = !ab1Unlocked
-    ? `Bloqueado · Se desbloquea en Nivel ${ability1.unlockLevel}`
+    ? dk.lockedAt(ability1.unlockLevel)
     : ab1Armed
-      ? 'Modo apuntado activo'
+      ? dk.targetingActive
       : ab1HasMana
-        ? 'Disponible para activar'
-        : `Maná insuficiente (necesitas ${ability1.manaCost} MP)`;
+        ? dk.available
+        : dk.noMana(ability1.manaCost);
 
   const ultStatus = !ultUnlocked
-    ? `Bloqueado · Se desbloquea en Nivel ${ultimate.unlockLevel}`
+    ? dk.lockedAt(ultimate.unlockLevel)
     : ultAlreadyInfused
-      ? 'Buff activo durante este piso'
+      ? dk.alreadyActiveFloor
       : ultArmed
-        ? 'Modo apuntado activo'
+        ? dk.targetingActive
         : ultHasMana
-          ? 'Disponible para activar'
-          : `Maná insuficiente (necesitas ${ultimate.manaCost} MP)`;
+          ? dk.available
+          : dk.noMana(ultimate.manaCost);
 
-  // Touch inspect payloads
   const runeInspectCard: TouchInspectCard = {
     id: 'rune_seal',
-    title: 'Runa de Exploración',
-    categoryLabel: 'ACCIÓN DETERMINISTA',
+    title: dk.runeTitle,
+    categoryLabel: t.inGame.tooltipCategories.action,
     badge: '1 MP',
-    description:
-      'En 3×3: revela casillas seguras (vacía, ítem o EXIT), revela y sella trampas, revela monstruos ocultos como Sombrío (?) y una 2ª Runa revela sus stats reales.',
-    status: hero.mana >= 1 ? 'Pulsa para activar apuntado (3×3)' : 'Sin Maná suficiente (1 MP)',
+    description: dk.runeDesc,
+    status: hero.mana >= 1 ? dk.available : dk.noMana(1),
     tone: hero.mana >= 1 ? 'cyan' : 'danger',
   };
 
   const disarmInspectCard: TouchInspectCard = {
     id: 'disable_device',
-    title: 'Disable Device (Ganzúas)',
-    categoryLabel: 'ACCIÓN',
-    badge: `${hero.lockpicks} Ganzúa${hero.lockpicks === 1 ? '' : 's'}`,
-    description:
-      'Desarma trampas en cualquier casilla oculta del 3×3 (+XP y despeja el paso). Si había monstruo, lo revela sin herirte.',
-    status: hero.lockpicks > 0 ? 'Costo: 1 Ganzúa por uso' : 'Sin ganzúas disponibles',
+    title: dk.disarmTitle,
+    categoryLabel: t.inGame.tooltipCategories.action,
+    badge: dk.lockpicksCount(hero.lockpicks),
+    description: dk.disarmDesc,
+    status: hero.lockpicks > 0 ? dk.available : dk.lockpicksCount(0),
     tone: hero.lockpicks > 0 ? 'gold' : 'danger',
   };
 
   const ab1InspectCard: TouchInspectCard = {
     id: ability1.id,
-    title: ability1.name,
-    categoryLabel: 'HABILIDAD 1',
-    badge: !ab1Unlocked ? `Nv ${ability1.unlockLevel}` : `${ability1.manaCost} MP`,
-    description: ability1.description,
+    title: ab1Copy.name,
+    categoryLabel: t.inGame.tooltipCategories.active,
+    badge: !ab1Unlocked ? `${t.levelPrefix} ${ability1.unlockLevel}` : `${ability1.manaCost} MP`,
+    description: ab1Copy.tooltipDesc,
     status: ab1Status,
     tone: !ab1Unlocked || !ab1HasMana ? 'danger' : 'cyan',
   };
 
   const ultInspectCard: TouchInspectCard = {
     id: ultimate.id,
-    title: ultimate.name,
-    categoryLabel: 'ULTIMATE',
-    badge: !ultUnlocked ? `Nv ${ultimate.unlockLevel}` : `${ultimate.manaCost} MP`,
-    description: ultimate.description,
+    title: ultCopy.name,
+    categoryLabel: t.inGame.tooltipCategories.ultimate,
+    badge: !ultUnlocked ? `${t.levelPrefix} ${ultimate.unlockLevel}` : `${ultimate.manaCost} MP`,
+    description: ultCopy.tooltipDesc,
     status: ultStatus,
     tone: !ultUnlocked || !ultHasMana ? 'danger' : 'gold',
   };
 
   const passiveInspectCard: TouchInspectCard = {
     id: passive.id,
-    title: passive.name,
-    categoryLabel: `PASIVA NV ${passive.unlockLevel}`,
-    badge: passiveUnlocked ? 'Activa' : `Nv ${passive.unlockLevel}`,
-    description: passive.description,
-    status: passiveUnlocked
-      ? 'Pasiva activa permanentemente'
-      : `Bloqueado · Se desbloquea en Nivel ${passive.unlockLevel}`,
+    title: passiveCopy.name,
+    categoryLabel: t.inGame.tooltipCategories.passive,
+    badge: passiveUnlocked ? dk.passiveActive : `${t.levelPrefix} ${passive.unlockLevel}`,
+    description: passiveCopy.tooltipDesc,
+    status: passiveUnlocked ? dk.passiveActive : dk.lockedAt(passive.unlockLevel),
     tone: passiveUnlocked ? 'gold' : 'violet',
   };
 
-  // Long-press (~350ms) + Short-tap binder for Touch Mode buttons
-  const makeTouchPointerProps = (
-    card: TouchInspectCard,
-    abilityToDismiss?: AbilityId,
-  ) => ({
+  const makeTouchPointerProps = (card: TouchInspectCard, abilityToDismiss?: AbilityId) => ({
     onPointerDown: (e: ReactPointerEvent<HTMLButtonElement>) => {
       if (!isTouchMode) return;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
@@ -485,49 +542,40 @@ export function ActionDock({
         openTouchInspect(card);
       }, LONG_PRESS_MS);
     },
-    onPointerUp: () => {
-      clearLongPressTimer();
-    },
-    onPointerCancel: () => {
-      clearLongPressTimer();
-    },
-    onPointerLeave: () => {
-      clearLongPressTimer();
-    },
+    onPointerUp: () => clearLongPressTimer(),
+    onPointerCancel: () => clearLongPressTimer(),
+    onPointerLeave: () => clearLongPressTimer(),
   });
 
-  // Contextual Touch Targeting Banner Metadata
   const getTouchContextualBanner = () => {
     if (!isTouchMode) return null;
-
     if (armedAction === 'disable_device') {
       return {
-        title: 'Disable Device',
-        costBadge: `${hero.lockpicks} Ganzúa${hero.lockpicks === 1 ? '' : 's'}`,
-        effect: 'Desarma trampas ocultas (+XP) o revela monstruos sin daño.',
-        instruction: 'Toca una casilla resaltada en 3×3',
+        title: dk.disarmTitle,
+        costBadge: dk.lockpicksCount(hero.lockpicks),
+        effect: dk.disarmDesc.split('\n')[0],
+        instruction: dk.tapHighlighted,
         tone: 'gold' as const,
       };
     }
-
     if (armedAction === 'rune_seal') {
       return {
-        title: 'Runa de Exploración',
+        title: dk.runeTitle,
         costBadge: '1 MP',
-        effect: 'Revela casilla segura, sella trampa, o revela monstruo por capas (? → completo).',
-        instruction: 'Toca una casilla resaltada en 3×3',
+        effect: dk.runeDesc.split('\n')[0],
+        instruction: dk.tapHighlighted,
         tone: 'violet' as const,
       };
     }
-
     if (armedAction) {
       const ab = getJobAbility(hero.job, armedAction);
       if (ab) {
+        const copy = jobCopy.abilities[ab.id];
         return {
-          title: ab.name,
+          title: copy.name,
           costBadge: `${ab.manaCost} MP`,
-          effect: ab.description,
-          instruction: 'Toca una casilla resaltada',
+          effect: copy.shortDesc,
+          instruction: dk.tapHighlighted,
           tone:
             ab.unlockLevel >= JOB_BALANCE.abilityUnlockLevels.tier3
               ? ('gold' as const)
@@ -535,7 +583,6 @@ export function ActionDock({
         };
       }
     }
-
     return null;
   };
 
@@ -553,7 +600,6 @@ export function ActionDock({
 
   return (
     <>
-      {/* Hito 8C Touch Mode Contextual Targeting Banner (floating above InventoryBar) */}
       <AnimatePresence>
         {touchBanner && (
           <motion.div
@@ -561,10 +607,10 @@ export function ActionDock({
             className={`touch-targeting-banner is-tone-${touchBanner.tone}`}
             role="status"
             aria-live="polite"
-            initial={{ opacity: 0, y: 12, scale: 0.96 }}
+            initial={{ opacity: 0, y: 10, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 10, scale: 0.96 }}
-            transition={{ duration: 0.16 }}
+            exit={{ opacity: 0, y: 8, scale: 0.97 }}
+            transition={{ duration: 0.14 }}
           >
             <div className="ttb-main">
               <div className="ttb-head">
@@ -574,18 +620,13 @@ export function ActionDock({
               </div>
               <p className="ttb-desc">{touchBanner.effect}</p>
             </div>
-            <button
-              type="button"
-              className="ttb-cancel-btn"
-              onClick={handleCancelBanner}
-            >
-              Cancelar
+            <button type="button" className="ttb-cancel-btn" onClick={handleCancelBanner}>
+              {dk.cancel}
             </button>
           </motion.div>
         )}
       </AnimatePresence>
 
-      {/* Hito 8C Mobile Long-Press / Locked / Passive Inspection Popover (unscaled 1:1 readability) */}
       <AnimatePresence>
         {isTouchMode && touchInspectCard && (
           <motion.div
@@ -593,11 +634,11 @@ export function ActionDock({
             key={`inspect-${touchInspectCard.id}`}
             className={`touch-paw-inspect-popover is-tone-${touchInspectCard.tone}`}
             role="dialog"
-            aria-label={`Información de ${touchInspectCard.title}`}
-            initial={{ opacity: 0, y: 8, scale: 0.94 }}
+            aria-label={touchInspectCard.title}
+            initial={{ opacity: 0, y: 6, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 6, scale: 0.95 }}
-            transition={{ duration: 0.14 }}
+            exit={{ opacity: 0, y: 4, scale: 0.96 }}
+            transition={{ duration: 0.13 }}
           >
             <div className="tpi-top">
               <span className="tpi-cat">{touchInspectCard.categoryLabel}</span>
@@ -609,13 +650,13 @@ export function ActionDock({
                   clearInspectTimer();
                   setTouchInspectCard(null);
                 }}
-                aria-label="Cerrar información"
+                aria-label={t.mp.closeNoticeAria}
               >
                 ✕
               </button>
             </div>
             <strong className="tpi-title">{touchInspectCard.title}</strong>
-            <p className="tpi-desc">{touchInspectCard.description}</p>
+            <p className="tpi-desc">{touchInspectCard.description.replace('\n', ' ')}</p>
             <div className="tpi-status">{touchInspectCard.status}</div>
           </motion.div>
         )}
@@ -626,37 +667,26 @@ export function ActionDock({
         className={`unified-paw-cluster ${isTouchMode ? 'is-touch-mode' : 'is-pc-mode'} ${
           isLogOpen ? 'is-hidden-for-log' : ''
         }`}
-        aria-label="Panel radial de acciones y habilidades"
+        aria-label="Actions"
         onContextMenu={(e) => e.preventDefault()}
       >
-
-        {/* 1. BIG CENTRAL PAD: Runa de Exploración (1 MP · [DER] in PC / default mode in Touch) */}
+        {/* 1. CENTRAL PAD: Exploration Rune (Right-Mouse Icon in PC) */}
         <div className="paw-slot is-central-rune">
           <GameTooltip
-            title="Runa de Exploración [DER]"
+            title={dk.runeTitle}
             category="action"
-            badge="1 MP · Clic Der"
-            description="Determinista por capas en 3×3: casilla segura (vacía, ítem o EXIT) se revela al instante; trampa se revela y sella; monstruo oculto pasa a Sombrío (?); y una 2ª Runa sobre Sombrío (?) lo revela completo."
-            metaRows={[
-              { label: 'Atajo directo PC', value: 'Clic Derecho (3×3)', tone: 'cyan' },
-              {
-                label: 'Estado',
-                value: hero.mana >= 1 ? 'Disponible' : 'Sin Maná',
-                tone: hero.mana >= 1 ? 'success' : 'danger',
-              },
-            ]}
-            footer="Nunca desperdicia Maná: siempre garantiza avance de información permanente."
+            badge="1 MP"
+            description={dk.runeDesc}
             placement="left"
             disabled={isTouchMode}
           >
-            <motion.button
+            <button
               type="button"
-              className={`paw-btn is-central-rune ${isRuneDefaultActive ? 'is-active-mode' : ''} ${
+              className={`paw-btn is-central-rune ${isRuneArmed ? 'is-active-mode' : ''} ${
                 !canCastRune ? 'is-no-mana' : ''
               }`}
               disabled={!isTouchMode && !canCastRune && !isRuneArmed}
               aria-disabled={isTouchMode ? !canCastRune && !isRuneArmed : undefined}
-              whileTap={{ scale: 0.92 }}
               {...makeTouchPointerProps(runeInspectCard)}
               onClick={() => {
                 if (isTouchMode && longPressTriggeredRef.current) {
@@ -670,33 +700,30 @@ export function ActionDock({
                 setTouchInspectCard(null);
                 onToggleRuneSeal();
               }}
-              aria-pressed={isRuneDefaultActive}
-              aria-label="Runa de Exploración (1 MP)"
+              aria-pressed={isRuneArmed}
+              aria-label={dk.runeTitle}
             >
-              {showKeyHints && <span className="paw-hotkey-badge is-mouse">[DER]</span>}
-              <RuneIcon size={36} />
-              <span className="paw-label">RUNA</span>
-              <span className={`paw-cost-pill is-mp ${hero.mana < 1 ? 'is-depleted' : ''}`}>1 MP</span>
-            </motion.button>
+              {showKeyHints && (
+                <span className="paw-mouse-hint is-right" aria-hidden="true">
+                  <MouseHintIcon side="right" />
+                </span>
+              )}
+              <RuneIcon size={isTouchMode ? 34 : 40} />
+              <span className="paw-label">{dk.runeLabel}</span>
+              <span className={`paw-cost-pill is-mp ${hero.mana < 1 ? 'is-depleted' : ''}`}>
+                1 MP
+              </span>
+            </button>
           </GameTooltip>
         </div>
 
-        {/* 2. LEFT SATELLITE: Disable Device / Ganzúas ([IZQ] in PC) */}
+        {/* 2. LEFT SATELLITE: Lockpicks / Disable Device (Left-Mouse Icon in PC) */}
         <div className="paw-slot is-sat-disarm">
           <GameTooltip
-            title="Disable Device (Ganzúas) [IZQ]"
+            title={dk.disarmTitle}
             category="action"
-            badge={`${hero.lockpicks} Ganzúa${hero.lockpicks === 1 ? '' : 's'} · Clic Izq`}
-            description="Haz Clic Izquierdo sobre cualquier casilla oculta en tu área 3×3 para desarmar trampas (+XP y despeja el paso). Si había un monstruo, lo revela sin herirte."
-            metaRows={[
-              { label: 'Atajo directo PC', value: 'Clic Izquierdo (3×3)', tone: 'gold' },
-              {
-                label: 'Costo por uso',
-                value: '1 Ganzúa',
-                tone: hero.lockpicks > 0 ? 'gold' : 'danger',
-              },
-            ]}
-            footer="Pulsa aquí para resaltar las casillas desarmables adyacentes."
+            badge={dk.lockpicksCount(hero.lockpicks)}
+            description={dk.disarmDesc}
             placement="left"
             disabled={isTouchMode}
           >
@@ -708,8 +735,7 @@ export function ActionDock({
               }`}
               disabled={!isTouchMode && (disabled || (!canDisarm && !isDisarmArmed))}
               aria-disabled={isTouchMode ? disabled || (!canDisarm && !isDisarmArmed) : undefined}
-              animate={lockpickPulse > 0 ? { scale: [1, 1.12, 1] } : undefined}
-              whileTap={{ scale: 0.92 }}
+              animate={lockpickPulse > 0 ? { scale: [1, 1.1, 1] } : undefined}
               {...makeTouchPointerProps(disarmInspectCard)}
               onClick={() => {
                 if (isTouchMode && longPressTriggeredRef.current) {
@@ -724,10 +750,14 @@ export function ActionDock({
                 onToggleDisarmMode();
               }}
               aria-pressed={isDisarmArmed}
-              aria-label={`Disable Device (${hero.lockpicks} ganzúas)`}
+              aria-label={dk.disarmTitle}
             >
-              {showKeyHints && <span className="paw-hotkey-badge is-mouse is-gold">[IZQ]</span>}
-              <LockpickDockIcon size={28} />
+              {showKeyHints && (
+                <span className="paw-mouse-hint is-left" aria-hidden="true">
+                  <MouseHintIcon side="left" />
+                </span>
+              )}
+              <LockpickDockIcon size={isTouchMode ? 28 : 32} />
               <span className={`paw-count-badge ${hero.lockpicks <= 0 ? 'is-zero' : ''}`}>
                 {hero.lockpicks}
               </span>
@@ -735,25 +765,20 @@ export function ActionDock({
           </GameTooltip>
         </div>
 
-        {/* 3. TOP-LEFT ARC SATELLITE: Habilidad 1 (Nv 2 · [Q] in PC) */}
+        {/* 3. TOP-LEFT ARC SATELLITE: Skill 1 (Lv 2 · Keycap Q in PC) */}
         <div className="paw-slot is-sat-ab1">
           <GameTooltip
-            title={`${ability1.name} [Q]`}
+            title={ab1Copy.name}
             category="active"
-            badge={!ab1Unlocked ? `Nv ${ability1.unlockLevel}` : `${ability1.manaCost} MP`}
-            description={ability1.description}
-            metaRows={[
-              { label: 'Atajo PC', value: 'Tecla [Q]', tone: 'cyan' },
-              {
-                label: 'Estado',
-                value: ab1Status,
-                tone: !ab1Unlocked ? 'default' : ab1HasMana ? 'cyan' : 'danger',
-              },
-            ]}
+            badge={
+              !ab1Unlocked ? `${t.levelPrefix} ${ability1.unlockLevel}` : `${ability1.manaCost} MP`
+            }
+            description={ab1Copy.tooltipDesc}
+            footer={!ab1Unlocked || !ab1HasMana ? ab1Status : undefined}
             placement="left"
             disabled={isTouchMode}
           >
-            <motion.button
+            <button
               type="button"
               className={`paw-btn is-sat-ab1 ${!ab1Unlocked ? 'is-locked' : ''} ${
                 ab1Armed ? 'is-armed' : ''
@@ -762,7 +787,6 @@ export function ActionDock({
               } ${ab1IsNew ? 'is-newly-unlocked' : ''}`}
               disabled={!isTouchMode && (!ab1Unlocked || (!ab1Ready && !ab1Armed))}
               aria-disabled={isTouchMode ? !ab1Unlocked || (!ab1Ready && !ab1Armed) : undefined}
-              whileTap={ab1Ready || ab1Armed || isTouchMode ? { scale: 0.92 } : undefined}
               onMouseEnter={() => {
                 if (!isTouchMode && ab1IsNew) dismissNewBadge(ability1.id);
               }}
@@ -781,47 +805,41 @@ export function ActionDock({
                 onTriggerAbility(ability1.id);
               }}
               aria-pressed={ab1Armed}
-              aria-label={`${ability1.name} [Q]`}
+              aria-label={ab1Copy.name}
             >
-              {ab1IsNew && <span className="paw-new-badge">¡NUEVO!</span>}
-              {showKeyHints && <span className="paw-hotkey-badge is-ab1">[Q]</span>}
-              <AbilityIcon abilityId={ability1.id} size={31} />
+              {ab1IsNew && <span className="paw-new-badge">{dk.newBadge}</span>}
+              {showKeyHints && <kbd className="paw-keycap is-ab1">Q</kbd>}
+              <AbilityIcon abilityId={ability1.id} size={isTouchMode ? 30 : 35} />
               {!ab1Unlocked ? (
-                <span className="paw-lock-badge">🔒{ability1.unlockLevel}</span>
+                <span className="paw-lock-badge">
+                  <MiniPadlockIcon />
+                  <span>
+                    {t.levelPrefix} {ability1.unlockLevel}
+                  </span>
+                </span>
               ) : (
                 <span className={`paw-cost-pill is-mp ${!ab1HasMana ? 'is-depleted' : ''}`}>
                   {ability1.manaCost} MP
                 </span>
               )}
-            </motion.button>
+            </button>
           </GameTooltip>
         </div>
 
-        {/* 4. TOP-RIGHT ARC SATELLITE: Ultimate (Nv 7 · [E] in PC, highest to avoid accidental taps) */}
+        {/* 4. TOP-RIGHT ARC SATELLITE: Ultimate (Lv 7 · Keycap E in PC) */}
         <div className="paw-slot is-sat-ult">
           <GameTooltip
-            title={`${ultimate.name} [E]`}
-            category="active"
-            badge={!ultUnlocked ? `Nv ${ultimate.unlockLevel}` : `${ultimate.manaCost} MP`}
-            description={ultimate.description}
-            metaRows={[
-              { label: 'Atajo PC', value: 'Tecla [E]', tone: 'gold' },
-              {
-                label: 'Estado',
-                value: ultStatus,
-                tone: !ultUnlocked
-                  ? 'default'
-                  : ultAlreadyInfused
-                    ? 'gold'
-                    : ultHasMana
-                      ? 'cyan'
-                      : 'danger',
-              },
-            ]}
+            title={ultCopy.name}
+            category="ultimate"
+            badge={
+              !ultUnlocked ? `${t.levelPrefix} ${ultimate.unlockLevel}` : `${ultimate.manaCost} MP`
+            }
+            description={ultCopy.tooltipDesc}
+            footer={!ultUnlocked || !ultHasMana || ultAlreadyInfused ? ultStatus : undefined}
             placement="left"
             disabled={isTouchMode}
           >
-            <motion.button
+            <button
               type="button"
               className={`paw-btn is-sat-ult ${!ultUnlocked ? 'is-locked' : ''} ${
                 ultArmed ? 'is-armed' : ''
@@ -830,7 +848,6 @@ export function ActionDock({
               } ${ultAlreadyInfused ? 'is-infused' : ''} ${ultIsNew ? 'is-newly-unlocked' : ''}`}
               disabled={!isTouchMode && (!ultUnlocked || (!ultReady && !ultArmed))}
               aria-disabled={isTouchMode ? !ultUnlocked || (!ultReady && !ultArmed) : undefined}
-              whileTap={ultReady || ultArmed || isTouchMode ? { scale: 0.92 } : undefined}
               onMouseEnter={() => {
                 if (!isTouchMode && ultIsNew) dismissNewBadge(ultimate.id);
               }}
@@ -849,13 +866,18 @@ export function ActionDock({
                 onTriggerAbility(ultimate.id);
               }}
               aria-pressed={ultArmed}
-              aria-label={`${ultimate.name} [E]`}
+              aria-label={ultCopy.name}
             >
-              {ultIsNew && <span className="paw-new-badge">¡NUEVO!</span>}
-              {showKeyHints && <span className="paw-hotkey-badge is-ult">[E]</span>}
-              <AbilityIcon abilityId={ultimate.id} size={31} />
+              {ultIsNew && <span className="paw-new-badge">{dk.newBadge}</span>}
+              {showKeyHints && <kbd className="paw-keycap is-ult">E</kbd>}
+              <AbilityIcon abilityId={ultimate.id} size={isTouchMode ? 30 : 35} />
               {!ultUnlocked ? (
-                <span className="paw-lock-badge">🔒{ultimate.unlockLevel}</span>
+                <span className="paw-lock-badge">
+                  <MiniPadlockIcon />
+                  <span>
+                    {t.levelPrefix} {ultimate.unlockLevel}
+                  </span>
+                </span>
               ) : ultAlreadyInfused ? (
                 <span className="paw-cost-pill is-gold">ON</span>
               ) : (
@@ -863,26 +885,18 @@ export function ActionDock({
                   {ultimate.manaCost} MP
                 </span>
               )}
-            </motion.button>
+            </button>
           </GameTooltip>
         </div>
 
-        {/* 5. DISCRETE PASSIVE EMBLEM (NV 4): Always visible next to the arc with tooltip & touch popover */}
+        {/* 5. DISCRETE PASSIVE EMBLEM (Lv 4) */}
         <div className="paw-slot is-passive-emblem">
           <GameTooltip
-            title={passive.name}
+            title={passiveCopy.name}
             category="passive"
-            badge={passiveUnlocked ? 'Pasivo Activo' : `Nv ${passive.unlockLevel}`}
-            description={passive.description}
-            metaRows={[
-              {
-                label: 'Estado',
-                value: passiveUnlocked
-                  ? 'Pasiva activa permanentemente'
-                  : `Bloqueado · Se desbloquea en Nivel ${passive.unlockLevel}`,
-                tone: passiveUnlocked ? 'gold' : 'default',
-              },
-            ]}
+            badge={passiveUnlocked ? dk.passiveActive : `${t.levelPrefix} ${passive.unlockLevel}`}
+            description={passiveCopy.tooltipDesc}
+            footer={!passiveUnlocked ? dk.lockedAt(passive.unlockLevel) : undefined}
             placement="left"
             disabled={isTouchMode}
           >
@@ -905,12 +919,21 @@ export function ActionDock({
                   openTouchInspect(passiveInspectCard);
                 }
               }}
-              aria-label={`Pasiva Nivel ${passive.unlockLevel}: ${passive.name}`}
+              aria-label={passiveCopy.name}
             >
-              {passiveIsNew && <span className="paw-new-badge is-mini">¡NUEVO!</span>}
-              <AbilityIcon abilityId={passive.id} size={22} />
+              {passiveIsNew && <span className="paw-new-badge is-mini">{dk.newBadge}</span>}
+              <AbilityIcon abilityId={passive.id} size={24} />
               <span className="paw-passive-tag">
-                {passiveUnlocked ? 'PAS' : `🔒${passive.unlockLevel}`}
+                {passiveUnlocked ? (
+                  dk.passiveTag
+                ) : (
+                  <span className="paw-lock-inline">
+                    <MiniPadlockIcon />
+                    <span>
+                      {t.levelPrefix} {passive.unlockLevel}
+                    </span>
+                  </span>
+                )}
               </span>
             </button>
           </GameTooltip>

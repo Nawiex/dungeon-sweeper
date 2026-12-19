@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useRef, useState } from 'react';
 import { audioSystem } from '../engine';
 import type { AudioSettings, LogCategory, RunLogEntry } from '../engine';
+import { useI18n } from '../i18n/I18nProvider';
 import { GameTooltip } from './GameTooltip';
 
 interface TopRightControlsProps {
@@ -24,27 +25,94 @@ interface RunLogDrawerProps {
   onClose: () => void;
 }
 
-const CATEGORY_META: Record<LogCategory, { label: string; className: string }> = {
-  combat: { label: 'Combate', className: 'is-combat' },
-  perception: { label: 'Percepción', className: 'is-perception' },
-  trap: { label: 'Trampa', className: 'is-trap' },
-  loot: { label: 'Botín', className: 'is-loot' },
-};
-
 function LogBookIcon() {
   return (
-    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.1"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
       <path d="M4 5.5 A2.5 2.5 0 0 1 6.5 3 H19 V21 H6.5 A2.5 2.5 0 0 1 4 18.5 Z" />
       <path d="M8 8 H15 M8 12 H15 M8 16 H12" />
     </svg>
   );
 }
 
-function ResetIcon() {
+/** Monochrome linear SVG smartphone icon matching the toolbar stroke weight (replaces raw emoji 📱). */
+function TouchDeviceIcon() {
   return (
-    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
-      <path d="M3 3v5h5" />
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.1"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="6.5" y="2.5" width="11" height="19" rx="2.5" />
+      <line x1="10.5" y1="18" x2="13.5" y2="18" />
+    </svg>
+  );
+}
+
+function FullscreenLinearIcon({ active }: { active: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.1"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {active ? (
+        <>
+          <path d="M8 3v3a2 2 0 0 1-2 2H3" />
+          <path d="M21 8h-3a2 2 0 0 1-2-2V3" />
+          <path d="M3 16h3a2 2 0 0 1 2 2v3" />
+          <path d="M16 21v-3a2 2 0 0 1 2-2h3" />
+        </>
+      ) : (
+        <>
+          <path d="M3 8V5a2 2 0 0 1 2-2h3" />
+          <path d="M16 3h3a2 2 0 0 1 2 2v3" />
+          <path d="M21 16v3a2 2 0 0 1-2 2h-3" />
+          <path d="M8 21H5a2 2 0 0 1-2-2v-3" />
+        </>
+      )}
+    </svg>
+  );
+}
+
+/** Linear SVG Door-with-Arrow LogOut icon replacing ambiguous ↻ reset symbol. */
+function LogOutDoorIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.1"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+      <polyline points="16 17 21 12 16 7" />
+      <line x1="21" y1="12" x2="9" y2="12" />
     </svg>
   );
 }
@@ -52,7 +120,17 @@ function ResetIcon() {
 function AudioSpeakerIcon({ muted }: { muted: boolean }) {
   if (muted) {
     return (
-      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <svg
+        viewBox="0 0 24 24"
+        width="16"
+        height="16"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.1"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
         <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
         <line x1="22" y1="9" x2="16" y2="15" />
         <line x1="16" y1="9" x2="22" y2="15" />
@@ -60,7 +138,17 @@ function AudioSpeakerIcon({ muted }: { muted: boolean }) {
     );
   }
   return (
-    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.1"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
       <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
       <path d="M15.5 8.5a5 5 0 0 1 0 7" />
       <path d="M19 5a10 10 0 0 1 0 14" />
@@ -68,7 +156,10 @@ function AudioSpeakerIcon({ muted }: { muted: boolean }) {
   );
 }
 
-/** Top-right floating toolbar: Logs drawer toggle, Tutorial (?), Audio Mixer/Mute, and Restart. */
+/**
+ * Top-right floating toolbar with unified monochrome linear SVG icons,
+ * right-aligned tooltips (never clipped), subtle divider, and LogOut door button with confirmation.
+ */
 export function TopRightControls({
   logCount,
   isLogOpen,
@@ -82,52 +173,56 @@ export function TopRightControls({
   onOpenTutorial,
   onRestart,
 }: TopRightControlsProps) {
+  const { t } = useI18n();
+  const tb = t.inGame.toolbar;
   const [audio, setAudio] = useState<AudioSettings>(() => audioSystem.getSettings());
   const [isAudioOpen, setIsAudioOpen] = useState(false);
-  const [isAbandonConfirmOpen, setIsAbandonConfirmOpen] = useState(false);
+  const [isExitConfirmOpen, setIsExitConfirmOpen] = useState(false);
   const popoverRef = useRef<HTMLDivElement | null>(null);
-  const abandonRef = useRef<HTMLDivElement | null>(null);
+  const exitRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     return audioSystem.subscribe(setAudio);
   }, []);
 
   useEffect(() => {
-    if (!isAudioOpen && !isAbandonConfirmOpen) return undefined;
-    const handleOutside = (event: MouseEvent) => {
+    if (!isAudioOpen && !isExitConfirmOpen) return undefined;
+    const handleOutside = (event: PointerEvent) => {
       if (popoverRef.current && !popoverRef.current.contains(event.target as Node)) {
         setIsAudioOpen(false);
       }
-      if (abandonRef.current && !abandonRef.current.contains(event.target as Node)) {
-        setIsAbandonConfirmOpen(false);
+      if (exitRef.current && !exitRef.current.contains(event.target as Node)) {
+        setIsExitConfirmOpen(false);
       }
     };
-    window.addEventListener('mousedown', handleOutside);
-    return () => window.removeEventListener('mousedown', handleOutside);
-  }, [isAudioOpen, isAbandonConfirmOpen]);
+    window.addEventListener('pointerdown', handleOutside);
+    return () => window.removeEventListener('pointerdown', handleOutside);
+  }, [isAudioOpen, isExitConfirmOpen]);
 
   const isAllMuted =
     (audio.musicMuted || audio.musicVolume <= 0) &&
     (audio.sfxMuted || audio.sfxVolume <= 0);
 
   return (
-    <div className="top-right-toolbar" aria-label="Controles rápidos">
+    <div className="top-right-toolbar" aria-label={tb.logTitle}>
       <GameTooltip
-        title="Bitácora de Expedición"
+        title={tb.logTitle}
         category="action"
-        badge={`${logCount} eventos`}
-        description="Despliega u oculta el historial completo de combate, percepción, trampas y botín de esta run."
+        badge={tb.eventsCount(logCount)}
+        description={tb.logTooltipDesc}
         placement="bottom"
+        alignRight
+        disabled={isTouchMode}
       >
         <button
           type="button"
           className={`tr-btn is-log-toggle ${isLogOpen ? 'is-active' : ''}`}
           onClick={onToggleLog}
           aria-expanded={isLogOpen}
-          aria-label="Desplegar u ocultar bitácora"
+          aria-label={tb.logTitle}
         >
           <LogBookIcon />
-          <span className="tr-btn-label">Bitácora</span>
+          <span className="tr-btn-label">{tb.logBtn}</span>
           <span className="tr-log-count">{logCount}</span>
         </button>
       </GameTooltip>
@@ -138,49 +233,48 @@ export function TopRightControls({
           className={`tr-btn is-icon-only is-fullscreen-toggle ${isFullscreen ? 'is-active' : ''}`}
           onClick={onToggleFullscreen}
           aria-pressed={isFullscreen}
-          aria-label={isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa horizontal'}
-          title={isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
+          aria-label="Fullscreen"
         >
-          <span aria-hidden="true" style={{ fontSize: '0.96rem', lineHeight: 1 }}>
-            ⛶
-          </span>
+          <FullscreenLinearIcon active={isFullscreen} />
         </button>
       )}
 
       {onToggleTouchMode && (
         <GameTooltip
-          title="Modo Táctil (Móvil / Tablet)"
+          title={tb.touchTitle}
           category="action"
-          badge={isTouchMode ? 'Activo' : 'PC'}
-          description="Activa o desactiva la cruceta virtual (D-Pad), el clúster radial de habilidades y el inventario táctil."
+          badge={isTouchMode ? tb.touchActive : tb.touchPc}
+          description={tb.touchDesc}
           placement="bottom"
+          alignRight
+          disabled={isTouchMode}
         >
           <button
             type="button"
             className={`tr-btn is-icon-only is-touch-toggle ${isTouchMode ? 'is-active' : ''}`}
             onClick={onToggleTouchMode}
             aria-pressed={isTouchMode}
-            aria-label="Activar o desactivar modo táctil"
+            aria-label={tb.touchTitle}
           >
-            <span aria-hidden="true" style={{ fontSize: '0.96rem', lineHeight: 1 }}>
-              📱
-            </span>
+            <TouchDeviceIcon />
           </button>
         </GameTooltip>
       )}
 
       <GameTooltip
-        title="Cómo Jugar"
+        title={tb.tutorialTitle}
         category="action"
-        badge="Tutorial"
-        description="Abre la guía ilustrada de colores 3×3, controles, percepción y clases."
+        badge={t.menu.tutorial}
+        description={tb.tutorialDesc}
         placement="bottom"
+        alignRight
+        disabled={isTouchMode}
       >
         <button
           type="button"
           className="tr-btn is-icon-only"
           onClick={onOpenTutorial}
-          aria-label="Abrir tutorial"
+          aria-label={tb.tutorialTitle}
         >
           <span className="tr-q-glyph">?</span>
         </button>
@@ -189,12 +283,13 @@ export function TopRightControls({
       {/* Audio Volume & Mute Control Popover */}
       <div className="audio-control-anchor" ref={popoverRef}>
         <GameTooltip
-          title="Audio (Música y SFX)"
+          title={tb.audioTitle}
           category="action"
-          badge={isAllMuted ? 'Silenciado' : `BGM ${Math.round(audio.musicVolume * 100)}%`}
-          description="Ajusta el volumen o silencia por separado la música de exploración y los efectos de sonido."
+          badge={isAllMuted ? tb.audioMuted : `${Math.round(audio.musicVolume * 100)}%`}
+          description={tb.audioDesc}
           placement="bottom"
-          disabled={isAudioOpen}
+          alignRight
+          disabled={isAudioOpen || isTouchMode}
         >
           <button
             type="button"
@@ -203,10 +298,11 @@ export function TopRightControls({
             }`}
             onClick={() => {
               audioSystem.unlockFromUserGesture();
+              setIsExitConfirmOpen(false);
               setIsAudioOpen((prev) => !prev);
             }}
             aria-expanded={isAudioOpen}
-            aria-label="Controles de volumen y silencio"
+            aria-label={tb.audioTitle}
           >
             <AudioSpeakerIcon muted={isAllMuted} />
           </button>
@@ -217,24 +313,23 @@ export function TopRightControls({
             <motion.div
               className="audio-popover-card"
               role="dialog"
-              aria-label="Mezclador de audio"
-              initial={{ opacity: 0, y: -8, scale: 0.95 }}
+              aria-label={tb.audioTitle}
+              initial={{ opacity: 0, y: -6, scale: 0.96 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -6, scale: 0.95 }}
-              transition={{ duration: 0.14 }}
+              exit={{ opacity: 0, y: -4, scale: 0.96 }}
+              transition={{ duration: 0.13 }}
             >
               <div className="audio-pop-header">
-                <span className="audio-pop-title">AUDIO</span>
+                <span className="audio-pop-title">{tb.audioTitle.toUpperCase()}</span>
                 <button
                   type="button"
                   className="audio-mute-all-btn"
                   onClick={() => audioSystem.toggleAllMute()}
                 >
-                  {isAllMuted ? 'Activar todo' : 'Silenciar todo'}
+                  {isAllMuted ? tb.audioUnmuteAll : tb.audioMuteAll}
                 </button>
               </div>
 
-              {/* Music Channel */}
               <div className="audio-channel-row">
                 <div className="audio-ch-top">
                   <button
@@ -242,7 +337,7 @@ export function TopRightControls({
                     className={`audio-ch-mute ${audio.musicMuted ? 'is-muted' : ''}`}
                     onClick={() => audioSystem.toggleMusicMute()}
                   >
-                    {audio.musicMuted ? '🔇' : '🎵'} Música
+                    {tb.audioMusic}
                   </button>
                   <span className="audio-ch-pct">
                     {audio.musicMuted ? '0%' : `${Math.round(audio.musicVolume * 100)}%`}
@@ -259,11 +354,10 @@ export function TopRightControls({
                     audioSystem.setMusicVolume(v);
                   }}
                   className="audio-slider"
-                  aria-label="Volumen de música"
+                  aria-label={tb.audioMusic}
                 />
               </div>
 
-              {/* SFX Channel */}
               <div className="audio-channel-row">
                 <div className="audio-ch-top">
                   <button
@@ -271,7 +365,7 @@ export function TopRightControls({
                     className={`audio-ch-mute ${audio.sfxMuted ? 'is-muted' : ''}`}
                     onClick={() => audioSystem.toggleSfxMute()}
                   >
-                    {audio.sfxMuted ? '🔇' : '🔊'} Efectos (SFX)
+                    {tb.audioSfx}
                   </button>
                   <span className="audio-ch-pct">
                     {audio.sfxMuted ? '0%' : `${Math.round(audio.sfxVolume * 100)}%`}
@@ -289,7 +383,7 @@ export function TopRightControls({
                   }}
                   onMouseUp={() => audioSystem.playSfx('power_cast')}
                   className="audio-slider is-sfx"
-                  aria-label="Volumen de efectos de sonido"
+                  aria-label={tb.audioSfx}
                 />
               </div>
             </motion.div>
@@ -297,89 +391,84 @@ export function TopRightControls({
         </AnimatePresence>
       </div>
 
-      {isMultiplayer ? (
-        <div className="audio-control-anchor" ref={abandonRef}>
-          <GameTooltip
-            title="Abandonar Partida"
-            category="action"
-            badge="Salir LAN"
-            description="Te retira inmediatamente de la partida cooperativa (sin bloquear al equipo ni esperar 60s) y regresa al Menú Principal."
-            placement="bottom"
-            disabled={isAbandonConfirmOpen}
-          >
-            <button
-              type="button"
-              className={`tr-btn is-abandon ${isAbandonConfirmOpen ? 'is-active' : ''}`}
-              onClick={() => setIsAbandonConfirmOpen((prev) => !prev)}
-              aria-expanded={isAbandonConfirmOpen}
-              aria-label="Abandonar partida cooperativa"
-            >
-              <span>Abandonar</span>
-            </button>
-          </GameTooltip>
+      {/* Subtle vertical divider separating harmless utilities from Exit Dungeon */}
+      <span className="tr-divider" aria-hidden="true" />
 
-          <AnimatePresence>
-            {isAbandonConfirmOpen && (
-              <motion.div
-                className="abandon-confirm-popover"
-                role="dialog"
-                aria-label="Confirmar abandono de partida"
-                initial={{ opacity: 0, y: -8, scale: 0.95 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -6, scale: 0.95 }}
-                transition={{ duration: 0.14 }}
-              >
-                <strong>¿Abandonar la partida?</strong>
-                <p>
-                  Saldrás de inmediato, se liberará tu casilla y tu equipo podrá seguir explorando sin bloqueos.
-                </p>
-                <div className="abandon-confirm-actions">
-                  <button
-                    type="button"
-                    className="abandon-cancel-btn"
-                    onClick={() => setIsAbandonConfirmOpen(false)}
-                  >
-                    Cancelar
-                  </button>
-                  <button
-                    type="button"
-                    className="abandon-go-btn"
-                    onClick={() => {
-                      setIsAbandonConfirmOpen(false);
-                      onRestart();
-                    }}
-                  >
-                    Confirmar
-                  </button>
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
-      ) : (
+      {/* Exit Dungeon Button (Door-with-Arrow SVG + red subtle border + confirmation popover) */}
+      <div className="audio-control-anchor" ref={exitRef}>
         <GameTooltip
-          title="Nueva Expedición"
+          title={isMultiplayer ? tb.exitTitleMp : tb.exitTitleSp}
           category="action"
-          badge="Tecla R"
-          description="Abandona la partida actual y abre el selector de Héroe y Job desde el Piso 01."
+          description={isMultiplayer ? tb.exitTooltipMp : tb.exitTooltipSp}
           placement="bottom"
+          alignRight
+          disabled={isExitConfirmOpen || isTouchMode}
         >
           <button
             type="button"
-            className="tr-btn is-icon-only is-restart"
-            onClick={onRestart}
-            aria-label="Reiniciar expedición"
+            className={`tr-btn is-icon-only is-exit-door ${isExitConfirmOpen ? 'is-active' : ''}`}
+            onClick={() => {
+              setIsAudioOpen(false);
+              setIsExitConfirmOpen((prev) => !prev);
+            }}
+            aria-expanded={isExitConfirmOpen}
+            aria-label={isMultiplayer ? tb.exitTitleMp : tb.exitTitleSp}
           >
-            <ResetIcon />
+            <LogOutDoorIcon />
           </button>
         </GameTooltip>
-      )}
+
+        <AnimatePresence>
+          {isExitConfirmOpen && (
+            <motion.div
+              className="abandon-confirm-popover"
+              role="dialog"
+              aria-label={tb.exitConfirmTitle}
+              initial={{ opacity: 0, y: -6, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -4, scale: 0.96 }}
+              transition={{ duration: 0.13 }}
+            >
+              <strong>{tb.exitConfirmTitle}</strong>
+              <p>{isMultiplayer ? tb.exitConfirmDescMp : tb.exitConfirmDescSp}</p>
+              <div className="abandon-confirm-actions">
+                <button
+                  type="button"
+                  className="abandon-cancel-btn"
+                  onClick={() => setIsExitConfirmOpen(false)}
+                >
+                  {tb.cancel}
+                </button>
+                <button
+                  type="button"
+                  className="abandon-go-btn"
+                  onClick={() => {
+                    setIsExitConfirmOpen(false);
+                    onRestart();
+                  }}
+                >
+                  {tb.confirmExit}
+                </button>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
     </div>
   );
 }
 
+const CATEGORY_CLASS: Record<LogCategory, string> = {
+  combat: 'is-combat',
+  perception: 'is-perception',
+  trap: 'is-trap',
+  loot: 'is-loot',
+};
+
 /** Slide-over overlay panel for the decoupled run log history (hidden by default). */
 export function RunLogPanel({ isOpen, logs, onClose }: RunLogDrawerProps) {
+  const { t } = useI18n();
+  const tb = t.inGame.toolbar;
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -392,16 +481,16 @@ export function RunLogPanel({ isOpen, logs, onClose }: RunLogDrawerProps) {
       {isOpen && (
         <motion.aside
           className="log-drawer-overlay"
-          aria-label="Bitácora de la run"
+          aria-label={tb.logTitle}
           initial={{ x: 340, opacity: 0 }}
           animate={{ x: 0, opacity: 1 }}
           exit={{ x: 340, opacity: 0 }}
-          transition={{ type: 'spring', stiffness: 360, damping: 32 }}
+          transition={{ duration: 0.18, ease: 'easeOut' }}
         >
           <div className="log-panel-header">
             <div>
-              <h2 className="log-panel-title">Bitácora</h2>
-              <span className="log-panel-sub">Historial completo de la run</span>
+              <h2 className="log-panel-title">{tb.logTitle}</h2>
+              <span className="log-panel-sub">{tb.logSub}</span>
             </div>
             <div className="log-header-right">
               <span className="log-count-pill">{logs.length}</span>
@@ -409,7 +498,7 @@ export function RunLogPanel({ isOpen, logs, onClose }: RunLogDrawerProps) {
                 type="button"
                 className="log-close-btn"
                 onClick={onClose}
-                aria-label="Cerrar bitácora"
+                aria-label={t.mp.closeNoticeAria}
               >
                 ✕
               </button>
@@ -418,13 +507,15 @@ export function RunLogPanel({ isOpen, logs, onClose }: RunLogDrawerProps) {
 
           <div className="log-entries-scroll">
             {logs.map((entry) => {
-              const meta = CATEGORY_META[entry.category];
+              const catClass = CATEGORY_CLASS[entry.category];
+              const catLabel = tb.logCategories[entry.category];
               return (
-                <div key={entry.id} className={`log-entry ${meta.className}`}>
+                <div key={entry.id} className={`log-entry ${catClass}`}>
                   <div className="log-entry-top">
-                    <span className={`log-cat-tag ${meta.className}`}>{meta.label}</span>
+                    <span className={`log-cat-tag ${catClass}`}>{catLabel}</span>
                     <span className="log-meta-turn">
-                      P{entry.floor} · T{entry.turn}
+                      {t.inGame.hud.floorWord[0]}
+                      {entry.floor} · T{entry.turn}
                     </span>
                   </div>
                   <p className="log-entry-msg">{entry.message}</p>

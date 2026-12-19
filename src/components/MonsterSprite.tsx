@@ -12,20 +12,62 @@ interface MonsterSpriteProps {
   isStunTarget?: boolean;
 }
 
-const TRAIT_BADGE_STYLE: Record<
-  MonsterTrait,
-  { bg: string; stroke: string; text: string; short: string }
-> = {
-  BRUTAL: { bg: '#690c26', stroke: '#ff4778', text: '#ffd1dc', short: '2×' },
-  ARMORED: { bg: '#1e3a5f', stroke: '#93c5fd', text: '#e0f2fe', short: '🛡' },
-  MANA_DRAIN: { bg: '#3b0764', stroke: '#c084fc', text: '#f3e8ff', short: '-M' },
-};
+/** High-contrast mini SVG icon for bottom-left trait/guardian badge (replaces tiny `-M`/`2×` text). */
+function TraitMiniBadge({ kind, x }: { kind: MonsterTrait | 'GUARDIAN'; x: number }) {
+  const palette =
+    kind === 'GUARDIAN'
+      ? { bg: '#082f49', stroke: '#38e4ff' }
+      : kind === 'MANA_DRAIN'
+        ? { bg: '#2e1065', stroke: '#c084fc' }
+        : kind === 'ARMORED'
+          ? { bg: '#1e293b', stroke: '#cbd5e1' }
+          : { bg: '#580a22', stroke: '#ff3366' };
+
+  return (
+    <g transform={`translate(${x}, 42)`}>
+      <circle cx="7" cy="7" r="7.2" fill={palette.bg} stroke={palette.stroke} strokeWidth="1.5" />
+      {kind === 'MANA_DRAIN' && (
+        /* Split violet mana drop/crystal */
+        <g>
+          <polygon points="7,2.4 10.6,7.2 7,11.6 3.4,7.2" fill="#a855f7" stroke="#f3e8ff" strokeWidth="0.7" />
+          <line x1="4.4" y1="9.6" x2="9.6" y2="4.4" stroke="#1e0b38" strokeWidth="1.4" strokeLinecap="round" />
+        </g>
+      )}
+      {kind === 'ARMORED' && (
+        /* Mini metallic steel shield */
+        <path
+          d="M7 2.8 L10.6 4.4 L10.2 8 C9.8 9.8 8.4 11 7 11.6 C5.6 11 4.2 9.8 3.8 8 L3.4 4.4 Z"
+          fill="#94a3b8"
+          stroke="#f1f5f9"
+          strokeWidth="0.9"
+          strokeLinejoin="round"
+        />
+      )}
+      {kind === 'BRUTAL' && (
+        /* Twin crimson claw slashes */
+        <g stroke="#ff4d79" strokeWidth="1.7" strokeLinecap="round">
+          <line x1="4.2" y1="3.8" x2="8.2" y2="10.4" />
+          <line x1="7.2" y1="3.4" x2="10.6" y2="9.4" stroke="#ffd1dc" strokeWidth="1.3" />
+        </g>
+      )}
+      {kind === 'GUARDIAN' && (
+        /* Blue crown / seal crest */
+        <path
+          d="M3.2 9.8 L4.2 4.6 L7 6.8 L9.8 4.6 L10.8 9.8 Z"
+          fill="#38e4ff"
+          stroke="#e0f2fe"
+          strokeWidth="0.7"
+          strokeLinejoin="round"
+        />
+      )}
+    </g>
+  );
+}
 
 /**
- * Kurzgesagt monster renderer powered by replaceable SVGs from `/public/assets/sprites/monsters/`.
- * Position (`translate`) lives strictly on the parent tile `<g>` in `DungeonTile2D`,
- * while inner `<g>` applies pure CSS `@keyframes` classes (`bounce`, `float`, `breathe`, `sway`)
- * so idle animations are always clearly visible and never overwritten by grid positioning.
+ * Kurzgesagt monster renderer with lightweight two-layer SVG trait differentiation:
+ * 1. Accent base ring under the sprite (Violet = Mana Drain, Steel = Armored, Crimson = Brutal, Blue = Guardian).
+ * 2. Crisp high-contrast mini SVG icon badges in bottom-left corner (zero blur, zero tiny text labels).
  */
 export function MonsterSprite({
   monster,
@@ -45,22 +87,25 @@ export function MonsterSprite({
 
   const isTargeted = isCrushingTarget || isStunTarget;
   const isGuardian = Boolean(monster.isGuardian);
+  const hasDrain = monster.abilities.includes('MANA_DRAIN');
+  const hasArmor = monster.abilities.includes('ARMORED');
+  const hasBrutal = monster.abilities.includes('BRUTAL');
 
   if (monster.revealLevel === 'shadow') {
     return (
       <motion.g
-        initial={{ scale: 0.4, opacity: 0 }}
+        initial={{ scale: 0.45, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         transition={{ type: 'spring', stiffness: 420, damping: 22 }}
         pointerEvents="none"
       >
-        {/* Parche 9A.1: Electric-Blue Seal Guardian Aura visible even in Shadow (?) state! */}
+        {/* Electric-Blue Seal Guardian base ring visible even in Shadow (?) state */}
         {isGuardian && (
           <circle
             cx="30"
             cy="30"
-            r="25"
-            fill="rgba(14, 165, 233, 0.22)"
+            r="24.5"
+            fill="rgba(14, 165, 233, 0.2)"
             stroke="#38e4ff"
             strokeWidth="2.4"
             strokeDasharray="6 3"
@@ -70,15 +115,15 @@ export function MonsterSprite({
         <circle
           cx="30"
           cy="30"
-          r="22"
+          r="21"
           fill={
             isStunTarget
-              ? 'rgba(253, 224, 71, 0.24)'
+              ? 'rgba(253, 224, 71, 0.22)'
               : isCrushingTarget
-                ? 'rgba(255, 59, 107, 0.25)'
+                ? 'rgba(255, 59, 107, 0.22)'
                 : isGuardian
-                  ? 'rgba(14, 165, 233, 0.24)'
-                  : 'rgba(88, 28, 135, 0.24)'
+                  ? 'rgba(14, 165, 233, 0.2)'
+                  : 'rgba(88, 28, 135, 0.22)'
           }
           stroke={
             isStunTarget
@@ -91,15 +136,21 @@ export function MonsterSprite({
                     ? hasMana
                       ? '#c084fc'
                       : '#ff4d6d'
-                    : 'rgba(168, 85, 247, 0.42)'
+                    : 'rgba(168, 85, 247, 0.44)'
           }
-          strokeWidth={isTargeted || isHovered || isGuardian ? '2.2' : '1.2'}
+          strokeWidth={isTargeted || isHovered || isGuardian ? '2.1' : '1.2'}
           strokeDasharray={isTargeted || isHovered ? '5 3' : undefined}
         />
 
-        <ellipse cx="30" cy="49" rx="16" ry="4.5" fill="rgba(10, 6, 26, 0.6)" className="monster-shadow-float" />
+        <ellipse
+          cx="30"
+          cy="49"
+          rx="15"
+          ry="4.2"
+          fill="rgba(10, 6, 26, 0.56)"
+          className="monster-shadow-float"
+        />
 
-        {/* Dedicated CSS float animation layer (decoupled from tile translate) */}
         <g className="monster-anim-float">
           <path
             d="M15 44 C13 30, 18 15, 30 14 C42 15, 47 30, 45 44 L40 41 L35 46 L30 41 L25 46 L20 41 Z"
@@ -121,18 +172,13 @@ export function MonsterSprite({
           </g>
         </g>
 
-        {isGuardian && (
-          <g transform="translate(12, 12)">
-            <circle cx="0" cy="0" r="8" fill="#0c4a6e" stroke="#38e4ff" strokeWidth="1.8" />
-            <polygon points="0,-4.5 4.2,0 0,4.5 -4.2,0" fill="#fde047" />
-          </g>
-        )}
+        {isGuardian && <TraitMiniBadge kind="GUARDIAN" x={4} />}
 
-        <g transform="translate(44, 13)">
+        <g transform="translate(45, 13)">
           <rect
-            x="-13"
+            x="-12"
             y="-10"
-            width="26"
+            width="24"
             height="20"
             rx="7"
             fill="#2e1065"
@@ -144,57 +190,13 @@ export function MonsterSprite({
             y="4.5"
             textAnchor="middle"
             fontFamily="'JetBrains Mono', monospace"
-            fontWeight="800"
+            fontWeight="700"
             fontSize="13.5"
             fill="#f3e8ff"
           >
             ?
           </text>
         </g>
-
-        {isStunTarget && (
-          <g transform="translate(30, 51)">
-            <rect x="-24" y="-8" width="48" height="14" rx="7" fill="#422c07" stroke="#fde047" strokeWidth="1.4" />
-            <text x="0" y="2" textAnchor="middle" fontFamily="'JetBrains Mono', monospace" fontWeight="800" fontSize="7.4" fill="#fef08a">
-              ★ STUN
-            </text>
-          </g>
-        )}
-
-        {!isStunTarget && isCrushingTarget && (
-          <g transform="translate(30, 51)">
-            <rect x="-22" y="-8" width="44" height="14" rx="7" fill="#580a22" stroke="#ff7597" strokeWidth="1.2" />
-            <text x="0" y="2" textAnchor="middle" fontFamily="'JetBrains Mono', monospace" fontWeight="800" fontSize="7.4" fill="#ffd1dc">
-              -1 PWR
-            </text>
-          </g>
-        )}
-
-        {!isTargeted && isHovered && (
-          <g transform="translate(30, 52)">
-            <rect
-              x="-24"
-              y="-8"
-              width="48"
-              height="14"
-              rx="7"
-              fill="#14102b"
-              stroke={hasMana ? '#c084fc' : '#ff4d6d'}
-              strokeWidth="1.2"
-            />
-            <text
-              x="0"
-              y="2"
-              textAnchor="middle"
-              fontFamily="'JetBrains Mono', monospace"
-              fontWeight="800"
-              fontSize="7.2"
-              fill={hasMana ? '#e9d5ff' : '#ff99b3'}
-            >
-              {hasMana ? '+4 PER (-1M)' : 'SIN MANÁ'}
-            </text>
-          </g>
-        )}
       </motion.g>
     );
   }
@@ -208,38 +210,76 @@ export function MonsterSprite({
         ? 'monster-shadow-float'
         : '';
 
+  // Ordered bottom-left mini SVG badges (Guardian first if present, then active traits)
+  const badgeKinds: Array<MonsterTrait | 'GUARDIAN'> = [
+    ...(isGuardian ? (['GUARDIAN'] as const) : []),
+    ...monster.abilities,
+  ];
+
+  // Primary & secondary ring accents under the sprite (no blur)
+  const primaryRingColor = isGuardian
+    ? '#38e4ff'
+    : hasBrutal
+      ? '#ff3366'
+      : hasDrain
+        ? '#a855f7'
+        : hasArmor
+          ? '#cbd5e1'
+          : null;
+
+  const primaryRingFill = isGuardian
+    ? 'rgba(14, 165, 233, 0.24)'
+    : hasBrutal
+      ? 'rgba(255, 51, 102, 0.16)'
+      : hasDrain
+        ? 'rgba(168, 85, 247, 0.2)'
+        : hasArmor
+          ? 'rgba(148, 163, 184, 0.18)'
+          : 'none';
+
   return (
     <motion.g
-      initial={{ scale: 0.35, opacity: 0 }}
+      initial={{ scale: 0.4, opacity: 0 }}
       animate={{ scale: 1, opacity: 1 }}
       transition={{ type: 'spring', stiffness: 460, damping: 22 }}
       pointerEvents="none"
     >
-      {/* Parche 9A.1: Intense Electric-Blue Seal Guardian Aura & Seal Crest when fully revealed */}
-      {isGuardian && (
-        <g>
-          <circle
-            cx="30"
-            cy="30"
-            r="25"
-            fill="rgba(14, 165, 233, 0.28)"
-            stroke="#38e4ff"
-            strokeWidth="2.6"
-          />
-          <circle
-            cx="30"
-            cy="30"
-            r="21"
-            fill="none"
-            stroke="#bae6fd"
-            strokeWidth="1.2"
-            strokeDasharray="4 3"
-          />
-          <g transform="translate(11, 11)">
-            <circle cx="0" cy="0" r="8.5" fill="#082f49" stroke="#38e4ff" strokeWidth="1.9" />
-            <polygon points="0,-5 4.6,0 0,5 -4.6,0" fill="#fde047" stroke="#082f49" strokeWidth="0.6" />
-          </g>
-        </g>
+      {/* Layer 1: Accent Base Ring(s) under sprite */}
+      {primaryRingColor && (
+        <circle
+          cx="30"
+          cy="31"
+          r="23.5"
+          fill={primaryRingFill}
+          stroke={primaryRingColor}
+          strokeWidth={isGuardian ? '2.4' : '2'}
+        />
+      )}
+
+      {/* Metallic steel inner trim when ARMORED (disappears automatically once armor breaks) */}
+      {hasArmor && (
+        <circle
+          cx="30"
+          cy="31"
+          r={primaryRingColor && primaryRingColor !== '#cbd5e1' ? '20' : '23.5'}
+          fill="none"
+          stroke="#cbd5e1"
+          strokeWidth="1.8"
+          strokeDasharray="6 3"
+        />
+      )}
+
+      {/* Secondary arcane violet accent if Mana Drain coexists with Brutal or Guardian */}
+      {hasDrain && (isGuardian || hasBrutal) && (
+        <circle
+          cx="30"
+          cy="31"
+          r="19.5"
+          fill="none"
+          stroke="#c084fc"
+          strokeWidth="1.5"
+          strokeDasharray="4 3"
+        />
       )}
 
       {/* Warrior Golpe Demoledor / Stun targeting highlight */}
@@ -252,7 +292,7 @@ export function MonsterSprite({
           rx="9"
           fill="rgba(253, 224, 71, 0.2)"
           stroke="#fde047"
-          strokeWidth="2.5"
+          strokeWidth="2.4"
           strokeDasharray="6 3"
         />
       )}
@@ -265,19 +305,8 @@ export function MonsterSprite({
           rx="9"
           fill="rgba(255, 46, 91, 0.18)"
           stroke="#ff4778"
-          strokeWidth="2.4"
+          strokeWidth="2.3"
           strokeDasharray="6 3"
-        />
-      )}
-
-      {/* Spirit ethereal pulsing glow (pure CSS @keyframes) */}
-      {monster.animationType === 'float' && (
-        <circle
-          cx="30"
-          cy="30"
-          r="21"
-          fill="rgba(168, 85, 247, 0.22)"
-          className="monster-spirit-glow"
         />
       )}
 
@@ -285,13 +314,13 @@ export function MonsterSprite({
       <ellipse
         cx="30"
         cy="49"
-        rx="16"
-        ry="5"
-        fill="rgba(12, 10, 34, 0.5)"
+        rx="15"
+        ry="4.8"
+        fill="rgba(12, 10, 34, 0.48)"
         className={shadowClass}
       />
 
-      {/* Inner CSS-animated Sprite Layer (100% isolated from grid positioning) */}
+      {/* Inner CSS-animated Sprite Layer */}
       <g className={animClass}>
         <image
           href={spriteHref}
@@ -308,63 +337,26 @@ export function MonsterSprite({
         />
       </g>
 
-      {/* Stun target tag */}
-      {isStunTarget && (
-        <g transform="translate(30, 51)">
-          <rect x="-24" y="-8" width="48" height="14" rx="7" fill="#422c07" stroke="#fde047" strokeWidth="1.4" />
-          <text x="0" y="2" textAnchor="middle" fontFamily="'JetBrains Mono', monospace" fontWeight="800" fontSize="7.4" fill="#fef08a">
-            ★ STUN
-          </text>
-        </g>
-      )}
+      {/* Layer 2: High-contrast mini SVG icons in bottom-left corner */}
+      {!isStunTarget &&
+        badgeKinds.length > 0 &&
+        badgeKinds.map((kind, idx) => (
+          <TraitMiniBadge key={kind} kind={kind} x={3 + idx * 15.5} />
+        ))}
 
-      {/* Active Monster Trait Pips (bottom-left) */}
-      {!isStunTarget && monster.abilities.length > 0 && (
-        <g transform="translate(4, 41)">
-          {monster.abilities.map((trait, idx) => {
-            const st = TRAIT_BADGE_STYLE[trait];
-            return (
-              <g key={trait} transform={`translate(${idx * 19}, 0)`}>
-                <rect
-                  x="0"
-                  y="0"
-                  width="17"
-                  height="13"
-                  rx="4.5"
-                  fill={st.bg}
-                  stroke={st.stroke}
-                  strokeWidth="1.2"
-                />
-                <text
-                  x="8.5"
-                  y="9.5"
-                  textAnchor="middle"
-                  fontFamily="'JetBrains Mono', monospace"
-                  fontWeight="800"
-                  fontSize="7.4"
-                  fill={st.text}
-                >
-                  {st.short}
-                </text>
-              </g>
-            );
-          })}
-        </g>
-      )}
-
-      {/* Bold deterministic POWER badge — pops when weakened */}
+      {/* Deterministic POWER badge (top-right) */}
       <motion.g
         key={`pwr-${monster.power}`}
-        initial={{ scale: 1.45 }}
+        initial={{ scale: 1.35 }}
         animate={{ scale: 1 }}
         transition={{ type: 'spring', stiffness: 520, damping: 20 }}
-        style={{ transformOrigin: '44px 13px' }}
+        style={{ transformOrigin: '45px 13px' }}
       >
-        <g transform="translate(44, 13)">
+        <g transform="translate(45, 13)">
           <rect
-            x="-13"
+            x="-12.5"
             y="-10"
-            width="26"
+            width="25"
             height="20"
             rx="7"
             fill={canDefeat ? '#064e3b' : '#580a22'}
@@ -376,7 +368,7 @@ export function MonsterSprite({
             y="4.5"
             textAnchor="middle"
             fontFamily="'JetBrains Mono', monospace"
-            fontWeight="800"
+            fontWeight="700"
             fontSize="12"
             fill={canDefeat ? '#86efac' : '#ffd1dc'}
           >

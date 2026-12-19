@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useRef, useState } from 'react';
 import { getItemDefinition } from '../engine';
 import type { ConsumableItemId, HeroState } from '../engine';
+import { useI18n } from '../i18n/I18nProvider';
 import { GameTooltip } from './GameTooltip';
 
 interface InventoryBarProps {
@@ -13,10 +14,16 @@ interface InventoryBarProps {
   onDropSlot?: (slotIndex: number) => void;
 }
 
-function ConsumableGlyph({ itemId }: { itemId: ConsumableItemId }) {
+export function ConsumableGlyph({
+  itemId,
+  size = 28,
+}: {
+  itemId: ConsumableItemId;
+  size?: number;
+}) {
   if (itemId === 'health_potion') {
     return (
-      <svg viewBox="0 0 32 32" width="26" height="26" fill="none" aria-hidden="true">
+      <svg viewBox="0 0 32 32" width={size} height={size} fill="none" aria-hidden="true">
         <rect x="12" y="4" width="8" height="5" rx="2" fill="#e2e8f0" />
         <path d="M13 9 L19 9 L20 12 L12 12 Z" fill="#94a3b8" />
         <circle cx="16" cy="20" r="9" fill="#ff3b6b" stroke="#ffd6e0" strokeWidth="1.8" />
@@ -27,7 +34,7 @@ function ConsumableGlyph({ itemId }: { itemId: ConsumableItemId }) {
 
   if (itemId === 'mana_potion') {
     return (
-      <svg viewBox="0 0 32 32" width="26" height="26" fill="none" aria-hidden="true">
+      <svg viewBox="0 0 32 32" width={size} height={size} fill="none" aria-hidden="true">
         <rect x="12" y="4" width="8" height="5" rx="2" fill="#e2e8f0" />
         <path d="M13 9 L19 9 L20 12 L12 12 Z" fill="#94a3b8" />
         <polygon
@@ -44,7 +51,7 @@ function ConsumableGlyph({ itemId }: { itemId: ConsumableItemId }) {
 
   if (itemId === 'power_elixir') {
     return (
-      <svg viewBox="0 0 32 32" width="26" height="26" fill="none" aria-hidden="true">
+      <svg viewBox="0 0 32 32" width={size} height={size} fill="none" aria-hidden="true">
         <rect x="12" y="4" width="8" height="4.5" rx="1.8" fill="#fde047" />
         <path d="M13 8.5 L19 8.5 L20 11 L12 11 Z" fill="#f59e0b" />
         <polygon
@@ -54,18 +61,29 @@ function ConsumableGlyph({ itemId }: { itemId: ConsumableItemId }) {
           strokeWidth="1.8"
           strokeLinejoin="round"
         />
-        <path d="M12.5 23 L19.5 16 M16 16 L19.5 16 L19.5 19.5" stroke="#fef08a" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        <path
+          d="M12.5 23 L19.5 16 M16 16 L19.5 16 L19.5 19.5"
+          stroke="#fef08a"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
       </svg>
     );
   }
 
   if (itemId === 'clarity_elixir') {
     return (
-      <svg viewBox="0 0 32 32" width="26" height="26" fill="none" aria-hidden="true">
+      <svg viewBox="0 0 32 32" width={size} height={size} fill="none" aria-hidden="true">
         <rect x="12" y="4" width="8" height="4.5" rx="1.8" fill="#bae6fd" />
         <path d="M13 8.5 L19 8.5 L20 11 L12 11 Z" fill="#38bdf8" />
         <circle cx="16" cy="20" r="9" fill="#0e7490" stroke="#67e8f9" strokeWidth="1.8" />
-        <path d="M9.5 20 Q16 14.5 22.5 20 Q16 25.5 9.5 20 Z" fill="#0f172a" stroke="#67e8f9" strokeWidth="1.3" />
+        <path
+          d="M9.5 20 Q16 14.5 22.5 20 Q16 25.5 9.5 20 Z"
+          fill="#0f172a"
+          stroke="#67e8f9"
+          strokeWidth="1.3"
+        />
         <circle cx="16" cy="20" r="2.3" fill="#38e4ff" />
       </svg>
     );
@@ -73,8 +91,17 @@ function ConsumableGlyph({ itemId }: { itemId: ConsumableItemId }) {
 
   if (itemId === 'phoenix_scroll') {
     return (
-      <svg viewBox="0 0 32 32" width="26" height="26" fill="none" aria-hidden="true">
-        <rect x="6" y="5" width="20" height="22" rx="4.5" fill="#fff7ed" stroke="#f97316" strokeWidth="2" />
+      <svg viewBox="0 0 32 32" width={size} height={size} fill="none" aria-hidden="true">
+        <rect
+          x="6"
+          y="5"
+          width="20"
+          height="22"
+          rx="4.5"
+          fill="#fff7ed"
+          stroke="#f97316"
+          strokeWidth="2"
+        />
         <path d="M16 9 C21 14, 23 18, 16 24 C9 18, 11 14, 16 9 Z" fill="#ff3b6b" />
         <path d="M16 14 C18.5 16.5, 19.5 19, 16 22 C12.5 19, 13.5 16.5, 16 14 Z" fill="#fde047" />
       </svg>
@@ -96,9 +123,24 @@ function ConsumableGlyph({ itemId }: { itemId: ConsumableItemId }) {
             ? '#2ceaa3'
             : '#c084fc';
     return (
-      <svg viewBox="0 0 32 32" width="26" height="26" fill="none" aria-hidden="true">
-        <rect x="6" y="5" width="20" height="22" rx="4.5" fill="#fef3c7" stroke={accent} strokeWidth="2.2" />
-        <path d="M10 9.5 H22 M10 22.5 H22" stroke={accent} strokeWidth="1.6" strokeLinecap="round" opacity="0.7" />
+      <svg viewBox="0 0 32 32" width={size} height={size} fill="none" aria-hidden="true">
+        <rect
+          x="6"
+          y="5"
+          width="20"
+          height="22"
+          rx="4.5"
+          fill="#fef3c7"
+          stroke={accent}
+          strokeWidth="2.2"
+        />
+        <path
+          d="M10 9.5 H22 M10 22.5 H22"
+          stroke={accent}
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          opacity="0.7"
+        />
         <polygon
           points="16,11 18,14.5 21.8,15.2 19,17.8 19.8,21.5 16,19.6 12.2,21.5 13,17.8 10.2,15.2 14,14.5"
           fill={accent}
@@ -108,8 +150,17 @@ function ConsumableGlyph({ itemId }: { itemId: ConsumableItemId }) {
   }
 
   return (
-    <svg viewBox="0 0 32 32" width="26" height="26" fill="none" aria-hidden="true">
-      <rect x="7" y="5" width="18" height="22" rx="4" fill="#fef3c7" stroke="#f59e0b" strokeWidth="2" />
+    <svg viewBox="0 0 32 32" width={size} height={size} fill="none" aria-hidden="true">
+      <rect
+        x="7"
+        y="5"
+        width="18"
+        height="22"
+        rx="4"
+        fill="#fef3c7"
+        stroke="#f59e0b"
+        strokeWidth="2"
+      />
       <circle cx="16" cy="16" r="5.5" fill="none" stroke="#0284c7" strokeWidth="2" />
       <path d="M16 9 L16 23 M9 16 L23 16" stroke="#0284c7" strokeWidth="1.6" strokeLinecap="round" />
       <circle cx="16" cy="16" r="2" fill="#38e4ff" />
@@ -117,6 +168,12 @@ function ConsumableGlyph({ itemId }: { itemId: ConsumableItemId }) {
   );
 }
 
+/**
+ * Standardized PC + Mobile Inventory Bar:
+ * - Left-click (PC) AND tap (Mobile) open the compact `Use / Drop` popover with localized item info.
+ * - PC hotkeys `1–4` immediately execute `Use` (handled in game hooks).
+ * - Larger slots on desktop; slot numbers hidden on mobile.
+ */
 export function InventoryBar({
   hero,
   disabled,
@@ -125,82 +182,91 @@ export function InventoryBar({
   onUseSlot,
   onDropSlot,
 }: InventoryBarProps) {
+  const { t } = useI18n();
+  const inv = t.inGame.inventory;
   const slots = Array.from({ length: hero.inventorySlots }, (_, idx) => hero.inventory[idx] ?? null);
-  const [openTouchSlot, setOpenTouchSlot] = useState<number | null>(null);
+  const [openSlotIdx, setOpenSlotIdx] = useState<number | null>(null);
   const barRef = useRef<HTMLDivElement | null>(null);
 
-  // Close touch popover when tapping outside or when slot empties / mode switches
   useEffect(() => {
-    if (!isTouchMode || openTouchSlot === null) return undefined;
-    if (!slots[openTouchSlot] || disabled) {
-      setOpenTouchSlot(null);
+    if (openSlotIdx === null) return undefined;
+    if (!slots[openSlotIdx] || disabled) {
+      setOpenSlotIdx(null);
       return undefined;
     }
 
     const handleOutside = (event: PointerEvent) => {
       if (barRef.current && !barRef.current.contains(event.target as Node)) {
-        setOpenTouchSlot(null);
+        setOpenSlotIdx(null);
       }
     };
+    const handleEsc = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpenSlotIdx(null);
+    };
     window.addEventListener('pointerdown', handleOutside);
-    return () => window.removeEventListener('pointerdown', handleOutside);
-  }, [disabled, isTouchMode, openTouchSlot, slots]);
+    window.addEventListener('keydown', handleEsc);
+    return () => {
+      window.removeEventListener('pointerdown', handleOutside);
+      window.removeEventListener('keydown', handleEsc);
+    };
+  }, [disabled, openSlotIdx, slots]);
 
   useEffect(() => {
-    if (!isTouchMode || isLogOpen) setOpenTouchSlot(null);
-  }, [isLogOpen, isTouchMode]);
+    if (isLogOpen) setOpenSlotIdx(null);
+  }, [isLogOpen]);
 
   return (
     <div
       ref={barRef}
       className={`inventory-bar-shell is-overlay ${isTouchMode ? 'is-touch-inv' : ''}`}
-      aria-label="Barra de inventario de consumibles"
+      aria-label="Inventory"
     >
       <div className="inventory-slots-row">
         {slots.map((itemId, idx) => {
           const def = itemId ? getItemDefinition(itemId) : null;
-          const isPopoverOpen = isTouchMode && openTouchSlot === idx && def !== null;
+          const itemCopy = itemId ? inv.items[itemId] : null;
+          const isPopoverOpen = openSlotIdx === idx && def !== null && itemCopy !== null;
 
           return (
             <div key={`slot-${idx}`} className="inv-slot-anchor">
-              {/* Hito 8A Touch Inventory Popover: info + Usar + Soltar */}
+              {/* Unified Use / Drop Popover (PC left-click & Mobile tap) */}
               <AnimatePresence>
-                {isPopoverOpen && def && (
+                {isPopoverOpen && itemCopy && (
                   <motion.div
                     className="touch-inv-popover"
                     role="dialog"
-                    aria-label={`Opciones de ${def.name}`}
-                    initial={{ opacity: 0, y: 8, scale: 0.92 }}
+                    aria-label={itemCopy.name}
+                    initial={{ opacity: 0, y: 6, scale: 0.96 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: 6, scale: 0.94 }}
-                    transition={{ duration: 0.14 }}
+                    exit={{ opacity: 0, y: 4, scale: 0.96 }}
+                    transition={{ duration: 0.12 }}
                   >
                     <div className="tip-pop-head">
-                      <strong>{def.name}</strong>
-                      <span>{def.shortTag}</span>
+                      <strong>{itemCopy.name}</strong>
+                      <span>{itemCopy.shortTag}</span>
                     </div>
-                    <p className="tip-pop-desc">{def.description}</p>
+                    <p className="tip-pop-desc">{itemCopy.shortDesc}</p>
                     <div className="tip-pop-actions">
                       <button
                         type="button"
                         className="tip-pop-btn is-use"
                         onClick={() => {
-                          setOpenTouchSlot(null);
+                          setOpenSlotIdx(null);
                           onUseSlot(idx);
                         }}
                       >
-                        Usar
+                        {inv.useBtn}
                       </button>
                       {onDropSlot && (
                         <button
                           type="button"
                           className="tip-pop-btn is-drop"
                           onClick={() => {
-                            setOpenTouchSlot(null);
+                            setOpenSlotIdx(null);
                             onDropSlot(idx);
                           }}
                         >
-                          Soltar
+                          {inv.dropBtn}
                         </button>
                       )}
                     </div>
@@ -209,61 +275,43 @@ export function InventoryBar({
               </AnimatePresence>
 
               <GameTooltip
-                title={def ? def.name : `Ranura ${idx + 1} (Vacía)`}
+                title={itemCopy ? itemCopy.name : inv.emptySlotTitle(idx + 1)}
                 category="item"
-                badge={def ? def.shortTag : `Tecla ${idx + 1}`}
-                description={
-                  def
-                    ? def.description
-                    : 'Recoge pociones, elixires o pergaminos en las casillas amarillas (o del suelo) para guardarlos aquí.'
-                }
-                metaRows={
-                  def
-                    ? [
-                        { label: 'Usar', value: `Clic Izq / Tecla ${idx + 1}`, tone: 'cyan' },
-                        ...(onDropSlot
-                          ? [{ label: 'Soltar al piso', value: 'Clic Derecho', tone: 'gold' as const }]
-                          : []),
-                      ]
-                    : undefined
-                }
+                badge={itemCopy ? itemCopy.shortTag : undefined}
+                description={itemCopy ? itemCopy.shortDesc : inv.emptySlotDesc}
                 placement="top"
-                disabled={isTouchMode}
+                disabled={isTouchMode || isPopoverOpen}
               >
-                <motion.button
+                <button
                   type="button"
                   className={`inv-slot ${def ? 'has-item' : 'is-empty'} ${
                     itemId === 'phoenix_scroll' ? 'is-phoenix' : ''
                   } ${isPopoverOpen ? 'is-popover-open' : ''}`}
                   disabled={!def || disabled}
-                  whileTap={def && !disabled ? { scale: 0.93 } : undefined}
                   onClick={() => {
                     if (!def || disabled) return;
-                    if (isTouchMode) {
-                      setOpenTouchSlot((curr) => (curr === idx ? null : idx));
-                      return;
-                    }
-                    onUseSlot(idx);
+                    setOpenSlotIdx((curr) => (curr === idx ? null : idx));
                   }}
                   onContextMenu={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
                     if (!isTouchMode && def && !disabled && onDropSlot) {
+                      setOpenSlotIdx(null);
                       onDropSlot(idx);
                     }
                   }}
-                  aria-label={def ? `[${idx + 1}] ${def.name}` : `Ranura ${idx + 1} vacía`}
+                  aria-label={itemCopy ? `${idx + 1}: ${itemCopy.name}` : inv.emptySlotTitle(idx + 1)}
                 >
                   {!isTouchMode && <span className="inv-key-badge">{idx + 1}</span>}
-                  {def && itemId ? (
+                  {def && itemId && itemCopy ? (
                     <>
-                      <ConsumableGlyph itemId={itemId} />
-                      <span className="inv-item-tag">{def.shortTag}</span>
+                      <ConsumableGlyph itemId={itemId} size={isTouchMode ? 24 : 30} />
+                      <span className="inv-item-tag">{itemCopy.shortTag}</span>
                     </>
                   ) : (
                     <span className="inv-empty-dot" />
                   )}
-                </motion.button>
+                </button>
               </GameTooltip>
             </div>
           );

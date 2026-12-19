@@ -2,8 +2,16 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { useI18n } from '../i18n/I18nProvider';
 
-export type TooltipCategory = 'stat' | 'item' | 'active' | 'passive' | 'action' | 'monster';
+export type TooltipCategory =
+  | 'stat'
+  | 'item'
+  | 'active'
+  | 'passive'
+  | 'ultimate'
+  | 'action'
+  | 'monster';
 export type TooltipPlacement = 'top' | 'bottom' | 'left' | 'right';
 
 export interface TooltipMetaRow {
@@ -20,18 +28,11 @@ interface GameTooltipProps {
   metaRows?: TooltipMetaRow[];
   footer?: string;
   placement?: TooltipPlacement;
+  /** Aligns tooltip's right edge with trigger's right edge (prevents clipping on top-right HUD). */
+  alignRight?: boolean;
   disabled?: boolean;
   children: ReactNode;
 }
-
-const CATEGORY_LABELS: Record<TooltipCategory, string> = {
-  stat: 'STAT',
-  item: 'ÍTEM',
-  active: 'PODER ACTIVO',
-  passive: 'PASIVO',
-  action: 'ACCIÓN',
-  monster: 'MONSTRUO',
-};
 
 const VIEWPORT_PADDING = 12;
 const OFFSET_GAP = 10;
@@ -44,9 +45,11 @@ export function GameTooltip({
   metaRows,
   footer,
   placement = 'top',
+  alignRight = false,
   disabled = false,
   children,
 }: GameTooltipProps) {
+  const { t } = useI18n();
   const triggerRef = useRef<HTMLDivElement | null>(null);
   const tooltipRef = useRef<HTMLDivElement | null>(null);
   const [open, setOpen] = useState(false);
@@ -87,10 +90,14 @@ export function GameTooltip({
 
     if (preferred === 'top') {
       top = triggerRect.top - tipRect.height - OFFSET_GAP;
-      left = triggerRect.left + triggerRect.width / 2 - tipRect.width / 2;
+      left = alignRight
+        ? triggerRect.right - tipRect.width
+        : triggerRect.left + triggerRect.width / 2 - tipRect.width / 2;
     } else if (preferred === 'bottom') {
       top = triggerRect.bottom + OFFSET_GAP;
-      left = triggerRect.left + triggerRect.width / 2 - tipRect.width / 2;
+      left = alignRight
+        ? triggerRect.right - tipRect.width
+        : triggerRect.left + triggerRect.width / 2 - tipRect.width / 2;
     } else if (preferred === 'right') {
       top = triggerRect.top + triggerRect.height / 2 - tipRect.height / 2;
       left = triggerRect.right + OFFSET_GAP;
@@ -109,7 +116,7 @@ export function GameTooltip({
     );
 
     setCoords({ top: clampedTop, left: clampedLeft });
-  }, [placement]);
+  }, [alignRight, placement]);
 
   useLayoutEffect(() => {
     if (!open || disabled) return;
@@ -131,12 +138,13 @@ export function GameTooltip({
     if (disabled) setOpen(false);
   }, [disabled]);
 
-  // Hito 8F: Automatically close any open tooltip when Bitácora or a modal requests global tooltip dismissal
   useEffect(() => {
     const handleDismissAll = () => setOpen(false);
     window.addEventListener('ds:close-tooltips', handleDismissAll);
     return () => window.removeEventListener('ds:close-tooltips', handleDismissAll);
   }, []);
+
+  const descLines = description.split('\n');
 
   return (
     <div
@@ -166,20 +174,24 @@ export function GameTooltip({
                   left: coords ? `${coords.left}px` : '-9999px',
                   visibility: coords ? 'visible' : 'hidden',
                 }}
-                initial={{ opacity: 0, scale: 0.94, y: 4 }}
+                initial={{ opacity: 0, scale: 0.96, y: 3 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.96 }}
-                transition={{ duration: 0.13, ease: 'easeOut' }}
+                exit={{ opacity: 0, scale: 0.97 }}
+                transition={{ duration: 0.12, ease: 'easeOut' }}
               >
                 <div className="gt-top-row">
                   <span className={`gt-cat-pill is-cat-${category}`}>
-                    {CATEGORY_LABELS[category]}
+                    {t.inGame.tooltipCategories[category]}
                   </span>
                   {badge && <span className="gt-badge">{badge}</span>}
                 </div>
 
                 <div className="gt-title">{title}</div>
-                <p className="gt-desc">{description}</p>
+                <div className="gt-desc">
+                  {descLines.map((line, i) => (
+                    <p key={i}>{line}</p>
+                  ))}
+                </div>
 
                 {metaRows && metaRows.length > 0 && (
                   <div className="gt-meta-list">

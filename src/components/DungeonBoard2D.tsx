@@ -2,10 +2,10 @@ import { AnimatePresence, motion, useAnimationControls } from 'framer-motion';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  MONSTER_TRAIT_META,
+  COMBAT_BALANCE,
   MOVEMENT_BALANCE,
-  getEffectivePerception,
   getEffectivePower,
+  getFloorClearXp,
   getMonsterSpritePath,
   isTileLivingMonster,
 } from '../engine';
@@ -16,6 +16,7 @@ import type {
   LevelUpChoice,
   Tile,
 } from '../engine';
+import { useI18n } from '../i18n/I18nProvider';
 import type {
   AreaPulseFx,
   DisarmFx,
@@ -198,6 +199,9 @@ export function DungeonBoard2D({
   onRestoreDeath,
   onRestartRun,
 }: DungeonBoard2DProps) {
+  const { t } = useI18n();
+  const mc = t.inGame.monsterCard;
+  const dec = t.inGame.decisions;
   const [hoveredTileId, setHoveredTileId] = useState<string | null>(null);
   const [touchInspectedMonsterTileId, setTouchInspectedMonsterTileId] = useState<string | null>(null);
   // Hotfix: 350ms anti-ghost-click guard whenever a step-triggered modal (Portal / Sealed Portal / Magic Well) mounts
@@ -293,14 +297,14 @@ export function DungeonBoard2D({
   const heroCenterX = visualHeroPosition.col * TILE_PITCH + TILE_SIZE / 2;
   const heroCenterY = visualHeroPosition.row * TILE_PITCH + TILE_SIZE / 2;
   const effectiveHeroPower = getEffectivePower(state.hero);
-  const effectiveHeroPerception = getEffectivePerception(state.hero);
   const teammates = useMemo(
     () => state.party.filter((m) => m.id !== state.hero.id),
     [state.party, state.hero.id],
   );
 
-  // Hito 8E: Track all revealed tiles currently occupied by any living hero (local or ally)
-  // so their radar number is painted in a crisp top-right corner badge ABOVE the hero sprite.
+  // Track all revealed tiles currently occupied by any living hero (local or ally)
+  // so their radar number is ALWAYS painted in a crisp top-right corner badge ABOVE the hero sprite
+  // (hiding ONLY while a living monster or active trap blocks the tile).
   const { occupiedHeroTileIds, heroCornerBadgeTiles } = useMemo(() => {
     const ids = new Set<string>();
     const badgeTiles: Tile[] = [];
@@ -315,16 +319,13 @@ export function DungeonBoard2D({
       const tile = state.grid[coord.row]?.[coord.col];
       if (!tile || tile.visibility !== 'revealed') return;
       if (tile.signals.total <= 0 || tile.signals.color === 'none') return;
-      const isExit = tile.category === 'EXIT';
-      const isUncollectedLoot =
-        tile.category === 'POWERUP' && !tile.collected && tile.powerup !== undefined;
       const isLivingMon = isTileLivingMonster(tile) && tile.monster !== undefined;
       const isActiveTrap =
         tile.category === 'DANGER' &&
         tile.dangerSubtype === 'TRAP' &&
         !tile.disarmed &&
         !tile.destroyed;
-      if (!isExit && !isUncollectedLoot && !isLivingMon && !isActiveTrap) {
+      if (!isLivingMon && !isActiveTrap) {
         badgeTiles.push(tile);
       }
     };
@@ -386,14 +387,14 @@ export function DungeonBoard2D({
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: -14, opacity: 0 }}
           >
-            <span>👻 Modo Fantasma · Usa WASD para inspeccionar el mapa</span>
+            <span>{t.inGame.death.ghostBarSp}</span>
             {onRestoreDeath && (
               <button type="button" className="ghost-bar-btn" onClick={onRestoreDeath}>
-                Ver Resumen
+                {t.inGame.death.viewSummary}
               </button>
             )}
             <button type="button" className="ghost-bar-btn is-primary" onClick={onRestartRun}>
-              {isMultiplayer ? 'Volver al Lobby' : 'Nueva Run'}
+              {isMultiplayer ? t.inGame.death.returnLobbyHost : t.inGame.death.newExpedition}
             </button>
           </motion.div>
         )}
@@ -408,9 +409,7 @@ export function DungeonBoard2D({
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: -14, opacity: 0 }}
             >
-              <span>
-                👻 Modo Fantasma — Puedes explorar, leer logs y subir de nivel mientras un aliado usa un Pergamino de Fénix
-              </span>
+              <span>{t.inGame.death.ghostBarMp}</span>
             </motion.div>
           )}
 
@@ -447,96 +446,110 @@ export function DungeonBoard2D({
           >
             {hoveredMonsterTile.monster.revealLevel === 'shadow' ? (
               <>
-                <div className="gt-top-row">
-                  <span className="gt-cat-pill is-cat-monster">
-                    {hoveredMonsterTile.monster.isGuardian
-                      ? '🛡️ GUARDIÁN SOMBRÍO'
-                      : 'MONSTRUO SOMBRÍO'}
-                  </span>
-                  <span className="gt-badge">PWR ?</span>
-                </div>
-                <div className="gt-title">
-                  {hoveredMonsterTile.monster.isGuardian
-                    ? 'Guardián de Sello (Sombrío)'
-                    : 'Presencia Oculta'}
-                </div>
-                <p className="gt-desc">
-                  {hoveredMonsterTile.monster.isGuardian
-                    ? 'Su aura azul delata que custodia 1 sello del portal EXIT. Derrotarlo rompe el sello para todo el equipo.'
-                    : 'Has detectado un enemigo en las sombras, pero su Sigilo supera tu Percepción actual.'}
-                </p>
-                <div className="gt-meta-list">
-                  <div className="gt-meta-row">
-                    <span className="gt-meta-label">Sigilo estimado</span>
-                    <span className="gt-meta-value is-tone-violet">
-                      {effectiveHeroPerception + 1} – {effectiveHeroPerception + 2}
-                    </span>
+                <div className="mt-tactical-head">
+                  <div className="mt-tactical-ident">
+                    <div className="mt-tactical-name">
+                      {hoveredMonsterTile.monster.isGuardian
+                        ? mc.shadowGuardianTitle
+                        : mc.shadowTitle}
+                    </div>
+                    <div className="mt-tactical-sub-tags">
+                      <span className="mt-sub-chip is-shadow">{mc.shadowBadge}</span>
+                      {hoveredMonsterTile.monster.isGuardian && (
+                        <span className="mt-sub-chip is-guardian">{mc.guardianBadge}</span>
+                      )}
+                    </div>
                   </div>
+                  <span className="mt-pwr-badge is-unknown">PWR ?</span>
                 </div>
-                <div className="gt-footer">
-                  Clic Derecho / Runa (-1 MP) en 3×3 para revelarlo por completo.
-                </div>
+
+                <p className="mt-shadow-desc">
+                  {hoveredMonsterTile.monster.isGuardian
+                    ? mc.shadowGuardianDesc
+                    : mc.shadowDesc}
+                </p>
+
+                <div className="mt-verdict-banner is-shadow-hint">{mc.shadowHint}</div>
               </>
             ) : (
-              <>
-                <div className="gt-top-row">
-                  <span className="gt-cat-pill is-cat-monster">
-                    {hoveredMonsterTile.monster.isGuardian
-                      ? `🛡️ GUARDIÁN · TIER ${hoveredMonsterTile.monster.tier}`
-                      : `MONSTRUO · TIER ${hoveredMonsterTile.monster.tier}`}
-                  </span>
-                  <span className="gt-badge">
-                    PWR {hoveredMonsterTile.monster.power}
-                  </span>
-                </div>
-                <div className="gt-title">{hoveredMonsterTile.monster.name}</div>
-                {hoveredMonsterTile.monster.isGuardian && (
-                  <p className="gt-desc is-guardian-note">
-                    🛡️ <strong>Guardián de Sello:</strong> derrotarlo rompe 1 sello del portal para todo el equipo (sigilo reducido).
-                  </p>
-                )}
+              (() => {
+                const mon = hoveredMonsterTile.monster!;
+                const canWin = effectiveHeroPower >= mon.power;
+                const isBrutal = mon.abilities.includes('BRUTAL');
+                const isArmored = mon.abilities.includes('ARMORED');
+                const hasDrain = mon.abilities.includes('MANA_DRAIN');
+                const actualDmg = isBrutal ? COMBAT_BALANCE.brutalTraitDamage : mon.damage;
+                const heroHasShield = state.hero.shield > 0;
+                const losePenalties: string[] = [];
+                if (heroHasShield) {
+                  losePenalties.push(mc.verdictShieldAbsorb);
+                } else {
+                  losePenalties.push(`-${actualDmg} HP`);
+                }
+                if (hasDrain) {
+                  losePenalties.push(`-${COMBAT_BALANCE.manaDrainTraitAmount} MP`);
+                }
+                const afterBounce = isArmored ? mc.verdictBreakArmor : mc.verdictWeaken;
+                const hasAnyTraits = mon.abilities.length > 0 || Boolean(mon.isGuardian);
 
-                <div className="gt-meta-list">
-                  <div className="gt-meta-row">
-                    <span className="gt-meta-label">Resultado al atacar</span>
-                    <span
-                      className={`gt-meta-value ${
-                        effectiveHeroPower >= hoveredMonsterTile.monster.power
-                          ? 'is-tone-success'
-                          : 'is-tone-danger'
-                      }`}
-                    >
-                      {effectiveHeroPower >= hoveredMonsterTile.monster.power
-                        ? 'Victoria limpia'
-                        : `Rebote (-${hoveredMonsterTile.monster.damage} HP)`}
-                    </span>
-                  </div>
-                  <div className="gt-meta-row">
-                    <span className="gt-meta-label">Sigilo / Recompensa</span>
-                    <span className="gt-meta-value is-tone-gold">
-                      SIG {hoveredMonsterTile.monster.stealth} · +{hoveredMonsterTile.monster.xpReward} XP
-                    </span>
-                  </div>
-                </div>
-
-                {hoveredMonsterTile.monster.abilities.length > 0 ? (
-                  <div className="mt-traits-list">
-                    {hoveredMonsterTile.monster.abilities.map((trait) => {
-                      const meta = MONSTER_TRAIT_META[trait];
-                      return (
-                        <div key={trait} className="mt-trait-row">
-                          <span className={`mt-trait-pill is-${trait.toLowerCase()}`}>
-                            {meta.name}
+                return (
+                  <>
+                    {/* Block 1: Header (Name + Tier left | Semantic PWR badge right) */}
+                    <div className="mt-tactical-head">
+                      <div className="mt-tactical-ident">
+                        <div className="mt-tactical-name">{mon.name}</div>
+                        <div className="mt-tactical-sub-tags">
+                          <span className="mt-tier-tag">
+                            {mc.tierPrefix} {mon.tier}
                           </span>
-                          <span>{meta.description}</span>
+                          {mon.isGuardian && (
+                            <span className="mt-sub-chip is-guardian">{mc.guardianBadge}</span>
+                          )}
                         </div>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <div className="gt-footer">Sin rasgos especiales de Tier.</div>
-                )}
-              </>
+                      </div>
+                      <span className={`mt-pwr-badge ${canWin ? 'is-win' : 'is-lose'}`}>
+                        PWR {mon.power}
+                      </span>
+                    </div>
+
+                    {/* Block 2: Dominant Combat Verdict Banner */}
+                    <div className={`mt-verdict-banner ${canWin ? 'is-win' : 'is-lose'}`}>
+                      {canWin
+                        ? mc.verdictSafeWin
+                        : `${mc.verdictLosePrefix} (${losePenalties.join(', ')}) · ${afterBounce}`}
+                    </div>
+
+                    {/* Block 3: Metric Chips + Conditional Traits Block (omitted entirely when none!) */}
+                    <div className="mt-metrics-row">
+                      <span className="mt-metric-chip is-xp">★ +{mon.xpReward} XP</span>
+                      <span className="mt-metric-chip is-dmg">⚔ {mc.damageChip(actualDmg)}</span>
+                      <span className="mt-metric-chip is-stl">👁 {mc.stealthChip(mon.stealth)}</span>
+                    </div>
+
+                    {hasAnyTraits && (
+                      <div className="mt-traits-list">
+                        {mon.isGuardian && (
+                          <div className="mt-trait-row">
+                            <span className="mt-trait-pill is-guardian">{mc.guardianBadge}</span>
+                            <span>{mc.guardianDesc}</span>
+                          </div>
+                        )}
+                        {mon.abilities.map((trait) => {
+                          const traitCopy = mc.traits[trait];
+                          return (
+                            <div key={trait} className="mt-trait-row">
+                              <span className={`mt-trait-pill is-${trait.toLowerCase()}`}>
+                                {traitCopy.name}
+                              </span>
+                              <span>{traitCopy.desc}</span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </>
+                );
+              })()
             )}
           </motion.div>
         )}
@@ -1238,24 +1251,33 @@ export function DungeonBoard2D({
                     onClick={(e) => e.stopPropagation()}
                   >
                     <motion.div
-                      className="exit-confirm-modal"
+                      className="exit-confirm-modal is-decision-modal"
                       role="dialog"
                       aria-modal="true"
-                      aria-label="Confirmar descenso por el portal EXIT"
-                      initial={{ scale: 0.9, y: 14, opacity: 0 }}
+                      aria-label={dec.portalTitle(state.floor + 1)}
+                      initial={{ scale: 0.94, y: 10, opacity: 0 }}
                       animate={{ scale: 1, y: 0, opacity: 1 }}
-                      exit={{ scale: 0.94, opacity: 0 }}
-                      transition={{ type: 'spring', stiffness: 380, damping: 26 }}
+                      exit={{ scale: 0.96, opacity: 0 }}
+                      transition={{ duration: 0.16, ease: 'easeOut' }}
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <div className="overlay-kicker is-blue">✦ PORTAL DE SALIDA (EXIT)</div>
-                      <h2 className="exit-confirm-title">
-                        ¿Entrar al portal y descender al siguiente piso?
-                      </h2>
+                      <div className="decision-svg-badge is-portal" aria-hidden="true">
+                        <svg viewBox="0 0 48 48" width="44" height="44" fill="none">
+                          <circle cx="24" cy="24" r="20" fill="rgba(14, 165, 233, 0.24)" stroke="#38e4ff" strokeWidth="2.4" />
+                          <path
+                            d="M24 9 C33 9, 38 17, 34 27 C31 35, 20 37, 14 30 C10 24, 14 14, 23 14 C28 14, 30 20, 25 24"
+                            stroke="#cffafe"
+                            strokeWidth="2.8"
+                            strokeLinecap="round"
+                          />
+                          <circle cx="24" cy="24" r="4" fill="#ffffff" />
+                        </svg>
+                      </div>
+                      <h2 className="exit-confirm-title">{dec.portalTitle(state.floor + 1)}</h2>
                       <p className="exit-confirm-sub">
                         {isMultiplayer
-                          ? 'Al confirmar quedarás listo dentro del portal esperando a que el resto del equipo confirme el descenso.'
-                          : `Completarás el Piso ${String(state.floor).padStart(2, '0')} y pasarás a elegir tu suministro en la hoguera.`}
+                          ? dec.portalEffectMp(state.floor, getFloorClearXp(state.floor))
+                          : dec.portalEffectSp(state.floor, getFloorClearXp(state.floor))}
                       </p>
                       <div className="exit-confirm-actions">
                         <button
@@ -1266,17 +1288,17 @@ export function DungeonBoard2D({
                             onCancelExit();
                           }}
                         >
-                          Seguir explorando
+                          {dec.keepExploring}
                         </button>
                         <button
                           type="button"
-                          className="primary-cta is-portal exit-go-btn"
+                          className="flat-cta is-cyan exit-go-btn"
                           onClick={() => {
                             if (isWithinGhostClickGuard()) return;
                             onConfirmExit();
                           }}
                         >
-                          Descender
+                          {dec.descend}
                         </button>
                       </div>
                     </motion.div>
@@ -1294,32 +1316,35 @@ export function DungeonBoard2D({
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
-                    transition={{ duration: 0.18 }}
+                    transition={{ duration: 0.16 }}
                     onPointerDown={(e) => e.stopPropagation()}
                     onClick={(e) => e.stopPropagation()}
                   >
                     <motion.div
-                      className="exit-confirm-modal is-portal-sealed"
+                      className="exit-confirm-modal is-decision-modal is-portal-sealed"
                       role="dialog"
                       aria-modal="true"
-                      aria-label="Portal sellado"
-                      initial={{ scale: 0.9, y: 14, opacity: 0 }}
+                      aria-label={dec.sealedTitle}
+                      initial={{ scale: 0.94, y: 10, opacity: 0 }}
                       animate={{ scale: 1, y: 0, opacity: 1 }}
-                      exit={{ scale: 0.94, opacity: 0 }}
-                      transition={{ type: 'spring', stiffness: 380, damping: 26 }}
+                      exit={{ scale: 0.96, opacity: 0 }}
+                      transition={{ duration: 0.16, ease: 'easeOut' }}
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <div className="overlay-kicker is-sealed">
-                        🔒 PORTAL SELLADO · SELLOS {state.floorMechanics.portalSealsBroken}/
-                        {state.floorMechanics.portalSealsTotal}
+                      <div className="decision-svg-badge is-sealed" aria-hidden="true">
+                        <svg viewBox="0 0 48 48" width="44" height="44" fill="none">
+                          <circle cx="24" cy="24" r="19" fill="rgba(30, 27, 75, 0.85)" stroke="#ff4d79" strokeWidth="2.2" strokeDasharray="5 3" />
+                          <rect x="16" y="23" width="16" height="13" rx="3.5" fill="#1e1b4b" stroke="#fde047" strokeWidth="2.2" />
+                          <path d="M19.5 23 V18.5 C19.5 14.5, 28.5 14.5, 28.5 18.5 V23" stroke="#fde047" strokeWidth="2.4" strokeLinecap="round" />
+                          <circle cx="24" cy="29.5" r="2" fill="#fde047" />
+                        </svg>
                       </div>
-                      <h2 className="exit-confirm-title">
-                        Portal sellado: rompe los sellos restantes en este piso
-                      </h2>
+                      <h2 className="exit-confirm-title">{dec.sealedTitle}</h2>
                       <p className="exit-confirm-sub">
-                        Sigue las pistas <strong>Azules</strong> (Altares de Sello) y{' '}
-                        <strong>Moradas</strong> (Guardianes con aura azul) para desbloquear el
-                        descenso de todo el equipo.
+                        {dec.sealedEffect(
+                          state.floorMechanics.portalSealsBroken,
+                          state.floorMechanics.portalSealsTotal,
+                        )}
                       </p>
                       <div className="exit-confirm-actions is-single">
                         <button
@@ -1330,7 +1355,7 @@ export function DungeonBoard2D({
                             onClosePortalSealed();
                           }}
                         >
-                          Seguir explorando
+                          {dec.keepExploring}
                         </button>
                       </div>
                     </motion.div>
@@ -1349,30 +1374,38 @@ export function DungeonBoard2D({
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
-                    transition={{ duration: 0.18 }}
+                    transition={{ duration: 0.16 }}
                     onPointerDown={(e) => e.stopPropagation()}
                     onClick={(e) => e.stopPropagation()}
                   >
                     <motion.div
-                      className="exit-confirm-modal is-magic-well"
+                      className="exit-confirm-modal is-decision-modal is-magic-well"
                       role="dialog"
                       aria-modal="true"
-                      aria-label="Confirmar Pozo Mágico"
-                      initial={{ scale: 0.9, y: 14, opacity: 0 }}
+                      aria-label={dec.wellTitle}
+                      initial={{ scale: 0.94, y: 10, opacity: 0 }}
                       animate={{ scale: 1, y: 0, opacity: 1 }}
-                      exit={{ scale: 0.94, opacity: 0 }}
-                      transition={{ type: 'spring', stiffness: 380, damping: 26 }}
+                      exit={{ scale: 0.96, opacity: 0 }}
+                      transition={{ duration: 0.16, ease: 'easeOut' }}
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <div className="overlay-kicker is-gold">⛲ POZO MÁGICO · RECURSO RARO</div>
-                      <h2 className="exit-confirm-title">
-                        Pozo Mágico — Recupera +{magicWellPrompt.hp} HP y +{magicWellPrompt.mana} MP. ¿Beber del pozo?
-                      </h2>
-                      <p className="exit-confirm-sub">
-                        {isMultiplayer
-                          ? 'Beber seca el pozo para todo el equipo. Puedes dejarlo intacto para un aliado herido o volver más tarde.'
-                          : 'Beber consume el pozo permanentemente. Si estás lleno, puedes dejarlo intacto para volver más tarde.'}
-                      </p>
+                      <div className="decision-svg-badge is-well" aria-hidden="true">
+                        <svg viewBox="0 0 48 48" width="44" height="44" fill="none">
+                          <circle cx="24" cy="24" r="20" fill="rgba(253, 224, 71, 0.16)" stroke="#fde047" strokeWidth="2" />
+                          <ellipse cx="24" cy="27" rx="14" ry="9.5" fill="#1e293b" stroke="#fbbf24" strokeWidth="2.2" />
+                          <ellipse cx="24" cy="26" rx="10" ry="6" fill="#06b6d4" stroke="#a5f3fc" strokeWidth="1.6" />
+                          <ellipse cx="22" cy="24.5" rx="4.5" ry="2.2" fill="#67e8f9" />
+                        </svg>
+                      </div>
+                      <h2 className="exit-confirm-title">{dec.wellTitle}</h2>
+                      <div className="well-reward-badges">
+                        <span className="well-stat-pill is-hp">+{magicWellPrompt.hp} HP</span>
+                        <span className="well-stat-pill is-mp">+{magicWellPrompt.mana} MP</span>
+                      </div>
+                      {state.hero.hp >= state.hero.maxHp &&
+                        state.hero.mana >= state.hero.maxMana && (
+                          <p className="well-full-warning">{dec.wellFullWarning}</p>
+                        )}
                       <div className="exit-confirm-actions">
                         <button
                           type="button"
@@ -1382,17 +1415,17 @@ export function DungeonBoard2D({
                             onLeaveMagicWell();
                           }}
                         >
-                          Dejarlo
+                          {dec.wellLeave}
                         </button>
                         <button
                           type="button"
-                          className="primary-cta is-well exit-go-btn"
+                          className="flat-cta is-well-gold exit-go-btn"
                           onClick={() => {
                             if (isWithinGhostClickGuard()) return;
                             onDrinkMagicWell();
                           }}
                         >
-                          Beber (+{magicWellPrompt.hp} HP / +{magicWellPrompt.mana} MP)
+                          {dec.wellDrink}
                         </button>
                       </div>
                     </motion.div>

@@ -20,6 +20,7 @@ import { TutorialModal } from './components/TutorialModal';
 import { useCoopGameBridge } from './hooks/useCoopGameBridge';
 import { useDungeonGame } from './hooks/useDungeonGame';
 import { useHudScale } from './hooks/useHudScale';
+import { useI18n } from './i18n/I18nProvider';
 import { detectRealMobileDevice, useMobileDisplay } from './hooks/useMobileDisplay';
 import { useMultiplayerLobby } from './hooks/useMultiplayerLobby';
 import type { UseMultiplayerLobbyResult } from './hooks/useMultiplayerLobby';
@@ -51,6 +52,7 @@ function CoopDungeonSession({
   onCloseLog,
   onOpenTutorial,
 }: CoopDungeonSessionProps) {
+  const { t } = useI18n();
   const coop = useCoopGameBridge({
     mp,
     isTutorialOpen,
@@ -205,13 +207,8 @@ function CoopDungeonSession({
             onDropSlot={coop.handleDropInventorySlot}
           />
           {!isTouchMode && (
-            <div className="controls-mini-strip">
-              <span><kbd>WASD</kbd> Mover</span>
-              <span><kbd>Izq</kbd> Ganzúa</span>
-              <span><kbd>Der</kbd> Runa</span>
-              <span><kbd>Q</kbd>/<kbd>E</kbd> Poderes</span>
-              <span><kbd>Der Ítem</kbd> Soltar</span>
-              <span><kbd>1–{state.hero.inventorySlots}</kbd> Usar</span>
+            <div className="inv-micro-hint">
+              <span>{t.inGame.inventory.quickUseHint(state.hero.inventorySlots)}</span>
             </div>
           )}
         </div>
@@ -256,6 +253,7 @@ function CoopDungeonSession({
 }
 
 export function App() {
+  const { t } = useI18n();
   useHudScale();
   const mobileDisplay = useMobileDisplay();
   const [manualTouchOverride, setManualTouchOverride] = useState<boolean | null>(null);
@@ -519,13 +517,8 @@ export function App() {
                   onDropSlot={handleDropInventorySlot}
                 />
                 {!isTouchMode && (
-                  <div className="controls-mini-strip">
-                    <span><kbd>WASD</kbd> Mover</span>
-                    <span><kbd>Izq</kbd> Ganzúa</span>
-                    <span><kbd>Der</kbd> Runa</span>
-                    <span><kbd>Q</kbd>/<kbd>E</kbd> Poderes</span>
-                    <span><kbd>Der Ítem</kbd> Soltar</span>
-                    <span><kbd>1–{state.hero.inventorySlots}</kbd> Usar</span>
+                  <div className="inv-micro-hint">
+                    <span>{t.inGame.inventory.quickUseHint(state.hero.inventorySlots)}</span>
                   </div>
                 )}
               </div>

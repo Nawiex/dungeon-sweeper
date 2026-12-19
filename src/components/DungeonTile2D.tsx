@@ -347,34 +347,34 @@ function MagicWell2D({
 }) {
   if (well.used) {
     return (
-      <g transform="translate(30, 29)" opacity="0.7" pointerEvents="none">
-        <ellipse cx="0" cy="2" rx="16" ry="12" fill="#334155" stroke="#64748b" strokeWidth="2" />
-        <ellipse cx="0" cy="2" rx="10.5" ry="7" fill="#0f172a" stroke="#475569" strokeWidth="1.2" />
-        <path d="M-5 2 L4 -1 M-2 5 L5 3" stroke="#475569" strokeWidth="1.3" strokeLinecap="round" />
+      <g transform="translate(30, 30)" opacity="0.46" pointerEvents="none">
+        <ellipse cx="0" cy="2" rx="15" ry="11" fill="#1e293b" stroke="#64748b" strokeWidth="1.6" />
+        <ellipse cx="0" cy="2" rx="9.5" ry="6.2" fill="#0f172a" stroke="#475569" strokeWidth="1.1" />
+        <path d="M-4.5 2 L4 -1 M-2 5 L4.5 3" stroke="#64748b" strokeWidth="1.2" strokeLinecap="round" />
       </g>
     );
   }
 
   return (
-    <g transform="translate(30, 28)" pointerEvents="none">
+    <g transform="translate(30, 29)" pointerEvents="none">
       <circle
         cx="0"
         cy="0"
-        r="19"
-        fill="rgba(253, 224, 71, 0.22)"
+        r="18"
+        fill="rgba(253, 224, 71, 0.2)"
         stroke="#fde047"
         strokeWidth="1.6"
         filter={lowPerfMode ? undefined : 'url(#goldGlow)'}
       />
-      <ellipse cx="0" cy="3" rx="16" ry="11.5" fill="#1e293b" stroke="#fbbf24" strokeWidth="2" />
-      <ellipse cx="0" cy="2" rx="11.5" ry="7.5" fill="#06b6d4" stroke="#a5f3fc" strokeWidth="1.4" />
-      <ellipse cx="-2" cy="0.5" rx="5.5" ry="2.8" fill="#67e8f9" opacity="0.85" />
-      <circle cx="5" cy="4" r="1.8" fill="#fef08a" />
+      <ellipse cx="0" cy="3" rx="15.5" ry="11" fill="#1e293b" stroke="#fbbf24" strokeWidth="2" />
+      <ellipse cx="0" cy="2" rx="11" ry="7" fill="#06b6d4" stroke="#a5f3fc" strokeWidth="1.4" />
+      <ellipse cx="-2" cy="0.5" rx="5" ry="2.6" fill="#67e8f9" opacity="0.85" />
+      <circle cx="5" cy="4" r="1.7" fill="#fef08a" />
       <rect
-        x="-17"
-        y="-22"
-        width="34"
-        height="13"
+        x="-18"
+        y="12"
+        width="36"
+        height="12"
         rx="6"
         fill="#13163c"
         stroke="#fde047"
@@ -382,11 +382,11 @@ function MagicWell2D({
       />
       <text
         x="0"
-        y="-12.5"
+        y="20.6"
         textAnchor="middle"
         fontFamily="'JetBrains Mono', monospace"
-        fontWeight="800"
-        fontSize="8.2"
+        fontWeight="700"
+        fontSize="7.8"
         fill="#fef08a"
       >
         +{well.hp}/+{well.mana}
@@ -395,7 +395,7 @@ function MagicWell2D({
   );
 }
 
-/** Parche 9A.1: Kurzgesagt Blue-channel Floor Mechanisms (Seal Altar, Vision Obelisk, Secret Switch). */
+/** Parche 9A.1: Kurzgesagt Blue-channel Floor Mechanisms (dimmed ~46% slate once activated so radar badge pops cleanly). */
 function SpecialFeature2D({
   feature,
   lowPerfMode,
@@ -406,17 +406,16 @@ function SpecialFeature2D({
   if (feature.kind === 'portal_seal_altar') {
     const active = !feature.activated;
     return (
-      <g transform="translate(30, 29)" pointerEvents="none">
+      <g transform="translate(30, 29)" opacity={active ? 1 : 0.46} pointerEvents="none">
         <circle
           cx="0"
           cy="0"
-          r="18"
-          fill={active ? 'rgba(14, 165, 233, 0.28)' : 'rgba(51, 65, 85, 0.25)'}
+          r="17.5"
+          fill={active ? 'rgba(14, 165, 233, 0.26)' : 'rgba(30, 41, 59, 0.4)'}
           stroke={active ? '#38e4ff' : '#64748b'}
           strokeWidth={active ? '2' : '1.4'}
           filter={active && !lowPerfMode ? 'url(#blueGlow)' : undefined}
         />
-        {/* Pedestal + floating Seal Diamond */}
         <rect
           x="-11"
           y="3"
@@ -432,7 +431,6 @@ function SpecialFeature2D({
           fill={active ? '#38e4ff' : '#334155'}
           stroke={active ? '#fde047' : '#64748b'}
           strokeWidth="1.8"
-          opacity={active ? 1 : 0.65}
         />
         {active && <circle cx="0" cy="-3" r="2.6" fill="#ffffff" />}
       </g>
@@ -442,24 +440,24 @@ function SpecialFeature2D({
   if (feature.kind === 'portal_obelisk') {
     const active = !feature.activated;
     return (
-      <g transform="translate(30, 29)" pointerEvents="none">
+      <g transform="translate(30, 29)" opacity={active ? 1 : 0.46} pointerEvents="none">
         <circle
           cx="0"
           cy="0"
-          r="18"
-          fill={active ? 'rgba(14, 165, 233, 0.28)' : 'rgba(44, 234, 163, 0.14)'}
-          stroke={active ? '#38e4ff' : '#2ceaa3'}
+          r="17.5"
+          fill={active ? 'rgba(14, 165, 233, 0.26)' : 'rgba(30, 41, 59, 0.4)'}
+          stroke={active ? '#38e4ff' : '#64748b'}
           strokeWidth={active ? '2' : '1.4'}
           filter={active && !lowPerfMode ? 'url(#blueGlow)' : undefined}
         />
         <polygon
-          points="0,-16 8,10 -8,10"
+          points="0,-15 8,10 -8,10"
           fill={active ? '#0284c7' : '#1e293b'}
           stroke={active ? '#e0f2fe' : '#64748b'}
           strokeWidth="1.8"
           strokeLinejoin="round"
         />
-        <circle cx="0" cy="-2" r="3.4" fill={active ? '#fde047' : '#2ceaa3'} />
+        <circle cx="0" cy="-2" r="3.2" fill={active ? '#fde047' : '#64748b'} />
       </g>
     );
   }
@@ -467,7 +465,7 @@ function SpecialFeature2D({
   // secret_switch
   const active = !feature.activated;
   return (
-    <g transform="translate(30, 29)" pointerEvents="none">
+    <g transform="translate(30, 29)" opacity={active ? 1 : 0.46} pointerEvents="none">
       <rect
         x="-14"
         y="-14"
@@ -476,17 +474,16 @@ function SpecialFeature2D({
         rx="7"
         fill={active ? '#0c4a6e' : '#1e293b'}
         stroke={active ? '#38e4ff' : '#64748b'}
-        strokeWidth="2"
+        strokeWidth={active ? '2' : '1.4'}
         filter={active && !lowPerfMode ? 'url(#blueGlow)' : undefined}
       />
       <polygon
         points="0,-8 8,0 0,8 -8,0"
-        fill={active ? '#38e4ff' : '#2ceaa3'}
-        stroke="#e0f2fe"
+        fill={active ? '#38e4ff' : '#475569'}
+        stroke={active ? '#e0f2fe' : '#64748b'}
         strokeWidth="1.4"
-        opacity={active ? 1 : 0.72}
       />
-      <circle cx="0" cy="0" r="2.6" fill={active ? '#ffffff' : '#0f172a'} />
+      <circle cx="0" cy="0" r="2.6" fill={active ? '#ffffff' : '#1e293b'} />
     </g>
   );
 }
@@ -777,16 +774,25 @@ function DungeonTile2DInner({
   }
 
   const signalColor = tile.signals.color;
-  const showSignalNumber =
+  const hasFloorElement =
+    isRevealedExit ||
+    isRevealedPowerup ||
+    isRevealedMagicWell ||
+    isRevealedSpecial ||
+    Boolean(tile.droppedItem) ||
+    tile.disarmed ||
+    tile.destroyed;
+
+  const canShowRadar =
     !isHidden &&
     tile.signals.total > 0 &&
     signalColor !== 'none' &&
-    !isRevealedExit &&
-    !isRevealedPowerup &&
-    !isRevealedMagicWell &&
-    !isRevealedSpecial &&
     !isRevealedMonster &&
     !isPostMortemTrap;
+
+  // Center radar number on clean floor tiles; top-right circular radar badge on tiles with any floor element!
+  const showCenteredSignalNumber = canShowRadar && !hasFloorElement;
+  const showCornerSignalBadge = canShowRadar && hasFloorElement && !isAnyHeroHere;
 
   const signalStyle = signalColor !== 'none' ? SIGNAL_PALETTE[signalColor] : null;
 
@@ -1054,43 +1060,37 @@ function DungeonTile2DInner({
           </g>
         )}
 
-        {/* Disarmed / Destroyed trap subtle floor markings */}
-        {!isHidden && tile.disarmed && !showSignalNumber && (
-          <g transform="translate(30, 28)" opacity="0.65" pointerEvents="none">
-            <circle cx="0" cy="0" r="10" fill="none" stroke="#0d9488" strokeWidth="2.2" strokeDasharray="4 3" />
-            <path d="M-4 0.5 L-1 3.8 L5 -3.2" fill="none" stroke="#0f766e" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+        {/* Disarmed / Destroyed trap subtle floor markings (dimmed so radar badge pops cleanly) */}
+        {!isHidden && tile.disarmed && (
+          <g transform="translate(30, 29)" opacity="0.48" pointerEvents="none">
+            <circle cx="0" cy="0" r="10" fill="none" stroke="#64748b" strokeWidth="2" strokeDasharray="4 3" />
+            <path d="M-4 0.5 L-1 3.8 L5 -3.2" fill="none" stroke="#64748b" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" />
           </g>
         )}
 
-        {!isHidden && tile.destroyed && !showSignalNumber && (
-          <g transform="translate(30, 28)" opacity="0.7" pointerEvents="none">
+        {!isHidden && tile.destroyed && (
+          <g transform="translate(30, 29)" opacity="0.5" pointerEvents="none">
             <polygon
               points="0,-11 3.5,-4 11,-6 5,0 10,7 2.5,4 0,11 -2.5,4 -10,7 -5,0 -11,-6 -3.5,-4"
-              fill="#4c1125"
-              stroke="#9f1239"
+              fill="#334155"
+              stroke="#64748b"
               strokeWidth="1.2"
             />
-            <circle cx="0" cy="0" r="3.5" fill="#1f0711" />
+            <circle cx="0" cy="0" r="3.5" fill="#0f172a" />
           </g>
         )}
 
-        {/* Color-Mixed Radar Signal Number (hidden here when a living hero stands on tile; rendered above hero sprite in top-right badge) */}
-        {showSignalNumber && !isAnyHeroHere && signalStyle && (
+        {/* Centered Radar Number (clean revealed tiles without floor elements; hidden when hero stands on tile) */}
+        {showCenteredSignalNumber && !isAnyHeroHere && signalStyle && (
           <motion.g
             key={`sig-${tile.id}-${tile.signals.total}-${signalColor}`}
-            initial={{ scale: 0.45, opacity: 0 }}
+            initial={{ scale: 0.5, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             transition={{ type: 'spring', stiffness: 520, damping: 24 }}
             pointerEvents="none"
           >
             {signalColor === 'white' && (
-              <circle
-                cx={30}
-                cy={28}
-                r={14}
-                fill="rgba(22, 24, 68, 0.72)"
-                filter={lowPerfMode ? undefined : 'url(#whiteGlow)'}
-              />
+              <circle cx={30} cy={28} r={14} fill="rgba(22, 24, 68, 0.72)" />
             )}
             <text
               x={30}
@@ -1156,6 +1156,49 @@ function DungeonTile2DInner({
         {isRevealedExit && (
           <ExitPortal2D lowPerfMode={lowPerfMode} portalSealed={portalSealed} />
         )}
+
+        {/* Top-Right Circular Radar Badge ALWAYS visible above floor mechanisms, wells, items, disarmed traps & portal */}
+        {showCornerSignalBadge && signalStyle && (() => {
+          const isTwoDigits = tile.signals.total >= 10;
+          const pillW = isTwoDigits ? 25 : 21;
+          const pillH = 21;
+          return (
+            <g transform="translate(50, 10)" pointerEvents="none">
+              <rect
+                x={-pillW / 2 - 1.5}
+                y={-pillH / 2 - 1.5}
+                width={pillW + 3}
+                height={pillH + 3}
+                rx={12}
+                fill="rgba(5, 7, 22, 0.9)"
+              />
+              <rect
+                x={-pillW / 2}
+                y={-pillH / 2}
+                width={pillW}
+                height={pillH}
+                rx={10.5}
+                fill="#0c102e"
+                stroke={signalStyle.fill}
+                strokeWidth="2.2"
+              />
+              <text
+                x="0"
+                y="4.8"
+                textAnchor="middle"
+                fontFamily="'Fredoka', 'Plus Jakarta Sans', sans-serif"
+                fontWeight="700"
+                fontSize="13.5"
+                fill={signalStyle.fill}
+                stroke="#070a1c"
+                strokeWidth="2"
+                paintOrder="stroke fill"
+              >
+                {tile.signals.total}
+              </text>
+            </g>
+          );
+        })()}
     </>
   );
 

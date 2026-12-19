@@ -422,7 +422,7 @@ export function useCoopGameBridge({
       setFloorBanner({ id, icon, title, subtitle, tone });
       window.setTimeout(() => {
         setFloorBanner((curr) => (curr?.id === id ? null : curr));
-      }, 3200);
+      }, 3500);
     },
     [],
   );
