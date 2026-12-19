@@ -6,10 +6,18 @@ import {
   isInBounds,
   isTileActiveDanger,
 } from '../grid';
-import type { ConsumableItemId, Coord, HeroState, PassiveItemId, Tile } from '../types';
+import type {
+  ConsumableItemId,
+  Coord,
+  HeroState,
+  LevelUpChoice,
+  PassiveItemId,
+  Tile,
+} from '../types';
 import { getEffectivePerception } from './combatSystem';
 import { runPerceptionDetection } from './perceptionSystem';
 import type { DetectedMonsterEntry } from './perceptionSystem';
+import { getNextStatCapRaiseLevel, isPermanentStatAtCap } from './progressionSystem';
 
 export function hasInventorySpace(hero: HeroState): boolean {
   return hero.inventory.length < hero.inventorySlots;
@@ -87,6 +95,7 @@ export function tryConsumePhoenixAutoRevive(hero: HeroState): {
       hp,
       mana,
       isGhost: false,
+      isCursed: false,
       inventory: nextInventory,
     },
     hp,
@@ -269,8 +278,16 @@ export function flushPendingFloorDropsForHero(
 export type ConsumableUseResult =
   | {
       used: false;
-      reason: 'empty_slot' | 'full_hp' | 'full_mana' | 'already_active' | 'no_fallen_allies';
+      reason:
+        | 'empty_slot'
+        | 'full_hp'
+        | 'full_mana'
+        | 'already_active'
+        | 'no_fallen_allies'
+        | 'stat_cap_reached';
       itemName?: string;
+      stat?: LevelUpChoice;
+      capLevel?: number;
     }
   | {
       used: true;
@@ -387,6 +404,16 @@ export function useConsumableFromSlot(
 
   if (def.effect.type === 'permanent_stat') {
     const { stat, amount } = def.effect;
+    if (isPermanentStatAtCap(hero, stat, hero.level)) {
+      return {
+        used: false,
+        reason: 'stat_cap_reached',
+        itemName: def.name,
+        stat,
+        capLevel: getNextStatCapRaiseLevel(hero.level),
+      };
+    }
+
     let nextHero: HeroState = {
       ...hero,
       inventory: nextInventory,

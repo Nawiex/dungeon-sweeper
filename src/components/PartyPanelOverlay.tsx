@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react';
 import {
   FALLBACK_SPRITE_DATA_URI,
   getHeroPortraitPath,
-  getJobDefinition,
 } from '../engine';
 import type { HeroState } from '../engine';
+import { useI18n } from '../i18n/I18nProvider';
 import type { LobbyPlayer } from '../net/protocol';
+import { GhostLinearIcon } from './FloorOverlay';
 
 interface PartyPanelOverlayProps {
   party: readonly HeroState[];
@@ -15,14 +16,15 @@ interface PartyPanelOverlayProps {
 
 /**
  * Compact Multiplayer Party Mini-Panel placed cleanly below the top-left Hero HUD.
- * Shows each teammate's Job, HP/MP bars, and live status:
- * Vivo / Fantasma / En Portal / Desconectado - 59s.
+ * Fully localized ES/EN via useI18n().
  */
 export function PartyPanelOverlay({
   party,
   localHeroId,
   roomPlayers = [],
 }: PartyPanelOverlayProps) {
+  const { t } = useI18n();
+  const pp = t.inGame.partyPanel;
   const allies = party.filter((m) => m.id !== localHeroId);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -40,17 +42,18 @@ export function PartyPanelOverlay({
   if (allies.length === 0) return null;
 
   const roomMap = new Map(roomPlayers.map((p) => [p.sessionId, p]));
+  const aliveCount = party.filter((m) => !m.isGhost).length;
 
   return (
-    <aside className="party-mini-panel" aria-label="Estado del equipo">
+    <aside className="party-mini-panel" aria-label={pp.ariaLabel}>
       <div className="party-mini-header">
-        <span>PARTY ({party.length}P)</span>
-        <span>{party.filter((m) => !m.isGhost).length} vivos</span>
+        <span>{pp.title(party.length)}</span>
+        <span>{pp.aliveCount(aliveCount)}</span>
       </div>
 
       <div className="party-mini-list">
         {allies.map((ally) => {
-          const jobDef = getJobDefinition(ally.job);
+          const jobName = t.jobs[ally.job].name;
           const roomSeat = roomMap.get(ally.id);
           const isOffline = roomSeat ? !roomSeat.connected : false;
           const remainingSec =
@@ -71,13 +74,13 @@ export function PartyPanelOverlay({
 
           const statusLabel = isOffline
             ? remainingSec !== null
-              ? `Desconectado - ${remainingSec}s`
-              : 'Desconectado'
+              ? pp.offlineTimer(remainingSec)
+              : pp.offline
             : ally.isGhost
-              ? '👻 Fantasma'
+              ? pp.ghost
               : ally.atExitPortal
-                ? '✦ En Portal'
-                : 'Vivo';
+                ? `✦ ${pp.inPortal}`
+                : pp.alive;
 
           return (
             <div
@@ -88,7 +91,7 @@ export function PartyPanelOverlay({
             >
               <img
                 src={getHeroPortraitPath(ally.job)}
-                alt={jobDef.name}
+                alt={jobName}
                 width={30}
                 height={30}
                 className="party-ally-portrait"
@@ -100,7 +103,15 @@ export function PartyPanelOverlay({
               <div className="party-ally-meta">
                 <div className="party-ally-top">
                   <strong>{ally.name}</strong>
-                  <span className={`party-status-pill ${statusClass}`}>{statusLabel}</span>
+                  <div className="party-ally-badges">
+                    {ally.isCursed && !ally.isGhost && (
+                      <span className="party-status-pill is-cursed">{pp.cursedTag}</span>
+                    )}
+                    <span className={`party-status-pill ${statusClass}`}>
+                      {ally.isGhost && !isOffline && <GhostLinearIcon size={11} />}
+                      <span>{statusLabel}</span>
+                    </span>
+                  </div>
                 </div>
 
                 <div className="party-mini-bars">

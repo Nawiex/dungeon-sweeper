@@ -114,7 +114,8 @@ function CoopDungeonSession({
         crushingTargetIds={coop.crushingTargetIds}
         stunTargetIds={coop.stunTargetIds}
         teleportTargetIds={coop.teleportTargetIds}
-        clairvoyanceTargetIds={coop.clairvoyanceTargetIds}
+        dispelTargetIds={coop.dispelTargetIds}
+        runeTargetIds={coop.runeTargetIds}
         clericHealTargetIds={coop.clericHealTargetIds}
         walkPulse={coop.walkPulse}
         walkDustFx={coop.walkDustFx}
@@ -356,7 +357,8 @@ export function App() {
     crushingTargetIds,
     stunTargetIds,
     teleportTargetIds,
-    clairvoyanceTargetIds,
+    dispelTargetIds,
+    runeTargetIds,
     clericHealTargetIds,
     walkPulse,
     walkDustFx,
@@ -485,7 +487,8 @@ export function App() {
             crushingTargetIds={crushingTargetIds}
             stunTargetIds={stunTargetIds}
             teleportTargetIds={teleportTargetIds}
-            clairvoyanceTargetIds={clairvoyanceTargetIds}
+            dispelTargetIds={dispelTargetIds}
+            runeTargetIds={runeTargetIds}
             clericHealTargetIds={clericHealTargetIds}
             walkPulse={walkPulse}
             walkDustFx={walkDustFx}

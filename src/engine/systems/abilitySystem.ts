@@ -10,7 +10,6 @@ import {
 import { CONSUMABLE_ITEM_IDS, PASSIVE_ITEM_IDS, getItemDefinition } from '../data/items';
 import { isAbilityUnlocked } from '../data/jobs';
 import {
-  floodFillReveal,
   getNeighbors,
   isInBounds,
   isOctagonallyAdjacent,
@@ -30,10 +29,7 @@ import type {
 } from '../types';
 import { getEffectivePerception } from './combatSystem';
 import { addConsumableToInventory, applyPassiveItem } from './inventorySystem';
-import {
-  inspectTileWithPerception,
-  runPerceptionDetection,
-} from './perceptionSystem';
+import { inspectTileWithPerception } from './perceptionSystem';
 import type { DetectedMonsterEntry } from './perceptionSystem';
 
 export function getFacingDelta(facing: HeroFacing): Coord {
@@ -70,21 +66,49 @@ export function getTrapDisarmXp(hero: HeroState, floor: number): number {
 }
 
 /**
- * Passive Lv 7 Mage (Sifón Arcano): recovers +1 Mana (up to maxMana) upon completing a floor.
+ * Returns Chebyshev radius for the hero's Exploration Rune (1 MP):
+ * - Standard heroes: radius 1 (3x3)
+ * - Mage Lv 4+ Passive (`mage_far_sight` / Runa a Distancia): radius 3 (7x7)
  */
-export function applyMageArcaneSiphonOnFloorClear(hero: HeroState): {
-  hero: HeroState;
-  manaRecovered: number;
-} {
-  if (!isAbilityUnlocked(hero.job, 'arcane_siphon', hero.level)) {
-    return { hero, manaRecovered: 0 };
+export function getRuneSealRange(hero: HeroState): number {
+  if (isAbilityUnlocked(hero.job, 'mage_far_sight', hero.level)) {
+    return JOB_BALANCE.MAGE_FAR_SIGHT_RUNE_RANGE;
   }
-  const nextMana = Math.min(hero.maxMana, hero.mana + JOB_BALANCE.mageSiphonFloorMana);
-  const manaRecovered = nextMana - hero.mana;
-  return {
-    hero: { ...hero, mana: nextMana },
-    manaRecovered,
-  };
+  return 1;
+}
+
+/**
+ * Returns all tile IDs valid for casting the Exploration Rune around `hero`
+ * (3x3 for standard heroes, 7x7 for Mage Lv 4+ with Runa a Distancia).
+ */
+export function getRuneSealTargetTileIds(
+  grid: readonly (readonly Tile[])[],
+  hero: HeroState,
+): Set<string> {
+  const result = new Set<string>();
+  const rows = grid.length;
+  const cols = grid[0]?.length ?? 0;
+  const radius = getRuneSealRange(hero);
+
+  for (let dRow = -radius; dRow <= radius; dRow += 1) {
+    for (let dCol = -radius; dCol <= radius; dCol += 1) {
+      if (dRow === 0 && dCol === 0) continue;
+      const r = hero.position.row + dRow;
+      const c = hero.position.col + dCol;
+      if (r < 0 || r >= rows || c < 0 || c >= cols) continue;
+      const tile = grid[r][c];
+      if (tile.category === 'VOID') continue;
+      const isHidden = tile.visibility === 'hidden';
+      const isShadowMonster =
+        tile.visibility === 'revealed' &&
+        isTileLivingMonster(tile) &&
+        tile.monster?.revealLevel === 'shadow';
+      if (isHidden || isShadowMonster) {
+        result.add(tile.id);
+      }
+    }
+  }
+  return result;
 }
 
 /**
@@ -272,17 +296,28 @@ export function executeRogueSweep(
 }
 
 /**
- * Mage Lv 3 Active: Returns all non-VOID tile IDs within the 7x7 Clairvoyance grid
- * (`CLAIRVOYANCE_RADIUS = 3`).
+ * Mage Lv 2 Active (`mage_dispel` / DISPEL, 1 MP):
+ * Returns valid tile IDs within the 5x5 grid (`MAGE_DISPEL_RANGE = 2`, including self):
+ * 1. Any tile holding a living cursed hero (self or ally).
+ * 2. Any tile with a living revealed monster carrying >= 1 special trait, OR a living Shadow Monster ('?').
+ * 3. Any tile with a revealed (`radarScanned`) active cursed trap.
  */
-export function getClairvoyanceTargetIds(
+export function getDispelTargetIds(
   grid: readonly (readonly Tile[])[],
   heroPosition: Coord,
+  party: readonly HeroState[],
 ): Set<string> {
   const result = new Set<string>();
   const rows = grid.length;
   const cols = grid[0]?.length ?? 0;
-  const radius = JOB_BALANCE.CLAIRVOYANCE_RADIUS;
+  const radius = JOB_BALANCE.MAGE_DISPEL_RANGE;
+
+  const cursedHeroCoords = new Set<string>();
+  for (const member of party) {
+    if (!member.isGhost && member.isCursed) {
+      cursedHeroCoords.add(`${member.position.row}-${member.position.col}`);
+    }
+  }
 
   for (let dRow = -radius; dRow <= radius; dRow += 1) {
     for (let dCol = -radius; dCol <= radius; dCol += 1) {
@@ -291,7 +326,22 @@ export function getClairvoyanceTargetIds(
       if (r < 0 || r >= rows || c < 0 || c >= cols) continue;
       const tile = grid[r][c];
       if (tile.category === 'VOID') continue;
-      result.add(tile.id);
+
+      if (cursedHeroCoords.has(tile.id)) {
+        result.add(tile.id);
+        continue;
+      }
+
+      if (tile.visibility === 'revealed' && isTileLivingMonster(tile) && tile.monster) {
+        if (tile.monster.revealLevel === 'shadow' || tile.monster.abilities.length > 0) {
+          result.add(tile.id);
+          continue;
+        }
+      }
+
+      if (isTileActiveTrap(tile) && tile.radarScanned && tile.cursedTrap) {
+        result.add(tile.id);
+      }
     }
   }
 
@@ -299,22 +349,27 @@ export function getClairvoyanceTargetIds(
 }
 
 /**
- * Mage Lv 3 Active: Clarividencia (7x7 remote exploration without moving or taking damage):
- * - Safe/numeric: reveals (with flood-fill if 0 signals) + runs passive 3x3 Perception around target.
- * - TRAP: visually reveals trap without detonating (`radarScanned = true`) + passive 3x3 Perception.
- * - MONSTER: evaluates passive Perception on target without starting combat + passive 3x3 Perception.
- * - POWERUP / EXIT: reveals tile without collecting/entering + passive 3x3 Perception.
+ * Mage Lv 2 Active (`mage_dispel` / DISPEL, 1 MP, 5x5 radius 2):
+ * - On self or living cursed ally: immediately removes Curse (`isCursed = false`).
+ * - On revealed or shadow living monster: permanently strips all special traits
+ *   (`CURSED`, `ARMORED`, `BRUTAL`, `MANA_DRAIN`), turning it into a standard enemy.
+ * - On revealed cursed trap: removes `cursedTrap` (turns it into a standard trap).
  */
-export function executeMageClairvoyance(
+export function executeMageDispel(
   hero: HeroState,
+  party: readonly HeroState[],
   grid: Tile[][],
   target: Coord,
 ):
   | { ok: false; detail: string }
   | {
       ok: true;
+      party: HeroState[];
       hero: HeroState;
-      detected: DetectedMonsterEntry[];
+      targetKind: 'hero' | 'monster' | 'trap';
+      targetHeroId?: string;
+      targetHeroName?: string;
+      monsterName?: string;
       detail: string;
     } {
   const rows = grid.length;
@@ -328,66 +383,100 @@ export function executeMageClairvoyance(
     Math.abs(target.row - hero.position.row),
     Math.abs(target.col - hero.position.col),
   );
-  if (dist > JOB_BALANCE.CLAIRVOYANCE_RADIUS) {
+  if (dist > JOB_BALANCE.MAGE_DISPEL_RANGE) {
     return {
       ok: false,
-      detail: `Fuera del alcance 7×7 (máx. ${JOB_BALANCE.CLAIRVOYANCE_RADIUS} casillas).`,
+      detail: `Fuera del alcance 5×5 (máx. ${JOB_BALANCE.MAGE_DISPEL_RANGE} casillas).`,
     };
   }
 
   const tile = grid[target.row][target.col];
   if (tile.category === 'VOID') {
-    return { ok: false, detail: 'No puedes explorar el abismo (VOID).' };
+    return { ok: false, detail: 'No puedes lanzar Disipar sobre el abismo (VOID).' };
   }
 
-  const detected: DetectedMonsterEntry[] = [];
-  let detail = '';
+  const spendMana = (list: readonly HeroState[]): HeroState[] =>
+    list.map((m) =>
+      m.id === hero.id ? { ...m, mana: m.mana - JOB_BALANCE.activeAbilityManaCost } : m,
+    );
 
-  if (isTileActiveTrap(tile)) {
-    tile.radarScanned = true;
-    detail = '¡Trampa revelada a distancia sin detonar!';
-  } else if (isTileLivingMonster(tile) && tile.monster) {
-    const inspection = inspectTileWithPerception(tile, getEffectivePerception(hero));
-    if (inspection.upgraded && (inspection.newLevel === 'full' || inspection.newLevel === 'shadow')) {
-      detected.push({
-        at: target,
-        level: inspection.newLevel,
-        monsterName: inspection.monsterName,
-        power: inspection.power,
-      });
-    }
-    if (tile.monster.revealLevel === 'full') {
-      detail = `Monstruo avistado: ${tile.monster.name} (PWR ${tile.monster.power})`;
-    } else if (tile.monster.revealLevel === 'shadow') {
-      detail = 'Monstruo Sombrío (?) avistado a distancia';
-    } else {
-      detail = 'Visión nebulosa (sigilo enemigo demasiado alto)';
-    }
-  } else if (tile.category === 'EXIT') {
-    tile.visibility = 'revealed';
-    tile.sealed = false;
-    detail = '¡Portal de Salida avistado a distancia!';
-  } else if (tile.category === 'POWERUP' && !tile.collected) {
-    tile.visibility = 'revealed';
-    tile.sealed = false;
-    detail = '¡Botín (Power-up) avistado a distancia!';
-  } else {
-    const revealed = tile.visibility === 'hidden' ? floodFillReveal(grid, target) : [];
-    detail =
-      revealed.length > 1
-        ? `${revealed.length} casillas reveladas a distancia`
-        : 'Casilla explorada a distancia';
+  // 1. Cleanse Curse on self or any living cursed ally standing on `target`
+  const cursedTarget = party.find(
+    (m) =>
+      !m.isGhost &&
+      m.isCursed &&
+      m.position.row === target.row &&
+      m.position.col === target.col,
+  );
+  if (cursedTarget) {
+    const nextParty = spendMana(party).map((m) =>
+      !m.isGhost && m.position.row === target.row && m.position.col === target.col
+        ? { ...m, isCursed: false }
+        : m,
+    );
+    const updatedHero = nextParty.find((m) => m.id === hero.id) ?? {
+      ...hero,
+      mana: hero.mana - JOB_BALANCE.activeAbilityManaCost,
+      isCursed: hero.id === cursedTarget.id ? false : hero.isCursed,
+    };
+    return {
+      ok: true,
+      party: nextParty,
+      hero: updatedHero,
+      targetKind: 'hero',
+      targetHeroId: cursedTarget.id,
+      targetHeroName: cursedTarget.name,
+      detail: `Maldición eliminada de ${cursedTarget.name}`,
+    };
   }
 
-  // Run Mage's passive 3x3 perception centered on the target tile
-  const areaDetections = runPerceptionDetection(grid, target, getEffectivePerception(hero));
-  detected.push(...areaDetections);
+  // 2. Strip all special traits from a revealed or shadow living monster
+  if (tile.visibility === 'revealed' && isTileLivingMonster(tile) && tile.monster) {
+    const mon = tile.monster;
+    if (mon.revealLevel === 'full' && mon.abilities.length === 0) {
+      return { ok: false, detail: 'Ese monstruo no tiene rasgos especiales que disipar.' };
+    }
+    const strippedCount = mon.abilities.length;
+    mon.abilities = [];
+    const nextParty = spendMana(party);
+    const updatedHero = nextParty.find((m) => m.id === hero.id) ?? {
+      ...hero,
+      mana: hero.mana - JOB_BALANCE.activeAbilityManaCost,
+    };
+    const displayName = mon.revealLevel === 'full' ? mon.name : 'Monstruo Sombrío';
+    return {
+      ok: true,
+      party: nextParty,
+      hero: updatedHero,
+      targetKind: 'monster',
+      monsterName: displayName,
+      detail:
+        strippedCount > 0
+          ? `Rasgos eliminados de ${displayName}`
+          : `${displayName} purificado (sin rasgos activos)`,
+    };
+  }
+
+  // 3. Purify a revealed cursed trap
+  if (isTileActiveTrap(tile) && tile.radarScanned && tile.cursedTrap) {
+    tile.cursedTrap = false;
+    const nextParty = spendMana(party);
+    const updatedHero = nextParty.find((m) => m.id === hero.id) ?? {
+      ...hero,
+      mana: hero.mana - JOB_BALANCE.activeAbilityManaCost,
+    };
+    return {
+      ok: true,
+      party: nextParty,
+      hero: updatedHero,
+      targetKind: 'trap',
+      detail: 'Maldición purificada de la trampa',
+    };
+  }
 
   return {
-    ok: true,
-    hero: { ...hero, mana: hero.mana - JOB_BALANCE.activeAbilityManaCost },
-    detected,
-    detail,
+    ok: false,
+    detail: 'Elige un monstruo con rasgos, una trampa maldita revelada o un héroe maldito en 5×5.',
   };
 }
 

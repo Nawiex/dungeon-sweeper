@@ -11680,3 +11680,168 @@ body,
     width: 18px;
   }
 }
+
+
+/* ============================================================================
+   PARCHE 9A.3: TOP-RIGHT TOASTS + STAT CAP + CURSED TRAIT + MAGIC WELL CLEANSE
+   (Zero backdrop-blur, zero heavy outer glows, flat crisp 1px–2px borders)
+   ============================================================================ */
+
+/* 1. Ephemeral Toasts relocated cleanly to top-right below Bitácora (never overlaps Radar/FLOOR/Party) */
+.ephemeral-toast-feed.is-top-right {
+  position: fixed;
+  top: calc(56px * var(--hud-scale, 1) + 12px);
+  right: 16px;
+  left: auto;
+  transform: none;
+  z-index: 34;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  max-width: min(320px, 44dvw);
+  pointer-events: none;
+}
+
+.ephemeral-toast-feed.is-top-right .ephemeral-toast-pill {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+  background: rgba(14, 16, 44, 0.96);
+  border: 1.5px solid rgba(132, 148, 224, 0.44);
+  padding: 6px 11px;
+  border-radius: 11px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-align: right;
+}
+
+.ephemeral-toast-pill.is-curse {
+  background: rgba(34, 14, 58, 0.97) !important;
+  border-color: #4ade80 !important;
+  color: #d8b4fe !important;
+}
+
+/* 2. Hero HUD Active Curse Badge + Cursed Power Chip */
+.hud-curse-badge {
+  margin-top: 6px;
+  padding: 4px 10px;
+  border-radius: 9px;
+  background: rgba(36, 14, 62, 0.96);
+  border: 1.5px solid #4ade80;
+  color: #e9d5ff;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.69rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  box-sizing: border-box;
+  cursor: help;
+}
+
+.hud-stat-chip.is-cursed-stat {
+  border-color: rgba(74, 222, 128, 0.68) !important;
+  background: rgba(36, 14, 62, 0.9) !important;
+}
+
+.hud-stat-chip.is-cursed-stat .hud-stat-val {
+  color: #d8b4fe;
+}
+
+/* 3. Party Panel Badges (including Cursed ally indicator & monochrome Ghost icon) */
+.party-ally-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.party-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.party-status-pill.is-cursed {
+  background: rgba(46, 16, 101, 0.92);
+  border: 1px solid #4ade80;
+  color: #86efac;
+}
+
+/* 4. Monster Tooltip CURSED Verdict & Trait Pill */
+.mt-verdict-banner.is-win-cursed {
+  background: rgba(46, 16, 101, 0.92);
+  border: 1.5px solid #4ade80;
+  color: #d8b4fe;
+}
+
+.mt-trait-pill.is-cursed {
+  background: rgba(46, 16, 101, 0.92);
+  border: 1px solid #4ade80;
+  color: #86efac;
+}
+
+/* 5. Magic Well Cleanse Curse Badge */
+.well-stat-pill.is-cleanse {
+  background: rgba(46, 16, 101, 0.95);
+  border: 1.5px solid #4ade80;
+  color: #86efac;
+}
+
+.well-full-warning.is-curse-cleanse-note {
+  color: #86efac;
+  border-color: rgba(74, 222, 128, 0.42);
+  background: rgba(24, 38, 44, 0.85);
+}
+
+/* 6. Level-Up Permanent Stat Cap Disabled Card */
+.upgrade-card.is-stat-capped {
+  opacity: 0.56;
+  cursor: not-allowed !important;
+  border-color: rgba(148, 163, 184, 0.28) !important;
+  background: rgba(14, 16, 38, 0.86) !important;
+  transform: none !important;
+}
+
+.upgrade-card.is-stat-capped:hover {
+  transform: none !important;
+  border-color: rgba(148, 163, 184, 0.28) !important;
+}
+
+.upgrade-progression.is-capped-val {
+  color: #94a3b8;
+}
+
+.upgrade-cap-pill {
+  padding: 2px 7px;
+  border-radius: 7px;
+  background: rgba(30, 34, 68, 0.94);
+  border: 1px solid rgba(148, 163, 184, 0.36);
+  color: #cbd5e1;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.6rem;
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: center;
+}
+
+@media (max-height: 520px) {
+  .ephemeral-toast-feed.is-top-right {
+    top: calc(44px * var(--hud-scale, 1) + 10px);
+    right: 10px;
+    max-width: min(260px, 46dvw);
+    gap: 4px;
+  }
+
+  .ephemeral-toast-feed.is-top-right .ephemeral-toast-pill {
+    padding: 4px 8px;
+    font-size: 0.64rem;
+  }
+
+  .hud-curse-badge {
+    margin-top: 3px;
+    padding: 2px 7px;
+    font-size: 0.6rem;
+  }
+}

@@ -7,6 +7,7 @@ import {
   getEffectivePower,
   getFloorClearXp,
   getMonsterSpritePath,
+  getRuneSealRange,
   isTileLivingMonster,
 } from '../engine';
 import type {
@@ -44,7 +45,8 @@ interface DungeonBoard2DProps {
   crushingTargetIds: Set<string>;
   stunTargetIds: Set<string>;
   teleportTargetIds: Set<string>;
-  clairvoyanceTargetIds: Set<string>;
+  dispelTargetIds: Set<string>;
+  runeTargetIds: Set<string>;
   clericHealTargetIds: Set<string>;
   walkPulse: number;
   walkDustFx: WalkDustFx | null;
@@ -143,7 +145,8 @@ export function DungeonBoard2D({
   crushingTargetIds,
   stunTargetIds,
   teleportTargetIds,
-  clairvoyanceTargetIds,
+  dispelTargetIds,
+  runeTargetIds,
   clericHealTargetIds,
   walkPulse,
   walkDustFx,
@@ -357,7 +360,9 @@ export function DungeonBoard2D({
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: -14, opacity: 0 }}
           >
-            {getArmedBannerText(armedAction, t.inGame.dock.armedBanners)}
+            {armedAction === 'rune_seal' && getRuneSealRange(state.hero) > 1
+              ? t.inGame.dock.runeFarSightBanner
+              : getArmedBannerText(armedAction, t.inGame.dock.armedBanners)}
           </motion.div>
         )}
       </AnimatePresence>
@@ -403,6 +408,7 @@ export function DungeonBoard2D({
               (() => {
                 const mon = hoveredMonsterTile.monster!;
                 const canWin = effectiveHeroPower >= mon.power;
+                const isCursedMon = mon.abilities.includes('CURSED');
                 const isBrutal = mon.abilities.includes('BRUTAL');
                 const isArmored = mon.abilities.includes('ARMORED');
                 const hasDrain = mon.abilities.includes('MANA_DRAIN');
@@ -440,10 +446,16 @@ export function DungeonBoard2D({
                       </span>
                     </div>
 
-                    {/* Block 2: Dominant Combat Verdict Banner */}
-                    <div className={`mt-verdict-banner ${canWin ? 'is-win' : 'is-lose'}`}>
+                    {/* Block 2: Dominant Combat Verdict Banner (integrates CURSED warning cleanly) */}
+                    <div
+                      className={`mt-verdict-banner ${
+                        canWin ? (isCursedMon ? 'is-win-cursed' : 'is-win') : 'is-lose'
+                      }`}
+                    >
                       {canWin
-                        ? mc.verdictSafeWin
+                        ? isCursedMon
+                          ? mc.verdictWinCursed
+                          : mc.verdictSafeWin
                         : `${mc.verdictLosePrefix} (${losePenalties.join(', ')}) · ${afterBounce}`}
                     </div>
 
@@ -578,7 +590,8 @@ export function DungeonBoard2D({
               const isCrushingTarget = crushingTargetIds.has(tile.id);
               const isStunTarget = stunTargetIds.has(tile.id);
               const isTeleportTarget = teleportTargetIds.has(tile.id);
-              const isClairvoyanceTarget = clairvoyanceTargetIds.has(tile.id);
+              const isDispelTarget = dispelTargetIds.has(tile.id);
+              const isRuneTarget = runeTargetIds.has(tile.id);
               const isClericHealTarget = clericHealTargetIds.has(tile.id);
 
               return (
@@ -593,7 +606,8 @@ export function DungeonBoard2D({
                   isCrushingTarget={isCrushingTarget}
                   isStunTarget={isStunTarget}
                   isTeleportTarget={isTeleportTarget}
-                  isClairvoyanceTarget={isClairvoyanceTarget}
+                  isDispelTarget={isDispelTarget}
+                  isRuneTarget={isRuneTarget}
                   isClericHealTarget={isClericHealTarget}
                   armedAction={armedAction}
                   hasLockpicks={state.hero.lockpicks > 0}
@@ -1329,10 +1343,19 @@ export function DungeonBoard2D({
                       <div className="well-reward-badges">
                         <span className="well-stat-pill is-hp">+{magicWellPrompt.hp} HP</span>
                         <span className="well-stat-pill is-mp">+{magicWellPrompt.mana} MP</span>
+                        {state.hero.isCursed && (
+                          <span className="well-stat-pill is-cleanse">{dec.wellCleanseBadge}</span>
+                        )}
                       </div>
                       {state.hero.hp >= state.hero.maxHp &&
                         state.hero.mana >= state.hero.maxMana && (
-                          <p className="well-full-warning">{dec.wellFullWarning}</p>
+                          <p
+                            className={`well-full-warning ${
+                              state.hero.isCursed ? 'is-curse-cleanse-note' : ''
+                            }`}
+                          >
+                            {state.hero.isCursed ? dec.wellFullButCursed : dec.wellFullWarning}
+                          </p>
                         )}
                       <div className="exit-confirm-actions">
                         <button

@@ -249,28 +249,43 @@ export function AbilityIcon({
           <path d="M14 14 L21.5 6.5" stroke="#ffffff" strokeWidth="2.4" strokeLinecap="round" />
         </svg>
       );
-    case 'mage_clairvoyance':
-      return (
-        <svg viewBox="0 0 28 28" width={size} height={size} fill="none" aria-hidden="true">
-          <path
-            d="M2.5 14 Q14 4.5 25.5 14 Q14 23.5 2.5 14 Z"
-            fill="rgba(56, 228, 255, 0.24)"
-            stroke="#67e8f9"
-            strokeWidth="2.3"
-          />
-          <circle cx="14" cy="14" r="4.3" fill="#a855f7" stroke="#ffffff" strokeWidth="1.6" />
-        </svg>
-      );
-    case 'arcane_siphon':
+    case 'mage_dispel':
       return (
         <svg viewBox="0 0 28 28" width={size} height={size} fill="none" aria-hidden="true">
           <polygon
-            points="14,3 22.5,14 14,25 5.5,14"
-            fill="rgba(139, 92, 246, 0.34)"
-            stroke="#c4b5fd"
-            strokeWidth="2.2"
+            points="14,3 23.5,14 14,25 4.5,14"
+            fill="rgba(56, 228, 255, 0.2)"
+            stroke="#67e8f9"
+            strokeWidth="2.1"
+            strokeLinejoin="round"
           />
-          <circle cx="14" cy="14" r="3.4" fill="#38e4ff" />
+          <path
+            d="M9.5 9.5 L18.5 18.5 M18.5 9.5 L9.5 18.5"
+            stroke="#e9d5ff"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+          />
+          <circle cx="14" cy="14" r="2.6" fill="#4ade80" />
+        </svg>
+      );
+    case 'mage_far_sight':
+      return (
+        <svg viewBox="0 0 28 28" width={size} height={size} fill="none" aria-hidden="true">
+          <circle
+            cx="14"
+            cy="14"
+            r="10.5"
+            stroke="#c084fc"
+            strokeWidth="1.7"
+            strokeDasharray="4 2.5"
+          />
+          <path
+            d="M4.5 14 Q14 7 23.5 14 Q14 21 4.5 14 Z"
+            fill="rgba(56, 228, 255, 0.24)"
+            stroke="#67e8f9"
+            strokeWidth="2.1"
+          />
+          <circle cx="14" cy="14" r="3.4" fill="#c084fc" stroke="#ffffff" strokeWidth="1.4" />
         </svg>
       );
     case 'mage_teleport':

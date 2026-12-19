@@ -40,8 +40,8 @@ const VALID_ABILITY_IDS: ReadonlySet<string> = new Set<AbilityId>([
   'shadow_hands',
   'trap_master',
   'rogue_sweep',
-  'mage_clairvoyance',
-  'arcane_siphon',
+  'mage_dispel',
+  'mage_far_sight',
   'mage_teleport',
   'cleric_heal',
   'blessing_of_luck',
@@ -248,7 +248,7 @@ export function sanitizeStateForPlayer(gameState: GameState, playerId: string): 
 
       // 1. Hidden tiles
       if (tile.visibility === 'hidden') {
-        // 1a. Scanned by Runa de Exploración / Radar Scroll / Clarividencia (shows TRAP or MONSTER badge only)
+        // 1a. Scanned by Runa de Exploración / Radar Scroll (shows TRAP or MONSTER badge; exposes cursedTrap only when scanned)
         if (tile.radarScanned && tile.category === 'DANGER' && tile.dangerSubtype) {
           return {
             id: tile.id,
@@ -256,6 +256,7 @@ export function sanitizeStateForPlayer(gameState: GameState, playerId: string): 
             col: tile.col,
             category: 'DANGER',
             dangerSubtype: tile.dangerSubtype,
+            cursedTrap: tile.dangerSubtype === 'TRAP' && tile.cursedTrap ? true : undefined,
             visibility: 'hidden',
             sealed: tile.sealed,
             disarmed: false,

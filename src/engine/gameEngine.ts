@@ -21,18 +21,19 @@ import {
 import { createSeededRNG } from './rng';
 import {
   applyCampfireSupply,
-  applyMageArcaneSiphonOnFloorClear,
   applyWarriorVigorOnFloorClear,
   deltaToFacing,
   executeClericHeal,
   executeCrushingBlow,
-  executeMageClairvoyance,
+  executeMageDispel,
   executePowerInfusion,
   executeRogueSweep,
   executeWarriorStun,
-  getClairvoyanceTargetIds,
   getClericHealTargetTileIds,
   getCrushingBlowTargetIds,
+  getDispelTargetIds,
+  getRuneSealRange,
+  getRuneSealTargetTileIds,
   getTeleportTargetIds,
   getTrapDisarmXp,
   isValidTeleportTarget,
@@ -180,6 +181,7 @@ export function createHeroForRun(
     pendingFloorDrops: [],
     steps: 0,
     isGhost: false,
+    isCursed: false,
     atExitPortal: false,
     campfireChoices: [],
     campfirePicked: false,
@@ -288,6 +290,7 @@ export function createFloor(
         powerElixirActive: false,
         itemTempPerceptionBonus: 0,
         clarityElixirActive: false,
+        isCursed: false,
         atExitPortal: false,
         campfireChoices: [],
         campfirePicked: false,
@@ -517,6 +520,7 @@ function resolveStepOntoTile(
         position: combat.advanceIntoTile ? { ...target } : { ...from },
         facing: nextFacing,
         steps: baseHero.steps + 1,
+        isCursed: baseHero.isCursed || combat.cursedApplied,
       };
 
       const xpResult = grantXp(nextHero, combat.xpGained);
@@ -524,12 +528,14 @@ function resolveStepOntoTile(
 
       events.push({
         type: 'combat_victory',
+        heroId: nextHero.id,
         from,
         at: target,
         monsterName: monster.name,
         visualId: monster.visualId,
         tier: monster.tier,
         xpGained: combat.xpGained,
+        cursedApplied: combat.cursedApplied ? true : undefined,
       });
 
       for (const unlocked of xpResult.unlockedAbilities) {
@@ -640,17 +646,20 @@ function resolveStepOntoTile(
 
   // 2. Active Trap: detonates (shield first), destroyed & walkable (Phoenix Scroll auto-revives on lethal hit!)
   if (isTileActiveTrap(tile)) {
+    const wasCursedTrap = Boolean(tile.cursedTrap);
     tile.visibility = 'revealed';
     tile.destroyed = true;
     tile.sealed = false;
     computeRadarSignals(nextGrid);
 
     const damage = applyDamageToHero(baseHero, COMBAT_BALANCE.trapDetonationDamage);
+    const applyCurse = wasCursedTrap && !damage.isDead;
     let nextHero: HeroState = {
       ...damage.hero,
       position: { ...target },
       facing: nextFacing,
       steps: baseHero.steps + 1,
+      isCursed: damage.hero.isCursed || applyCurse,
     };
 
     events.push({
@@ -660,6 +669,7 @@ function resolveStepOntoTile(
       damageTaken: damage.damageTaken,
       shieldAbsorbed: damage.shieldAbsorbed,
       hpLost: damage.hpLost,
+      cursedApplied: applyCurse ? true : undefined,
     });
 
     let died = damage.isDead;
@@ -1594,25 +1604,27 @@ export function activateJobAbility(
     );
   }
 
-  // 5. Mage Lv 3: Clarividencia (7x7 remote exploration + passive 3x3 perception at target)
-  if (abilityId === 'mage_clairvoyance') {
+  // 5. Mage Lv 2: Disipar (5x5 strip monster traits / purify cursed trap / cleanse hero Curse)
+  if (abilityId === 'mage_dispel') {
     if (!target) {
       return withLoggedEvents(state, {}, [
         {
           type: 'ability_blocked',
+          heroId: state.hero.id,
           abilityId,
           at: state.hero.position,
           reason: 'invalid_target',
-          detail: 'Selecciona una casilla dentro de la grilla 7×7.',
+          detail: 'Selecciona un objetivo válido dentro de la grilla 5×5.',
         },
       ]);
     }
     const nextGrid = cloneGrid(state.grid);
-    const res = executeMageClairvoyance(state.hero, nextGrid, target);
+    const res = executeMageDispel(state.hero, state.party, nextGrid, target);
     if (!res.ok) {
       return withLoggedEvents(state, {}, [
         {
           type: 'ability_blocked',
+          heroId: state.hero.id,
           abilityId,
           at: target,
           reason: 'invalid_target',
@@ -1623,22 +1635,19 @@ export function activateJobAbility(
     const events: GameEvent[] = [
       {
         type: 'ability_used',
+        heroId: state.hero.id,
         abilityId,
         abilityName: ability.name,
         at: target,
         detail: res.detail,
+        dispelTarget: res.targetKind,
+        targetHeroId: res.targetHeroId,
+        targetHeroName: res.targetHeroName,
       },
-      ...res.detected.map((d) => ({
-        type: 'monster_detected' as const,
-        at: d.at,
-        level: d.level,
-        monsterName: d.monsterName,
-        power: d.power,
-      })),
     ];
     return withLoggedEvents(
       state,
-      { grid: nextGrid, hero: res.hero, turn: state.turn + 1 },
+      { grid: nextGrid, hero: res.hero, party: res.party, turn: state.turn + 1 },
       events,
     );
   }
@@ -1831,10 +1840,15 @@ export function castRuneSeal(state: GameState, target: Coord): GameState {
     return state;
   }
 
-  // Enforce 3x3 reach around hero (including diagonals)
-  if (!isOctagonallyAdjacent(state.hero.position, target)) {
+  // Enforce 3x3 reach (or 7x7 for Mage Lv 4+ Runa a Distancia / Far Sight)
+  const runeRange = getRuneSealRange(state.hero);
+  const chebyshevDist = Math.max(
+    Math.abs(target.row - state.hero.position.row),
+    Math.abs(target.col - state.hero.position.col),
+  );
+  if (chebyshevDist === 0 || chebyshevDist > runeRange) {
     return withLoggedEvents(state, {}, [
-      { type: 'rune_seal_blocked', at: target, reason: 'out_of_range' },
+      { type: 'rune_seal_blocked', heroId: state.hero.id, at: target, reason: 'out_of_range' },
     ]);
   }
 
@@ -1911,7 +1925,6 @@ export function confirmExitPortal(state: GameState): GameState {
   const xpGained = getFloorClearXp(state.floor);
   const xpResult = grantXp(state.hero, xpGained);
   const vigor = applyWarriorVigorOnFloorClear(xpResult.hero);
-  const siphon = applyMageArcaneSiphonOnFloorClear(vigor.hero);
   const campfireRng = createSeededRNG(state.config.seed ^ (state.turn * 2654435761));
   const campfireChoices = rollCampfireChoices(campfireRng);
 
@@ -1921,12 +1934,13 @@ export function confirmExitPortal(state: GameState): GameState {
     at: pos,
     xpGained,
     warriorVigorHealed: vigor.healed,
-    mageSiphonMana: siphon.manaRecovered,
+    mageSiphonMana: 0,
   });
 
   for (const unlocked of xpResult.unlockedAbilities) {
     events.push({
       type: 'ability_unlocked',
+      heroId: vigor.hero.id,
       abilityId: unlocked.id,
       abilityName: unlocked.name,
       unlockLevel: unlocked.unlockLevel,
@@ -1936,8 +1950,8 @@ export function confirmExitPortal(state: GameState): GameState {
   if (xpResult.leveledUp) {
     events.push({
       type: 'level_up_ready',
-      newLevel: siphon.hero.level,
-      pendingCount: siphon.hero.pendingLevelUps,
+      newLevel: vigor.hero.level,
+      pendingCount: vigor.hero.pendingLevelUps,
       manaRefilled: xpResult.manaRefilled,
     });
   }
@@ -1945,7 +1959,7 @@ export function confirmExitPortal(state: GameState): GameState {
   return withLoggedEvents(
     state,
     {
-      hero: siphon.hero,
+      hero: vigor.hero,
       campfireChoices,
       lastFloorClearXp: xpGained,
       status: 'floor_cleared',
@@ -1994,6 +2008,7 @@ export function drinkMagicWell(state: GameState, targetCoord?: Coord): GameState
         manaRestored: result.manaRestored,
         wellHp: result.wellHp,
         wellMana: result.wellMana,
+        curseCleansed: result.curseCleansed ? true : undefined,
       },
     ],
   );
@@ -2018,9 +2033,12 @@ export function useInventorySlot(state: GameState, slotIndex: number): GameState
       events: [
         {
           type: 'consumable_blocked',
+          heroId: state.hero.id,
           at: state.hero.position,
           reason: result.reason,
           itemName: result.itemName,
+          stat: result.stat,
+          capLevel: result.capLevel,
         },
       ],
     };
@@ -2029,6 +2047,7 @@ export function useInventorySlot(state: GameState, slotIndex: number): GameState
   const events: GameEvent[] = [
     {
       type: 'consumable_used',
+      heroId: state.hero.id,
       at: state.hero.position,
       itemId: result.itemId,
       itemName: result.itemName,
@@ -2098,13 +2117,15 @@ export function chooseLevelUpUpgrade(
   }
 
   const nextGrid = cloneGrid(state.grid);
-  const { hero: nextHero, hpRecovered, manaRecovered } = applyLevelUpChoiceDetailed(
-    state.hero,
-    choice,
-  );
+  const appliedResult = applyLevelUpChoiceDetailed(state.hero, choice);
+  if (!appliedResult.applied) {
+    return state;
+  }
+  const { hero: nextHero, hpRecovered, manaRecovered } = appliedResult;
   const events: GameEvent[] = [
     {
       type: 'level_up_chosen',
+      heroId: nextHero.id,
       choice,
       hpRecovered,
       manaRecovered,
@@ -2188,11 +2209,18 @@ export function getTeleportTargets(state: GameState): Set<string> {
   return getTeleportTargetIds(state.grid, state.hero.position);
 }
 
-export function getClairvoyanceTargets(state: GameState): Set<string> {
+export function getDispelTargets(state: GameState): Set<string> {
   if (state.status !== 'playing') {
     return new Set<string>();
   }
-  return getClairvoyanceTargetIds(state.grid, state.hero.position);
+  return getDispelTargetIds(state.grid, state.hero.position, state.party);
+}
+
+export function getRuneSealTargets(state: GameState): Set<string> {
+  if (state.status !== 'playing') {
+    return new Set<string>();
+  }
+  return getRuneSealTargetTileIds(state.grid, state.hero);
 }
 
 export function getClericHealTargets(state: GameState): Set<string> {

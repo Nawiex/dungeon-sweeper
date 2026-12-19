@@ -1,6 +1,7 @@
 import { motion } from 'framer-motion';
 import { useEffect, useState } from 'react';
 import {
+  COMBAT_BALANCE,
   FALLBACK_SPRITE_DATA_URI,
   JOB_BALANCE,
   LEVEL_UP_HP_RECOVER,
@@ -203,7 +204,7 @@ export function HeroHudOverlay({
           badge={`${t.inGame.powerShort} ${effectivePower}`}
           description={hh.powerDesc}
           metaRows={
-            totalTempPower > 0
+            totalTempPower > 0 || hero.isCursed
               ? [
                   { label: hh.baseStat, value: String(hero.power) },
                   ...(hero.tempPowerBonus > 0
@@ -224,17 +225,30 @@ export function HeroHudOverlay({
                         },
                       ]
                     : []),
+                  ...(hero.isCursed
+                    ? [
+                        {
+                          label: hh.curseTitle,
+                          value: `-${COMBAT_BALANCE.CURSE_POWER_PENALTY} ${t.inGame.powerShort}`,
+                          tone: 'violet' as const,
+                        },
+                      ]
+                    : []),
                 ]
               : undefined
           }
-          footer={totalTempPower > 0 ? hh.tempFloorNote : undefined}
+          footer={totalTempPower > 0 || hero.isCursed ? hh.tempFloorNote : undefined}
           placement="bottom"
         >
-          <div className={`hud-stat-chip is-power ${totalTempPower > 0 ? 'is-buffed' : ''}`}>
+          <div
+            className={`hud-stat-chip is-power ${totalTempPower > 0 ? 'is-buffed' : ''} ${
+              hero.isCursed ? 'is-cursed-stat' : ''
+            }`}
+          >
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" aria-hidden="true">
               <path
                 d="M5 19 L17 7 M13 5 L19 5 L19 11 M8 14 L10 16"
-                stroke="#ff7597"
+                stroke={hero.isCursed ? '#c084fc' : '#ff7597'}
                 strokeWidth="2.3"
                 strokeLinecap="round"
                 strokeLinejoin="round"
@@ -286,6 +300,30 @@ export function HeroHudOverlay({
           </div>
         </GameTooltip>
       </div>
+
+      {/* Active Curse Status Badge (cleansable via Magic Well, Mage Dispel, or floor descent) */}
+      {hero.isCursed && !hero.isGhost && (
+        <GameTooltip
+          title={hh.curseTitle}
+          category="stat"
+          badge={`-${COMBAT_BALANCE.CURSE_POWER_PENALTY} ${t.inGame.powerShort}`}
+          description={hh.curseDesc}
+          placement="right"
+        >
+          <div className="hud-curse-badge" role="status">
+            <svg viewBox="0 0 18 18" width="14" height="14" fill="none" aria-hidden="true">
+              <polygon
+                points="9,1.5 16,9 9,16.5 2,9"
+                fill="rgba(76, 29, 149, 0.72)"
+                stroke="#4ade80"
+                strokeWidth="1.6"
+              />
+              <circle cx="9" cy="9" r="2.4" fill="#c084fc" />
+            </svg>
+            <span>{hh.curseBadge}</span>
+          </div>
+        </GameTooltip>
+      )}
 
       {/* Non-blocking flat ES/EN LEVEL UP button (no outer glow) */}
       {hero.pendingLevelUps > 0 && !isFloorRewardPending && (

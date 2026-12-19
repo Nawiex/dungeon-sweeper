@@ -3,6 +3,8 @@ import {
   LEVEL_UP_HP_RECOVER,
   LEVEL_UP_MANA_RECOVER,
   getJobDefinition,
+  getNextStatCapRaiseLevel,
+  isPermanentStatAtCap,
 } from '../engine';
 import type { HeroState, LevelUpChoice } from '../engine';
 import { useI18n } from '../i18n/I18nProvider';
@@ -32,6 +34,17 @@ export function LevelUpModal({
   const unlockedAbility = unlockedIdx >= 0 ? jobDef.abilities[unlockedIdx] : undefined;
   const unlockedCopy = unlockedAbility ? jobCopy.abilities[unlockedAbility.id] : undefined;
   const unlockedHotkey = unlockedIdx === 0 ? 'Q' : unlockedIdx === 2 ? 'E' : null;
+
+  const powerRawCap = isPermanentStatAtCap(hero, 'power', hero.level);
+  const perceptionRawCap = isPermanentStatAtCap(hero, 'perception', hero.level);
+  const vitalityRawCap = isPermanentStatAtCap(hero, 'vitality', hero.level);
+  const manaRawCap = isPermanentStatAtCap(hero, 'mana', hero.level);
+  const allCapped = powerRawCap && perceptionRawCap && vitalityRawCap && manaRawCap;
+  const powerCapped = powerRawCap && !allCapped;
+  const perceptionCapped = perceptionRawCap && !allCapped;
+  const vitalityCapped = vitalityRawCap && !allCapped;
+  const manaCapped = manaRawCap && !allCapped;
+  const nextRaiseLvl = getNextStatCapRaiseLevel(hero.level);
 
   return (
     <motion.div
@@ -116,11 +129,12 @@ export function LevelUpModal({
           </div>
         )}
 
-        {/* 4 Noise-Free Stat Cards (Icon -> Name -> Clean Progression) */}
+        {/* 4 Noise-Free Stat Cards with Permanent Stat Cap Enforcement */}
         <div className="levelup-cards-grid is-four">
           <button
             type="button"
-            className="upgrade-card is-power is-clean-upgrade"
+            className={`upgrade-card is-power is-clean-upgrade ${powerCapped ? 'is-stat-capped' : ''}`}
+            disabled={powerCapped}
             onClick={() => onChoose('power')}
           >
             <div className="card-icon-ring is-power">
@@ -135,14 +149,24 @@ export function LevelUpModal({
               </svg>
             </div>
             <h3>{lu.statPower}</h3>
-            <span className="upgrade-progression">
-              {hero.power} → <strong>{hero.power + 1}</strong>
-            </span>
+            {powerCapped ? (
+              <>
+                <span className="upgrade-progression is-capped-val">{hero.power}</span>
+                <span className="upgrade-cap-pill">{lu.capReachedLine(nextRaiseLvl)}</span>
+              </>
+            ) : (
+              <span className="upgrade-progression">
+                {hero.power} → <strong>{hero.power + 1}</strong>
+              </span>
+            )}
           </button>
 
           <button
             type="button"
-            className="upgrade-card is-perception is-clean-upgrade"
+            className={`upgrade-card is-perception is-clean-upgrade ${
+              perceptionCapped ? 'is-stat-capped' : ''
+            }`}
+            disabled={perceptionCapped}
             onClick={() => onChoose('perception')}
           >
             <div className="card-icon-ring is-perception">
@@ -157,14 +181,24 @@ export function LevelUpModal({
               </svg>
             </div>
             <h3>{lu.statPerception}</h3>
-            <span className="upgrade-progression">
-              {hero.perception} → <strong>{hero.perception + 1}</strong>
-            </span>
+            {perceptionCapped ? (
+              <>
+                <span className="upgrade-progression is-capped-val">{hero.perception}</span>
+                <span className="upgrade-cap-pill">{lu.capReachedLine(nextRaiseLvl)}</span>
+              </>
+            ) : (
+              <span className="upgrade-progression">
+                {hero.perception} → <strong>{hero.perception + 1}</strong>
+              </span>
+            )}
           </button>
 
           <button
             type="button"
-            className="upgrade-card is-vitality is-clean-upgrade"
+            className={`upgrade-card is-vitality is-clean-upgrade ${
+              vitalityCapped ? 'is-stat-capped' : ''
+            }`}
+            disabled={vitalityCapped}
             onClick={() => onChoose('vitality')}
           >
             <div className="card-icon-ring is-vitality">
@@ -179,15 +213,25 @@ export function LevelUpModal({
               </svg>
             </div>
             <h3>{lu.statVitality}</h3>
-            <span className="upgrade-progression">
-              {hero.maxHp} → <strong>{hero.maxHp + 1}</strong>
-            </span>
-            <span className="upgrade-sub-note">{lu.maxLine(hero.maxHp, hero.maxHp + 1)}</span>
+            {vitalityCapped ? (
+              <>
+                <span className="upgrade-progression is-capped-val">{hero.maxHp}</span>
+                <span className="upgrade-cap-pill">{lu.capReachedLine(nextRaiseLvl)}</span>
+              </>
+            ) : (
+              <>
+                <span className="upgrade-progression">
+                  {hero.maxHp} → <strong>{hero.maxHp + 1}</strong>
+                </span>
+                <span className="upgrade-sub-note">{lu.maxLine(hero.maxHp, hero.maxHp + 1)}</span>
+              </>
+            )}
           </button>
 
           <button
             type="button"
-            className="upgrade-card is-mana is-clean-upgrade"
+            className={`upgrade-card is-mana is-clean-upgrade ${manaCapped ? 'is-stat-capped' : ''}`}
+            disabled={manaCapped}
             onClick={() => onChoose('mana')}
           >
             <div className="card-icon-ring is-mana">
@@ -203,10 +247,19 @@ export function LevelUpModal({
               </svg>
             </div>
             <h3>{lu.statMana}</h3>
-            <span className="upgrade-progression">
-              {hero.maxMana} → <strong>{hero.maxMana + 1}</strong>
-            </span>
-            <span className="upgrade-sub-note">{lu.maxLine(hero.maxMana, hero.maxMana + 1)}</span>
+            {manaCapped ? (
+              <>
+                <span className="upgrade-progression is-capped-val">{hero.maxMana}</span>
+                <span className="upgrade-cap-pill">{lu.capReachedLine(nextRaiseLvl)}</span>
+              </>
+            ) : (
+              <>
+                <span className="upgrade-progression">
+                  {hero.maxMana} → <strong>{hero.maxMana + 1}</strong>
+                </span>
+                <span className="upgrade-sub-note">{lu.maxLine(hero.maxMana, hero.maxMana + 1)}</span>
+              </>
+            )}
           </button>
         </div>
       </motion.div>

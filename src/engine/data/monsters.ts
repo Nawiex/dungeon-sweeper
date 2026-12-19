@@ -32,6 +32,12 @@ export const MONSTER_TRAIT_META: Record<MonsterTrait, MonsterTraitMeta> = {
     shortTag: '-M',
     description: `Quita ${COMBAT_BALANCE.manaDrainTraitAmount} Maná adicional al rebotar.`,
   },
+  CURSED: {
+    id: 'CURSED',
+    name: 'Maldito',
+    shortTag: '☠',
+    description: `Al vencerlo aplica Maldición (-${COMBAT_BALANCE.CURSE_POWER_PENALTY} POD efectivo el resto del piso).`,
+  },
 };
 
 /**
@@ -99,7 +105,7 @@ export const MONSTER_CATALOG: readonly MonsterDefinition[] = [
     visualId: 'skeleton',
     idleAnimation: 'beast',
     animationType: 'sway',
-    abilities: ['ARMORED'],
+    abilities: ['ARMORED', 'CURSED'],
   },
 
   // Tier 3 (9 XP, 1–2 traits)
@@ -114,7 +120,7 @@ export const MONSTER_CATALOG: readonly MonsterDefinition[] = [
     visualId: 'mimic',
     idleAnimation: 'slime',
     animationType: 'bounce',
-    abilities: ['BRUTAL'],
+    abilities: ['BRUTAL', 'CURSED'],
   },
   {
     id: 'abyss_golem',
@@ -142,7 +148,7 @@ export const MONSTER_CATALOG: readonly MonsterDefinition[] = [
     visualId: 'wraith',
     idleAnimation: 'spirit',
     animationType: 'float',
-    abilities: ['MANA_DRAIN', 'BRUTAL'],
+    abilities: ['MANA_DRAIN', 'CURSED'],
   },
   {
     id: 'crystal_wyrm',
@@ -170,7 +176,7 @@ export const MONSTER_CATALOG: readonly MonsterDefinition[] = [
     visualId: 'lich',
     idleAnimation: 'spirit',
     animationType: 'float',
-    abilities: ['MANA_DRAIN', 'BRUTAL'],
+    abilities: ['MANA_DRAIN', 'BRUTAL', 'CURSED'],
   },
   {
     id: 'eclipse_titan',

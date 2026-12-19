@@ -78,10 +78,12 @@ export const JOB_BALANCE = {
   /** Rogue Lv 7 (Sweep): scan radius (1 => 3x3) and perception bonus. */
   rogueSweepRadius: 1,
   rogueSweepPerceptionBonus: 2,
-  /** Mage Lv 2 (Clarividencia): Chebyshev radius for 7x7 remote exploration (radius 3 => 7x7). */
-  CLAIRVOYANCE_RADIUS: 3,
-  /** Mage Lv 4 (Sifón Arcano): Mana recovered automatically upon completing a floor. */
-  mageSiphonFloorMana: 1,
+  /** Mage starting Mana bonus (+2 MP => starts at 5/5 MP). */
+  MAGE_STARTING_MANA_BONUS: 2,
+  /** Mage Lv 2 (Dispel): Chebyshev radius for 5x5 target grid (radius 2 => 5x5). */
+  MAGE_DISPEL_RANGE: 2,
+  /** Mage Lv 4 Passive (Runa a Distancia / Far Sight): extends Exploration Rune radius to 3 (7x7). */
+  MAGE_FAR_SIGHT_RUNE_RANGE: 3,
   /** Mage Lv 7 (Teleport): Chebyshev radius for 5x5 target grid (radius 2 => 5x5). */
   TELEPORT_RADIUS: 2,
   /** Cleric Lv 2 (Heal): HP restored to an ally (or self) within 3x3. */
@@ -137,6 +139,15 @@ export const COMBAT_BALANCE = {
   brutalTraitDamage: 2,
   /** Extra Mana drained on bounce by monsters carrying the MANA_DRAIN trait. */
   manaDrainTraitAmount: 1,
+  /** Effective POWER penalty while hero is afflicted by Curse (non-stackable, min 1 effective POWER). */
+  CURSE_POWER_PENALTY: 2,
+  /** Minimum effective POWER a cursed hero can drop to. */
+  minHeroEffectivePower: 1,
+  /** Minimum floor where traps can spawn with the CURSED property. */
+  cursedTrapMinFloor: 3,
+  /** Probability that a spawned trap on mid/high floors is CURSED. */
+  cursedTrapChance: (floor: number): number =>
+    floor < 3 ? 0 : Math.min(0.32, 0.14 + (floor - 3) * 0.05),
 } as const;
 
 export const PERCEPTION_BALANCE = {

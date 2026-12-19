@@ -391,7 +391,6 @@ export function TutorialModal({ onClose, isTouchMode = false }: TutorialModalPro
                 </div>
 
                 <div className="tut-s1-caption">{tut.slide1.detourCaption}</div>
-                <div className="tut-s1-tip">{tut.slide1.tipLine}</div>
               </div>
             )}
 

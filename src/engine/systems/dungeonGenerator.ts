@@ -1,4 +1,9 @@
-import { DUNGEON_BALANCE, MULTIPLAYER_SCALING, PHOENIX_BALANCE } from '../config/balance';
+import {
+  COMBAT_BALANCE,
+  DUNGEON_BALANCE,
+  MULTIPLAYER_SCALING,
+  PHOENIX_BALANCE,
+} from '../config/balance';
 import { COMMON_CONSUMABLE_ITEM_IDS, PASSIVE_ITEM_IDS } from '../data/items';
 import { MONSTERS_BY_TIER, MONSTER_CATALOG, createMonsterInstance } from '../data/monsters';
 import { coordKey, getNeighbors, isTileLivingMonster } from '../grid';
@@ -1099,6 +1104,9 @@ export function generateOrganicDungeon(
       monstersPlaced += 1;
     } else {
       tile.dangerSubtype = 'TRAP';
+      if (rng.next() < COMBAT_BALANCE.cursedTrapChance(config.floor)) {
+        tile.cursedTrap = true;
+      }
     }
   }
 
@@ -1111,6 +1119,9 @@ export function generateOrganicDungeon(
       monstersPlaced += 1;
     } else {
       tile.dangerSubtype = 'TRAP';
+      if (rng.next() < COMBAT_BALANCE.cursedTrapChance(config.floor)) {
+        tile.cursedTrap = true;
+      }
     }
   }
 

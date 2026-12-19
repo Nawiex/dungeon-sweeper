@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useI18n } from '../i18n/I18nProvider';
 import {
   COMBAT_BALANCE,
   JOB_BALANCE,
   MOVEMENT_BALANCE,
   audioSystem,
-  getClairvoyanceTargets,
   getClericHealTargets,
   getCrushingBlowTargets,
   getDisarmableTileIds,
+  getDispelTargets,
   getHero3x3TileIds,
   getJobAbility,
   getJobDefinition,
+  getRuneSealTargets,
   getTeleportTargets,
   getWarriorStunTargets,
   isInBounds,
@@ -160,7 +162,8 @@ export interface UseCoopGameBridgeResult {
   crushingTargetIds: Set<string>;
   stunTargetIds: Set<string>;
   teleportTargetIds: Set<string>;
-  clairvoyanceTargetIds: Set<string>;
+  dispelTargetIds: Set<string>;
+  runeTargetIds: Set<string>;
   clericHealTargetIds: Set<string>;
   walkPulse: number;
   walkDustFx: WalkDustFx | null;
@@ -219,6 +222,9 @@ export function useCoopGameBridge({
   isTouchMode = false,
   closeLogDrawer,
 }: UseCoopGameBridgeOptions): UseCoopGameBridgeResult {
+  const { t } = useI18n();
+  const tRef = useRef(t);
+  tRef.current = t;
   const state = mp.gameState;
   const isTouchModeRef = useRef(isTouchMode);
   isTouchModeRef.current = isTouchMode;
@@ -662,24 +668,38 @@ export function useCoopGameBridge({
 
         case 'magic_well_drunk': {
           audioSystem.playSfx('power_cast');
-          if (event.heroId === hero.id) setManaPulse((p) => p + 1);
+          const isLocalDrinker = event.heroId === hero.id;
+          if (isLocalDrinker) setManaPulse((p) => p + 1);
+          const tr = tRef.current.inGame.toasts;
           const recParts: string[] = [];
           if (event.hpRestored > 0) recParts.push(`+${event.hpRestored} HP`);
           if (event.manaRestored > 0) recParts.push(`+${event.manaRestored} MP`);
-          const detail = recParts.length > 0 ? recParts.join(' · ') : 'Al máximo';
+          if (event.curseCleansed) recParts.push(tr.curseCleansed);
+          const detail = recParts.length > 0 ? recParts.join(' · ') : '+0';
           pushFeedback(event.at, `⛲ ${detail}`, 'gold');
-          pushToast('⛲', `${event.heroName} bebió del Pozo (${detail})`, 'loot');
+          if (isLocalDrinker) {
+            pushToast('⛲', tr.wellDrunk(detail), 'loot');
+          }
           break;
         }
 
-        case 'portal_seal_broken':
+        case 'portal_seal_broken': {
           audioSystem.playSfx('floor_complete');
+          const tr = tRef.current.inGame.toasts;
           pushFeedback(
             event.at,
             event.portalUnlocked
               ? '🔓 ¡Portal abierto!'
               : `🔓 Sello ${event.sealsBroken}/${event.sealsTotal}`,
             'cyan',
+          );
+          // Global team toast
+          pushToast(
+            '🔓',
+            event.portalUnlocked
+              ? tr.portalUnlocked
+              : tr.portalSealBroken(event.sealsBroken, event.sealsTotal),
+            'power',
           );
           showFloorBanner(
             event.portalUnlocked ? '🔓' : '🛡️',
@@ -692,11 +712,14 @@ export function useCoopGameBridge({
             event.portalUnlocked ? 'portal' : 'seal',
           );
           break;
+        }
 
         case 'portal_revealed':
           audioSystem.playSfx('floor_complete');
           triggerAreaPulse(event.exitAt, 1, '#38e4ff');
           pushFeedback(event.at, `🌀 ${event.obeliskName}`, 'cyan');
+          // Global team toast
+          pushToast('🌀', tRef.current.inGame.toasts.portalRevealed, 'power');
           showFloorBanner(
             '🌀',
             '¡PORTAL EXIT REVELADO!',
@@ -710,6 +733,14 @@ export function useCoopGameBridge({
           audioSystem.playSfx('disarm_success');
           triggerAreaPulse(event.doorAt, 1, '#38e4ff');
           pushFeedback(event.doorAt, '🔓 ¡Pasaje abierto!', 'cyan');
+          // Global team toast
+          pushToast(
+            '🔓',
+            event.isFullRoom
+              ? tRef.current.inGame.toasts.secretRoomOpened
+              : tRef.current.inGame.toasts.secretPassageOpened,
+            'power',
+          );
           showFloorBanner(
             '🔓',
             event.isFullRoom ? '¡SALA SECRETA ABIERTA!' : '¡PASAJE SECRETO ABIERTO!',
@@ -731,6 +762,9 @@ export function useCoopGameBridge({
             setDamagePulse((p) => p + 1);
             setClashShakePulse((p) => p + 1);
             if (event.shieldAbsorbed > 0) setShieldBreakPulse((p) => p + 1);
+            if (event.cursedApplied) {
+              pushToast('☠', tRef.current.inGame.toasts.curseApplied, 'curse');
+            }
           } else if (event.heroId) {
             const victimId = event.heroId;
             setAllyDamagePulses((prevMap) => ({
@@ -751,13 +785,6 @@ export function useCoopGameBridge({
           triggerDisarmFx(heroPos, event.at, true);
           if (!event.viaShadowHands) setLockpickPulse((p) => p + 1);
           pushFeedback(event.at, `+${event.xpGained} XP`, 'gold');
-          pushToast(
-            '🗝️',
-            event.viaShadowHands
-              ? `Trampa desarmada sin ganzúa (+${event.xpGained} XP)`
-              : `Trampa desarmada (+${event.xpGained} XP)`,
-            'power',
-          );
           break;
 
         case 'disarm_hit_monster':
@@ -800,42 +827,52 @@ export function useCoopGameBridge({
 
         case 'rune_seal_cast': {
           audioSystem.playSfx('power_cast');
-          triggerPowerWave(heroJob);
-          setManaPulse((p) => p + 1);
+          const isLocalCaster = !event.heroId || event.heroId === hero.id;
+          const tr = tRef.current.inGame.toasts;
+          if (isLocalCaster) {
+            triggerPowerWave(heroJob);
+            setManaPulse((p) => p + 1);
+          }
           if (event.mode === 'inspect_hidden') {
             if (event.outcome === 'trap_revealed') {
-              pushFeedback(event.at, '⚠ ¡Trampa revelada y sellada!', 'warning');
-              pushToast('🔮', 'Runa: Trampa revelada y sellada', 'power');
+              pushFeedback(event.at, `⚠ ${tr.runeTrap}`, 'warning');
+              if (isLocalCaster) pushToast('✦', tr.runeTrap, 'power');
             } else if (event.outcome === 'shadow') {
-              pushFeedback(event.at, '✦ Monstruo Sombrío (?)', 'info');
-              pushToast('🔮', 'Runa: Monstruo Sombrío revelado (?)', 'power');
+              pushFeedback(event.at, `✦ ${tr.runeShadow}`, 'info');
+              if (isLocalCaster) pushToast('✦', tr.runeShadow, 'power');
             } else if (event.revealedCategory === 'EXIT') {
-              pushFeedback(event.at, '✦ ¡Portal EXIT revelado!', 'cyan');
-              pushToast('🔮', 'Runa: ¡Portal EXIT revelado!', 'power');
+              pushFeedback(event.at, `✦ ${tr.runePortal}`, 'cyan');
+              if (isLocalCaster) pushToast('✦', tr.runePortal, 'power');
             } else if (event.revealedCategory === 'POWERUP') {
-              pushFeedback(event.at, '✦ ¡Botín revelado!', 'gold');
-              pushToast('🔮', 'Runa: Botín revelado', 'power');
-            } else {
-              pushToast('🔮', 'Runa: Casilla segura revelada', 'power');
+              pushFeedback(event.at, `✦ ${tr.runeLoot}`, 'gold');
+              if (isLocalCaster) pushToast('✦', tr.runeLoot, 'power');
+            } else if (isLocalCaster) {
+              pushToast('✦', tr.runeSafe, 'power');
             }
           } else {
-            pushFeedback(event.at, `✦ ${event.monsterName} (PWR ${event.power})`, 'cyan');
-            pushToast('🔮', `Runa: ${event.monsterName} (PWR ${event.power})`, 'power');
+            const label = tr.runeMonster(event.monsterName ?? '', event.power ?? 1);
+            pushFeedback(event.at, `✦ ${label}`, 'cyan');
+            if (isLocalCaster) pushToast('✦', label, 'power');
           }
           break;
         }
 
         case 'rune_seal_blocked':
-          pushFeedback(event.at, 'Solo en área 3×3', 'warning');
+          if (!event.heroId || event.heroId === hero.id) {
+            pushFeedback(event.at, 'Fuera de alcance', 'warning');
+          }
           break;
 
         case 'mana_insufficient':
-          setManaPulse((p) => p + 1);
-          pushFeedback(event.at, `¡Necesitas ${event.required} MP!`, 'danger');
+          if (!event.heroId || event.heroId === hero.id) {
+            setManaPulse((p) => p + 1);
+            pushFeedback(event.at, `¡Necesitas ${event.required} MP!`, 'danger');
+          }
           break;
 
         case 'cleric_luck_triggered':
-          pushToast('🍀', `Fortuna: ${event.bonusDetail}`, 'loot');
+          // Global team toast for Cleric Blessing of Luck
+          pushToast('🍀', tRef.current.inGame.toasts.clericLuck(event.bonusDetail), 'loot');
           break;
 
         case 'level_up_ready':
@@ -843,6 +880,7 @@ export function useCoopGameBridge({
           break;
 
         case 'level_up_chosen': {
+          if (event.heroId && event.heroId !== hero.id) break;
           if (!event.isGhost && event.manaRecovered > 0) {
             setManaPulse((p) => p + 1);
           }
@@ -850,35 +888,61 @@ export function useCoopGameBridge({
             const parts: string[] = [];
             if (event.hpRecovered > 0) parts.push(`+${event.hpRecovered} HP`);
             if (event.manaRecovered > 0) parts.push(`+${event.manaRecovered} MP`);
-            pushFeedback(heroPos, `✦ Nivel: ${parts.join(' · ')}`, 'success');
+            pushFeedback(heroPos, `✦ ${parts.join(' · ')}`, 'success');
           }
           break;
         }
 
         case 'ability_unlocked':
-          pushFeedback(heroPos, `★ ${event.abilityName} desbloqueado`, 'gold');
+          if (!event.heroId || event.heroId === hero.id) {
+            pushFeedback(heroPos, `★ ${event.abilityName}`, 'gold');
+          }
           break;
 
         case 'ability_used': {
           audioSystem.playSfx('power_cast');
-          triggerPowerWave(heroJob);
-          setManaPulse((p) => p + 1);
-          const jobColor = JOB_COLOR_HEX[heroJob];
+          const isLocalCaster = !event.heroId || event.heroId === hero.id;
+          const isLocalTarget = event.targetHeroId === hero.id;
+          const tr = tRef.current.inGame.toasts;
+          const casterJob = state.party.find((m) => m.id === event.heroId)?.job ?? heroJob;
+          const locAbilityName =
+            tRef.current.jobs[casterJob].abilities[event.abilityId]?.name ?? event.abilityName;
+
+          if (isLocalCaster) {
+            triggerPowerWave(heroJob);
+            setManaPulse((p) => p + 1);
+          }
+          const jobColor = JOB_COLOR_HEX[casterJob];
           pushFeedback(
             event.at,
             event.abilityId === 'warrior_stun'
-              ? '★ ¡Expulsado! (0 XP)'
-              : `⚡ ${event.abilityName}`,
+              ? `★ ${locAbilityName}`
+              : `⚡ ${locAbilityName}`,
             event.abilityId === 'warrior_stun' ? 'gold' : 'cyan',
           );
-          pushToast('⚡', `${event.abilityName}: ${event.detail}`, 'power');
+          if (event.abilityId === 'power_infusion') {
+            pushToast('⚡', tr.abilityUsed(locAbilityName, `+1 ${tRef.current.inGame.powerShort}`), 'power');
+          } else if (event.abilityId === 'mage_dispel') {
+            if (isLocalCaster || isLocalTarget) {
+              const dispelText =
+                event.dispelTarget === 'hero'
+                  ? tr.dispelHero(event.targetHeroName ?? hero.name)
+                  : event.dispelTarget === 'trap'
+                    ? tr.dispelTrap
+                    : tr.dispelMonster(event.detail);
+              pushToast('✦', dispelText, 'power');
+            }
+          } else if (isLocalCaster || isLocalTarget) {
+            pushToast('⚡', tr.abilityUsed(locAbilityName, event.detail), 'power');
+          }
+
           if (event.abilityId === 'warrior_stun' && event.expelledVisualId) {
             triggerStunExpelFx(event.at, event.expelledVisualId);
             setClashShakePulse((p) => p + 1);
           } else if (event.abilityId === 'rogue_sweep') {
             triggerAreaPulse(event.at, JOB_BALANCE.rogueSweepRadius, jobColor);
-          } else if (event.abilityId === 'mage_clairvoyance') {
-            triggerAreaPulse(event.at, 1, '#38e4ff');
+          } else if (event.abilityId === 'mage_dispel') {
+            triggerAreaPulse(event.at, 1, '#4ade80');
           } else if (event.abilityId === 'cleric_heal') {
             triggerAreaPulse(event.at, 1, '#2ceaa3');
           } else if (event.abilityId === 'power_infusion') {
@@ -896,13 +960,16 @@ export function useCoopGameBridge({
         }
 
         case 'ability_blocked':
-          pushFeedback(event.at, event.detail, 'warning');
+          if (!event.heroId || event.heroId === hero.id) {
+            pushFeedback(event.at, event.detail, 'warning');
+          }
           break;
 
         case 'combat_victory': {
           audioSystem.playSfx('combat_win');
-          const isLocalCombat =
-            event.from.row === heroPos.row && event.from.col === heroPos.col;
+          const isLocalCombat = event.heroId
+            ? event.heroId === hero.id
+            : event.from.row === heroPos.row && event.from.col === heroPos.col;
           if (isLocalCombat) {
             startCombatSequence({
               outcome: 'victory',
@@ -912,6 +979,9 @@ export function useCoopGameBridge({
               monsterName: event.monsterName,
               shieldBroken: false,
             });
+            if (event.cursedApplied) {
+              pushToast('☠', tRef.current.inGame.toasts.curseApplied, 'curse');
+            }
           } else {
             setClashShakePulse((p) => p + 1);
           }
@@ -958,55 +1028,88 @@ export function useCoopGameBridge({
         }
 
         case 'lockpicks_collected':
-          setLockpickPulse((p) => p + 1);
-          pushToast(
-            '🗝️',
-            `+${event.amount} Ganzúa${event.amount > 1 ? 's' : ''}`,
-            'loot',
-          );
+          if (!event.heroId || event.heroId === hero.id) {
+            setLockpickPulse((p) => p + 1);
+            pushToast(
+              '🗝️',
+              tRef.current.inGame.toasts.lockpicks(event.amount, event.totalLockpicks),
+              'loot',
+            );
+          }
           break;
 
         case 'passive_collected':
-          pushToast('🛡️', `${event.itemName} (${event.shortTag})`, 'loot');
+          if (!event.heroId || event.heroId === hero.id) {
+            const locItem = tRef.current.inGame.inventory.items[event.itemId];
+            pushToast(
+              '🛡️',
+              tRef.current.inGame.toasts.itemUsed(
+                locItem?.name ?? event.itemName,
+                locItem?.shortTag ?? event.shortTag,
+              ),
+              'loot',
+            );
+          }
           break;
 
         case 'consumable_collected':
-          pushToast(
-            event.itemId.startsWith('scroll_') ? '📜' : '✨',
-            `+1 ${event.itemName}${event.itemId.startsWith('scroll_') ? ' (inventario)' : ''}`,
-            'loot',
-          );
+          if (!event.heroId || event.heroId === hero.id) {
+            const locItem = tRef.current.inGame.inventory.items[event.itemId];
+            pushToast(
+              event.itemId.startsWith('scroll_') ? '📜' : '✨',
+              tRef.current.inGame.toasts.itemCollected(locItem?.name ?? event.itemName),
+              'loot',
+            );
+          }
           break;
 
-        case 'consumable_used':
+        case 'consumable_used': {
+          const isLocalUser = !event.heroId || event.heroId === hero.id;
           audioSystem.playSfx(event.itemId.startsWith('scroll_') ? 'floor_complete' : 'power_cast');
           if (event.itemId === 'radar_scroll' || event.itemId === 'clarity_elixir') {
             triggerAreaPulse(event.at, 1, '#38e4ff');
-          } else if (event.itemId === 'mana_potion' || event.itemId === 'scroll_mana') {
+          } else if (isLocalUser && (event.itemId === 'mana_potion' || event.itemId === 'scroll_mana')) {
             setManaPulse((p) => p + 1);
-          } else if (event.itemId === 'power_elixir' || event.itemId.startsWith('scroll_')) {
+          } else if (isLocalUser && (event.itemId === 'power_elixir' || event.itemId.startsWith('scroll_'))) {
             triggerPowerWave(heroJob);
           }
-          pushToast(
-            event.itemId.startsWith('scroll_') ? '📜' : '🧪',
-            `${event.itemName} (${event.detail})`,
-            event.itemId.startsWith('scroll_') ? 'loot' : 'consume',
-          );
+          // Personal item consumption toast shown strictly to the affected player
+          if (isLocalUser) {
+            const locItem = tRef.current.inGame.inventory.items[event.itemId];
+            pushToast(
+              event.itemId.startsWith('scroll_') ? '📜' : '🧪',
+              tRef.current.inGame.toasts.itemUsed(
+                locItem?.name ?? event.itemName,
+                locItem?.shortTag ?? event.detail,
+              ),
+              event.itemId.startsWith('scroll_') ? 'loot' : 'consume',
+            );
+          }
           break;
+        }
 
         case 'consumable_blocked':
-          if (event.reason === 'full_hp') pushFeedback(event.at, 'Vida al máximo', 'info');
-          if (event.reason === 'full_mana') pushFeedback(event.at, 'Maná al máximo', 'info');
-          if (event.reason === 'already_active') {
-            pushFeedback(event.at, 'Buff ya activo en este piso', 'warning');
-          }
-          if (event.reason === 'no_fallen_allies') {
-            pushFeedback(event.at, 'Auto-revive al morir (3 HP/3 MP)', 'gold');
+          if (!event.heroId || event.heroId === hero.id) {
+            const tr = tRef.current.inGame.toasts;
+            if (event.reason === 'full_hp') pushToast('♥', tr.fullHp, 'consume');
+            if (event.reason === 'full_mana') pushToast('♦', tr.fullMana, 'consume');
+            if (event.reason === 'already_active') {
+              pushToast('⚠', tr.alreadyActiveFloor(event.itemName ?? ''), 'consume');
+            }
+            if (event.reason === 'no_fallen_allies') {
+              pushToast('🔥', tr.noFallenAllies, 'consume');
+            }
+            if (event.reason === 'stat_cap_reached') {
+              pushToast('🔒', tr.statCapReached(event.capLevel ?? 3), 'curse');
+            }
           }
           break;
 
         case 'item_dropped':
-          pushFeedback(event.at, `↓ ${event.itemName} al suelo`, 'info');
+          if (!event.heroId || event.heroId === hero.id) {
+            const locItem = tRef.current.inGame.inventory.items[event.itemId];
+            pushFeedback(event.at, `↓ ${locItem?.name ?? event.itemName}`, 'info');
+          }
           break;
 
         case 'pending_drop_spawned':
@@ -1042,11 +1145,17 @@ export function useCoopGameBridge({
         case 'phoenix_auto_revive':
           audioSystem.playSfx('power_cast');
           triggerPhoenixBurst(event.at);
-          setManaPulse((p) => p + 1);
+          if (event.heroId === hero.id) setManaPulse((p) => p + 1);
           pushFeedback(
             event.at,
-            `🔥 ¡Fénix revivió a ${event.heroName}! (${event.hp} HP / ${event.mana} MP)`,
+            `🔥 ${event.heroName} (${event.hp} HP / ${event.mana} MP)`,
             'gold',
+          );
+          // Global team toast for Phoenix revival
+          pushToast(
+            '🔥',
+            tRef.current.inGame.toasts.phoenixAuto(event.heroName, event.hp, event.mana),
+            'loot',
           );
           break;
 
@@ -1055,8 +1164,14 @@ export function useCoopGameBridge({
           triggerPhoenixBurst(event.at);
           pushFeedback(
             event.at,
-            `🔥 ${event.targetHeroName} revivió (${event.hp} HP / ${event.mana} MP)`,
+            `🔥 ${event.targetHeroName} (${event.hp} HP / ${event.mana} MP)`,
             'gold',
+          );
+          // Global team toast for Phoenix revival
+          pushToast(
+            '🔥',
+            tRef.current.inGame.toasts.phoenixAlly(event.casterName, event.targetHeroName),
+            'loot',
           );
           break;
 
@@ -1151,10 +1266,18 @@ export function useCoopGameBridge({
     [armedAction, state],
   );
 
-  const clairvoyanceTargetIds = useMemo(
+  const dispelTargetIds = useMemo(
     () =>
-      state && armedAction === 'mage_clairvoyance'
-        ? getClairvoyanceTargets(state)
+      state && armedAction === 'mage_dispel'
+        ? getDispelTargets(state)
+        : new Set<string>(),
+    [armedAction, state],
+  );
+
+  const runeTargetIds = useMemo(
+    () =>
+      state && armedAction === 'rune_seal'
+        ? getRuneSealTargets(state)
         : new Set<string>(),
     [armedAction, state],
   );
@@ -1527,7 +1650,7 @@ export function useCoopGameBridge({
         abilityId === 'crushing_blow' ||
         abilityId === 'warrior_stun' ||
         abilityId === 'shadow_hands' ||
-        abilityId === 'mage_clairvoyance' ||
+        abilityId === 'mage_dispel' ||
         abilityId === 'mage_teleport' ||
         abilityId === 'cleric_heal'
       ) {
@@ -1541,6 +1664,10 @@ export function useCoopGameBridge({
         }
         if (abilityId === 'shadow_hands' && getDisarmableTileIds(state).size === 0) {
           pushFeedback(state.hero.position, 'Sin casillas ocultas en 3×3', 'warning');
+          return;
+        }
+        if (abilityId === 'mage_dispel' && getDispelTargets(state).size === 0) {
+          pushFeedback(state.hero.position, 'Sin objetivos para Disipar en 5×5', 'warning');
           return;
         }
         if (abilityId === 'mage_teleport' && getTeleportTargets(state).size === 0) {
@@ -1680,12 +1807,12 @@ export function useCoopGameBridge({
         return;
       }
 
-      if (armedAction === 'mage_clairvoyance') {
-        if (!clairvoyanceTargetIds.has(key)) {
-          pushFeedback(coord, 'Elige una casilla en 7×7', 'warning');
+      if (armedAction === 'mage_dispel') {
+        if (!dispelTargetIds.has(key)) {
+          pushFeedback(coord, 'Elige un objetivo válido en 5×5', 'warning');
           return;
         }
-        mp.sendAbility('mage_clairvoyance', coord);
+        mp.sendAbility('mage_dispel', coord);
         setArmedAction(null);
         return;
       }
@@ -1727,10 +1854,10 @@ export function useCoopGameBridge({
     },
     [
       armedAction,
-      clairvoyanceTargetIds,
       clericHealTargetIds,
       crushingTargetIds,
       disarmableTileIds,
+      dispelTargetIds,
       isCombatAnimating,
       isExitConfirmOpen,
       mp,
@@ -2090,7 +2217,8 @@ export function useCoopGameBridge({
     crushingTargetIds,
     stunTargetIds,
     teleportTargetIds,
-    clairvoyanceTargetIds,
+    dispelTargetIds,
+    runeTargetIds,
     clericHealTargetIds,
     walkPulse,
     walkDustFx,

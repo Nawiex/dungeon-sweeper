@@ -2,13 +2,18 @@ import { COMBAT_BALANCE } from '../config/balance';
 import type { HeroState, TileMonsterInstance } from '../types';
 
 /**
- * Total effective POWER of a hero including floor-scoped buffs:
- * - Cleric Lv 10 `Power Infusion` (`tempPowerBonus`)
+ * Total effective POWER of a hero including floor-scoped buffs & Curse debuff:
+ * - Cleric Lv 7 `Power Infusion` (`tempPowerBonus`)
  * - Consumable `Elixir de Fuerza` (`itemTempPowerBonus`)
- * Both coexist and reset automatically on floor change.
+ * - Curse debuff (`isCursed`: -CURSE_POWER_PENALTY, floored at minHeroEffectivePower = 1)
+ * All floor-scoped modifiers reset automatically on floor descent.
  */
 export function getEffectivePower(hero: HeroState): number {
-  return hero.power + hero.tempPowerBonus + hero.itemTempPowerBonus;
+  const penalty = hero.isCursed ? COMBAT_BALANCE.CURSE_POWER_PENALTY : 0;
+  return Math.max(
+    COMBAT_BALANCE.minHeroEffectivePower,
+    hero.power + hero.tempPowerBonus + hero.itemTempPowerBonus - penalty,
+  );
 }
 
 /**
@@ -58,6 +63,8 @@ export type CombatOutcome =
       xpGained: number;
       /** Controlled by `COMBAT_BALANCE.advanceOnVictory` (false in Hito 5.2: hero holds original tile). */
       advanceIntoTile: boolean;
+      /** True if the defeated monster carried the CURSED trait and afflicts the hero. */
+      cursedApplied: boolean;
     }
   | {
       victory: false;
@@ -84,6 +91,7 @@ export function resolveMonsterCombat(
       victory: true,
       xpGained: monster.xpReward,
       advanceIntoTile: COMBAT_BALANCE.advanceOnVictory,
+      cursedApplied: monster.abilities.includes('CURSED'),
     };
   }
 

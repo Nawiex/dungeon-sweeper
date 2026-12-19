@@ -29,7 +29,8 @@ interface DungeonTile2DProps {
   isCrushingTarget: boolean;
   isStunTarget: boolean;
   isTeleportTarget: boolean;
-  isClairvoyanceTarget: boolean;
+  isDispelTarget: boolean;
+  isRuneTarget: boolean;
   isClericHealTarget: boolean;
   armedAction: ArmedActionId | null;
   hasLockpicks: boolean;
@@ -167,8 +168,14 @@ function RuneSeal2D({ pulse, lowPerfMode }: { pulse: boolean; lowPerfMode: boole
   );
 }
 
-/** Pergamino de Radar overlay on hidden DANGER tile: reveals TRAP vs MONSTER without triggering! */
-function RadarDangerSignature({ subtype }: { subtype: 'TRAP' | 'MONSTER' }) {
+/** Pergamino de Radar / Runa overlay on hidden DANGER tile: reveals TRAP vs MONSTER (and CURSED trap variant) without triggering! */
+function RadarDangerSignature({
+  subtype,
+  cursedTrap = false,
+}: {
+  subtype: 'TRAP' | 'MONSTER';
+  cursedTrap?: boolean;
+}) {
   const isTrap = subtype === 'TRAP';
   return (
     <motion.g
@@ -183,16 +190,32 @@ function RadarDangerSignature({ subtype }: { subtype: 'TRAP' | 'MONSTER' }) {
         width="52"
         height="48"
         rx="8"
-        fill={isTrap ? 'rgba(255, 190, 59, 0.14)' : 'rgba(255, 46, 91, 0.16)'}
-        stroke={isTrap ? '#fbbf24' : '#ff4778'}
+        fill={
+          isTrap
+            ? cursedTrap
+              ? 'rgba(59, 7, 100, 0.34)'
+              : 'rgba(255, 190, 59, 0.14)'
+            : 'rgba(255, 46, 91, 0.16)'
+        }
+        stroke={isTrap ? (cursedTrap ? '#4ade80' : '#fbbf24') : '#ff4778'}
         strokeWidth="1.8"
         strokeDasharray="4 3"
       />
       {isTrap ? (
         <g transform="translate(30, 23)">
+          {cursedTrap && (
+            <circle
+              cx="0"
+              cy="0"
+              r="12"
+              fill="rgba(46, 16, 101, 0.4)"
+              stroke="#4ade80"
+              strokeWidth="1.4"
+            />
+          )}
           <polygon
             points="0,-10 2.8,-3.5 9.5,-5.5 4.5,0 8.5,6 2.5,3.5 0,10 -2.5,3.5 -8.5,6 -4.5,0 -9.5,-5.5 -2.8,-3.5"
-            fill="#fbbf24"
+            fill={cursedTrap ? '#c084fc' : '#fbbf24'}
           />
           <circle cx="0" cy="0" r="3" fill="#1e1b4b" />
         </g>
@@ -205,17 +228,25 @@ function RadarDangerSignature({ subtype }: { subtype: 'TRAP' | 'MONSTER' }) {
           <circle cx="3" cy="0" r="1.7" fill="#1e1b4b" />
         </g>
       )}
+      {/* Bottom-left mini curse rune badge on revealed CURSED traps */}
+      {isTrap && cursedTrap && (
+        <g transform="translate(4, 37)">
+          <circle cx="7" cy="7" r="6.8" fill="#1c1033" stroke="#4ade80" strokeWidth="1.4" />
+          <polygon points="7,2.8 10.8,7 7,11.2 3.2,7" fill="#581c87" stroke="#4ade80" strokeWidth="1" />
+          <circle cx="7" cy="7" r="1.6" fill="#c084fc" />
+        </g>
+      )}
       <text
         x="30"
         y="46"
         textAnchor="middle"
         fontFamily="'Plus Jakarta Sans', sans-serif"
         fontWeight="800"
-        fontSize="7.8"
+        fontSize="7.4"
         letterSpacing="0.04em"
-        fill={isTrap ? '#fde047' : '#ff99b3'}
+        fill={isTrap ? (cursedTrap ? '#86efac' : '#fde047') : '#ff99b3'}
       >
-        {isTrap ? 'TRAMPA' : 'MONSTRUO'}
+        {isTrap ? (cursedTrap ? 'MALDITA' : 'TRAMPA') : 'MONSTRUO'}
       </text>
     </motion.g>
   );
@@ -700,7 +731,8 @@ function DungeonTile2DInner({
   isCrushingTarget,
   isStunTarget,
   isTeleportTarget,
-  isClairvoyanceTarget,
+  isDispelTarget,
+  isRuneTarget,
   isClericHealTarget,
   armedAction,
   hasLockpicks,
@@ -812,8 +844,7 @@ function DungeonTile2DInner({
 
   const isShadowHandsTarget = isHidden && isDisarmable && armedAction === 'shadow_hands';
   const isDisarmModeTarget = isHidden && isDisarmable && armedAction === 'disable_device';
-  const isRuneSealTarget =
-    armedAction === 'rune_seal' && isInHero3x3 && (isHidden || isShadowMonster);
+  const isRuneSealTarget = armedAction === 'rune_seal' && isRuneTarget;
 
   const tileInnerContent = (
     <>
@@ -896,7 +927,10 @@ function DungeonTile2DInner({
 
         {/* Radar-scanned / Sello-revealed hidden danger type signature */}
         {showRadarSignature && tile.dangerSubtype && (
-          <RadarDangerSignature subtype={tile.dangerSubtype} />
+          <RadarDangerSignature
+            subtype={tile.dangerSubtype}
+            cursedTrap={Boolean(tile.cursedTrap)}
+          />
         )}
 
         {/* Sello Rúnico (right-click): compact corner lock badge when trap is already revealed, full center seal otherwise */}
@@ -978,11 +1012,11 @@ function DungeonTile2DInner({
           !isShadowHandsTarget &&
           !isRuneSealTarget &&
           !isTeleportTarget &&
-          !isClairvoyanceTarget &&
+          !isDispelTarget &&
           !isClericHealTarget && <DisarmHoverCue hasLockpicks={hasLockpicks} />}
 
-        {/* Mage Lv 3 Clarividencia 7x7 target highlight */}
-        {isClairvoyanceTarget && (
+        {/* Mage Lv 2 Dispel 5x5 target highlight */}
+        {isDispelTarget && (
           <g pointerEvents="none">
             <rect
               x="2.5"
@@ -990,20 +1024,20 @@ function DungeonTile2DInner({
               width="55"
               height="51"
               rx="9"
-              fill={isHovered ? 'rgba(56, 228, 255, 0.3)' : 'rgba(129, 140, 248, 0.14)'}
-              stroke={isHovered ? '#ffffff' : '#818cf8'}
-              strokeWidth={isHovered ? '2.5' : '1.8'}
+              fill={isHovered ? 'rgba(74, 222, 128, 0.28)' : 'rgba(56, 228, 255, 0.16)'}
+              stroke={isHovered ? '#ffffff' : '#4ade80'}
+              strokeWidth={isHovered ? '2.5' : '2'}
               strokeDasharray={isHovered ? undefined : '5 3'}
             />
             {isHovered && (
               <g transform="translate(30, 28)">
-                <path
-                  d="M-13 0 Q0 -10 13 0 Q0 10 -13 0 Z"
-                  fill="rgba(17, 20, 54, 0.85)"
-                  stroke="#67e8f9"
+                <polygon
+                  points="0,-10 10,0 0,10 -10,0"
+                  fill="rgba(17, 20, 54, 0.88)"
+                  stroke="#4ade80"
                   strokeWidth="2"
                 />
-                <circle cx="0" cy="0" r="3.6" fill="#38e4ff" />
+                <path d="M-4 -4 L4 4 M4 -4 L-4 4" stroke="#e9d5ff" strokeWidth="2" strokeLinecap="round" />
               </g>
             )}
           </g>
@@ -1212,7 +1246,7 @@ function DungeonTile2DInner({
       onContextMenu={handleContextMenu}
       style={{
         cursor:
-          isTeleportTarget || isClairvoyanceTarget || isClericHealTarget || isRuneSealTarget
+          isTeleportTarget || isDispelTarget || isClericHealTarget || isRuneSealTarget
             ? 'pointer'
             : isCrushingTarget || isStunTarget
               ? 'crosshair'
@@ -1279,7 +1313,8 @@ function areTilePropsEqual(
     prev.isCrushingTarget !== next.isCrushingTarget ||
     prev.isStunTarget !== next.isStunTarget ||
     prev.isTeleportTarget !== next.isTeleportTarget ||
-    prev.isClairvoyanceTarget !== next.isClairvoyanceTarget ||
+    prev.isDispelTarget !== next.isDispelTarget ||
+    prev.isRuneTarget !== next.isRuneTarget ||
     prev.isClericHealTarget !== next.isClericHealTarget ||
     prev.isHovered !== next.isHovered ||
     prev.isSealedBlocked !== next.isSealedBlocked ||
@@ -1304,6 +1339,7 @@ function areTilePropsEqual(
       a.visibility !== b.visibility ||
       a.category !== b.category ||
       a.dangerSubtype !== b.dangerSubtype ||
+      a.cursedTrap !== b.cursedTrap ||
       a.sealed !== b.sealed ||
       a.disarmed !== b.disarmed ||
       a.destroyed !== b.destroyed ||

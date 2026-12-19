@@ -36,7 +36,6 @@ export interface TutorialTranslations {
     trapTag: string;
     portalTag: string;
     detourCaption: string;
-    tipLine: string;
   };
   slide2: {
     eyebrow: string;
@@ -212,6 +211,55 @@ export interface InGameTranslations {
     tempFloorNote: string;
     shieldLabel: string;
     unlocksLabel: string;
+    curseBadge: string;
+    curseTitle: string;
+    curseDesc: string;
+  };
+  partyPanel: {
+    ariaLabel: string;
+    title: (count: number) => string;
+    aliveCount: (alive: number) => string;
+    alive: string;
+    ghost: string;
+    inPortal: string;
+    offline: string;
+    offlineTimer: (sec: number) => string;
+    cursedTag: string;
+  };
+  toasts: {
+    ariaLabel: string;
+    lockpicks: (amount: number, total: number) => string;
+    itemCollected: (name: string) => string;
+    itemUsed: (name: string, detail: string) => string;
+    itemDropped: (name: string) => string;
+    inventoryFull: (name: string) => string;
+    fullHp: string;
+    fullMana: string;
+    alreadyActiveFloor: (name: string) => string;
+    noFallenAllies: string;
+    statCapReached: (nextLvl: number) => string;
+    curseApplied: string;
+    curseCleansed: string;
+    wellDrunk: (detail: string) => string;
+    wellDrunkMp: (heroName: string, detail: string) => string;
+    runeTrap: string;
+    runeShadow: string;
+    runePortal: string;
+    runeLoot: string;
+    runeSafe: string;
+    runeMonster: (name: string, power: number) => string;
+    clericLuck: (detail: string) => string;
+    portalUnlocked: string;
+    portalSealBroken: (broken: number, total: number) => string;
+    portalRevealed: string;
+    secretRoomOpened: string;
+    secretPassageOpened: string;
+    phoenixAuto: (heroName: string, hp: number, mp: number) => string;
+    phoenixAlly: (caster: string, target: string) => string;
+    dispelHero: (targetName: string) => string;
+    dispelMonster: (name: string) => string;
+    dispelTrap: string;
+    abilityUsed: (name: string, detail: string) => string;
   };
   inventory: {
     useBtn: string;
@@ -245,11 +293,12 @@ export interface InGameTranslations {
       | 'crushing_blow'
       | 'warrior_stun'
       | 'shadow_hands'
-      | 'mage_clairvoyance'
+      | 'mage_dispel'
       | 'mage_teleport'
       | 'cleric_heal',
       string
     >;
+    runeFarSightBanner: string;
   };
   monsterCard: {
     tierPrefix: string;
@@ -262,6 +311,7 @@ export interface InGameTranslations {
     guardianBadge: string;
     guardianDesc: string;
     verdictSafeWin: string;
+    verdictWinCursed: string;
     verdictLosePrefix: string;
     verdictWeaken: string;
     verdictBreakArmor: string;
@@ -294,6 +344,8 @@ export interface InGameTranslations {
     sealedEffect: (broken: number, total: number) => string;
     wellTitle: string;
     wellFullWarning: string;
+    wellFullButCursed: string;
+    wellCleanseBadge: string;
     wellLeave: string;
     wellDrink: string;
     portalWaitSelf: (ready: number, alive: number) => string;
@@ -313,6 +365,7 @@ export interface InGameTranslations {
     statVitality: string;
     statMana: string;
     maxLine: (from: number, to: number) => string;
+    capReachedLine: (nextLvl: number) => string;
   };
   death: {
     partyFallen: (count: number) => string;
@@ -491,17 +544,17 @@ const ABILITIES_ES: Record<AbilityId, LocalizedAbilityCopy> = {
     tooltipDesc:
       'Inspecciona todas las casillas adyacentes a tu alrededor con +2 de Percepción extra.\nRevela emboscadores ocultos antes de dar un paso en falso.',
   },
-  mage_clairvoyance: {
-    name: 'Clarividencia',
-    shortDesc: 'Explora una casilla a distancia (7×7)',
+  mage_dispel: {
+    name: 'Disipar',
+    shortDesc: 'Quita rasgos o maldición en 5×5',
     tooltipDesc:
-      'Revela una casilla lejana hasta a 3 casillas de distancia sin moverte ni recibir daño.\nTambién detecta monstruos alrededor del punto explorado.',
+      'Elimina permanentemente todos los rasgos de un monstruo o trampa maldita hasta a 2 casillas.\nTambién limpia cualquier Maldición activa sobre ti o un aliado.',
   },
-  arcane_siphon: {
-    name: 'Sifón Arcano',
-    shortDesc: 'Recupera +1 MP al completar cada piso',
+  mage_far_sight: {
+    name: 'Runa a Distancia',
+    shortDesc: 'Extiende la Runa a 7×7',
     tooltipDesc:
-      'Recuperas +1 MP automáticamente cada vez que completas un piso.\nSostiene tus hechizos durante expediciones largas.',
+      'Extiende el alcance de tu Runa de Exploración (1 MP) hasta a 3 casillas de distancia (grilla 7×7).\nExplora salas enteras sin acercarte al peligro.',
   },
   mage_teleport: {
     name: 'Teletransporte',
@@ -566,17 +619,17 @@ const ABILITIES_EN: Record<AbilityId, LocalizedAbilityCopy> = {
     tooltipDesc:
       'Scans all adjacent tiles around you with +2 bonus Perception.\nExposes hidden ambushers before you step into danger.',
   },
-  mage_clairvoyance: {
-    name: 'Clairvoyance',
-    shortDesc: 'Scouts a distant tile within 7×7',
+  mage_dispel: {
+    name: 'Dispel',
+    shortDesc: 'Strips traits or Curse in 5×5',
     tooltipDesc:
-      'Safely reveals any tile up to 3 tiles away without moving or taking damage.\nAlso detects nearby monsters around that spot.',
+      'Permanently removes all special traits from a monster or cursed trap up to 2 tiles away.\nAlso cleanses any active Curse from yourself or an ally.',
   },
-  arcane_siphon: {
-    name: 'Arcane Siphon',
-    shortDesc: 'Restores +1 MP upon clearing each floor',
+  mage_far_sight: {
+    name: 'Far Sight',
+    shortDesc: 'Extends Exploration Rune to 7×7',
     tooltipDesc:
-      'Automatically restores +1 MP every time you clear a floor.\nKeeps your spellcasting fueled on deep runs.',
+      'Extends your Exploration Rune (1 MP) reach up to 3 tiles away (7×7 grid).\nScout distant rooms safely without stepping into danger.',
   },
   mage_teleport: {
     name: 'Teleport',
@@ -700,6 +753,56 @@ const IN_GAME_ES: InGameTranslations = {
     tempFloorNote: 'Los bonos temporales se reinician al bajar de piso.',
     shieldLabel: 'Escudo',
     unlocksLabel: 'Habilidades',
+    curseBadge: 'Maldición (-2 POD)',
+    curseTitle: 'Maldición Activa',
+    curseDesc:
+      'Reduce tu Poder efectivo en -2 (mín. 1) durante el resto del piso.\nLímpiala en un Pozo Mágico, con Disipar del Mago o al bajar de piso.',
+  },
+  partyPanel: {
+    ariaLabel: 'Estado del equipo',
+    title: (count) => `EQUIPO (${count}P)`,
+    aliveCount: (alive) => `${alive} ${alive === 1 ? 'vivo' : 'vivos'}`,
+    alive: 'Vivo',
+    ghost: 'Fantasma',
+    inPortal: 'En Portal',
+    offline: 'Desconectado',
+    offlineTimer: (sec) => `Desconectado - ${sec}s`,
+    cursedTag: 'Maldito',
+  },
+  toasts: {
+    ariaLabel: 'Notificaciones rápidas',
+    lockpicks: (amount, total) => `+${amount} ${amount === 1 ? 'Ganzúa' : 'Ganzúas'} (${total})`,
+    itemCollected: (name) => `Recogido: ${name}`,
+    itemUsed: (name, detail) => `${name} (${detail})`,
+    itemDropped: (name) => `Soltado: ${name}`,
+    inventoryFull: (name) => `Inventario lleno (${name})`,
+    fullHp: 'Tu salud ya está al máximo',
+    fullMana: 'Tu maná ya está al máximo',
+    alreadyActiveFloor: (name) => `${name} ya está activo en este piso`,
+    noFallenAllies: 'No hay aliados caídos para revivir',
+    statCapReached: (nextLvl) => `Tope alcanzado para tu nivel actual (sube en Nv ${nextLvl})`,
+    curseApplied: 'Maldición aplicada (-2 POD este piso)',
+    curseCleansed: 'Maldición limpiada',
+    wellDrunk: (detail) => `Pozo Mágico: ${detail}`,
+    wellDrunkMp: (heroName, detail) => `${heroName} bebió del Pozo (${detail})`,
+    runeTrap: 'Runa: Trampa revelada y sellada',
+    runeShadow: 'Runa: Monstruo Sombrío (?)',
+    runePortal: 'Runa: Portal revelado',
+    runeLoot: 'Runa: Botín revelado',
+    runeSafe: 'Runa: Casilla segura revelada',
+    runeMonster: (name, power) => `Runa reveló a ${name} (POD ${power})`,
+    clericLuck: (detail) => `Fortuna: ${detail}`,
+    portalUnlocked: '¡Todos los sellos rotos! Portal abierto',
+    portalSealBroken: (broken, total) => `Sello del portal roto (${broken}/${total})`,
+    portalRevealed: '¡Portal revelado en el mapa!',
+    secretRoomOpened: '¡Sala secreta desbloqueada!',
+    secretPassageOpened: '¡Pasaje secreto abierto!',
+    phoenixAuto: (heroName, hp, mp) => `Fénix salvó a ${heroName} (${hp} HP / ${mp} MP)`,
+    phoenixAlly: (caster, target) => `${caster} revivió a ${target} con Fénix`,
+    dispelHero: (targetName) => `Disipar: Maldición limpiada de ${targetName}`,
+    dispelMonster: (name) => `Disipar: Rasgos eliminados de ${name}`,
+    dispelTrap: 'Disipar: Trampa purificada',
+    abilityUsed: (name, detail) => `${name}: ${detail}`,
   },
   inventory: {
     useBtn: 'Usar',
@@ -801,13 +904,15 @@ const IN_GAME_ES: InGameTranslations = {
         'Aturdir (2 MP) — Clic en un monstruo revelado o sombrío adyacente para expulsarlo (Esc / Clic Der cancelar)',
       shadow_hands:
         'Manos de Sombra (1 MP) — Clic Izq en una casilla oculta adyacente sin gastar ganzúa (Esc / Clic Der cancelar)',
-      mage_clairvoyance:
-        'Clarividencia (1 MP) — Clic Izq en cualquier casilla resaltada a distancia (Esc / Clic Der cancelar)',
+      mage_dispel:
+        'Disipar 5×5 (1 MP) — Clic Izq en un monstruo con rasgos, trampa maldita o héroe maldito (Esc / Clic Der cancelar)',
       mage_teleport:
         'Teletransporte (2 MP) — Clic Izq en una casilla resaltada para saltar (Esc / Clic Der cancelar)',
       cleric_heal:
         'Curar (1 MP, +2 HP) — Clic sobre tu héroe o un aliado adyacente (Esc / Clic Der cancelar)',
     },
+    runeFarSightBanner:
+      'Runa a Distancia 7×7 (1 MP) — Clic Izq en cualquier casilla resaltada hasta a 3 casillas (Esc / Clic Der cancelar)',
   },
   monsterCard: {
     tierPrefix: 'Tier',
@@ -820,6 +925,7 @@ const IN_GAME_ES: InGameTranslations = {
     guardianBadge: 'GUARDIÁN',
     guardianDesc: 'Derrotarlo rompe 1 sello del portal para todo el equipo.',
     verdictSafeWin: '✓ Victoria segura · 0 daño',
+    verdictWinCursed: '✓ Victoria · ⚠ Aplica Maldición (-2 POD)',
     verdictLosePrefix: '⚠ Pierdes',
     verdictWeaken: 'Lo debilitas (-1 POD)',
     verdictBreakArmor: 'Rompes su Armadura',
@@ -830,6 +936,7 @@ const IN_GAME_ES: InGameTranslations = {
       BRUTAL: { name: 'Brutal', desc: 'Inflige 2 HP de daño si pierdes el choque.' },
       ARMORED: { name: 'Armadura', desc: 'Bloquea el primer -1 POD al rebotar y se rompe.' },
       MANA_DRAIN: { name: 'Drenaje', desc: 'Roba 1 MP adicional si pierdes el choque.' },
+      CURSED: { name: 'Maldito', desc: 'Al vencerlo aplica Maldición (-2 POD el resto del piso).' },
     },
   },
   supplies: {
@@ -869,6 +976,8 @@ const IN_GAME_ES: InGameTranslations = {
       `Sellos rotos: ${broken}/${total} · Busca Altares azules o Guardianes con aura azul.`,
     wellTitle: 'Pozo Mágico',
     wellFullWarning: 'Tu salud y maná ya están al máximo. Puedes dejarlo para después.',
+    wellFullButCursed: 'Tu salud y maná están llenos, pero beber limpiará tu Maldición activa.',
+    wellCleanseBadge: '✦ Limpia Maldición',
     wellLeave: 'Dejarlo',
     wellDrink: 'Beber',
     portalWaitSelf: (ready, alive) =>
@@ -890,6 +999,7 @@ const IN_GAME_ES: InGameTranslations = {
     statVitality: 'VITALIDAD',
     statMana: 'MANÁ',
     maxLine: (from, to) => `Máx. ${from} → ${to}`,
+    capReachedLine: (nextLvl) => `Tope actual · sube en Nv ${nextLvl}`,
   },
   death: {
     partyFallen: (count) => `Equipo Caído (${count}P)`,
@@ -1018,6 +1128,56 @@ const IN_GAME_EN: InGameTranslations = {
     tempFloorNote: 'Temporary buffs reset when descending to the next floor.',
     shieldLabel: 'Shield',
     unlocksLabel: 'Skills',
+    curseBadge: 'Cursed (-2 PWR)',
+    curseTitle: 'Active Curse',
+    curseDesc:
+      'Reduces your effective Power by -2 (min 1) for the rest of this floor.\nCleanse it at a Magic Well, with Mage Dispel, or by descending.',
+  },
+  partyPanel: {
+    ariaLabel: 'Party status',
+    title: (count) => `PARTY (${count}P)`,
+    aliveCount: (alive) => `${alive} alive`,
+    alive: 'Alive',
+    ghost: 'Ghost',
+    inPortal: 'At Portal',
+    offline: 'Disconnected',
+    offlineTimer: (sec) => `Disconnected - ${sec}s`,
+    cursedTag: 'Cursed',
+  },
+  toasts: {
+    ariaLabel: 'Quick notifications',
+    lockpicks: (amount, total) => `+${amount} ${amount === 1 ? 'Lockpick' : 'Lockpicks'} (${total})`,
+    itemCollected: (name) => `Picked up: ${name}`,
+    itemUsed: (name, detail) => `${name} (${detail})`,
+    itemDropped: (name) => `Dropped: ${name}`,
+    inventoryFull: (name) => `Inventory full (${name})`,
+    fullHp: 'Your Health is already full',
+    fullMana: 'Your Mana is already full',
+    alreadyActiveFloor: (name) => `${name} is already active on this floor`,
+    noFallenAllies: 'No fallen allies to revive',
+    statCapReached: (nextLvl) => `Cap reached for your current level (raises at Lv ${nextLvl})`,
+    curseApplied: 'Curse applied (-2 PWR this floor)',
+    curseCleansed: 'Curse cleansed',
+    wellDrunk: (detail) => `Magic Well: ${detail}`,
+    wellDrunkMp: (heroName, detail) => `${heroName} drank from the Well (${detail})`,
+    runeTrap: 'Rune: Trap revealed & sealed',
+    runeShadow: 'Rune: Shadow Monster (?)',
+    runePortal: 'Rune: Portal revealed',
+    runeLoot: 'Rune: Loot revealed',
+    runeSafe: 'Rune: Safe tile revealed',
+    runeMonster: (name, power) => `Rune revealed ${name} (PWR ${power})`,
+    clericLuck: (detail) => `Blessing of Luck: ${detail}`,
+    portalUnlocked: 'All seals broken! Portal unlocked',
+    portalSealBroken: (broken, total) => `Portal seal broken (${broken}/${total})`,
+    portalRevealed: 'Portal revealed on the map!',
+    secretRoomOpened: 'Secret room unlocked!',
+    secretPassageOpened: 'Secret passage opened!',
+    phoenixAuto: (heroName, hp, mp) => `Phoenix saved ${heroName} (${hp} HP / ${mp} MP)`,
+    phoenixAlly: (caster, target) => `${caster} revived ${target} with Phoenix`,
+    dispelHero: (targetName) => `Dispel: Curse cleansed from ${targetName}`,
+    dispelMonster: (name) => `Dispel: Traits stripped from ${name}`,
+    dispelTrap: 'Dispel: Cursed trap purified',
+    abilityUsed: (name, detail) => `${name}: ${detail}`,
   },
   inventory: {
     useBtn: 'Use',
@@ -1119,13 +1279,15 @@ const IN_GAME_EN: InGameTranslations = {
         'Stun (2 MP) — Click an adjacent revealed or shadow monster to expel it (Esc / Right-click cancel)',
       shadow_hands:
         'Shadow Hands (1 MP) — Left-click an adjacent hidden tile without spending lockpicks (Esc / Right-click cancel)',
-      mage_clairvoyance:
-        'Clairvoyance (1 MP) — Left-click any highlighted distant tile (Esc / Right-click cancel)',
+      mage_dispel:
+        'Dispel 5×5 (1 MP) — Left-click a monster with traits, cursed trap, or cursed hero (Esc / Right-click cancel)',
       mage_teleport:
         'Teleport (2 MP) — Left-click any highlighted tile to leap (Esc / Right-click cancel)',
       cleric_heal:
         'Heal (1 MP, +2 HP) — Click your hero or an adjacent ally (Esc / Right-click cancel)',
     },
+    runeFarSightBanner:
+      'Far Sight Rune 7×7 (1 MP) — Left-click any highlighted tile up to 3 tiles away (Esc / Right-click cancel)',
   },
   monsterCard: {
     tierPrefix: 'Tier',
@@ -1138,6 +1300,7 @@ const IN_GAME_EN: InGameTranslations = {
     guardianBadge: 'GUARDIAN',
     guardianDesc: 'Defeating it breaks 1 portal seal for the entire party.',
     verdictSafeWin: '✓ Safe victory · 0 damage',
+    verdictWinCursed: '✓ Victory · ⚠ Applies Curse (-2 PWR)',
     verdictLosePrefix: '⚠ You lose',
     verdictWeaken: 'Weakens it (-1 PWR)',
     verdictBreakArmor: 'Breaks its Armor',
@@ -1148,6 +1311,7 @@ const IN_GAME_EN: InGameTranslations = {
       BRUTAL: { name: 'Brutal', desc: 'Deals 2 HP damage if you lose the clash.' },
       ARMORED: { name: 'Armored', desc: 'Blocks the first -1 PWR weaken and breaks.' },
       MANA_DRAIN: { name: 'Mana Drain', desc: 'Drains 1 extra MP if you lose the clash.' },
+      CURSED: { name: 'Cursed', desc: 'Defeating it inflicts Curse (-2 PWR for the rest of the floor).' },
     },
   },
   supplies: {
@@ -1187,6 +1351,8 @@ const IN_GAME_EN: InGameTranslations = {
       `Seals broken: ${broken}/${total} · Find Blue Altars or Guardians with a blue aura.`,
     wellTitle: 'Magic Well',
     wellFullWarning: 'Your Health and Mana are already full. You can save it for later.',
+    wellFullButCursed: 'Your Health and Mana are full, but drinking will cleanse your active Curse.',
+    wellCleanseBadge: '✦ Cleanses Curse',
     wellLeave: 'Leave it',
     wellDrink: 'Drink',
     portalWaitSelf: (ready, alive) =>
@@ -1208,6 +1374,7 @@ const IN_GAME_EN: InGameTranslations = {
     statVitality: 'VITALITY',
     statMana: 'MANA',
     maxLine: (from, to) => `Max ${from} → ${to}`,
+    capReachedLine: (nextLvl) => `Cap reached · raises at Lv ${nextLvl}`,
   },
   death: {
     partyFallen: (count) => `Party Fallen (${count}P)`,
@@ -1256,7 +1423,6 @@ const TUTORIAL_ES: TutorialTranslations = {
     trapTag: 'Trampa',
     portalTag: 'Portal',
     detourCaption: 'Rodea las trampas por baldosas seguras hasta el Portal',
-    tipLine: 'En pisos avanzados puede haber Altares o Guardianes azules que rompen sellos del portal.',
   },
   slide2: {
     eyebrow: 'RADAR',
@@ -1370,7 +1536,6 @@ const TUTORIAL_EN: TutorialTranslations = {
     trapTag: 'Trap',
     portalTag: 'Portal',
     detourCaption: 'Route around traps across safe tiles to reach the Portal',
-    tipLine: 'Deeper floors may feature Blue Altars or Guardians that break seals on the portal.',
   },
   slide2: {
     eyebrow: 'RADAR',
@@ -1588,9 +1753,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       },
       MAGE: {
         name: 'Mago',
-        bonusShort: '+1 MP',
+        bonusShort: '+2 MP',
         roleSummary:
-          'Controlador arcano con mayor Maná que explora casillas lejanas en 7×7 y salta obstáculos con Teletransporte.',
+          'Especialista arcano con +2 MP inicial que elimina rasgos y maldiciones con Disipar (5×5), explora en 7×7 con Runa a Distancia y salta peligros.',
         abilities: ABILITIES_ES,
       },
       CLERIC: {
@@ -1722,9 +1887,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       },
       MAGE: {
         name: 'Mage',
-        bonusShort: '+1 MP',
+        bonusShort: '+2 MP',
         roleSummary:
-          'Arcane controller with extra Mana who scouts distant 7×7 tiles and bypasses hazards via Teleport.',
+          'Arcane specialist with +2 starting MP who strips traits & curses with Dispel (5×5), scouts 7×7 with Far Sight, and bypasses hazards via Teleport.',
         abilities: ABILITIES_EN,
       },
       CLERIC: {

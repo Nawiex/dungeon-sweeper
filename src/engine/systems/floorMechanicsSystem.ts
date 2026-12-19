@@ -230,7 +230,8 @@ export function createSealGuardianInstance(
 
 /**
  * Drinks from an active Magic Well, restoring up to `well.hp` HP and `well.mana` MP
- * (capped at hero maxHp/maxMana) and marking the well as dry (`used = true`).
+ * (capped at hero maxHp/maxMana), cleansing any active Curse (`isCursed = false`),
+ * and marking the well as dry (`used = true`). Works even if HP and MP are full!
  */
 export function drinkFromMagicWell(
   hero: HeroState,
@@ -242,9 +243,18 @@ export function drinkFromMagicWell(
   manaRestored: number;
   wellHp: number;
   wellMana: number;
+  curseCleansed: boolean;
 } {
   if (tile.category !== 'MAGIC_WELL' || !tile.magicWell || tile.magicWell.used) {
-    return { ok: false, hero, hpRestored: 0, manaRestored: 0, wellHp: 0, wellMana: 0 };
+    return {
+      ok: false,
+      hero,
+      hpRestored: 0,
+      manaRestored: 0,
+      wellHp: 0,
+      wellMana: 0,
+      curseCleansed: false,
+    };
   }
 
   const { hp: wellHp, mana: wellMana } = tile.magicWell;
@@ -252,6 +262,7 @@ export function drinkFromMagicWell(
   const nextMana = Math.min(hero.maxMana, hero.mana + wellMana);
   const hpRestored = Math.max(0, nextHp - hero.hp);
   const manaRestored = Math.max(0, nextMana - hero.mana);
+  const curseCleansed = Boolean(hero.isCursed);
 
   tile.magicWell = {
     ...tile.magicWell,
@@ -265,11 +276,13 @@ export function drinkFromMagicWell(
       ...hero,
       hp: nextHp,
       mana: nextMana,
+      isCursed: false,
     },
     hpRestored,
     manaRestored,
     wellHp,
     wellMana,
+    curseCleansed,
   };
 }
 
@@ -303,6 +316,7 @@ export function openSecretGroupInGrid(
       const annex = tile.secretAnnex;
       tile.category = annex.hiddenCategory;
       tile.dangerSubtype = annex.hiddenDangerSubtype;
+      tile.cursedTrap = annex.hiddenCursedTrap ? true : undefined;
       tile.monster = annex.hiddenMonster
         ? { ...annex.hiddenMonster, abilities: [...annex.hiddenMonster.abilities] }
         : undefined;

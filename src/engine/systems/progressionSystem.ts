@@ -1,6 +1,75 @@
-import { MULTIPLAYER_SCALING, PROGRESSION_BALANCE } from '../config/balance';
+import {
+  INITIAL_PLAYER_STATS,
+  MULTIPLAYER_SCALING,
+  PROGRESSION_BALANCE,
+} from '../config/balance';
 import { getJobDefinition } from '../data/jobs';
-import type { HeroState, JobAbilityDefinition, LevelUpChoice } from '../types';
+import type { HeroState, JobAbilityDefinition, JobId, LevelUpChoice } from '../types';
+
+/**
+ * Returns the starting base value of a permanent stat for a given class (`job`).
+ */
+export function getHeroBaseStat(job: JobId, stat: LevelUpChoice): number {
+  const bonus = getJobDefinition(job).startingBonus;
+  switch (stat) {
+    case 'power':
+      return INITIAL_PLAYER_STATS.power + (bonus.power ?? 0);
+    case 'perception':
+      return INITIAL_PLAYER_STATS.perception + (bonus.perception ?? 0);
+    case 'vitality':
+      return INITIAL_PLAYER_STATS.maxHp + (bonus.maxHp ?? 0);
+    case 'mana':
+      return INITIAL_PLAYER_STATS.maxMana + (bonus.maxMana ?? 0);
+  }
+}
+
+/**
+ * Deterministic permanent attribute cap for a hero at `level`:
+ * `cap(stat) = baseInicialClase(stat) + Math.ceil(level / 2)`
+ * Temporary floor buffs (Elixirs, Power Infusion) ALWAYS ignore this cap.
+ */
+export function getPermanentStatCap(job: JobId, level: number, stat: LevelUpChoice): number {
+  const safeLevel = Math.max(1, Math.floor(level));
+  return getHeroBaseStat(job, stat) + Math.ceil(safeLevel / 2);
+}
+
+/**
+ * Returns the hero's current permanent value for `stat`.
+ */
+export function getCurrentPermanentStat(hero: HeroState, stat: LevelUpChoice): number {
+  switch (stat) {
+    case 'power':
+      return hero.power;
+    case 'perception':
+      return hero.perception;
+    case 'vitality':
+      return hero.maxHp;
+    case 'mana':
+      return hero.maxMana;
+  }
+}
+
+/**
+ * Next hero level at which `Math.ceil(level / 2)` increments (+1 cap):
+ * Lv 1-2 -> 3, Lv 3-4 -> 5, Lv 5-6 -> 7, etc.
+ */
+export function getNextStatCapRaiseLevel(level: number): number {
+  const safeLevel = Math.max(1, Math.floor(level));
+  return 2 * Math.ceil(safeLevel / 2) + 1;
+}
+
+/**
+ * Returns true if the hero's permanent `stat` has already reached or exceeded
+ * the cap for `atLevel ?? hero.level`.
+ */
+export function isPermanentStatAtCap(
+  hero: HeroState,
+  stat: LevelUpChoice,
+  atLevel?: number,
+): boolean {
+  const cap = getPermanentStatCap(hero.job, atLevel ?? hero.level, stat);
+  return getCurrentPermanentStat(hero, stat) >= cap;
+}
 
 export function getXpForNextLevel(level: number, playerCount = 1): number {
   const clampedPlayers = Math.max(1, Math.min(4, Math.floor(playerCount)));
@@ -88,6 +157,9 @@ export function grantXp(hero: HeroState, amount: number, playerCount = 1): XpGai
 
 export interface LevelUpApplyResult {
   hero: HeroState;
+  applied: boolean;
+  blockedByCap?: boolean;
+  capRaiseLevel?: number;
   hpRecovered: number;
   manaRecovered: number;
 }
@@ -95,10 +167,12 @@ export interface LevelUpApplyResult {
 /**
  * Single deterministic Level-Up claim pipeline (used by both SP and MP server):
  *
+ * Step 0 — Enforce permanent stat cap (`base + ceil(level / 2)`). Rejects choice if capped
+ *          (unless all 4 stats are somehow already at cap via scrolls).
  * Step 1 — Apply chosen stat (+1 power, +1 perception, +1 maxHp, or +1 maxMana).
  * Step 2 — Apply fixed recovery ONLY if living (`!hero.isGhost && hero.hp > 0`):
- *          `hp = Math.min(maxHp, hp + LEVEL_UP_HP_RECOVER)` (+2)
- *          `mana = Math.min(maxMana, mana + LEVEL_UP_MANA_RECOVER)` (+2)
+ *          `hp = Math.min(maxHp, hp + LEVEL_UP_HP_RECOVER)` (+2, +1 extra if Vitality)
+ *          `mana = Math.min(maxMana, mana + LEVEL_UP_MANA_RECOVER)` (+2, +1 extra if Mana)
  *          (Ghosts / `hp <= 0` receive neither HP nor Mana recovery.)
  * Step 3 — Decrement `pendingLevelUps` and shift `pendingLevelUpLevels`.
  */
@@ -107,25 +181,41 @@ export function applyLevelUpChoiceDetailed(
   choice: LevelUpChoice,
 ): LevelUpApplyResult {
   if (hero.pendingLevelUps <= 0) {
-    return { hero, hpRecovered: 0, manaRecovered: 0 };
+    return { hero, applied: false, hpRecovered: 0, manaRecovered: 0 };
+  }
+
+  const allStats: readonly LevelUpChoice[] = ['power', 'perception', 'vitality', 'mana'];
+  const atCap = isPermanentStatAtCap(hero, choice, hero.level);
+  const hasUncappedAlternative = allStats.some((s) => !isPermanentStatAtCap(hero, s, hero.level));
+  if (atCap && hasUncappedAlternative) {
+    return {
+      hero,
+      applied: false,
+      blockedByCap: true,
+      capRaiseLevel: getNextStatCapRaiseLevel(hero.level),
+      hpRecovered: 0,
+      manaRecovered: 0,
+    };
   }
 
   const nextHero: HeroState = { ...hero };
 
-  // Step 1 — Apply chosen stat
-  switch (choice) {
-    case 'power':
-      nextHero.power += 1;
-      break;
-    case 'perception':
-      nextHero.perception += 1;
-      break;
-    case 'vitality':
-      nextHero.maxHp += 1;
-      break;
-    case 'mana':
-      nextHero.maxMana += 1;
-      break;
+  // Step 1 — Apply chosen stat (respecting cap)
+  if (!atCap) {
+    switch (choice) {
+      case 'power':
+        nextHero.power += 1;
+        break;
+      case 'perception':
+        nextHero.perception += 1;
+        break;
+      case 'vitality':
+        nextHero.maxHp += 1;
+        break;
+      case 'mana':
+        nextHero.maxMana += 1;
+        break;
+    }
   }
 
   // Step 2 — Apply base recovery + immediate +1 bonus when raising maxHp or maxMana (living heroes only)
@@ -152,7 +242,7 @@ export function applyLevelUpChoiceDetailed(
   nextHero.pendingLevelUps = Math.max(0, nextHero.pendingLevelUps - 1);
   nextHero.pendingLevelUpLevels = nextHero.pendingLevelUpLevels.slice(1);
 
-  return { hero: nextHero, hpRecovered, manaRecovered };
+  return { hero: nextHero, applied: true, hpRecovered, manaRecovered };
 }
 
 /**

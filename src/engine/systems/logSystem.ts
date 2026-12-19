@@ -56,12 +56,15 @@ export function appendEventsToLog(
       }
 
       case 'combat_victory': {
+        const cursePart = event.cursedApplied
+          ? ' ☠ ¡Recibes Maldición (-2 POD el resto del piso)!'
+          : '';
         added.push(
           makeEntry(
             idCounter++,
             ctx,
             'combat',
-            `Derrotaste a ${event.monsterName} (Tier ${event.tier}) y ganaste +${event.xpGained} XP.`,
+            `Derrotaste a ${event.monsterName} (Tier ${event.tier}) y ganaste +${event.xpGained} XP.${cursePart}`,
           ),
         );
         break;
@@ -224,7 +227,7 @@ export function appendEventsToLog(
             ? 'combat'
             : event.abilityId === 'rogue_sweep' ||
                 event.abilityId === 'mage_teleport' ||
-                event.abilityId === 'mage_clairvoyance'
+                event.abilityId === 'mage_dispel'
               ? 'perception'
               : event.abilityId === 'shadow_hands'
                 ? 'trap'
@@ -269,12 +272,15 @@ export function appendEventsToLog(
           event.shieldAbsorbed > 0 && event.hpLost === 0
             ? `Escudo absorbió ${event.shieldAbsorbed} daño`
             : `-${event.hpLost} HP`;
+        const cursePart = event.cursedApplied
+          ? ' ☠ ¡Trampa Maldita (-2 POD el resto del piso)!'
+          : '';
         added.push(
           makeEntry(
             idCounter++,
             ctx,
             'trap',
-            `Detonaste una trampa (${dmgPart}). Baldosa despejada.`,
+            `Detonaste una trampa (${dmgPart}).${cursePart} Baldosa despejada.`,
           ),
         );
         break;
@@ -511,6 +517,7 @@ export function appendEventsToLog(
         const parts: string[] = [];
         if (event.hpRestored > 0) parts.push(`+${event.hpRestored} HP`);
         if (event.manaRestored > 0) parts.push(`+${event.manaRestored} MP`);
+        if (event.curseCleansed) parts.push('Maldición limpiada');
         const gained = parts.length > 0 ? parts.join(' y ') : 'ya estabas al máximo';
         added.push(
           makeEntry(

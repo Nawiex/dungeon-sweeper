@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useI18n } from '../i18n/I18nProvider';
 import { getOrInitHeroName, saveHeroName } from '../utils/playerNameStorage';
 import {
   COMBAT_BALANCE,
@@ -16,13 +17,14 @@ import {
   disableDevice,
   drinkMagicWell,
   dropInventorySlot,
-  getClairvoyanceTargets,
   getClericHealTargets,
   getCrushingBlowTargets,
   getDisarmableTileIds,
+  getDispelTargets,
   getHero3x3TileIds,
   getJobAbility,
   getJobDefinition,
+  getRuneSealTargets,
   getTeleportTargets,
   getWarriorStunTargets,
   isInBounds,
@@ -154,7 +156,8 @@ export interface UseDungeonGameResult {
   crushingTargetIds: Set<string>;
   stunTargetIds: Set<string>;
   teleportTargetIds: Set<string>;
-  clairvoyanceTargetIds: Set<string>;
+  dispelTargetIds: Set<string>;
+  runeTargetIds: Set<string>;
   clericHealTargetIds: Set<string>;
   walkPulse: number;
   walkDustFx: WalkDustFx | null;
@@ -212,6 +215,9 @@ export interface UseDungeonGameResult {
 }
 
 export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
+  const { t } = useI18n();
+  const tRef = useRef(t);
+  tRef.current = t;
   const isTouchModeRef = useRef(isTouchMode);
   isTouchModeRef.current = isTouchMode;
   const [screen, setScreen] = useState<AppScreen>('menu');
@@ -495,23 +501,33 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
           case 'magic_well_drunk': {
             audioSystem.playSfx('power_cast');
             setManaPulse((p) => p + 1);
+            const tr = tRef.current.inGame.toasts;
             const recParts: string[] = [];
             if (event.hpRestored > 0) recParts.push(`+${event.hpRestored} HP`);
             if (event.manaRestored > 0) recParts.push(`+${event.manaRestored} MP`);
-            const detail = recParts.length > 0 ? recParts.join(' · ') : 'Al máximo';
+            if (event.curseCleansed) recParts.push(tr.curseCleansed);
+            const detail = recParts.length > 0 ? recParts.join(' · ') : '+0';
             pushFeedback(event.at, `⛲ ${detail}`, 'gold');
-            pushToast('⛲', `Pozo Mágico: ${detail}`, 'loot');
+            pushToast('⛲', tr.wellDrunk(detail), 'loot');
             break;
           }
 
-          case 'portal_seal_broken':
+          case 'portal_seal_broken': {
             audioSystem.playSfx('floor_complete');
+            const tr = tRef.current.inGame.toasts;
             pushFeedback(
               event.at,
               event.portalUnlocked
                 ? '🔓 ¡Portal abierto!'
                 : `🔓 Sello ${event.sealsBroken}/${event.sealsTotal}`,
               'cyan',
+            );
+            pushToast(
+              '🔓',
+              event.portalUnlocked
+                ? tr.portalUnlocked
+                : tr.portalSealBroken(event.sealsBroken, event.sealsTotal),
+              'power',
             );
             showFloorBanner(
               event.portalUnlocked ? '🔓' : '🛡️',
@@ -524,11 +540,13 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
               event.portalUnlocked ? 'portal' : 'seal',
             );
             break;
+          }
 
           case 'portal_revealed':
             audioSystem.playSfx('floor_complete');
             triggerAreaPulse(event.exitAt, 1, '#38e4ff');
             pushFeedback(event.at, `🌀 ${event.obeliskName}`, 'cyan');
+            pushToast('🌀', tRef.current.inGame.toasts.portalRevealed, 'power');
             showFloorBanner(
               '🌀',
               '¡PORTAL EXIT REVELADO!',
@@ -542,6 +560,13 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
             audioSystem.playSfx('disarm_success');
             triggerAreaPulse(event.doorAt, 1, '#38e4ff');
             pushFeedback(event.doorAt, '🔓 ¡Pasaje abierto!', 'cyan');
+            pushToast(
+              '🔓',
+              event.isFullRoom
+                ? tRef.current.inGame.toasts.secretRoomOpened
+                : tRef.current.inGame.toasts.secretPassageOpened,
+              'power',
+            );
             showFloorBanner(
               '🔓',
               event.isFullRoom ? '¡SALA SECRETA ABIERTA!' : '¡PASAJE SECRETO ABIERTO!',
@@ -569,6 +594,9 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
                 ? `-${event.shieldAbsorbed} 🛡`
                 : `-${event.hpLost} HP`;
             pushFeedback(event.at, msg, event.hpLost === 0 ? 'cyan' : 'danger');
+            if (event.cursedApplied) {
+              pushToast('☠', tRef.current.inGame.toasts.curseApplied, 'curse');
+            }
             break;
           }
 
@@ -619,25 +647,27 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
             audioSystem.playSfx('power_cast');
             triggerPowerWave(heroJob);
             setManaPulse((p) => p + 1);
+            const tr = tRef.current.inGame.toasts;
             if (event.mode === 'inspect_hidden') {
               if (event.outcome === 'trap_revealed') {
-                pushFeedback(event.at, '⚠ ¡Trampa revelada y sellada!', 'warning');
-                pushToast('✦', 'Runa: Trampa revelada y sellada', 'power');
+                pushFeedback(event.at, `⚠ ${tr.runeTrap}`, 'warning');
+                pushToast('✦', tr.runeTrap, 'power');
               } else if (event.outcome === 'shadow') {
-                pushFeedback(event.at, '✦ Monstruo Sombrío (?)', 'info');
-                pushToast('✦', 'Runa: Monstruo Sombrío (?)', 'power');
+                pushFeedback(event.at, `✦ ${tr.runeShadow}`, 'info');
+                pushToast('✦', tr.runeShadow, 'power');
               } else if (event.revealedCategory === 'EXIT') {
-                pushFeedback(event.at, '✦ ¡Portal EXIT revelado!', 'cyan');
-                pushToast('✦', 'Runa: Portal EXIT revelado', 'power');
+                pushFeedback(event.at, `✦ ${tr.runePortal}`, 'cyan');
+                pushToast('✦', tr.runePortal, 'power');
               } else if (event.revealedCategory === 'POWERUP') {
-                pushFeedback(event.at, '✦ ¡Botín revelado!', 'gold');
-                pushToast('✦', 'Runa: Botín revelado', 'power');
+                pushFeedback(event.at, `✦ ${tr.runeLoot}`, 'gold');
+                pushToast('✦', tr.runeLoot, 'power');
               } else {
-                pushToast('✦', 'Runa: Casilla segura revelada', 'power');
+                pushToast('✦', tr.runeSafe, 'power');
               }
             } else {
-              pushFeedback(event.at, `✦ ${event.monsterName} (PWR ${event.power})`, 'cyan');
-              pushToast('✦', `Runa reveló a ${event.monsterName} (PWR ${event.power})`, 'power');
+              const label = tr.runeMonster(event.monsterName ?? '', event.power ?? 1);
+              pushFeedback(event.at, `✦ ${label}`, 'cyan');
+              pushToast('✦', label, 'power');
             }
             break;
           }
@@ -647,11 +677,12 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
             break;
 
           case 'rune_seal_blocked':
-            pushFeedback(event.at, 'Solo en área 3×3', 'warning');
+            pushFeedback(event.at, 'Fuera de alcance', 'warning');
             break;
 
           case 'cleric_luck_triggered':
-            pushFeedback(event.at, `🍀 Fortuna: ${event.bonusDetail}`, 'gold');
+            pushFeedback(event.at, `🍀 ${tRef.current.inGame.toasts.clericLuck(event.bonusDetail)}`, 'gold');
+            pushToast('🍀', tRef.current.inGame.toasts.clericLuck(event.bonusDetail), 'loot');
             break;
 
           case 'mana_insufficient':
@@ -660,7 +691,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
             break;
 
           case 'ability_unlocked':
-            pushFeedback(next.hero.position, `★ ${event.abilityName} desbloqueado`, 'gold');
+            pushFeedback(next.hero.position, `★ ${event.abilityName}`, 'gold');
             break;
 
           case 'ability_used': {
@@ -668,14 +699,16 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
             triggerPowerWave(heroJob);
             setManaPulse((p) => p + 1);
             const jobColor = JOB_COLOR_HEX[heroJob];
+            const tr = tRef.current.inGame.toasts;
+            const locAbilityName = tRef.current.jobs[heroJob].abilities[event.abilityId]?.name ?? event.abilityName;
 
             if (event.abilityId === 'warrior_stun' && event.expelledVisualId) {
               setClashShakePulse((p) => p + 1);
               triggerStunExpelFx(event.at, event.expelledVisualId);
             } else if (event.abilityId === 'rogue_sweep') {
               triggerAreaPulse(event.at, JOB_BALANCE.rogueSweepRadius, jobColor);
-            } else if (event.abilityId === 'mage_clairvoyance') {
-              triggerAreaPulse(event.at, 1, '#38e4ff');
+            } else if (event.abilityId === 'mage_dispel') {
+              triggerAreaPulse(event.at, 1, '#4ade80');
             } else if (event.abilityId === 'mage_teleport') {
               triggerAreaPulse(event.at, JOB_BALANCE.TELEPORT_RADIUS, jobColor);
             } else if (event.abilityId === 'cleric_heal' || event.abilityId === 'power_infusion') {
@@ -684,11 +717,21 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
             pushFeedback(
               event.at,
               event.abilityId === 'warrior_stun'
-                ? '★ ¡Expulsado! (0 XP)'
-                : `⚡ ${event.abilityName}`,
+                ? `★ ${locAbilityName}`
+                : `⚡ ${locAbilityName}`,
               event.abilityId === 'warrior_stun' ? 'gold' : 'cyan',
             );
-            pushToast('⚡', `${event.abilityName}: ${event.detail}`, 'power');
+            if (event.abilityId === 'mage_dispel') {
+              const dispelText =
+                event.dispelTarget === 'hero'
+                  ? tr.dispelHero(event.targetHeroName ?? next.hero.name)
+                  : event.dispelTarget === 'trap'
+                    ? tr.dispelTrap
+                    : tr.dispelMonster(event.detail);
+              pushToast('✦', dispelText, 'power');
+            } else {
+              pushToast('⚡', tr.abilityUsed(locAbilityName, event.detail), 'power');
+            }
             break;
           }
 
@@ -709,6 +752,9 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
               },
               () => {
                 pushFeedback(event.from, `+${event.xpGained} XP`, 'gold');
+                if (event.cursedApplied) {
+                  pushToast('☠', tRef.current.inGame.toasts.curseApplied, 'curse');
+                }
               },
             );
             break;
@@ -756,28 +802,40 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
             setLockpickPulse((p) => p + 1);
             pushToast(
               '🗝️',
-              `+${event.amount} Ganzúa${event.amount > 1 ? 's' : ''}`,
+              tRef.current.inGame.toasts.lockpicks(event.amount, event.totalLockpicks),
               'loot',
             );
             break;
 
-          case 'passive_collected':
-            pushToast('🛡️', `${event.itemName} (${event.shortTag})`, 'loot');
+          case 'passive_collected': {
+            const locItem = tRef.current.inGame.inventory.items[event.itemId];
+            pushToast(
+              '🛡️',
+              tRef.current.inGame.toasts.itemUsed(
+                locItem?.name ?? event.itemName,
+                locItem?.shortTag ?? event.shortTag,
+              ),
+              'loot',
+            );
             break;
+          }
 
-          case 'consumable_collected':
+          case 'consumable_collected': {
+            const locItem = tRef.current.inGame.inventory.items[event.itemId];
             pushToast(
               event.itemId.startsWith('scroll_') ? '📜' : '✨',
-              `+1 ${event.itemName}${event.itemId.startsWith('scroll_') ? ' (inventario)' : ''}`,
+              tRef.current.inGame.toasts.itemCollected(locItem?.name ?? event.itemName),
               'loot',
             );
             break;
+          }
 
           case 'inventory_full':
-            pushFeedback(event.at, `Inventario lleno (${event.itemName})`, 'warning');
+            pushFeedback(event.at, tRef.current.inGame.toasts.inventoryFull(event.itemName), 'warning');
             break;
 
-          case 'consumable_used':
+          case 'consumable_used': {
+            const locItem = tRef.current.inGame.inventory.items[event.itemId];
             if (event.itemId.startsWith('scroll_')) {
               audioSystem.playSfx('floor_complete');
               triggerPowerWave(heroJob);
@@ -799,19 +857,32 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
               audioSystem.playSfx('power_cast');
               triggerAreaPulse(event.at, 1, '#38e4ff');
             }
-            pushToast('🧪', `${event.itemName} (${event.detail})`, 'consume');
+            pushToast(
+              event.itemId.startsWith('scroll_') ? '📜' : '🧪',
+              tRef.current.inGame.toasts.itemUsed(
+                locItem?.name ?? event.itemName,
+                locItem?.shortTag ?? event.detail,
+              ),
+              'consume',
+            );
             break;
+          }
 
-          case 'consumable_blocked':
-            if (event.reason === 'full_hp') pushFeedback(event.at, 'Vida al máximo', 'info');
-            if (event.reason === 'full_mana') pushFeedback(event.at, 'Maná al máximo', 'info');
+          case 'consumable_blocked': {
+            const tr = tRef.current.inGame.toasts;
+            if (event.reason === 'full_hp') pushToast('♥', tr.fullHp, 'consume');
+            if (event.reason === 'full_mana') pushToast('♦', tr.fullMana, 'consume');
             if (event.reason === 'already_active') {
-              pushFeedback(event.at, 'Buff ya activo en este piso', 'warning');
+              pushToast('⚠', tr.alreadyActiveFloor(event.itemName ?? ''), 'consume');
             }
             if (event.reason === 'no_fallen_allies') {
-              pushFeedback(event.at, 'Auto-revive al morir (3 HP/3 MP)', 'gold');
+              pushToast('🔥', tr.noFallenAllies, 'consume');
+            }
+            if (event.reason === 'stat_cap_reached') {
+              pushToast('🔒', tr.statCapReached(event.capLevel ?? 3), 'curse');
             }
             break;
+          }
 
           case 'item_dropped':
             pushFeedback(event.at, `↓ ${event.itemName} soltado`, 'info');
@@ -1684,11 +1755,13 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
     [armedAction, state],
   );
 
-  const clairvoyanceTargetIds = useMemo(
-    () =>
-      armedAction === 'mage_clairvoyance'
-        ? getClairvoyanceTargets(state)
-        : new Set<string>(),
+  const dispelTargetIds = useMemo(
+    () => (armedAction === 'mage_dispel' ? getDispelTargets(state) : new Set<string>()),
+    [armedAction, state],
+  );
+
+  const runeTargetIds = useMemo(
+    () => (armedAction === 'rune_seal' ? getRuneSealTargets(state) : new Set<string>()),
     [armedAction, state],
   );
 
@@ -1715,7 +1788,8 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
     crushingTargetIds,
     stunTargetIds,
     teleportTargetIds,
-    clairvoyanceTargetIds,
+    dispelTargetIds,
+    runeTargetIds,
     clericHealTargetIds,
     walkPulse,
     walkDustFx,

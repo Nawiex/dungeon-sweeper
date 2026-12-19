@@ -37,15 +37,15 @@ import type {
 } from '../types';
 import {
   applyCampfireSupply,
-  applyMageArcaneSiphonOnFloorClear,
   applyWarriorVigorOnFloorClear,
   deltaToFacing,
   executeClericHeal,
   executeCrushingBlow,
-  executeMageClairvoyance,
+  executeMageDispel,
   executePowerInfusion,
   executeRogueSweep,
   executeWarriorStun,
+  getRuneSealRange,
   getTrapDisarmXp,
   isValidTeleportTarget,
   rollCampfireChoices,
@@ -275,7 +275,6 @@ function evaluateCoordinatedExit(
   let afterXp = grantSharedPartyXp(syncedParty, floorClearXp, state.playerCount, events);
 
   let totalVigor = 0;
-  let totalSiphon = 0;
   const hasDeadAlly = afterXp.some((m) => m.isGhost);
   const baseSeed = state.config.seed ^ ((state.turn + 1) * 2654435761);
 
@@ -285,10 +284,6 @@ function evaluateCoordinatedExit(
       const vigor = applyWarriorVigorOnFloorClear(next);
       totalVigor += vigor.healed;
       next = vigor.hero;
-
-      const siphon = applyMageArcaneSiphonOnFloorClear(next);
-      totalSiphon += siphon.manaRecovered;
-      next = siphon.hero;
     }
 
     const rng = createSeededRNG(baseSeed + idx * 7919);
@@ -306,7 +301,7 @@ function evaluateCoordinatedExit(
     at: state.exitCoord,
     xpGained: floorClearXp,
     warriorVigorHealed: totalVigor,
-    mageSiphonMana: totalSiphon,
+    mageSiphonMana: 0,
   });
 
   return { party: afterXp, floorCleared: true, floorClearXp };
@@ -362,6 +357,7 @@ export function createCoopFloor(
           powerElixirActive: false,
           itemTempPerceptionBonus: 0,
           clarityElixirActive: false,
+          isCursed: false,
           atExitPortal: false,
           campfireChoices: [],
           campfirePicked: false,
@@ -549,17 +545,20 @@ function resolveCoopStepOntoTile(
         position: combat.advanceIntoTile ? { ...target } : { ...from },
         facing: nextFacing,
         steps: actor.steps + 1,
+        isCursed: actor.isCursed || combat.cursedApplied,
       };
       party = replaceHeroInParty(party, updatedActor);
 
       events.push({
         type: 'combat_victory',
+        heroId: updatedActor.id,
         from,
         at: target,
         monsterName: monster.name,
         visualId: monster.visualId,
         tier: monster.tier,
         xpGained: combat.xpGained,
+        cursedApplied: combat.cursedApplied ? true : undefined,
       });
 
       party = grantSharedPartyXp(party, combat.xpGained, state.playerCount, events);
@@ -670,17 +669,20 @@ function resolveCoopStepOntoTile(
 
   // 2. Active Trap
   if (isTileActiveTrap(tile)) {
+    const wasCursedTrap = Boolean(tile.cursedTrap);
     tile.visibility = 'revealed';
     tile.destroyed = true;
     tile.sealed = false;
     computeRadarSignals(nextGrid);
 
     const damage = applyDamageToHero(actor, COMBAT_BALANCE.trapDetonationDamage);
+    const applyCurse = wasCursedTrap && !damage.isDead;
     let nextActor: HeroState = {
       ...damage.hero,
       position: { ...target },
       facing: nextFacing,
       steps: actor.steps + 1,
+      isCursed: damage.hero.isCursed || applyCurse,
     };
 
     events.push({
@@ -690,6 +692,7 @@ function resolveCoopStepOntoTile(
       damageTaken: damage.damageTaken,
       shieldAbsorbed: damage.shieldAbsorbed,
       hpLost: damage.hpLost,
+      cursedApplied: applyCurse ? true : undefined,
     });
 
     if (damage.isDead) {
@@ -1021,6 +1024,7 @@ function resolveCoopStepOntoTile(
       computeRadarSignals(nextGrid);
       events.push({
         type: 'lockpicks_collected',
+        heroId: nextActor.id,
         at: target,
         amount,
         totalLockpicks: nextActor.lockpicks,
@@ -1033,6 +1037,7 @@ function resolveCoopStepOntoTile(
       computeRadarSignals(nextGrid);
       events.push({
         type: 'passive_collected',
+        heroId: nextActor.id,
         at: target,
         itemId: tile.powerup.itemId,
         itemName: def.name,
@@ -1048,12 +1053,13 @@ function resolveCoopStepOntoTile(
         computeRadarSignals(nextGrid);
         events.push({
           type: 'consumable_collected',
+          heroId: nextActor.id,
           at: target,
           itemId: tile.powerup.itemId,
           itemName: def.name,
         });
       } else {
-        events.push({ type: 'inventory_full', at: target, itemName: def.name });
+        events.push({ type: 'inventory_full', heroId: nextActor.id, at: target, itemName: def.name });
       }
     }
 
@@ -1136,12 +1142,13 @@ function resolveCoopStepOntoTile(
       tile.droppedItem = undefined;
       events.push({
         type: 'consumable_collected',
+        heroId: nextActor.id,
         at: target,
         itemId: pickedId,
         itemName: def.name,
       });
     } else {
-      events.push({ type: 'inventory_full', at: target, itemName: def.name });
+      events.push({ type: 'inventory_full', heroId: nextActor.id, at: target, itemName: def.name });
     }
   }
 
@@ -1372,6 +1379,7 @@ export function coopDrinkMagicWell(
         manaRestored: result.manaRestored,
         wellHp: result.wellHp,
         wellMana: result.wellMana,
+        curseCleansed: result.curseCleansed ? true : undefined,
       },
     ],
   );
@@ -1537,16 +1545,27 @@ export function coopCastRuneSeal(
 
   if (!isUnsealedHidden && !isShadowMonster) return state;
 
-  if (!isOctagonallyAdjacent(actor.position, target)) {
+  const runeRange = getRuneSealRange(actor);
+  const chebyshevDist = Math.max(
+    Math.abs(target.row - actor.position.row),
+    Math.abs(target.col - actor.position.col),
+  );
+  if (chebyshevDist === 0 || chebyshevDist > runeRange) {
     return commitCoopState(state, actor, {}, [
-      { type: 'rune_seal_blocked', at: target, reason: 'out_of_range' },
+      { type: 'rune_seal_blocked', heroId: actor.id, at: target, reason: 'out_of_range' },
     ]);
   }
 
   const manaCost = MANA_BALANCE.runeSealCost;
   if (actor.mana < manaCost) {
     return commitCoopState(state, actor, {}, [
-      { type: 'mana_insufficient', at: target, required: manaCost, current: actor.mana },
+      {
+        type: 'mana_insufficient',
+        heroId: actor.id,
+        at: target,
+        required: manaCost,
+        current: actor.mana,
+      },
     ]);
   }
 
@@ -1564,6 +1583,7 @@ export function coopCastRuneSeal(
       [
         {
           type: 'rune_seal_cast',
+          heroId: updatedActor.id,
           at: target,
           mode: 'inspect_hidden',
           manaSpent: manaCost,
@@ -1583,6 +1603,7 @@ export function coopCastRuneSeal(
     [
       {
         type: 'rune_seal_cast',
+        heroId: updatedActor.id,
         at: target,
         mode: 'inspect_shadow',
         manaSpent: manaCost,
@@ -1633,10 +1654,11 @@ export function coopActivateAbility(
       [
         {
           type: 'ability_used',
+          heroId: actor.id,
           abilityId,
           abilityName: ability.name,
           at: target,
-          detail: `${res.monsterName} reducido de PWR ${res.previousPower} a ${res.newPower}`,
+          detail: `${res.monsterName} reducido de POD ${res.previousPower} a ${res.newPower}`,
         },
       ],
     );
@@ -1661,6 +1683,7 @@ export function coopActivateAbility(
       const stunEvents: GameEvent[] = [
         {
           type: 'ability_used',
+          heroId: actor.id,
           abilityId,
           abilityName: ability.name,
           at: target,
@@ -1754,29 +1777,38 @@ export function coopActivateAbility(
     );
   }
 
-  // Mage Lv 3: Clarividencia 7x7
-  if (abilityId === 'mage_clairvoyance' && target) {
+  // Mage Lv 2: Disipar 5x5 (strip monster traits / purify cursed trap / cleanse hero Curse)
+  if (abilityId === 'mage_dispel' && target) {
     const nextGrid = cloneGrid(state.grid);
-    const res = executeMageClairvoyance(actor, nextGrid, target);
+    const res = executeMageDispel(actor, state.party, nextGrid, target);
     if (!res.ok) {
       return commitCoopState(state, actor, {}, [
-        { type: 'ability_blocked', abilityId, at: target, reason: 'invalid_target', detail: res.detail },
+        {
+          type: 'ability_blocked',
+          heroId: actor.id,
+          abilityId,
+          at: target,
+          reason: 'invalid_target',
+          detail: res.detail,
+        },
       ]);
     }
-    const party = replaceHeroInParty(state.party, res.hero);
     return commitCoopState(
       state,
       res.hero,
-      { grid: nextGrid, party, turn: state.turn + 1 },
+      { grid: nextGrid, party: res.party, turn: state.turn + 1 },
       [
-        { type: 'ability_used', abilityId, abilityName: ability.name, at: target, detail: res.detail },
-        ...res.detected.map((d) => ({
-          type: 'monster_detected' as const,
-          at: d.at,
-          level: d.level,
-          monsterName: d.monsterName,
-          power: d.power,
-        })),
+        {
+          type: 'ability_used',
+          heroId: actor.id,
+          abilityId,
+          abilityName: ability.name,
+          at: target,
+          detail: res.detail,
+          dispelTarget: res.targetKind,
+          targetHeroId: res.targetHeroId,
+          targetHeroName: res.targetHeroName,
+        },
       ],
     );
   }
@@ -1818,6 +1850,7 @@ export function coopActivateAbility(
     const preEvents: GameEvent[] = [
       {
         type: 'ability_used',
+        heroId: actor.id,
         abilityId,
         abilityName: ability.name,
         at: target,
@@ -1863,9 +1896,12 @@ export function coopActivateAbility(
       [
         {
           type: 'ability_used',
+          heroId: actor.id,
           abilityId,
           abilityName: ability.name,
           at: targetHero.position,
+          targetHeroId: targetHero.id,
+          targetHeroName: targetHero.name,
           detail: `+${res.healedAmount} HP restaurado a ${res.targetName}`,
         },
       ],
@@ -1894,10 +1930,11 @@ export function coopActivateAbility(
       [
         {
           type: 'ability_used',
+          heroId: actor.id,
           abilityId,
           abilityName: ability.name,
           at: actor.position,
-          detail: `+${res.bonus} POWER temporal a todo el party vivo durante este piso`,
+          detail: `+${res.bonus} POD temporal a todo el party vivo durante este piso`,
         },
       ],
     );
@@ -1989,6 +2026,7 @@ export function coopUseInventorySlot(
     const revivedAlly: HeroState = {
       ...targetAlly,
       isGhost: false,
+      isCursed: false,
       hp,
       mana,
       position: reviveCoord,
@@ -2044,9 +2082,12 @@ export function coopUseInventorySlot(
       events: [
         {
           type: 'consumable_blocked',
+          heroId: actor.id,
           at: actor.position,
           reason: result.reason,
           itemName: result.itemName,
+          stat: result.stat,
+          capLevel: result.capLevel,
         },
       ],
     };
@@ -2056,6 +2097,7 @@ export function coopUseInventorySlot(
   const events: GameEvent[] = [
     {
       type: 'consumable_used',
+      heroId: actor.id,
       at: actor.position,
       itemId: result.itemId,
       itemName: result.itemName,
@@ -2104,6 +2146,7 @@ export function coopDropInventorySlot(
     [
       {
         type: 'item_dropped',
+        heroId: actor.id,
         at: actor.position,
         itemId: res.itemId,
         itemName: res.itemName,
@@ -2126,14 +2169,16 @@ export function coopChooseLevelUp(
   if (!actor || actor.pendingLevelUps <= 0) return state;
 
   const nextGrid = cloneGrid(state.grid);
-  const { hero: nextActor, hpRecovered, manaRecovered } = applyLevelUpChoiceDetailed(
-    actor,
-    choice,
-  );
+  const appliedResult = applyLevelUpChoiceDetailed(actor, choice);
+  if (!appliedResult.applied) {
+    return state;
+  }
+  const { hero: nextActor, hpRecovered, manaRecovered } = appliedResult;
   const party = replaceHeroInParty(state.party, nextActor);
   const events: GameEvent[] = [
     {
       type: 'level_up_chosen',
+      heroId: nextActor.id,
       choice,
       hpRecovered,
       manaRecovered,

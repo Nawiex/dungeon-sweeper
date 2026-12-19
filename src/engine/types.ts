@@ -14,8 +14,8 @@ export type AbilityId =
   | 'shadow_hands'
   | 'trap_master'
   | 'rogue_sweep'
-  | 'mage_clairvoyance'
-  | 'arcane_siphon'
+  | 'mage_dispel'
+  | 'mage_far_sight'
   | 'mage_teleport'
   | 'cleric_heal'
   | 'blessing_of_luck'
@@ -28,7 +28,7 @@ export type AbilityTargeting =
   | 'adjacent_monster'
   | 'adjacent_hidden'
   | 'teleport_5x5'
-  | 'clairvoyance_7x7'
+  | 'dispel_5x5'
   | 'ally_3x3';
 
 export interface JobAbilityDefinition {
@@ -128,6 +128,7 @@ export interface SecretAnnexCell {
   isDoor: boolean;
   hiddenCategory: 'EMPTY' | 'POWERUP' | 'DANGER' | 'SPECIAL';
   hiddenDangerSubtype?: DangerSubtype;
+  hiddenCursedTrap?: boolean;
   hiddenMonster?: TileMonsterInstance;
   hiddenPowerup?: PowerupPayload;
   hiddenSpecialFeature?: SpecialFeatureState;
@@ -139,7 +140,7 @@ export type MonsterTier = 1 | 2 | 3 | 4 | 5;
 
 export type MonsterRevealLevel = 'hidden' | 'shadow' | 'full';
 
-export type MonsterTrait = 'BRUTAL' | 'ARMORED' | 'MANA_DRAIN';
+export type MonsterTrait = 'BRUTAL' | 'ARMORED' | 'MANA_DRAIN' | 'CURSED';
 
 export type TileVisibility = 'hidden' | 'revealed';
 
@@ -263,6 +264,8 @@ export interface Tile {
   col: number;
   category: TileCategory;
   dangerSubtype?: DangerSubtype;
+  /** True on a DANGER/TRAP tile that inflicts Curse (-2 effective POWER for the floor) if detonated. */
+  cursedTrap?: boolean;
   monster?: TileMonsterInstance;
   powerup?: PowerupPayload;
   /** Hito 9A: Rare Magic Well recovery tile (emits YELLOW radar signal while unused). */
@@ -371,6 +374,8 @@ export interface HeroState {
   steps: number;
   /** Hito 6B: True when defeated (0 HP) and spectating/roaming in Ghost Mode. */
   isGhost: boolean;
+  /** True while afflicted by Curse (-CURSE_POWER_PENALTY effective POWER until floor clear, Magic Well, or Mage DISPEL). */
+  isCursed: boolean;
   /** Hito 6B MP: True while living hero is standing on or adjacent to the EXIT portal ready to descend. */
   atExitPortal: boolean;
   /** Hito 6B MP: Individual between-floor Campfire choices and pick state. */
@@ -449,12 +454,14 @@ export type GameEvent =
     }
   | {
       type: 'combat_victory';
+      heroId?: string;
       from: Coord;
       at: Coord;
       monsterName: string;
       visualId: MonsterVisualId;
       tier: MonsterTier;
       xpGained: number;
+      cursedApplied?: boolean;
     }
   | {
       type: 'combat_bounce';
@@ -479,6 +486,7 @@ export type GameEvent =
       damageTaken: number;
       shieldAbsorbed: number;
       hpLost: number;
+      cursedApplied?: boolean;
     }
   | {
       type: 'trap_disarmed';
@@ -504,6 +512,7 @@ export type GameEvent =
   | { type: 'disarm_blocked'; at: Coord; reason: DisarmBlockReason }
   | {
       type: 'rune_seal_cast';
+      heroId?: string;
       at: Coord;
       mode: 'inspect_hidden' | 'inspect_shadow';
       manaSpent: number;
@@ -513,17 +522,44 @@ export type GameEvent =
       monsterName?: string;
       power?: number;
     }
-  | { type: 'rune_seal_blocked'; at: Coord; reason: 'out_of_range' }
-  | { type: 'seal_removed'; at: Coord }
-  | { type: 'mana_insufficient'; at: Coord; required: number; current: number }
-  | { type: 'lockpicks_collected'; at: Coord; amount: number; totalLockpicks: number }
-  | { type: 'passive_collected'; at: Coord; itemId: PassiveItemId; itemName: string; shortTag: string }
-  | { type: 'consumable_collected'; at: Coord; itemId: ConsumableItemId; itemName: string }
-  | { type: 'cleric_luck_triggered'; at: Coord; bonusDetail: string }
-  | { type: 'inventory_full'; at: Coord; itemName: string }
-  | { type: 'consumable_used'; at: Coord; itemId: ConsumableItemId; itemName: string; detail: string }
+  | { type: 'rune_seal_blocked'; heroId?: string; at: Coord; reason: 'out_of_range' }
+  | { type: 'seal_removed'; heroId?: string; at: Coord }
+  | { type: 'mana_insufficient'; heroId?: string; at: Coord; required: number; current: number }
+  | { type: 'lockpicks_collected'; heroId?: string; at: Coord; amount: number; totalLockpicks: number }
+  | {
+      type: 'passive_collected';
+      heroId?: string;
+      at: Coord;
+      itemId: PassiveItemId;
+      itemName: string;
+      shortTag: string;
+    }
+  | {
+      type: 'consumable_collected';
+      heroId?: string;
+      at: Coord;
+      itemId: ConsumableItemId;
+      itemName: string;
+    }
+  | {
+      type: 'cleric_luck_triggered';
+      heroId?: string;
+      heroName?: string;
+      at: Coord;
+      bonusDetail: string;
+    }
+  | { type: 'inventory_full'; heroId?: string; at: Coord; itemName: string }
+  | {
+      type: 'consumable_used';
+      heroId?: string;
+      at: Coord;
+      itemId: ConsumableItemId;
+      itemName: string;
+      detail: string;
+    }
   | {
       type: 'consumable_blocked';
+      heroId?: string;
       at: Coord;
       reason:
         | 'empty_slot'
@@ -531,12 +567,22 @@ export type GameEvent =
         | 'full_mana'
         | 'already_active'
         | 'no_fallen_allies'
+        | 'stat_cap_reached'
         | 'invalid_target'
         | 'level_up_pending'
         | 'game_over';
       itemName?: string;
+      stat?: LevelUpChoice;
+      capLevel?: number;
     }
-  | { type: 'item_dropped'; at: Coord; itemId: ConsumableItemId; itemName: string; heroName?: string }
+  | {
+      type: 'item_dropped';
+      heroId?: string;
+      at: Coord;
+      itemId: ConsumableItemId;
+      itemName: string;
+      heroName?: string;
+    }
   | { type: 'pending_drop_spawned'; at: Coord; heroName: string; itemId: ConsumableItemId; itemName: string }
   | { type: 'player_removed_from_match'; heroId: string; heroName: string; reason: 'timeout' | 'left' }
   | { type: 'hero_entered_portal'; at: Coord; heroId: string; heroName: string; inPortalCount: number; livingCount: number }
@@ -566,21 +612,33 @@ export type GameEvent =
   | { type: 'level_up_ready'; newLevel: number; pendingCount: number; manaRefilled: boolean }
   | {
       type: 'level_up_chosen';
+      heroId?: string;
       choice: LevelUpChoice;
       hpRecovered: number;
       manaRecovered: number;
       isGhost: boolean;
     }
-  | { type: 'ability_unlocked'; abilityId: AbilityId; abilityName: string; unlockLevel: number }
+  | { type: 'ability_unlocked'; heroId?: string; abilityId: AbilityId; abilityName: string; unlockLevel: number }
   | {
       type: 'ability_used';
+      heroId?: string;
       abilityId: AbilityId;
       abilityName: string;
       at: Coord;
       detail: string;
       expelledVisualId?: MonsterVisualId;
+      dispelTarget?: 'monster' | 'hero' | 'trap';
+      targetHeroId?: string;
+      targetHeroName?: string;
     }
-  | { type: 'ability_blocked'; abilityId: AbilityId; at: Coord; reason: AbilityBlockReason; detail: string }
+  | {
+      type: 'ability_blocked';
+      heroId?: string;
+      abilityId: AbilityId;
+      at: Coord;
+      reason: AbilityBlockReason;
+      detail: string;
+    }
   | { type: 'starting_supply_chosen'; supplyId: CampfireSupplyId; supplyName: string; detail: string }
   | { type: 'campfire_supply_chosen'; supplyId: CampfireSupplyId; supplyName: string; detail: string }
   | { type: 'hero_arrived_exit'; at: Coord; heroId: string }
@@ -630,6 +688,7 @@ export type GameEvent =
       manaRestored: number;
       wellHp: number;
       wellMana: number;
+      curseCleansed?: boolean;
     }
   | { type: 'move_blocked'; at: Coord; reason: MoveBlockReason }
   | {

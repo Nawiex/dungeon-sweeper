@@ -43,11 +43,15 @@ import {
   dropInventorySlot,
   executeClericHeal,
   executePowerInfusion,
-  getClairvoyanceTargets,
+  getDispelTargets,
   getEffectivePerception,
   getEffectivePower,
   getFloorClearXp,
   getJobDefinition,
+  getNextStatCapRaiseLevel,
+  getPermanentStatCap,
+  getRuneSealRange,
+  getRuneSealTargets,
   getTeleportTargets,
   getWarriorStunTargets,
   getXpForNextLevel,
@@ -55,6 +59,7 @@ import {
   hasSafeCriticalPath,
   isCoordInsideAnyRoom,
   isNarrowCorridorTile,
+  isPermanentStatAtCap,
   moveHeroByDelta,
   projectGameStateForPlayer,
   rollClericBlessingOfLuck,
@@ -93,7 +98,8 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
 
     expect(warrior.hero.power).toBe(2);
     expect(rogue.hero.perception).toBe(2);
-    expect(mage.hero.maxMana).toBe(4);
+    expect(mage.hero.maxMana).toBe(5);
+    expect(mage.hero.mana).toBe(5);
     expect(cleric.hero.maxHp).toBe(4);
     expect(cleric.hero.hp).toBe(4);
 
@@ -187,26 +193,31 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     expect(rogue.hero.xp).toBe(8); // (2 + floor 3) + Rogue Lv7 bonus 3 = 8 XP!
   });
 
-  it('enforces Mage Lv 2 Clarividencia (7x7 remote reveal + 3x3 perception), Lv 4 Sifón Arcano & Lv 7 Teleport (5x5)', () => {
+  it('enforces Mage Rework: +2 MP start (5/5), Lv 2 Dispel (5x5), Lv 4 Far Sight (7x7 Rune) & Lv 7 Teleport (5x5)', () => {
     const mageDef = getJobDefinition('MAGE');
     expect(mageDef.abilities.map((a) => `${a.unlockLevel}:${a.id}`)).toEqual([
-      '2:mage_clairvoyance',
-      '4:arcane_siphon',
+      '2:mage_dispel',
+      '4:mage_far_sight',
       '7:mage_teleport',
     ]);
 
     let state = createFloor({ floor: 1, seed: 314, job: 'MAGE' });
-    // Exact unlock progression: Lv 2 -> Clarividencia, Lv 4 -> Sifón Arcano, Lv 7 -> Teleport
+    expect(state.hero.maxMana).toBe(5);
+    expect(state.hero.mana).toBe(5);
+    expect(getRuneSealRange(state.hero)).toBe(1); // Lv 1 = standard 3x3
+
+    // Exact unlock progression: Lv 2 -> Dispel, Lv 4 -> Far Sight, Lv 7 -> Teleport
     const lv2 = grantXp({ ...state.hero, hp: 1, mana: 0 }, 8); // Lv 1 -> 2
     expect(lv2.hero.level).toBe(2);
-    expect(lv2.unlockedAbilities.map((a) => a.id)).toEqual(['mage_clairvoyance']);
+    expect(lv2.unlockedAbilities.map((a) => a.id)).toEqual(['mage_dispel']);
 
     const lv4 = grantXp({ ...state.hero, hp: 1, mana: 0 }, 8 + 17 + 27); // Lv 1 -> 4
     expect(lv4.hero.level).toBe(4);
     expect(lv4.unlockedAbilities.map((a) => a.id)).toEqual([
-      'mage_clairvoyance',
-      'arcane_siphon',
+      'mage_dispel',
+      'mage_far_sight',
     ]);
+    expect(getRuneSealRange(lv4.hero)).toBe(3); // Lv 4+ Far Sight = 7x7 Rune!
 
     const lv7 = grantXp(lv4.hero, 39 + 53 + 68); // Lv 4 -> 7
     expect(lv7.hero.level).toBe(7);
@@ -214,74 +225,40 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
 
     const lv3 = grantXp({ ...state.hero, hp: 1, mana: 0 }, 8 + 17); // Lv 1 -> 2 -> 3
     expect(lv3.hero.level).toBe(3);
-    expect(lv3.hero.mana).toBe(0); // Hito 6.2: no full refill on grantXp; fixed +2 HP / +2 MP on level claim
+    expect(lv3.hero.mana).toBe(0);
     expect(lv3.hero.pendingLevelUpLevels).toEqual([2, 3]);
-    expect(lv3.unlockedAbilities.map((a) => a.id)).toEqual(['mage_clairvoyance']);
+    expect(lv3.unlockedAbilities.map((a) => a.id)).toEqual(['mage_dispel']);
 
     // Verify multi-level queue shifts exact levels & applies +2 HP / +2 MP (+1 stat bonus on HP/MP) once per claimed level
     let multi = { ...state, hero: lv3.hero };
-    expect(multi.hero.pendingLevelUpLevels[0]).toBe(2); // Lv 2 unlock banner displays here!
+    expect(multi.hero.pendingLevelUpLevels[0]).toBe(2);
     multi = chooseLevelUpUpgrade(multi, 'power');
     expect(multi.hero.hp).toBe(3); // 1 + 2 = 3 (capped at maxHp 3)
     expect(multi.hero.mana).toBe(2); // 0 + 2 = 2
     expect(multi.hero.pendingLevelUpLevels[0]).toBe(3);
     multi = chooseLevelUpUpgrade(multi, 'mana');
-    expect(multi.hero.maxMana).toBe(5); // 4 + 1 = 5
-    expect(multi.hero.mana).toBe(5); // Hito 8F: 2 + 2 base + 1 mana stat = 5 (capped at 5)
+    expect(multi.hero.maxMana).toBe(6); // 5 + 1 = 6
+    expect(multi.hero.mana).toBe(5); // 2 + 2 base + 1 mana stat = 5
     expect(multi.hero.pendingLevelUpLevels).toEqual([]);
 
-    state = { ...state, hero: { ...multi.hero, level: 7, hp: 3, mana: 4, pendingLevelUps: 0 } };
+    // Far Sight (Lv 4+): Exploration Rune works up to distance 3 (7x7)!
+    state = { ...state, hero: { ...multi.hero, level: 7, hp: 3, mana: 5, pendingLevelUps: 0 } };
     const { row, col } = state.hero.position;
     const remoteSafe = { row: row - 3, col: col + 2 }; // Distance 3 inside 7x7!
-    const monsterNextToRemote = { row: remoteSafe.row, col: remoteSafe.col + 1 };
-    const remoteTrap = { row: row + 3, col: col - 2 };
-
-    // Ensure tiles are non-VOID inside grid
-    if (
-      remoteSafe.row >= 0 &&
-      monsterNextToRemote.col < state.grid[0].length &&
-      remoteTrap.row < state.grid.length &&
-      remoteTrap.col >= 0
-    ) {
+    if (remoteSafe.row >= 0 && remoteSafe.col < state.grid[0].length) {
       state.grid[remoteSafe.row][remoteSafe.col].category = 'EMPTY';
       state.grid[remoteSafe.row][remoteSafe.col].visibility = 'hidden';
+      state.grid[remoteSafe.row][remoteSafe.col].sealed = false;
 
-      const slime = MONSTER_CATALOG.find((m) => m.stealth === 1)!;
-      state.grid[monsterNextToRemote.row][monsterNextToRemote.col].category = 'DANGER';
-      state.grid[monsterNextToRemote.row][monsterNextToRemote.col].dangerSubtype = 'MONSTER';
-      state.grid[monsterNextToRemote.row][monsterNextToRemote.col].monster =
-        createMonsterInstance(slime);
-      state.grid[monsterNextToRemote.row][monsterNextToRemote.col].visibility = 'hidden';
+      const runeTargets = getRuneSealTargets(state);
+      expect(runeTargets.has(coordKey(remoteSafe))).toBe(true);
 
-      state.grid[remoteTrap.row][remoteTrap.col].category = 'DANGER';
-      state.grid[remoteTrap.row][remoteTrap.col].dangerSubtype = 'TRAP';
-      state.grid[remoteTrap.row][remoteTrap.col].monster = undefined;
-      state.grid[remoteTrap.row][remoteTrap.col].visibility = 'hidden';
-      state.grid[remoteTrap.row][remoteTrap.col].disarmed = false;
-      state.grid[remoteTrap.row][remoteTrap.col].destroyed = false;
-
-      const clairTargets = getClairvoyanceTargets(state);
-      expect(clairTargets.has(coordKey(remoteSafe))).toBe(true);
-      expect(clairTargets.has(coordKey(remoteTrap))).toBe(true);
-
-      // Clarividencia on remoteSafe reveals tile AND triggers Mage's passive 3x3 perception at remoteSafe
-      const startPos = { ...state.hero.position };
-      state = activateJobAbility(state, 'mage_clairvoyance', remoteSafe);
-      expect(state.hero.position).toEqual(startPos); // Hero did NOT move
-      expect(state.hero.mana).toBe(3);
+      state = castRuneSeal(state, remoteSafe);
+      expect(state.hero.mana).toBe(4);
       expect(state.grid[remoteSafe.row][remoteSafe.col].visibility).toBe('revealed');
-      expect(
-        state.grid[monsterNextToRemote.row][monsterNextToRemote.col].monster?.revealLevel,
-      ).toBe('full');
-
-      // Clarividencia on remoteTrap visually reveals trap WITHOUT detonating or damaging hero
-      state = activateJobAbility(state, 'mage_clairvoyance', remoteTrap);
-      expect(state.hero.hp).toBe(3);
-      expect(state.grid[remoteTrap.row][remoteTrap.col].radarScanned).toBe(true);
-      expect(state.grid[remoteTrap.row][remoteTrap.col].destroyed).toBe(false);
     }
 
-    // Teleport 5x5 still works cleanly at Lv 10
+    // Teleport 5x5 still works cleanly at Lv 7
     const tpTargets = getTeleportTargets(state);
     expect(tpTargets.size).toBeGreaterThan(0);
   });
@@ -1048,6 +1025,7 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
         ...base,
         hero: {
           ...base.hero,
+          level: 3,
           hp: start.hp,
           maxHp: start.maxHp,
           mana: start.mana,
@@ -1055,7 +1033,7 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
           power: start.power ?? 2,
           isGhost: start.isGhost ?? false,
           pendingLevelUps: 1,
-          pendingLevelUpLevels: [2],
+          pendingLevelUpLevels: [3],
         },
       };
       return chooseLevelUpUpgrade(prepared, choice).hero;
@@ -1079,6 +1057,7 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
           m.id === 'p1'
             ? {
                 ...m,
+                level: 3,
                 hp: start.hp,
                 maxHp: start.maxHp,
                 mana: start.mana,
@@ -1086,7 +1065,7 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
                 power: start.power ?? 2,
                 isGhost: start.isGhost ?? false,
                 pendingLevelUps: 1,
-                pendingLevelUpLevels: [2],
+                pendingLevelUpLevels: [3],
               }
             : m,
         ),
@@ -1949,5 +1928,170 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     // Also validate 4P Floor 4 complex mechanics + BFS solvability
     const m4Floor4 = avgMetrics(4, 4);
     expect(m4Floor4.walkable).toBeGreaterThan(m1.walkable * 1.5);
+  });
+
+  it('Parche 9A.3: Permanent Stat Cap (base + ceil(level/2)) blocks capped Level-Up & Scrolls while temporary Elixirs ignore cap', () => {
+    // Warrior base POWER = 2 -> Lv 1-2 cap = 3, Lv 3-4 cap = 4, Lv 5-6 cap = 5, Lv 7-8 cap = 6
+    expect(getPermanentStatCap('WARRIOR', 1, 'power')).toBe(3);
+    expect(getPermanentStatCap('WARRIOR', 2, 'power')).toBe(3);
+    expect(getPermanentStatCap('WARRIOR', 3, 'power')).toBe(4);
+    expect(getPermanentStatCap('WARRIOR', 4, 'power')).toBe(4);
+    expect(getPermanentStatCap('WARRIOR', 5, 'power')).toBe(5);
+    expect(getNextStatCapRaiseLevel(1)).toBe(3);
+    expect(getNextStatCapRaiseLevel(2)).toBe(3);
+    expect(getNextStatCapRaiseLevel(3)).toBe(5);
+    expect(getNextStatCapRaiseLevel(4)).toBe(5);
+
+    let sp = createFloor({ floor: 1, seed: 9301, job: 'WARRIOR' });
+    sp = {
+      ...sp,
+      hero: {
+        ...sp.hero,
+        level: 2,
+        power: 3, // already at Lv 2 cap (2 + ceil(2/2) = 3)
+        pendingLevelUps: 1,
+        pendingLevelUpLevels: [2],
+        inventory: ['scroll_power', 'power_elixir'],
+      },
+    };
+    expect(isPermanentStatAtCap(sp.hero, 'power')).toBe(true);
+
+    // 1. Level-Up choice on capped POWER is rejected without spending pendingLevelUps
+    const blockedLvUp = chooseLevelUpUpgrade(sp, 'power');
+    expect(blockedLvUp.hero.power).toBe(3);
+    expect(blockedLvUp.hero.pendingLevelUps).toBe(1);
+
+    // 2. Permanent Stat Scroll on capped POWER is blocked and NOT consumed!
+    const blockedScroll = useInventorySlot(sp, 0);
+    expect(blockedScroll.hero.power).toBe(3);
+    expect(blockedScroll.hero.inventory).toEqual(['scroll_power', 'power_elixir']);
+    expect(blockedScroll.events[0]).toMatchObject({
+      type: 'consumable_blocked',
+      reason: 'stat_cap_reached',
+      stat: 'power',
+      capLevel: 3,
+    });
+
+    // 3. Temporary Power Elixir IGNORES permanent cap (effective POWER rises 3 -> 4!)
+    const withElixir = useInventorySlot(sp, 1);
+    expect(withElixir.hero.powerElixirActive).toBe(true);
+    expect(getEffectivePower(withElixir.hero)).toBe(4);
+    expect(withElixir.hero.inventory).toEqual(['scroll_power']);
+  });
+
+  it('Parche 9A.3: CURSED monsters/traps apply -2 effective POWER, Magic Well cleanses Curse even at full HP/MP, and Mage DISPEL cleanses heroes/monsters/traps', () => {
+    let sp = createFloor({
+      floor: 3,
+      seed: 9302,
+      job: 'WARRIOR',
+      floorConfig: { modifiers: { magicWell: true, magicWellHeal: { hp: 2, mana: 2 }, sealedPortal: false, hiddenPortal: false, secretSwitch: false } },
+    });
+
+    // 1. Defeat a CURSED monster -> Warrior receives Curse (-2 effective POWER, min 1)
+    const { row, col } = sp.hero.position;
+    const adj = { row, col: col + 1 };
+    const cursedDef = MONSTER_CATALOG.find((m) => m.abilities.includes('CURSED'))!;
+    expect(cursedDef).toBeDefined();
+    sp = { ...sp, hero: { ...sp.hero, power: 6, hp: 3, maxHp: 3, mana: 3, maxMana: 3 } };
+    sp.grid[adj.row][adj.col].category = 'DANGER';
+    sp.grid[adj.row][adj.col].dangerSubtype = 'MONSTER';
+    sp.grid[adj.row][adj.col].monster = {
+      ...createMonsterInstance(cursedDef),
+      power: 4,
+      revealLevel: 'full',
+    };
+    sp.grid[adj.row][adj.col].visibility = 'revealed';
+
+    sp = moveHeroByDelta(sp, 0, 1);
+    expect(sp.hero.isCursed).toBe(true);
+    expect(getEffectivePower(sp.hero)).toBe(4); // 6 - 2 = 4
+    expect(sp.events.some((e) => e.type === 'combat_victory' && e.cursedApplied)).toBe(true);
+
+    // Minimum effective POWER floor = 1 even if base power is 2
+    expect(getEffectivePower({ ...sp.hero, power: 2, isCursed: true })).toBe(1);
+
+    // 2. Drink from Magic Well while at FULL HP & FULL MP -> still allowed and CLEANSES Curse!
+    const wellTile = sp.grid.flat().find((t) => t.category === 'MAGIC_WELL' && t.magicWell && !t.magicWell.used)!;
+    expect(wellTile).toBeDefined();
+    sp = { ...sp, hero: { ...sp.hero, position: { row: wellTile.row, col: wellTile.col } } };
+    sp = drinkMagicWell(sp, { row: wellTile.row, col: wellTile.col });
+    expect(sp.hero.isCursed).toBe(false);
+    expect(getEffectivePower(sp.hero)).toBe(6);
+    expect(sp.events.some((e) => e.type === 'magic_well_drunk' && e.curseCleansed)).toBe(true);
+
+    // 3. Cursed trap detonation applies Curse too
+    const trapPos = { row: wellTile.row, col: wellTile.col + 1 };
+    if (trapPos.col < sp.grid[0].length) {
+      sp.grid[trapPos.row][trapPos.col].category = 'DANGER';
+      sp.grid[trapPos.row][trapPos.col].dangerSubtype = 'TRAP';
+      sp.grid[trapPos.row][trapPos.col].cursedTrap = true;
+      sp.grid[trapPos.row][trapPos.col].monster = undefined;
+      sp.grid[trapPos.row][trapPos.col].disarmed = false;
+      sp.grid[trapPos.row][trapPos.col].destroyed = false;
+      sp.grid[trapPos.row][trapPos.col].visibility = 'hidden';
+      sp.grid[trapPos.row][trapPos.col].sealed = false;
+
+      sp = moveHeroByDelta(sp, 0, 1);
+      expect(sp.hero.isCursed).toBe(true);
+      expect(sp.events.some((e) => e.type === 'trap_triggered' && e.cursedApplied)).toBe(true);
+    }
+
+    // 4. Mage Lv 2 DISPEL (5x5) strips monster traits, purifies revealed cursed trap, and cleanses cursed ally in MP!
+    let coop = createCoopFloor(
+      3,
+      [
+        { id: 'mage1', name: 'Vespera', job: 'MAGE' },
+        { id: 'war1', name: 'Kaelen', job: 'WARRIOR' },
+      ],
+      9303,
+    );
+    const mPos = coop.party[0].position;
+    const allyPos = { row: mPos.row, col: mPos.col + 1 };
+    const monPos = { row: mPos.row + 2, col: mPos.col }; // dist 2 inside 5x5
+    const cursedTrapPos = { row: mPos.row, col: mPos.col + 2 }; // dist 2 inside 5x5
+
+    coop = {
+      ...coop,
+      party: coop.party.map((m) =>
+        m.id === 'mage1'
+          ? { ...m, level: 4, mana: 5, maxMana: 5 }
+          : { ...m, position: allyPos, isCursed: true },
+      ),
+    };
+    coop.grid[monPos.row][monPos.col].category = 'DANGER';
+    coop.grid[monPos.row][monPos.col].dangerSubtype = 'MONSTER';
+    coop.grid[monPos.row][monPos.col].monster = {
+      ...createMonsterInstance(cursedDef),
+      revealLevel: 'full',
+    };
+    coop.grid[monPos.row][monPos.col].visibility = 'revealed';
+
+    coop.grid[cursedTrapPos.row][cursedTrapPos.col].category = 'DANGER';
+    coop.grid[cursedTrapPos.row][cursedTrapPos.col].dangerSubtype = 'TRAP';
+    coop.grid[cursedTrapPos.row][cursedTrapPos.col].cursedTrap = true;
+    coop.grid[cursedTrapPos.row][cursedTrapPos.col].radarScanned = true;
+    coop.grid[cursedTrapPos.row][cursedTrapPos.col].disarmed = false;
+    coop.grid[cursedTrapPos.row][cursedTrapPos.col].destroyed = false;
+    coop.grid[cursedTrapPos.row][cursedTrapPos.col].visibility = 'hidden';
+
+    const dispelTargets = getDispelTargets(projectGameStateForPlayer(coop, 'mage1'));
+    expect(dispelTargets.has(coordKey(allyPos))).toBe(true);
+    expect(dispelTargets.has(coordKey(monPos))).toBe(true);
+    expect(dispelTargets.has(coordKey(cursedTrapPos))).toBe(true);
+
+    // 4a. Dispel cleanses cursed ally
+    coop = coopActivateAbility(coop, 'mage1', 'mage_dispel', allyPos);
+    expect(coop.party.find((m) => m.id === 'war1')?.isCursed).toBe(false);
+    expect(coop.party.find((m) => m.id === 'mage1')?.mana).toBe(4);
+
+    // 4b. Dispel permanently strips ALL traits from monster
+    coop = coopActivateAbility(coop, 'mage1', 'mage_dispel', monPos);
+    expect(coop.grid[monPos.row][monPos.col].monster?.abilities).toEqual([]);
+    expect(coop.party.find((m) => m.id === 'mage1')?.mana).toBe(3);
+
+    // 4c. Dispel purifies revealed cursed trap into normal trap
+    coop = coopActivateAbility(coop, 'mage1', 'mage_dispel', cursedTrapPos);
+    expect(coop.grid[cursedTrapPos.row][cursedTrapPos.col].cursedTrap).toBe(false);
+    expect(coop.party.find((m) => m.id === 'mage1')?.mana).toBe(2);
   });
 });

@@ -17,11 +17,13 @@ function TraitMiniBadge({ kind, x }: { kind: MonsterTrait | 'GUARDIAN'; x: numbe
   const palette =
     kind === 'GUARDIAN'
       ? { bg: '#082f49', stroke: '#38e4ff' }
-      : kind === 'MANA_DRAIN'
-        ? { bg: '#2e1065', stroke: '#c084fc' }
-        : kind === 'ARMORED'
-          ? { bg: '#1e293b', stroke: '#cbd5e1' }
-          : { bg: '#580a22', stroke: '#ff3366' };
+      : kind === 'CURSED'
+        ? { bg: '#1c1033', stroke: '#4ade80' }
+        : kind === 'MANA_DRAIN'
+          ? { bg: '#2e1065', stroke: '#c084fc' }
+          : kind === 'ARMORED'
+            ? { bg: '#1e293b', stroke: '#cbd5e1' }
+            : { bg: '#580a22', stroke: '#ff3366' };
 
   return (
     <g transform={`translate(${x}, 42)`}>
@@ -48,6 +50,19 @@ function TraitMiniBadge({ kind, x }: { kind: MonsterTrait | 'GUARDIAN'; x: numbe
         <g stroke="#ff4d79" strokeWidth="1.7" strokeLinecap="round">
           <line x1="4.2" y1="3.8" x2="8.2" y2="10.4" />
           <line x1="7.2" y1="3.4" x2="10.6" y2="9.4" stroke="#ffd1dc" strokeWidth="1.3" />
+        </g>
+      )}
+      {kind === 'CURSED' && (
+        /* Dark violet-emerald curse rune diamond */
+        <g>
+          <polygon
+            points="7,2.4 11.2,7 7,11.6 2.8,7"
+            fill="#581c87"
+            stroke="#4ade80"
+            strokeWidth="1.1"
+            strokeLinejoin="round"
+          />
+          <circle cx="7" cy="7" r="1.7" fill="#c084fc" />
         </g>
       )}
       {kind === 'GUARDIAN' && (
@@ -87,6 +102,7 @@ export function MonsterSprite({
 
   const isTargeted = isCrushingTarget || isStunTarget;
   const isGuardian = Boolean(monster.isGuardian);
+  const hasCursed = monster.abilities.includes('CURSED');
   const hasDrain = monster.abilities.includes('MANA_DRAIN');
   const hasArmor = monster.abilities.includes('ARMORED');
   const hasBrutal = monster.abilities.includes('BRUTAL');
@@ -219,23 +235,27 @@ export function MonsterSprite({
   // Primary & secondary ring accents under the sprite (no blur)
   const primaryRingColor = isGuardian
     ? '#38e4ff'
-    : hasBrutal
-      ? '#ff3366'
-      : hasDrain
-        ? '#a855f7'
-        : hasArmor
-          ? '#cbd5e1'
-          : null;
+    : hasCursed
+      ? '#4ade80'
+      : hasBrutal
+        ? '#ff3366'
+        : hasDrain
+          ? '#a855f7'
+          : hasArmor
+            ? '#cbd5e1'
+            : null;
 
   const primaryRingFill = isGuardian
     ? 'rgba(14, 165, 233, 0.24)'
-    : hasBrutal
-      ? 'rgba(255, 51, 102, 0.16)'
-      : hasDrain
-        ? 'rgba(168, 85, 247, 0.2)'
-        : hasArmor
-          ? 'rgba(148, 163, 184, 0.18)'
-          : 'none';
+    : hasCursed
+      ? 'rgba(46, 16, 101, 0.34)'
+      : hasBrutal
+        ? 'rgba(255, 51, 102, 0.16)'
+        : hasDrain
+          ? 'rgba(168, 85, 247, 0.2)'
+          : hasArmor
+            ? 'rgba(148, 163, 184, 0.18)'
+            : 'none';
 
   return (
     <motion.g
@@ -253,6 +273,19 @@ export function MonsterSprite({
           fill={primaryRingFill}
           stroke={primaryRingColor}
           strokeWidth={isGuardian ? '2.4' : '2'}
+        />
+      )}
+
+      {/* Secondary dark green-violet curse ring when CURSED coexists with Guardian */}
+      {hasCursed && isGuardian && (
+        <circle
+          cx="30"
+          cy="31"
+          r="20"
+          fill="rgba(46, 16, 101, 0.24)"
+          stroke="#4ade80"
+          strokeWidth="1.7"
+          strokeDasharray="5 3"
         />
       )}
 
