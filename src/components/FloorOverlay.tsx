@@ -63,13 +63,13 @@ function SupplyCardSvg({ id }: { id: CampfireSupplyId }) {
   }
 }
 
-/** Monochrome linear SVG Ghost icon (replaces raw emoji 👻 on death modal CTA). */
-function GhostLinearIcon() {
+/** Monochrome linear SVG Ghost icon (shared across Death Modal and Ghost Mode bar). */
+export function GhostLinearIcon({ size = 17 }: { size?: number }) {
   return (
     <svg
       viewBox="0 0 24 24"
-      width="17"
-      height="17"
+      width={size}
+      height={size}
       fill="none"
       stroke="currentColor"
       strokeWidth="2"

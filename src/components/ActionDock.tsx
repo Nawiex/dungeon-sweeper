@@ -101,10 +101,18 @@ export function LockpickDockIcon({ size = 28 }: { size?: number }) {
 }
 
 /** Mini SVG Mouse icon highlighting left (gold) or right (cyan/violet) mouse button for PC hints. */
-function MouseHintIcon({ side }: { side: 'left' | 'right' }) {
+export function MouseHintIcon({
+  side,
+  width = 14,
+  height = 17,
+}: {
+  side: 'left' | 'right';
+  width?: number;
+  height?: number;
+}) {
   const accent = side === 'left' ? '#ffd84d' : '#67e8f9';
   return (
-    <svg viewBox="0 0 18 22" width="14" height="17" fill="none" aria-hidden="true">
+    <svg viewBox="0 0 18 22" width={width} height={height} fill="none" aria-hidden="true">
       <rect
         x="2"
         y="1.5"
@@ -708,7 +716,7 @@ export function ActionDock({
                   <MouseHintIcon side="right" />
                 </span>
               )}
-              <RuneIcon size={isTouchMode ? 34 : 40} />
+              <RuneIcon size={isTouchMode ? 34 : 44} />
               <span className="paw-label">{dk.runeLabel}</span>
               <span className={`paw-cost-pill is-mp ${hero.mana < 1 ? 'is-depleted' : ''}`}>
                 1 MP
@@ -757,7 +765,7 @@ export function ActionDock({
                   <MouseHintIcon side="left" />
                 </span>
               )}
-              <LockpickDockIcon size={isTouchMode ? 28 : 32} />
+              <LockpickDockIcon size={isTouchMode ? 28 : 34} />
               <span className={`paw-count-badge ${hero.lockpicks <= 0 ? 'is-zero' : ''}`}>
                 {hero.lockpicks}
               </span>
@@ -809,7 +817,7 @@ export function ActionDock({
             >
               {ab1IsNew && <span className="paw-new-badge">{dk.newBadge}</span>}
               {showKeyHints && <kbd className="paw-keycap is-ab1">Q</kbd>}
-              <AbilityIcon abilityId={ability1.id} size={isTouchMode ? 30 : 35} />
+              <AbilityIcon abilityId={ability1.id} size={isTouchMode ? 30 : 37} />
               {!ab1Unlocked ? (
                 <span className="paw-lock-badge">
                   <MiniPadlockIcon />
@@ -870,7 +878,7 @@ export function ActionDock({
             >
               {ultIsNew && <span className="paw-new-badge">{dk.newBadge}</span>}
               {showKeyHints && <kbd className="paw-keycap is-ult">E</kbd>}
-              <AbilityIcon abilityId={ultimate.id} size={isTouchMode ? 30 : 35} />
+              <AbilityIcon abilityId={ultimate.id} size={isTouchMode ? 30 : 37} />
               {!ultUnlocked ? (
                 <span className="paw-lock-badge">
                   <MiniPadlockIcon />
@@ -922,7 +930,7 @@ export function ActionDock({
               aria-label={passiveCopy.name}
             >
               {passiveIsNew && <span className="paw-new-badge is-mini">{dk.newBadge}</span>}
-              <AbilityIcon abilityId={passive.id} size={24} />
+              <AbilityIcon abilityId={passive.id} size={isTouchMode ? 22 : 26} />
               <span className="paw-passive-tag">
                 {passiveUnlocked ? (
                   dk.passiveTag

@@ -21,7 +21,116 @@ export interface LocalizedSupplyCopy {
   destination: 'inventory' | 'instant';
 }
 
+export interface TutorialTranslations {
+  ariaLabel: string;
+  closeAria: string;
+  prevBtn: string;
+  nextBtn: string;
+  playBtn: string;
+  slideDotAria: (num: number, title: string) => string;
+  slide1: {
+    eyebrow: string;
+    title: string;
+    subtitle: string;
+    startTag: string;
+    trapTag: string;
+    portalTag: string;
+    detourCaption: string;
+    tipLine: string;
+  };
+  slide2: {
+    eyebrow: string;
+    title: string;
+    subtitle: string;
+    gridCaption: string;
+    primariesHeading: string;
+    redLabel: string;
+    yellowLabel: string;
+    blueLabel: string;
+    mixesHeading: string;
+    mixOrange: string;
+    mixPurple: string;
+    mixGreen: string;
+    mixWhite: string;
+  };
+  slide3: {
+    eyebrow: string;
+    title: string;
+    subtitle: string;
+    trapTitle: string;
+    trapTag: string;
+    trapStep: string;
+    trapSolve: string;
+    monsterTitle: string;
+    monsterTag: string;
+    monsterStep: string;
+    monsterSolve: string;
+  };
+  slide4: {
+    eyebrow: string;
+    title: string;
+    subtitle: string;
+    moveTitle: string;
+    movePcBadge: string;
+    moveTouchBadge: string;
+    moveDesc: string;
+    disarmTitle: string;
+    disarmPcBadge: string;
+    disarmTouchBadge: string;
+    disarmDesc: string;
+    runeTitle: string;
+    runePcBadge: string;
+    runeTouchBadge: string;
+    runeDesc: string;
+    itemsTitle: string;
+    itemsPcBadge: string;
+    itemsTouchBadge: string;
+    itemsDesc: string;
+  };
+  slide5: {
+    eyebrow: string;
+    title: string;
+    subtitle: string;
+    combatHeading: string;
+    winVerdict: string;
+    loseVerdict: string;
+    detectionHeading: string;
+    hiddenLabel: string;
+    hiddenNote: string;
+    shadowLabel: string;
+    shadowNote: string;
+    revealedLabel: string;
+    revealedNote: string;
+    detectionTip: string;
+  };
+  slide6: {
+    eyebrow: string;
+    title: string;
+    subtitle: string;
+    hpName: string;
+    hpDesc: string;
+    mpName: string;
+    mpDesc: string;
+    powerName: string;
+    powerDesc: string;
+    perceptionName: string;
+    perceptionDesc: string;
+  };
+  slide7: {
+    eyebrow: string;
+    title: string;
+    subtitle: string;
+    lv2Tag: string;
+    lv2Desc: string;
+    lv4Tag: string;
+    lv4Desc: string;
+    lv7Tag: string;
+    lv7Desc: string;
+  };
+}
+
 export interface InGameTranslations {
+  powerShort: string;
   tooltipCategories: {
     stat: string;
     item: string;
@@ -107,6 +216,7 @@ export interface InGameTranslations {
   inventory: {
     useBtn: string;
     dropBtn: string;
+    readOnlyNote: string;
     quickUseHint: (slots: number) => string;
     emptySlotTitle: (slot: number) => string;
     emptySlotDesc: string;
@@ -129,6 +239,17 @@ export interface InGameTranslations {
     alreadyActiveFloor: string;
     tapHighlighted: string;
     cancel: string;
+    armedBanners: Record<
+      | 'disable_device'
+      | 'rune_seal'
+      | 'crushing_blow'
+      | 'warrior_stun'
+      | 'shadow_hands'
+      | 'mage_clairvoyance'
+      | 'mage_teleport'
+      | 'cleric_heal',
+      string
+    >;
   };
   monsterCard: {
     tierPrefix: string;
@@ -175,6 +296,8 @@ export interface InGameTranslations {
     wellFullWarning: string;
     wellLeave: string;
     wellDrink: string;
+    portalWaitSelf: (ready: number, alive: number) => string;
+    portalWaitOthers: (ready: number, alive: number, names: string) => string;
   };
   levelUp: {
     levelTag: (lvl: number) => string;
@@ -328,12 +451,13 @@ export interface Translations {
   };
   jobs: Record<JobId, LocalizedJobCopy>;
   inGame: InGameTranslations;
+  tutorial: TutorialTranslations;
 }
 
 const ABILITIES_ES: Record<AbilityId, LocalizedAbilityCopy> = {
   crushing_blow: {
     name: 'Golpe Demoledor',
-    shortDesc: '-1 PWR permanente a un monstruo en 3×3',
+    shortDesc: '-1 POD permanente a un monstruo en 3×3',
     tooltipDesc:
       'Golpea a un monstruo en casillas adyacentes para reducir su poder en -1 de forma permanente.\nIdeal para volver vencibles a los enemigos más fuertes.',
   },
@@ -399,9 +523,9 @@ const ABILITIES_ES: Record<AbilityId, LocalizedAbilityCopy> = {
   },
   power_infusion: {
     name: 'Infusión de Poder',
-    shortDesc: '+1 PWR a todo el equipo en el piso',
+    shortDesc: '+1 POD a todo el equipo en el piso',
     tooltipDesc:
-      'Otorga +1 PWR temporal a todo el equipo vivo durante el resto del piso actual.\nSe reinicia al descender y no se acumula consigo mismo.',
+      'Otorga +1 POD temporal a todo el equipo vivo durante el resto del piso actual.\nSe reinicia al descender y no se acumula consigo mismo.',
   },
 };
 
@@ -481,8 +605,9 @@ const ABILITIES_EN: Record<AbilityId, LocalizedAbilityCopy> = {
 };
 
 const IN_GAME_ES: InGameTranslations = {
+  powerShort: 'POD',
   tooltipCategories: {
-    stat: 'STAT',
+    stat: 'ATRIBUTO',
     item: 'ÍTEM',
     active: 'ACTIVO',
     passive: 'PASIVA',
@@ -556,21 +681,21 @@ const IN_GAME_ES: InGameTranslations = {
     levelUpBtn: '¡SUBE DE NIVEL!',
     xpTitle: (lvl) => `Experiencia · Nivel ${lvl}`,
     xpDesc: (hpRec, mpRec) =>
-      `Gana XP venciendo monstruos, desarmando trampas o completando pisos.\nAl subir de nivel mejoras un stat y recuperas +${hpRec} HP y +${mpRec} MP.`,
+      `Gana XP venciendo monstruos, desarmando trampas o completando pisos.\nAl subir de nivel mejoras un atributo y recuperas +${hpRec} HP y +${mpRec} MP.`,
     hpTitle: 'Salud y Escudo',
     hpDesc:
       'Si tu salud llega a 0 termina tu expedición.\nEl escudo azul absorbe golpes antes de dañar tu salud.',
     mpTitle: 'Maná (MP)',
     mpDesc:
       'Energía para lanzar la Runa de Exploración y tus habilidades activas.\nSe recupera con pociones, pozos mágicos o al subir de nivel.',
-    powerLabel: 'POWER',
-    powerTitle: 'Fuerza de Combate',
+    powerLabel: 'PODER',
+    powerTitle: 'Poder de Combate',
     powerDesc:
-      'Si tu fuerza iguala o supera la del monstruo, lo vences sin sufrir daño.\nSi es menor, recibes el golpe pero lo debilitas permanentemente.',
+      'Si tu poder iguala o supera el del monstruo, lo vences sin sufrir daño.\nSi es menor, recibes el golpe pero lo debilitas permanentemente.',
     perceptionLabel: 'PERCEPCIÓN',
     perceptionTitle: 'Detección Cercana',
     perceptionDesc:
-      'Al caminar, detectas automáticamente monstruos ocultos en casillas adyacentes.\nCuanta más Percepción tengas, antes verás su fuerza real en lugar de una sombra.',
+      'Al caminar, detectas automáticamente monstruos ocultos en casillas adyacentes.\nCuanta más Percepción tengas, antes verás su poder real en lugar de una sombra.',
     baseStat: 'Base',
     tempFloorNote: 'Los bonos temporales se reinician al bajar de piso.',
     shieldLabel: 'Escudo',
@@ -579,6 +704,7 @@ const IN_GAME_ES: InGameTranslations = {
   inventory: {
     useBtn: 'Usar',
     dropBtn: 'Soltar',
+    readOnlyNote: 'Solo lectura en Modo Fantasma',
     quickUseHint: (slots) => `1–${slots} Usar`,
     emptySlotTitle: (slot) => `Ranura ${slot}`,
     emptySlotDesc: 'Guarda aquí pociones, elixires y pergaminos que encuentres en el piso.',
@@ -610,8 +736,8 @@ const IN_GAME_ES: InGameTranslations = {
       },
       power_elixir: {
         name: 'Elixir de Fuerza',
-        shortTag: '+1 PWR · 1 piso',
-        shortDesc: 'Otorga +1 PWR durante todo el piso actual.',
+        shortTag: '+1 POD · 1 piso',
+        shortDesc: 'Otorga +1 POD durante todo el piso actual.',
       },
       clarity_elixir: {
         name: 'Elixir de Claridad',
@@ -624,9 +750,9 @@ const IN_GAME_ES: InGameTranslations = {
         shortDesc: 'Evita tu muerte o revive a un aliado caído con 3 HP y 3 MP.',
       },
       scroll_power: {
-        name: 'Pergamino de Fuerza',
-        shortTag: '+1 PWR perm.',
-        shortDesc: 'Aumenta permanentemente +1 PWR al usarlo.',
+        name: 'Pergamino de Poder',
+        shortTag: '+1 POD perm.',
+        shortDesc: 'Aumenta permanentemente +1 POD al usarlo.',
       },
       scroll_perception: {
         name: 'Pergamino de Percepción',
@@ -664,27 +790,45 @@ const IN_GAME_ES: InGameTranslations = {
     alreadyActiveFloor: 'Ya activa en este piso',
     tapHighlighted: 'Toca una casilla resaltada',
     cancel: 'Cancelar',
+    armedBanners: {
+      disable_device:
+        'Ganzúas (1 Ganzúa) — Elige una casilla oculta adyacente para desarmar (Esc / Clic Der cancelar)',
+      rune_seal:
+        'Runa de Exploración (1 MP) — Clic Izq en una casilla adyacente para revelar (Esc / Clic Der cancelar)',
+      crushing_blow:
+        'Golpe Demoledor (1 MP, -1 POD) — Clic en un monstruo revelado adyacente (Esc / Clic Der cancelar)',
+      warrior_stun:
+        'Aturdir (2 MP) — Clic en un monstruo revelado o sombrío adyacente para expulsarlo (Esc / Clic Der cancelar)',
+      shadow_hands:
+        'Manos de Sombra (1 MP) — Clic Izq en una casilla oculta adyacente sin gastar ganzúa (Esc / Clic Der cancelar)',
+      mage_clairvoyance:
+        'Clarividencia (1 MP) — Clic Izq en cualquier casilla resaltada a distancia (Esc / Clic Der cancelar)',
+      mage_teleport:
+        'Teletransporte (2 MP) — Clic Izq en una casilla resaltada para saltar (Esc / Clic Der cancelar)',
+      cleric_heal:
+        'Curar (1 MP, +2 HP) — Clic sobre tu héroe o un aliado adyacente (Esc / Clic Der cancelar)',
+    },
   },
   monsterCard: {
     tierPrefix: 'Tier',
     shadowBadge: 'SOMBRA',
     shadowTitle: 'Monstruo en las Sombras',
     shadowGuardianTitle: 'Guardián en las Sombras',
-    shadowDesc: 'Has detectado un enemigo oculto, pero aún no conoces su fuerza real.',
+    shadowDesc: 'Has detectado un enemigo oculto, pero aún no conoces su poder real.',
     shadowGuardianDesc: 'Su aura azul revela que custodia un sello del portal de este piso.',
-    shadowHint: 'Usa la Runa (1 MP) sobre esta casilla para revelar sus stats reales.',
+    shadowHint: 'Usa la Runa (1 MP) sobre esta casilla para revelar su poder real.',
     guardianBadge: 'GUARDIÁN',
     guardianDesc: 'Derrotarlo rompe 1 sello del portal para todo el equipo.',
     verdictSafeWin: '✓ Victoria segura · 0 daño',
     verdictLosePrefix: '⚠ Pierdes',
-    verdictWeaken: 'Lo debilitas (-1 PWR)',
+    verdictWeaken: 'Lo debilitas (-1 POD)',
     verdictBreakArmor: 'Rompes su Armadura',
     verdictShieldAbsorb: 'Escudo absorbe el golpe',
     damageChip: (dmg) => `Daño: ${dmg} HP`,
     stealthChip: (stl) => `SIG ${stl}`,
     traits: {
       BRUTAL: { name: 'Brutal', desc: 'Inflige 2 HP de daño si pierdes el choque.' },
-      ARMORED: { name: 'Armadura', desc: 'Bloquea el primer -1 PWR al rebotar y se rompe.' },
+      ARMORED: { name: 'Armadura', desc: 'Bloquea el primer -1 POD al rebotar y se rompe.' },
       MANA_DRAIN: { name: 'Drenaje', desc: 'Roba 1 MP adicional si pierdes el choque.' },
     },
   },
@@ -707,7 +851,7 @@ const IN_GAME_ES: InGameTranslations = {
       give_health_potion: { name: 'Poción de Vida', shortTag: '+2 HP', destination: 'inventory' },
       give_mana_potion: { name: 'Poción de Maná', shortTag: '+2 MP', destination: 'inventory' },
       give_radar_scroll: { name: 'Pergamino de Radar', shortTag: 'Radar 3×3', destination: 'inventory' },
-      give_power_elixir: { name: 'Elixir de Fuerza', shortTag: '+1 PWR · 1 piso', destination: 'inventory' },
+      give_power_elixir: { name: 'Elixir de Fuerza', shortTag: '+1 POD · 1 piso', destination: 'inventory' },
       give_clarity_elixir: { name: 'Elixir de Claridad', shortTag: '+2 PER · 1 piso', destination: 'inventory' },
       give_phoenix_scroll: { name: 'Pergamino de Fénix', shortTag: 'Revive', destination: 'inventory' },
     },
@@ -727,17 +871,21 @@ const IN_GAME_ES: InGameTranslations = {
     wellFullWarning: 'Tu salud y maná ya están al máximo. Puedes dejarlo para después.',
     wellLeave: 'Dejarlo',
     wellDrink: 'Beber',
+    portalWaitSelf: (ready, alive) =>
+      `Estás en el portal · Esperando al equipo (${ready}/${alive} vivos)`,
+    portalWaitOthers: (ready, alive, names) =>
+      `Esperando en el portal (${ready}/${alive} vivos): ${names}`,
   },
   levelUp: {
     levelTag: (lvl) => `NIVEL ${lvl}`,
     pendingTag: (n) => `${n} pendientes`,
     title: 'Elige tu Mejora',
     recoveryLine: (hp, mp) => `✦ +${hp} HP · +${mp} MP al reclamar`,
-    ghostLine: 'Modo Fantasma · Mejoras el stat sin recuperar salud hasta revivir',
+    ghostLine: 'Modo Fantasma · Mejoras el atributo sin recuperar salud hasta revivir',
     newSkillKicker: 'NUEVA HABILIDAD DESBLOQUEADA',
     activeCost: (mp) => `Activo · ${mp} MP`,
     passiveLabel: 'Pasiva',
-    statPower: 'POWER',
+    statPower: 'PODER',
     statPerception: 'PERCEPCIÓN',
     statVitality: 'VITALIDAD',
     statMana: 'MANÁ',
@@ -756,7 +904,7 @@ const IN_GAME_ES: InGameTranslations = {
     waitingHost: 'Esperando a que el anfitrión vuelva al Lobby...',
     monsterEpitaphs: [
       'Subestimó la mordida de la oscuridad.',
-      'La valentía superó por poco a su Power.',
+      'La valentía superó por poco a su Poder.',
       'Aquí yace alguien que juró tener suficiente escudo.',
       'Las sombras de este piso no negocian.',
       'Un paso valiente, un choque desafortunado.',
@@ -768,13 +916,14 @@ const IN_GAME_ES: InGameTranslations = {
       'Las runas rojas intentaron advertirlo.',
       'Un paso elegante directo hacia el abismo.',
     ],
-    ghostBarSp: 'Modo Fantasma · Usa WASD para explorar el mapa',
-    ghostBarMp: 'Modo Fantasma · Esperando un Pergamino de Fénix',
+    ghostBarSp: 'Modo Fantasma · Explora el dungeon libremente',
+    ghostBarMp: 'Modo Fantasma · Esperando resurrección con Fénix',
     viewSummary: 'Ver Resumen',
   },
 };
 
 const IN_GAME_EN: InGameTranslations = {
+  powerShort: 'PWR',
   tooltipCategories: {
     stat: 'STAT',
     item: 'ITEM',
@@ -873,6 +1022,7 @@ const IN_GAME_EN: InGameTranslations = {
   inventory: {
     useBtn: 'Use',
     dropBtn: 'Drop',
+    readOnlyNote: 'Read-only in Ghost Mode',
     quickUseHint: (slots) => `1–${slots} Use`,
     emptySlotTitle: (slot) => `Slot ${slot}`,
     emptySlotDesc: 'Stores potions, elixirs, and scrolls found on the floor.',
@@ -958,6 +1108,24 @@ const IN_GAME_EN: InGameTranslations = {
     alreadyActiveFloor: 'Already active this floor',
     tapHighlighted: 'Tap a highlighted tile',
     cancel: 'Cancel',
+    armedBanners: {
+      disable_device:
+        'Lockpicks (1 Lockpick) — Select an adjacent hidden tile to disarm (Esc / Right-click cancel)',
+      rune_seal:
+        'Exploration Rune (1 MP) — Left-click an adjacent tile to reveal (Esc / Right-click cancel)',
+      crushing_blow:
+        'Crushing Blow (1 MP, -1 PWR) — Click an adjacent revealed monster (Esc / Right-click cancel)',
+      warrior_stun:
+        'Stun (2 MP) — Click an adjacent revealed or shadow monster to expel it (Esc / Right-click cancel)',
+      shadow_hands:
+        'Shadow Hands (1 MP) — Left-click an adjacent hidden tile without spending lockpicks (Esc / Right-click cancel)',
+      mage_clairvoyance:
+        'Clairvoyance (1 MP) — Left-click any highlighted distant tile (Esc / Right-click cancel)',
+      mage_teleport:
+        'Teleport (2 MP) — Left-click any highlighted tile to leap (Esc / Right-click cancel)',
+      cleric_heal:
+        'Heal (1 MP, +2 HP) — Click your hero or an adjacent ally (Esc / Right-click cancel)',
+    },
   },
   monsterCard: {
     tierPrefix: 'Tier',
@@ -1021,6 +1189,10 @@ const IN_GAME_EN: InGameTranslations = {
     wellFullWarning: 'Your Health and Mana are already full. You can save it for later.',
     wellLeave: 'Leave it',
     wellDrink: 'Drink',
+    portalWaitSelf: (ready, alive) =>
+      `Inside the portal · Waiting for party (${ready}/${alive} alive)`,
+    portalWaitOthers: (ready, alive, names) =>
+      `Waiting at the portal (${ready}/${alive} alive): ${names}`,
   },
   levelUp: {
     levelTag: (lvl) => `LEVEL ${lvl}`,
@@ -1062,9 +1234,237 @@ const IN_GAME_EN: InGameTranslations = {
       'The red runes tried to warn them.',
       'A graceful step straight into the abyss.',
     ],
-    ghostBarSp: 'Ghost Mode · Use WASD to inspect the map',
-    ghostBarMp: 'Ghost Mode · Waiting for a Phoenix Scroll',
+    ghostBarSp: 'Ghost Mode · Explore the dungeon freely',
+    ghostBarMp: 'Ghost Mode · Waiting for a Phoenix revival',
     viewSummary: 'View Summary',
+  },
+};
+
+const TUTORIAL_ES: TutorialTranslations = {
+  ariaLabel: 'Cómo Jugar a Dungeon Sweeper',
+  closeAria: 'Cerrar tutorial',
+  prevBtn: '← Anterior',
+  nextBtn: 'Siguiente →',
+  playBtn: '¡A Jugar!',
+  slideDotAria: (num, title) => `Diapositiva ${num}: ${title}`,
+  slide1: {
+    eyebrow: 'OBJETIVO',
+    title: 'Meta: Llega al Portal',
+    subtitle:
+      'No necesitas limpiar ni revelar todo el mapa. Encuentra una ruta segura rodeando peligros hasta el Portal Azul para descender al siguiente piso.',
+    startTag: 'Inicio',
+    trapTag: 'Trampa',
+    portalTag: 'Portal',
+    detourCaption: 'Rodea las trampas por baldosas seguras hasta el Portal',
+    tipLine: 'En pisos avanzados puede haber Altares o Guardianes azules que rompen sellos del portal.',
+  },
+  slide2: {
+    eyebrow: 'RADAR',
+    title: 'El Radar: Lee las Casillas Alrededor',
+    subtitle:
+      'Cada número cuenta cuántos elementos ocultos hay en las 8 casillas que te rodean (incluyendo diagonales) y su color indica qué tipo son.',
+    gridCaption: '2 Naranja = 1 Peligro + 1 Botín alrededor',
+    primariesHeading: '3 Colores Base',
+    redLabel: 'Peligro (trampas y monstruos)',
+    yellowLabel: 'Botín (ítems y pozos mágicos)',
+    blueLabel: 'Portal, altares y secretos',
+    mixesHeading: 'Mezclas cuando coinciden',
+    mixOrange: 'Naranja: Peligro + Botín',
+    mixPurple: 'Morado: Peligro + Portal',
+    mixGreen: 'Verde: Botín + Portal',
+    mixWhite: 'Blanco: Los 3 a la vez',
+  },
+  slide3: {
+    eyebrow: 'PELIGROS',
+    title: 'Dos Tipos de Peligro Rojo',
+    subtitle:
+      'Un número rojo advierte de trampas o monstruos ocultos alrededor. Saber distinguirlos te mantiene con vida.',
+    trapTitle: 'Trampas',
+    trapTag: 'Daño al pisar',
+    trapStep: 'Si caminas sobre una trampa oculta, detona y pierdes 1 HP (o 1 Escudo).',
+    trapSolve: 'Desármala con Ganzúa para ganar XP y despejar el paso sin herirte.',
+    monsterTitle: 'Monstruos',
+    monsterTag: 'Combate directo',
+    monsterStep: 'Caminar hacia un monstruo inicia combate directo comparando su Poder.',
+    monsterSolve: 'Tu Percepción y la Runa los revelan antes de chocar; véncelos para subir de nivel.',
+  },
+  slide4: {
+    eyebrow: 'CONTROLES',
+    title: 'Tus 4 Acciones Básicas',
+    subtitle: 'Combina movimiento táctico con Ganzúas, Runa de Exploración y tus ítems.',
+    moveTitle: 'Mover / Atacar',
+    movePcBadge: 'WASD / Flechas',
+    moveTouchBadge: 'Cruceta Izquierda',
+    moveDesc: 'Camina paso a paso por las baldosas y ataca monstruos adyacentes.',
+    disarmTitle: 'Desarmar Trampas',
+    disarmPcBadge: 'Clic Izq en casilla',
+    disarmTouchBadge: 'Botón Ganzúa → Toca casilla',
+    disarmDesc: 'Gasta 1 Ganzúa en casillas adyacentes para desarmar trampas y ganar XP.',
+    runeTitle: 'Runa de Exploración',
+    runePcBadge: 'Clic Der en casilla',
+    runeTouchBadge: 'Botón Runa → Toca casilla',
+    runeDesc: 'Gasta 1 MP para revelar baldosas seguras, marcar trampas o descubrir monstruos.',
+    itemsTitle: 'Usar Ítems',
+    itemsPcBadge: 'Clic o teclas 1–4',
+    itemsTouchBadge: 'Toca un ítem abajo',
+    itemsDesc: 'Bebe pociones, usa elixires del piso o suelta ítems para compartir.',
+  },
+  slide5: {
+    eyebrow: 'COMBATE Y DETECCIÓN',
+    title: 'Combate Sin Azar y Detección',
+    subtitle:
+      'El combate es 100% predecible y tu Percepción descubre enemigos ocultos al caminar cerca.',
+    combatHeading: 'Combate Determinista',
+    winVerdict: '✓ Vences sin daño (+XP)',
+    loseVerdict: '⚠ Recibes daño, pero baja a POD 3 (-1)',
+    detectionHeading: '3 Niveles de Detección',
+    hiddenLabel: 'Oculto',
+    hiddenNote: 'Bajo la niebla',
+    shadowLabel: 'Sombrío',
+    shadowNote: 'POD oculto',
+    revealedLabel: 'Revelado',
+    revealedNote: 'Ves poder y rasgos',
+    detectionTip:
+      'Tu Percepción revela enemigos automáticamente al pasar cerca. Usa la Runa (1 MP) sobre una sombra (?) para ver su poder real.',
+  },
+  slide6: {
+    eyebrow: 'ATRIBUTOS',
+    title: 'Los 4 Atributos del Héroe',
+    subtitle: 'Al subir de nivel mejoras uno de tus 4 atributos y recuperas +2 HP y +2 MP.',
+    hpName: 'Vida (HP)',
+    hpDesc: 'Tu aguante vital. Si llega a 0 pierdes la partida; el Escudo Azul absorbe golpes primero.',
+    mpName: 'Maná (MP)',
+    mpDesc: 'Energía para lanzar la Runa de Exploración y tus habilidades activas de clase.',
+    powerName: 'Poder (POD)',
+    powerDesc: 'Tu fuerza de combate. Igualar o superar al monstruo garantiza victoria con 0 daño.',
+    perceptionName: 'Percepción (PER)',
+    perceptionDesc: 'Detecta monstruos ocultos automáticamente al caminar cerca y revela su poder antes.',
+  },
+  slide7: {
+    eyebrow: 'CLASES',
+    title: '4 Clases y Poderes por Nivel',
+    subtitle:
+      'Cada clase inicia con un atributo extra y desbloquea 3 poderes exclusivos al subir de nivel.',
+    lv2Tag: 'Nv 2 · Poder Básico',
+    lv2Desc: '1 MP · Activo',
+    lv4Tag: 'Nv 4 · Pasiva de Clase',
+    lv4Desc: 'Siempre activa',
+    lv7Tag: 'Nv 7 · Ultimate',
+    lv7Desc: '2 MP · Gran impacto',
+  },
+};
+
+const TUTORIAL_EN: TutorialTranslations = {
+  ariaLabel: 'How to Play Dungeon Sweeper',
+  closeAria: 'Close tutorial',
+  prevBtn: '← Previous',
+  nextBtn: 'Next →',
+  playBtn: "Let's Play!",
+  slideDotAria: (num, title) => `Slide ${num}: ${title}`,
+  slide1: {
+    eyebrow: 'GOAL',
+    title: 'Goal: Reach the Portal',
+    subtitle:
+      'You do not need to clear the whole board. Find a safe path around dangers to reach the Blue Portal and descend to the next floor.',
+    startTag: 'Start',
+    trapTag: 'Trap',
+    portalTag: 'Portal',
+    detourCaption: 'Route around traps across safe tiles to reach the Portal',
+    tipLine: 'Deeper floors may feature Blue Altars or Guardians that break seals on the portal.',
+  },
+  slide2: {
+    eyebrow: 'RADAR',
+    title: 'The Radar: Read Surrounding Tiles',
+    subtitle:
+      'Each number counts how many hidden objects sit in the 8 surrounding tiles (including diagonals) and its color tells you what they are.',
+    gridCaption: 'Orange 2 = 1 Danger + 1 Loot around',
+    primariesHeading: '3 Base Colors',
+    redLabel: 'Danger (traps & monsters)',
+    yellowLabel: 'Loot (items & magic wells)',
+    blueLabel: 'Portal, altars & secrets',
+    mixesHeading: 'Mixes when combined',
+    mixOrange: 'Orange: Danger + Loot',
+    mixPurple: 'Purple: Danger + Portal',
+    mixGreen: 'Green: Loot + Portal',
+    mixWhite: 'White: All 3 at once',
+  },
+  slide3: {
+    eyebrow: 'HAZARDS',
+    title: 'Two Types of Red Danger',
+    subtitle:
+      'A red number warns of hidden traps or monsters nearby. Telling them apart keeps your run alive.',
+    trapTitle: 'Traps',
+    trapTag: 'Damage on step',
+    trapStep: 'Stepping on a hidden trap triggers it for 1 HP (or breaks 1 Shield).',
+    trapSolve: 'Disarm it with a Lockpick to earn XP and clear safe passage without damage.',
+    monsterTitle: 'Monsters',
+    monsterTag: 'Direct combat',
+    monsterStep: 'Walking into a monster starts instant combat comparing your Power.',
+    monsterSolve: 'Perception and your Rune expose them early; defeat them to level up.',
+  },
+  slide4: {
+    eyebrow: 'CONTROLS',
+    title: 'Your 4 Core Actions',
+    subtitle: 'Combine tactical movement with Lockpicks, the Exploration Rune, and your items.',
+    moveTitle: 'Move / Attack',
+    movePcBadge: 'WASD / Arrows',
+    moveTouchBadge: 'Left D-Pad',
+    moveDesc: 'Move tile by tile across the dungeon and attack adjacent monsters.',
+    disarmTitle: 'Disarm Traps',
+    disarmPcBadge: 'Left-click tile',
+    disarmTouchBadge: 'Lockpick btn → Tap tile',
+    disarmDesc: 'Spend 1 Lockpick on adjacent tiles to disarm traps safely and earn XP.',
+    runeTitle: 'Exploration Rune',
+    runePcBadge: 'Right-click tile',
+    runeTouchBadge: 'Rune btn → Tap tile',
+    runeDesc: 'Spend 1 MP to reveal safe tiles, mark traps, or expose hidden monsters.',
+    itemsTitle: 'Use Items',
+    itemsPcBadge: 'Click or keys 1–4',
+    itemsTouchBadge: 'Tap item below',
+    itemsDesc: 'Drink potions, activate floor elixirs, or drop items to share with allies.',
+  },
+  slide5: {
+    eyebrow: 'COMBAT & DETECTION',
+    title: 'Zero-RNG Combat & Detection',
+    subtitle:
+      'Combat is 100% deterministic, and your Perception spots hidden foes as you walk near them.',
+    combatHeading: 'Deterministic Combat',
+    winVerdict: '✓ Win with 0 damage (+XP)',
+    loseVerdict: '⚠ You take damage, but it drops to PWR 3 (-1)',
+    detectionHeading: '3 Detection Tiers',
+    hiddenLabel: 'Hidden',
+    hiddenNote: 'Under fog',
+    shadowLabel: 'Shadow',
+    shadowNote: 'PWR hidden',
+    revealedLabel: 'Revealed',
+    revealedNote: 'Power & traits visible',
+    detectionTip:
+      'Perception automatically spots nearby foes as you walk. Cast the Rune (1 MP) on a Shadow (?) to reveal its true Power.',
+  },
+  slide6: {
+    eyebrow: 'ATTRIBUTES',
+    title: "The Hero's 4 Attributes",
+    subtitle: 'Every level-up upgrades 1 of your 4 attributes and restores +2 HP and +2 MP.',
+    hpName: 'Health (HP)',
+    hpDesc: 'Your lifeline. Reaching 0 ends the run; Blue Shield absorbs hits before your HP.',
+    mpName: 'Mana (MP)',
+    mpDesc: 'Fuel for casting the Exploration Rune and your active class skills.',
+    powerName: 'Power (PWR)',
+    powerDesc: 'Your combat strength. Meeting or exceeding a monster guarantees a 0-damage win.',
+    perceptionName: 'Perception (PER)',
+    perceptionDesc: 'Automatically spots hidden monsters nearby and reveals their Power sooner.',
+  },
+  slide7: {
+    eyebrow: 'CLASSES',
+    title: '4 Classes & Level Skills',
+    subtitle:
+      'Each class starts with a bonus attribute and unlocks 3 unique skills as you level up.',
+    lv2Tag: 'Lv 2 · Basic Skill',
+    lv2Desc: '1 MP · Active',
+    lv4Tag: 'Lv 4 · Class Passive',
+    lv4Desc: 'Always active',
+    lv7Tag: 'Lv 7 · Ultimate',
+    lv7Desc: '2 MP · High impact',
   },
 };
 
@@ -1174,7 +1574,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     jobs: {
       WARRIOR: {
         name: 'Guerrero',
-        bonusShort: '+1 PWR',
+        bonusShort: '+1 POD',
         roleSummary:
           'Combatiente resistente que debilita monstruos duros, se cura entre pisos y despeja bloqueos con Aturdir.',
         abilities: ABILITIES_ES,
@@ -1202,6 +1602,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       },
     },
     inGame: IN_GAME_ES,
+    tutorial: TUTORIAL_ES,
   },
   en: {
     langCode: 'en',
@@ -1335,6 +1736,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       },
     },
     inGame: IN_GAME_EN,
+    tutorial: TUTORIAL_EN,
   },
 };
 

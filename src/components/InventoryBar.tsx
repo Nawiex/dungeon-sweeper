@@ -8,6 +8,7 @@ import { GameTooltip } from './GameTooltip';
 interface InventoryBarProps {
   hero: HeroState;
   disabled: boolean;
+  isReadOnly?: boolean;
   isTouchMode?: boolean;
   isLogOpen?: boolean;
   onUseSlot: (slotIndex: number) => void;
@@ -177,6 +178,7 @@ export function ConsumableGlyph({
 export function InventoryBar({
   hero,
   disabled,
+  isReadOnly = false,
   isTouchMode = false,
   isLogOpen = false,
   onUseSlot,
@@ -190,7 +192,7 @@ export function InventoryBar({
 
   useEffect(() => {
     if (openSlotIdx === null) return undefined;
-    if (!slots[openSlotIdx] || disabled) {
+    if (!slots[openSlotIdx] || (disabled && !isReadOnly)) {
       setOpenSlotIdx(null);
       return undefined;
     }
@@ -209,7 +211,7 @@ export function InventoryBar({
       window.removeEventListener('pointerdown', handleOutside);
       window.removeEventListener('keydown', handleEsc);
     };
-  }, [disabled, openSlotIdx, slots]);
+  }, [disabled, isReadOnly, openSlotIdx, slots]);
 
   useEffect(() => {
     if (isLogOpen) setOpenSlotIdx(null);
@@ -218,7 +220,9 @@ export function InventoryBar({
   return (
     <div
       ref={barRef}
-      className={`inventory-bar-shell is-overlay ${isTouchMode ? 'is-touch-inv' : ''}`}
+      className={`inventory-bar-shell is-overlay ${isTouchMode ? 'is-touch-inv' : ''} ${
+        isReadOnly ? 'is-readonly-inv' : ''
+      }`}
       aria-label="Inventory"
     >
       <div className="inventory-slots-row">
@@ -246,30 +250,34 @@ export function InventoryBar({
                       <span>{itemCopy.shortTag}</span>
                     </div>
                     <p className="tip-pop-desc">{itemCopy.shortDesc}</p>
-                    <div className="tip-pop-actions">
-                      <button
-                        type="button"
-                        className="tip-pop-btn is-use"
-                        onClick={() => {
-                          setOpenSlotIdx(null);
-                          onUseSlot(idx);
-                        }}
-                      >
-                        {inv.useBtn}
-                      </button>
-                      {onDropSlot && (
+                    {isReadOnly ? (
+                      <div className="tip-pop-readonly">{inv.readOnlyNote}</div>
+                    ) : (
+                      <div className="tip-pop-actions">
                         <button
                           type="button"
-                          className="tip-pop-btn is-drop"
+                          className="tip-pop-btn is-use"
                           onClick={() => {
                             setOpenSlotIdx(null);
-                            onDropSlot(idx);
+                            onUseSlot(idx);
                           }}
                         >
-                          {inv.dropBtn}
+                          {inv.useBtn}
                         </button>
-                      )}
-                    </div>
+                        {onDropSlot && (
+                          <button
+                            type="button"
+                            className="tip-pop-btn is-drop"
+                            onClick={() => {
+                              setOpenSlotIdx(null);
+                              onDropSlot(idx);
+                            }}
+                          >
+                            {inv.dropBtn}
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </motion.div>
                 )}
               </AnimatePresence>
@@ -279,6 +287,7 @@ export function InventoryBar({
                 category="item"
                 badge={itemCopy ? itemCopy.shortTag : undefined}
                 description={itemCopy ? itemCopy.shortDesc : inv.emptySlotDesc}
+                footer={isReadOnly && itemCopy ? inv.readOnlyNote : undefined}
                 placement="top"
                 disabled={isTouchMode || isPopoverOpen}
               >
@@ -286,16 +295,18 @@ export function InventoryBar({
                   type="button"
                   className={`inv-slot ${def ? 'has-item' : 'is-empty'} ${
                     itemId === 'phoenix_scroll' ? 'is-phoenix' : ''
-                  } ${isPopoverOpen ? 'is-popover-open' : ''}`}
-                  disabled={!def || disabled}
+                  } ${isPopoverOpen ? 'is-popover-open' : ''} ${
+                    isReadOnly ? 'is-readonly-slot' : ''
+                  }`}
+                  disabled={!def || (disabled && !isReadOnly)}
                   onClick={() => {
-                    if (!def || disabled) return;
+                    if (!def || (disabled && !isReadOnly)) return;
                     setOpenSlotIdx((curr) => (curr === idx ? null : idx));
                   }}
                   onContextMenu={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
-                    if (!isTouchMode && def && !disabled && onDropSlot) {
+                    if (!isTouchMode && !isReadOnly && def && !disabled && onDropSlot) {
                       setOpenSlotIdx(null);
                       onDropSlot(idx);
                     }

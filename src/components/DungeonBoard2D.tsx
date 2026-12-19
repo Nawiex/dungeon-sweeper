@@ -125,25 +125,11 @@ const DUST_PUFFS = [
   { dx: 11, dy: 7, r: 3.8 },
 ];
 
-function getArmedBannerText(armedAction: ArmedActionId): string {
-  switch (armedAction) {
-    case 'disable_device':
-      return '🗝 Disable Device (1 Ganzúa) — Toca una casilla oculta resaltada en 3×3 para desarmar';
-    case 'rune_seal':
-      return '✦ Runa de Exploración (1 MP) — Clic Izq en una casilla del 3×3 (Esc / Clic Der cancelar)';
-    case 'crushing_blow':
-      return '⚡ Golpe Demoledor (1 MP, -1 PWR) — Clic en un monstruo revelado en 3×3 (Esc / Clic Der cancelar)';
-    case 'warrior_stun':
-      return '★ Stun (2 MP) — Clic en un monstruo revelado o sombrío en 3×3 para expulsarlo (0 XP) (Esc / Clic Der cancelar)';
-    case 'mage_clairvoyance':
-      return '👁 Clarividencia 7×7 (1 MP) — Clic Izq en una casilla para explorar a distancia (Esc / Clic Der cancelar)';
-    case 'mage_teleport':
-      return '✦ Teleport 5×5 (2 MP) — Clic Izq en una casilla resaltada para saltar (Esc / Clic Der cancelar)';
-    case 'cleric_heal':
-      return '✚ Heal (1 MP, +2 HP) — Clic sobre tu héroe o aliado en 3×3 (Esc / Clic Der cancelar)';
-    default:
-      return '⚡ Manos de Sombra (1 MP) — Clic Izq en casilla oculta del 3×3 sin gastar ganzúa (Esc / Clic Der cancelar)';
-  }
+function getArmedBannerText(
+  armedAction: ArmedActionId,
+  banners: Partial<Record<ArmedActionId, string>>,
+): string {
+  return banners[armedAction] ?? '';
 }
 
 export function DungeonBoard2D({
@@ -196,7 +182,6 @@ export function DungeonBoard2D({
   onDrinkMagicWell,
   onLeaveMagicWell,
   onMinimizeDeath,
-  onRestoreDeath,
   onRestartRun,
 }: DungeonBoard2DProps) {
   const { t } = useI18n();
@@ -343,8 +328,7 @@ export function DungeonBoard2D({
     return { occupiedHeroTileIds: ids, heroCornerBadgeTiles: badgeTiles };
   }, [isDeathMinimized, state.grid, state.hero.isGhost, state.status, teammates, visualHeroPosition]);
   const livingPartyCount = state.party.filter((m) => !m.isGhost).length;
-  const portalOccupants = state.party.filter((m) => !m.isGhost && m.atExitPortal);
-  const portalReadyCount = portalOccupants.length;
+  const portalReadyCount = state.party.filter((m) => !m.isGhost && m.atExitPortal).length;
 
   const combatCoords = useMemo(() => {
     if (!combatSequence) return null;
@@ -373,65 +357,9 @@ export function DungeonBoard2D({
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: -14, opacity: 0 }}
           >
-            {getArmedBannerText(armedAction)}
+            {getArmedBannerText(armedAction, t.inGame.dock.armedBanners)}
           </motion.div>
         )}
-      </AnimatePresence>
-
-      {/* Ghost Mode / Coordinated Portal / Minimized Death Floating Status Banners */}
-      <AnimatePresence>
-        {!armedAction && state.status === 'lost' && isDeathMinimized && (
-          <motion.div
-            className="ghost-status-bar"
-            initial={{ y: -14, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            exit={{ y: -14, opacity: 0 }}
-          >
-            <span>{t.inGame.death.ghostBarSp}</span>
-            {onRestoreDeath && (
-              <button type="button" className="ghost-bar-btn" onClick={onRestoreDeath}>
-                {t.inGame.death.viewSummary}
-              </button>
-            )}
-            <button type="button" className="ghost-bar-btn is-primary" onClick={onRestartRun}>
-              {isMultiplayer ? t.inGame.death.returnLobbyHost : t.inGame.death.newExpedition}
-            </button>
-          </motion.div>
-        )}
-
-        {!armedAction &&
-          isMultiplayer &&
-          state.status === 'playing' &&
-          state.hero.isGhost && (
-            <motion.div
-              className="ghost-status-bar is-mp-ghost"
-              initial={{ y: -14, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              exit={{ y: -14, opacity: 0 }}
-            >
-              <span>{t.inGame.death.ghostBarMp}</span>
-            </motion.div>
-          )}
-
-        {!armedAction &&
-          isMultiplayer &&
-          state.status === 'playing' &&
-          !state.hero.isGhost &&
-          portalReadyCount > 0 &&
-          livingPartyCount > 1 && (
-            <motion.div
-              className="ghost-status-bar is-portal-wait"
-              initial={{ y: -14, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              exit={{ y: -14, opacity: 0 }}
-            >
-              <span>
-                {state.hero.atExitPortal
-                  ? `✦ Estás dentro del portal EXIT — Esperando al equipo (${portalReadyCount}/${livingPartyCount} vivos)`
-                  : `✦ Esperando en el portal EXIT (${portalReadyCount}/${livingPartyCount} vivos): ${portalOccupants.map((p) => p.name).join(', ')}`}
-              </span>
-            </motion.div>
-          )}
       </AnimatePresence>
 
       {/* Styled Monster Inspection Card */}
@@ -460,7 +388,7 @@ export function DungeonBoard2D({
                       )}
                     </div>
                   </div>
-                  <span className="mt-pwr-badge is-unknown">PWR ?</span>
+                  <span className="mt-pwr-badge is-unknown">{t.inGame.powerShort} ?</span>
                 </div>
 
                 <p className="mt-shadow-desc">
@@ -508,7 +436,7 @@ export function DungeonBoard2D({
                         </div>
                       </div>
                       <span className={`mt-pwr-badge ${canWin ? 'is-win' : 'is-lose'}`}>
-                        PWR {mon.power}
+                        {t.inGame.powerShort} {mon.power}
                       </span>
                     </div>
 

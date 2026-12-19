@@ -200,7 +200,7 @@ export function HeroHudOverlay({
         <GameTooltip
           title={hh.powerTitle}
           category="stat"
-          badge={`PWR ${effectivePower}`}
+          badge={`${t.inGame.powerShort} ${effectivePower}`}
           description={hh.powerDesc}
           metaRows={
             totalTempPower > 0
@@ -210,7 +210,7 @@ export function HeroHudOverlay({
                     ? [
                         {
                           label: t.jobs.CLERIC.abilities.power_infusion.name,
-                          value: `+${hero.tempPowerBonus} PWR`,
+                          value: `+${hero.tempPowerBonus} ${t.inGame.powerShort}`,
                           tone: 'gold' as const,
                         },
                       ]
@@ -219,7 +219,7 @@ export function HeroHudOverlay({
                     ? [
                         {
                           label: t.inGame.inventory.items.power_elixir.name,
-                          value: `+${hero.itemTempPowerBonus} PWR`,
+                          value: `+${hero.itemTempPowerBonus} ${t.inGame.powerShort}`,
                           tone: 'danger' as const,
                         },
                       ]

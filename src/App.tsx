@@ -5,6 +5,7 @@ import { BackgroundScene } from './components/BackgroundScene';
 import { DungeonBoard2D } from './components/DungeonBoard2D';
 import { EphemeralToastFeed } from './components/EphemeralToastFeed';
 import { FloorEventBanner } from './components/FloorEventBanner';
+import { GhostLinearIcon } from './components/FloorOverlay';
 import { HeroCreationModal } from './components/HeroCreationModal';
 import { HeroHudOverlay } from './components/HeroHudOverlay';
 import { Hud } from './components/Hud';
@@ -84,6 +85,21 @@ function CoopDungeonSession({
     coop.phoenixPickerSlot !== null ||
     (state.status === 'playing' && state.hero.atExitPortal) ||
     (state.status !== 'playing' && !(state.status === 'lost' && coop.isDeathMinimized));
+
+  const isGhostReadOnly =
+    state.hero.isGhost || (state.status === 'lost' && coop.isDeathMinimized);
+  const livingPartyCount = state.party.filter((m) => !m.isGhost).length;
+  const portalOccupants = state.party.filter((m) => !m.isGhost && m.atExitPortal);
+  const portalReadyCount = portalOccupants.length;
+  const showMpLostGhostBar = !coop.armedAction && state.status === 'lost' && coop.isDeathMinimized;
+  const showMpAliveGhostBar =
+    !coop.armedAction && state.status === 'playing' && state.hero.isGhost;
+  const showMpPortalWaitBar =
+    !coop.armedAction &&
+    state.status === 'playing' &&
+    !state.hero.isGhost &&
+    portalReadyCount > 0 &&
+    livingPartyCount > 1;
 
   return (
     <main className={`fullscreen-dungeon-root ${isTouchMode ? 'is-touch-mode' : ''}`}>
@@ -198,15 +214,65 @@ function CoopDungeonSession({
         <RunLogPanel isOpen={isLogDrawerOpen} logs={state.logs} onClose={onCloseLog} />
 
         <div className={`bottom-center-overlay ${isTouchMode ? 'is-touch-bottom' : ''}`}>
+          {/* Stacked Ghost Mode / Portal Wait Bar directly ABOVE Inventory (zero overlap) */}
+          {showMpLostGhostBar && (
+            <div className="ghost-status-bar is-stacked" role="status">
+              <span className="ghost-bar-icon">
+                <GhostLinearIcon size={17} />
+              </span>
+              <span className="ghost-bar-text">{t.inGame.death.ghostBarSp}</span>
+              <div className="ghost-bar-actions">
+                <button
+                  type="button"
+                  className="ghost-bar-btn"
+                  onClick={coop.restoreDeathOverlay}
+                >
+                  {t.inGame.death.viewSummary}
+                </button>
+                <button
+                  type="button"
+                  className="ghost-bar-btn is-primary"
+                  onClick={mp.isHost ? mp.returnToLobby : mp.leaveRoom}
+                >
+                  {t.inGame.death.returnLobbyHost}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {showMpAliveGhostBar && (
+            <div className="ghost-status-bar is-stacked is-mp-ghost" role="status">
+              <span className="ghost-bar-icon">
+                <GhostLinearIcon size={17} />
+              </span>
+              <span className="ghost-bar-text">{t.inGame.death.ghostBarMp}</span>
+            </div>
+          )}
+
+          {showMpPortalWaitBar && (
+            <div className="ghost-status-bar is-stacked is-portal-wait" role="status">
+              <span className="ghost-bar-text">
+                {state.hero.atExitPortal
+                  ? t.inGame.decisions.portalWaitSelf(portalReadyCount, livingPartyCount)
+                  : t.inGame.decisions.portalWaitOthers(
+                      portalReadyCount,
+                      livingPartyCount,
+                      portalOccupants.map((p) => p.name).join(', '),
+                    )}
+              </span>
+            </div>
+          )}
+
           <InventoryBar
             hero={state.hero}
             disabled={actionsDisabled}
+            isReadOnly={isGhostReadOnly}
             isTouchMode={isTouchMode}
             isLogOpen={isLogDrawerOpen}
             onUseSlot={coop.handleUseInventorySlot}
             onDropSlot={coop.handleDropInventorySlot}
           />
-          {!isTouchMode && (
+          {!isTouchMode && !isGhostReadOnly && (
             <div className="inv-micro-hint">
               <span>{t.inGame.inventory.quickUseHint(state.hero.inventorySlots)}</span>
             </div>
@@ -383,6 +449,9 @@ export function App() {
     magicWellPrompt !== null ||
     (state.status !== 'playing' && !(state.status === 'lost' && isDeathMinimized));
 
+  const isSpGhostReadOnly = state.status === 'lost' && isDeathMinimized;
+  const showSpGhostBar = !armedAction && state.status === 'lost' && isDeathMinimized;
+
   return (
     <div className={`app-shell is-fullscreen-shell ${isTouchMode ? 'is-touch-shell' : ''}`}>
       <BackgroundScene />
@@ -508,15 +577,41 @@ export function App() {
               />
 
               <div className={`bottom-center-overlay ${isTouchMode ? 'is-touch-bottom' : ''}`}>
+                {showSpGhostBar && (
+                  <div className="ghost-status-bar is-stacked" role="status">
+                    <span className="ghost-bar-icon">
+                      <GhostLinearIcon size={17} />
+                    </span>
+                    <span className="ghost-bar-text">{t.inGame.death.ghostBarSp}</span>
+                    <div className="ghost-bar-actions">
+                      <button
+                        type="button"
+                        className="ghost-bar-btn"
+                        onClick={restoreDeathOverlay}
+                      >
+                        {t.inGame.death.viewSummary}
+                      </button>
+                      <button
+                        type="button"
+                        className="ghost-bar-btn is-primary"
+                        onClick={openNewRunModal}
+                      >
+                        {t.inGame.death.newExpedition}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 <InventoryBar
                   hero={state.hero}
                   disabled={actionsDisabled}
+                  isReadOnly={isSpGhostReadOnly}
                   isTouchMode={isTouchMode}
                   isLogOpen={isLogDrawerOpen}
                   onUseSlot={handleUseInventorySlot}
                   onDropSlot={handleDropInventorySlot}
                 />
-                {!isTouchMode && (
+                {!isTouchMode && !isSpGhostReadOnly && (
                   <div className="inv-micro-hint">
                     <span>{t.inGame.inventory.quickUseHint(state.hero.inventorySlots)}</span>
                   </div>
@@ -585,7 +680,7 @@ export function App() {
 
       {/* Visual Illustrated Tutorial Modal */}
       <AnimatePresence>
-        {isTutorialOpen && <TutorialModal onClose={closeTutorial} />}
+        {isTutorialOpen && <TutorialModal onClose={closeTutorial} isTouchMode={isTouchMode} />}
       </AnimatePresence>
 
       {/* Mobile-Only Portrait Orientation Blocker (NEVER rendered on PC) */}
