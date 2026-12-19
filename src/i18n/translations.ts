@@ -221,6 +221,9 @@ export interface InGameTranslations {
     curseBadge: string;
     curseTitle: string;
     curseDesc: string;
+    blindBadge: string;
+    blindTitle: string;
+    blindDesc: string;
   };
   partyPanel: {
     ariaLabel: string;
@@ -232,6 +235,7 @@ export interface InGameTranslations {
     offline: string;
     offlineTimer: (sec: number) => string;
     cursedTag: string;
+    blindedTag: string;
   };
   toasts: {
     ariaLabel: string;
@@ -248,9 +252,14 @@ export interface InGameTranslations {
     statCapReached: (nextLvl: number) => string;
     curseApplied: string;
     curseCleansed: string;
+    blindApplied: string;
+    blindCleansed: string;
     shieldBlockedCurse: string;
+    shieldBlockedBlind: string;
     shieldBlockedDrain: string;
     shieldBlockedBoth: string;
+    magicPouchLeftForParty: string;
+    magicPouchConverted: (lockpicks: number, mana: number) => string;
     wellDrunk: (detail: string) => string;
     wellDrunkMp: (heroName: string, detail: string) => string;
     runeTrap: string;
@@ -327,8 +336,10 @@ export interface InGameTranslations {
     verdictSafeWin: string;
     verdictWinPrefix: string;
     verdictWinCurseTag: string;
+    verdictWinBlindTag: string;
     verdictWinShieldBlocks: (blocked: string) => string;
     verdictShieldCurseTag: string;
+    verdictShieldBlindTag: string;
     verdictShieldDrainTag: string;
     verdictLosePrefix: string;
     verdictWeaken: string;
@@ -370,7 +381,9 @@ export interface InGameTranslations {
     wellTitle: string;
     wellFullWarning: string;
     wellFullButCursed: string;
+    wellFullButBlinded: string;
     wellCleanseBadge: string;
+    wellCleanseBlindBadge: string;
     wellLeave: string;
     wellDrink: string;
     portalWaitSelf: (ready: number, alive: number) => string;
@@ -781,7 +794,11 @@ const IN_GAME_ES: InGameTranslations = {
     curseBadge: 'Maldición (-2 POD)',
     curseTitle: 'Maldición Activa',
     curseDesc:
-      'Reduce tu Poder efectivo en -2 (mín. 1) durante el resto del piso.\nLímpiala en un Pozo Mágico, con Disipar del Mago o al bajar de piso.',
+      'Reduce tu Poder efectivo en -2 (mín. 1) durante el resto del piso.\nLímpiala en un Pozo Mágico, con Disipar del Mago, Elixir de Purificación o al bajar de piso.',
+    blindBadge: 'Ceguera (-2 PER)',
+    blindTitle: 'Ceguera Activa',
+    blindDesc:
+      'Reduce tu Percepción efectiva en -2 (mín. 0) durante el resto del piso.\nLímpiala en un Pozo Mágico, con Disipar, Elixir de Purificación o al bajar de piso.',
   },
   partyPanel: {
     ariaLabel: 'Estado del equipo',
@@ -793,6 +810,7 @@ const IN_GAME_ES: InGameTranslations = {
     offline: 'Desconectado',
     offlineTimer: (sec) => `Desconectado - ${sec}s`,
     cursedTag: 'Maldito',
+    blindedTag: 'Cegado',
   },
   toasts: {
     ariaLabel: 'Notificaciones rápidas',
@@ -809,9 +827,15 @@ const IN_GAME_ES: InGameTranslations = {
     statCapReached: (nextLvl) => `Tope alcanzado para tu nivel actual (sube en Nv ${nextLvl})`,
     curseApplied: 'Maldición aplicada (-2 POD este piso)',
     curseCleansed: 'Maldición limpiada',
+    blindApplied: 'Ceguera aplicada (-2 PER este piso)',
+    blindCleansed: 'Ceguera limpiada',
     shieldBlockedCurse: 'Escudo absorbió Maldición',
+    shieldBlockedBlind: 'Escudo absorbió Ceguera',
     shieldBlockedDrain: 'Escudo absorbió Drenaje',
-    shieldBlockedBoth: 'Escudo absorbió Maldición y Drenaje',
+    shieldBlockedBoth: 'Escudo absorbió efectos negativos',
+    magicPouchLeftForParty: 'Mochila al máximo (8/8): queda en el suelo para el equipo',
+    magicPouchConverted: (lockpicks, mana) =>
+      `Mochila 8/8: Bolsa convertida en +${lockpicks} Ganzúa${mana > 0 ? ` y +${mana} MP` : ''}`,
     wellDrunk: (detail) => `Pozo Mágico: ${detail}`,
     wellDrunkMp: (heroName, detail) => `${heroName} bebió del Pozo (${detail})`,
     runeTrap: 'Runa: Trampa revelada y sellada',
@@ -965,8 +989,10 @@ const IN_GAME_ES: InGameTranslations = {
     verdictSafeWin: '✓ Victoria segura · 0 daño',
     verdictWinPrefix: '✓ Victoria',
     verdictWinCurseTag: 'Maldición (-2 POD)',
+    verdictWinBlindTag: 'Ceguera (-2 PER)',
     verdictWinShieldBlocks: (blocked) => `✓ Victoria · 🛡 Consume 1 Escudo (bloquea ${blocked})`,
     verdictShieldCurseTag: 'Maldición',
+    verdictShieldBlindTag: 'Ceguera',
     verdictShieldDrainTag: '-1 MP',
     verdictLosePrefix: '⚠ Pierdes',
     verdictWeaken: 'Lo debilitas (-1 POD)',
@@ -998,6 +1024,7 @@ const IN_GAME_ES: InGameTranslations = {
         desc: 'Roba 1 MP siempre al combatir (al ganar o rebotar), salvo que se disipe.',
       },
       CURSED: { name: 'Maldito', desc: 'Al vencerlo aplica Maldición (-2 POD el resto del piso).' },
+      BLINDING: { name: 'Cegador', desc: 'Al combatirlo aplica Ceguera (-2 PER el resto del piso, mín. 0).' },
     },
   },
   trapCard: {
@@ -1024,6 +1051,11 @@ const IN_GAME_ES: InGameTranslations = {
         name: 'Trampa Maldita',
         badge: '1 HP · Maldición',
         desc: 'Inflige 1 HP de daño y aplica Maldición (-2 POD el resto del piso).',
+      },
+      BLINDING: {
+        name: 'Trampa Cegadora',
+        badge: '1 HP · Ceguera',
+        desc: 'Inflige 1 HP de daño y aplica Ceguera (-2 PER el resto del piso, mín. 0).',
       },
     },
   },
@@ -1065,8 +1097,10 @@ const IN_GAME_ES: InGameTranslations = {
       `Sellos rotos: ${broken}/${total} · Busca Altares azules o Guardianes con aura azul.`,
     wellTitle: 'Pozo Mágico',
     wellFullWarning: 'Tu salud y maná ya están al máximo. Puedes dejarlo para después.',
-    wellFullButCursed: 'Tu salud y maná están llenos, pero beber limpiará tu Maldición activa.',
+    wellFullButCursed: 'Tu salud y maná están llenos, pero beber limpiará tu estado negativo activo.',
+    wellFullButBlinded: 'Tu salud y maná están llenos, pero beber limpiará tu Ceguera activa.',
     wellCleanseBadge: '✦ Limpia Maldición',
+    wellCleanseBlindBadge: '✦ Limpia Ceguera',
     wellLeave: 'Dejarlo',
     wellDrink: 'Beber',
     portalWaitSelf: (ready, alive) =>
@@ -1220,7 +1254,11 @@ const IN_GAME_EN: InGameTranslations = {
     curseBadge: 'Cursed (-2 PWR)',
     curseTitle: 'Active Curse',
     curseDesc:
-      'Reduces your effective Power by -2 (min 1) for the rest of this floor.\nCleanse it at a Magic Well, with Mage Dispel, or by descending.',
+      'Reduces your effective Power by -2 (min 1) for the rest of this floor.\nCleanse it at a Magic Well, with Mage Dispel, Cleanse Elixir, or by descending.',
+    blindBadge: 'Blinded (-2 PER)',
+    blindTitle: 'Active Blindness',
+    blindDesc:
+      'Reduces your effective Perception by -2 (min 0) for the rest of this floor.\nCleanse it at a Magic Well, with Dispel, Cleanse Elixir, or by descending.',
   },
   partyPanel: {
     ariaLabel: 'Party status',
@@ -1232,6 +1270,7 @@ const IN_GAME_EN: InGameTranslations = {
     offline: 'Disconnected',
     offlineTimer: (sec) => `Disconnected - ${sec}s`,
     cursedTag: 'Cursed',
+    blindedTag: 'Blinded',
   },
   toasts: {
     ariaLabel: 'Quick notifications',
@@ -1248,9 +1287,15 @@ const IN_GAME_EN: InGameTranslations = {
     statCapReached: (nextLvl) => `Cap reached for your current level (raises at Lv ${nextLvl})`,
     curseApplied: 'Curse applied (-2 PWR this floor)',
     curseCleansed: 'Curse cleansed',
+    blindApplied: 'Blinded applied (-2 PER this floor)',
+    blindCleansed: 'Blindness cleansed',
     shieldBlockedCurse: 'Shield absorbed Curse',
+    shieldBlockedBlind: 'Shield absorbed Blindness',
     shieldBlockedDrain: 'Shield absorbed Drain',
-    shieldBlockedBoth: 'Shield absorbed Curse & Drain',
+    shieldBlockedBoth: 'Shield absorbed negative effects',
+    magicPouchLeftForParty: 'Bag maxed (8/8): left on the floor for your party',
+    magicPouchConverted: (lockpicks, mana) =>
+      `Bag 8/8: Pouch converted into +${lockpicks} Lockpick${mana > 0 ? ` & +${mana} MP` : ''}`,
     wellDrunk: (detail) => `Magic Well: ${detail}`,
     wellDrunkMp: (heroName, detail) => `${heroName} drank from the Well (${detail})`,
     runeTrap: 'Rune: Trap revealed & sealed',
@@ -1404,8 +1449,10 @@ const IN_GAME_EN: InGameTranslations = {
     verdictSafeWin: '✓ Safe victory · 0 damage',
     verdictWinPrefix: '✓ Victory',
     verdictWinCurseTag: 'Curse (-2 PWR)',
+    verdictWinBlindTag: 'Blinded (-2 PER)',
     verdictWinShieldBlocks: (blocked) => `✓ Victory · 🛡 Uses 1 Shield (blocks ${blocked})`,
     verdictShieldCurseTag: 'Curse',
+    verdictShieldBlindTag: 'Blinded',
     verdictShieldDrainTag: '-1 MP',
     verdictLosePrefix: '⚠ You lose',
     verdictWeaken: 'Weakens it (-1 PWR)',
@@ -1437,6 +1484,7 @@ const IN_GAME_EN: InGameTranslations = {
         desc: 'Drains 1 MP on every combat (win or bounce) unless dispelled.',
       },
       CURSED: { name: 'Cursed', desc: 'Defeating it inflicts Curse (-2 PWR for the rest of the floor).' },
+      BLINDING: { name: 'Blinding', desc: 'Fighting it inflicts Blinded (-2 PER for the rest of the floor, min 0).' },
     },
   },
   trapCard: {
@@ -1463,6 +1511,11 @@ const IN_GAME_EN: InGameTranslations = {
         name: 'Cursed Trap',
         badge: '1 HP · Curse',
         desc: 'Deals 1 HP damage and applies Curse (-2 PWR for the rest of the floor).',
+      },
+      BLINDING: {
+        name: 'Blinding Trap',
+        badge: '1 HP · Blinded',
+        desc: 'Deals 1 HP damage and applies Blinded (-2 PER for the rest of the floor, min 0).',
       },
     },
   },
@@ -1504,8 +1557,10 @@ const IN_GAME_EN: InGameTranslations = {
       `Seals broken: ${broken}/${total} · Find Blue Altars or Guardians with a blue aura.`,
     wellTitle: 'Magic Well',
     wellFullWarning: 'Your Health and Mana are already full. You can save it for later.',
-    wellFullButCursed: 'Your Health and Mana are full, but drinking will cleanse your active Curse.',
+    wellFullButCursed: 'Your Health and Mana are full, but drinking will cleanse your active debuff.',
+    wellFullButBlinded: 'Your Health and Mana are full, but drinking will cleanse your active Blindness.',
     wellCleanseBadge: '✦ Cleanses Curse',
+    wellCleanseBlindBadge: '✦ Cleanses Blindness',
     wellLeave: 'Leave it',
     wellDrink: 'Drink',
     portalWaitSelf: (ready, alive) =>

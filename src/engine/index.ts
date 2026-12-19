@@ -22,10 +22,12 @@ export {
   FLOOR_MECHANICS_BALANCE,
   INITIAL_PLAYER_STATS,
   INVENTORY_BALANCE,
+  ITEM_LOOT_WEIGHTS,
   JOB_BALANCE,
   LEVEL_UP_HP_RECOVER,
   LEVEL_UP_MANA_RECOVER,
   MANA_BALANCE,
+  MAX_INVENTORY_SLOTS,
   MOVEMENT_BALANCE,
   MP_XP_MULTIPLIER,
   MULTIPLAYER_SCALING,
@@ -34,9 +36,14 @@ export {
   PHOENIX_CAMPFIRE_SUPPLY,
   PROGRESSION_BALANCE,
   STARTING_SUPPLY_POOL,
+  SUPPLY_RARITY_WEIGHTS,
   computeScaledDungeonParams,
 } from './config/balance';
-export type { ScaledDungeonParams, TierWeightEntry } from './config/balance';
+export type {
+  ScaledDungeonParams,
+  TierWeightEntry,
+  WeightedLootEntry,
+} from './config/balance';
 export {
   COMMON_CONSUMABLE_ITEM_IDS,
   CONSUMABLE_ITEM_IDS,
@@ -175,7 +182,9 @@ export {
   dropConsumableFromSlot,
   findNearestSafeReviveTile,
   flushPendingFloorDropsForHero,
+  getUsedInventorySlots,
   hasInventorySpace,
+  sanitizeInventory,
   tryConsumePhoenixAutoRevive,
   useConsumableFromSlot,
 } from './systems/inventorySystem';

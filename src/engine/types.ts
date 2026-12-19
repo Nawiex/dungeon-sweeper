@@ -136,13 +136,13 @@ export interface SecretAnnexCell {
 
 export type DangerSubtype = 'TRAP' | 'MONSTER';
 
-export type TrapVariant = 'NORMAL' | 'DEADLY' | 'DRAIN' | 'CURSED';
+export type TrapVariant = 'NORMAL' | 'DEADLY' | 'DRAIN' | 'CURSED' | 'BLINDING';
 
 export type MonsterTier = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
 export type MonsterRevealLevel = 'hidden' | 'shadow' | 'full';
 
-export type MonsterTrait = 'BRUTAL' | 'ARMORED' | 'MANA_DRAIN' | 'CURSED';
+export type MonsterTrait = 'BRUTAL' | 'ARMORED' | 'MANA_DRAIN' | 'CURSED' | 'BLINDING';
 
 export type TileVisibility = 'hidden' | 'revealed';
 
@@ -242,6 +242,8 @@ export type ItemId = PassiveItemId | ConsumableItemId;
 
 export type ItemKind = 'passive' | 'consumable';
 
+export type ItemRarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'secret';
+
 export type ItemEffect =
   | { type: 'add_shield'; amount: number }
   | { type: 'add_inventory_slot'; amount: number }
@@ -258,6 +260,7 @@ export interface ItemDefinition {
   id: ItemId;
   name: string;
   kind: ItemKind;
+  rarity: ItemRarity;
   description: string;
   shortTag: string;
   effect: ItemEffect;
@@ -387,6 +390,8 @@ export interface HeroState {
   isGhost: boolean;
   /** True while afflicted by Curse (-CURSE_POWER_PENALTY effective POWER until floor clear, Magic Well, or Mage DISPEL). */
   isCursed: boolean;
+  /** True while afflicted by Blinded (-BLIND_PERCEPTION_PENALTY effective PERCEPTION, min 0, until floor clear, Magic Well, or Dispel/Cleanse). */
+  isBlinded: boolean;
   /** Hito 6B MP: True while living hero is standing on or adjacent to the EXIT portal ready to descend. */
   atExitPortal: boolean;
   /** Hito 6B MP: Individual between-floor Campfire choices and pick state. */
@@ -412,6 +417,8 @@ export interface DungeonConfig {
   withStartingSupply?: boolean;
   /** Hito 9A: Optional biome/expedition modifiers for complex floor generation. */
   floorConfig?: FloorConfig;
+  /** When true (all living heroes already at MAX_INVENTORY_SLOTS = 8), excludes Magic Pouch from yellow floor loot. */
+  excludeMagicPouch?: boolean;
 }
 
 export interface ResolvedDungeonConfig extends Omit<DungeonConfig, 'heroName' | 'job'> {
@@ -474,8 +481,10 @@ export type GameEvent =
       xpGained: number;
       manaDrained?: number;
       cursedApplied?: boolean;
+      blindedApplied?: boolean;
       shieldAbsorbed?: number;
       shieldBlockedCurse?: boolean;
+      shieldBlockedBlind?: boolean;
       shieldBlockedDrain?: boolean;
     }
   | {
@@ -493,8 +502,10 @@ export type GameEvent =
       damageTaken: number;
       shieldAbsorbed: number;
       hpLost: number;
+      blindedApplied?: boolean;
       shieldBlockedDrain?: boolean;
       shieldBlockedCurse?: boolean;
+      shieldBlockedBlind?: boolean;
     }
   | {
       type: 'trap_triggered';
@@ -506,8 +517,10 @@ export type GameEvent =
       hpLost: number;
       manaDrained?: number;
       cursedApplied?: boolean;
+      blindedApplied?: boolean;
       shieldBlockedDrain?: boolean;
       shieldBlockedCurse?: boolean;
+      shieldBlockedBlind?: boolean;
     }
   | {
       type: 'trap_disarmed';
@@ -557,6 +570,18 @@ export type GameEvent =
       itemId: PassiveItemId;
       itemName: string;
       shortTag: string;
+    }
+  | {
+      type: 'magic_pouch_left_for_party';
+      heroId?: string;
+      at: Coord;
+    }
+  | {
+      type: 'magic_pouch_converted';
+      heroId?: string;
+      at: Coord;
+      lockpicksGained: number;
+      manaGained: number;
     }
   | {
       type: 'consumable_collected';
@@ -717,6 +742,7 @@ export type GameEvent =
       wellHp: number;
       wellMana: number;
       curseCleansed?: boolean;
+      blindCleansed?: boolean;
     }
   | { type: 'move_blocked'; at: Coord; reason: MoveBlockReason }
   | {

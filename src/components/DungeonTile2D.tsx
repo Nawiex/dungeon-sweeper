@@ -181,6 +181,7 @@ function RadarDangerSignature({
   const isDeadly = isTrap && trapVariant === 'DEADLY';
   const isDrain = isTrap && trapVariant === 'DRAIN';
   const isCursed = isTrap && trapVariant === 'CURSED';
+  const isBlinding = isTrap && trapVariant === 'BLINDING';
 
   const bgFill = !isTrap
     ? 'rgba(255, 46, 91, 0.16)'
@@ -190,7 +191,9 @@ function RadarDangerSignature({
         ? 'rgba(76, 29, 149, 0.34)'
         : isCursed
           ? 'rgba(59, 7, 100, 0.36)'
-          : 'rgba(255, 190, 59, 0.14)';
+          : isBlinding
+            ? 'rgba(124, 45, 18, 0.36)'
+            : 'rgba(255, 190, 59, 0.14)';
 
   const borderStroke = !isTrap
     ? '#ff4778'
@@ -200,7 +203,9 @@ function RadarDangerSignature({
         ? '#c084fc'
         : isCursed
           ? '#4ade80'
-          : '#fbbf24';
+          : isBlinding
+            ? '#fb923c'
+            : '#fbbf24';
 
   const spikeFill = isDeadly
     ? '#ff4d79'
@@ -208,7 +213,9 @@ function RadarDangerSignature({
       ? '#c084fc'
       : isCursed
         ? '#c084fc'
-        : '#fbbf24';
+        : isBlinding
+          ? '#fb923c'
+          : '#fbbf24';
 
   const labelFill = !isTrap
     ? '#ff99b3'
@@ -218,7 +225,9 @@ function RadarDangerSignature({
         ? '#e9d5ff'
         : isCursed
           ? '#86efac'
-          : '#fde047';
+          : isBlinding
+            ? '#fed7aa'
+            : '#fde047';
 
   const labelText = !isTrap
     ? 'MONSTRUO'
@@ -228,7 +237,9 @@ function RadarDangerSignature({
         ? 'DRENAJE'
         : isCursed
           ? 'MALDITA'
-          : 'TRAMPA';
+          : isBlinding
+            ? 'CEGADORA'
+            : 'TRAMPA';
 
   return (
     <motion.g
@@ -250,7 +261,7 @@ function RadarDangerSignature({
       />
       {isTrap ? (
         <g transform="translate(30, 23)">
-          {(isDeadly || isDrain || isCursed) && (
+          {(isDeadly || isDrain || isCursed || isBlinding) && (
             <circle
               cx="0"
               cy="0"
@@ -260,7 +271,9 @@ function RadarDangerSignature({
                   ? 'rgba(136, 19, 55, 0.44)'
                   : isDrain
                     ? 'rgba(59, 7, 100, 0.44)'
-                    : 'rgba(46, 16, 101, 0.44)'
+                    : isBlinding
+                      ? 'rgba(124, 45, 18, 0.44)'
+                      : 'rgba(46, 16, 101, 0.44)'
               }
               stroke={borderStroke}
               strokeWidth="1.4"
@@ -318,6 +331,15 @@ function RadarDangerSignature({
           {/* Dark green-violet curse rune */}
           <polygon points="7,2.8 10.8,7 7,11.2 3.2,7" fill="#581c87" stroke="#4ade80" strokeWidth="1" />
           <circle cx="7" cy="7" r="1.6" fill="#c084fc" />
+        </g>
+      )}
+      {isBlinding && (
+        <g transform="translate(4, 37)">
+          <circle cx="7" cy="7" r="6.8" fill="#2b1608" stroke="#fb923c" strokeWidth="1.4" />
+          {/* Slashed amber eye */}
+          <path d="M2.8 7 Q7 3.8 11.2 7 Q7 10.2 2.8 7 Z" fill="#431407" stroke="#fb923c" strokeWidth="1" />
+          <circle cx="7" cy="7" r="1.4" fill="#fde047" />
+          <line x1="3.4" y1="10.6" x2="10.6" y2="3.4" stroke="#fdba74" strokeWidth="1.3" strokeLinecap="round" />
         </g>
       )}
 

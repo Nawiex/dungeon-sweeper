@@ -2,8 +2,10 @@ import {
   COMBAT_BALANCE,
   DUNGEON_BALANCE,
   INITIAL_PLAYER_STATS,
+  INVENTORY_BALANCE,
   JOB_BALANCE,
   MANA_BALANCE,
+  MAX_INVENTORY_SLOTS,
   MULTIPLAYER_SCALING,
   computeScaledDungeonParams,
 } from './config/balance';
@@ -58,6 +60,7 @@ import {
   applyPassiveItem,
   dropConsumableFromSlot,
   flushPendingFloorDropsForHero,
+  sanitizeInventory,
   tryConsumePhoenixAutoRevive,
   useConsumableFromSlot,
 } from './systems/inventorySystem';
@@ -137,6 +140,7 @@ function resolveDungeonConfig(partial?: Partial<DungeonConfig>): ResolvedDungeon
     job: partial?.job ?? INITIAL_PLAYER_STATS.defaultJob,
     seed: rng.seed,
     floorConfig: partial?.floorConfig,
+    excludeMagicPouch: partial?.excludeMagicPouch,
   };
 }
 
@@ -184,6 +188,7 @@ export function createHeroForRun(
     steps: 0,
     isGhost: false,
     isCursed: false,
+    isBlinded: false,
     atExitPortal: false,
     campfireChoices: [],
     campfirePicked: false,
@@ -293,11 +298,12 @@ export function createFloor(
         itemTempPerceptionBonus: 0,
         clarityElixirActive: false,
         isCursed: false,
+        isBlinded: false,
         atExitPortal: false,
         campfireChoices: [],
         campfirePicked: false,
         pendingLevelUpLevels: [...carryOver.hero.pendingLevelUpLevels],
-        inventory: [...carryOver.hero.inventory],
+        inventory: sanitizeInventory(carryOver.hero.inventory),
         pendingFloorDrops: [...(carryOver.hero.pendingFloorDrops ?? [])],
       }
     : createInitialHero(startCoord, config.heroName, config.job, config.playerCount);
@@ -417,6 +423,7 @@ export function advanceToNextFloor(state: GameState, seed?: number): GameState {
       heroName: state.hero.name,
       job: state.hero.job,
       seed,
+      excludeMagicPouch: state.hero.inventorySlots >= MAX_INVENTORY_SLOTS,
     },
     {
       hero: state.hero,
@@ -525,6 +532,7 @@ function resolveStepOntoTile(
         shield: Math.max(0, baseHero.shield - combat.shieldAbsorbed),
         mana: Math.max(0, baseHero.mana - combat.manaDrained),
         isCursed: baseHero.isCursed || combat.cursedApplied,
+        isBlinded: baseHero.isBlinded || combat.blindedApplied,
       };
 
       const xpResult = grantXp(nextHero, combat.xpGained);
@@ -541,8 +549,10 @@ function resolveStepOntoTile(
         xpGained: combat.xpGained,
         manaDrained: combat.manaDrained > 0 ? combat.manaDrained : undefined,
         cursedApplied: combat.cursedApplied ? true : undefined,
+        blindedApplied: combat.blindedApplied ? true : undefined,
         shieldAbsorbed: combat.shieldAbsorbed > 0 ? combat.shieldAbsorbed : undefined,
         shieldBlockedCurse: combat.shieldBlockedCurse ? true : undefined,
+        shieldBlockedBlind: combat.shieldBlockedBlind ? true : undefined,
         shieldBlockedDrain: combat.shieldBlockedDrain ? true : undefined,
       });
 
@@ -614,7 +624,9 @@ function resolveStepOntoTile(
       damageTaken: combat.damage.damageTaken,
       shieldAbsorbed: combat.damage.shieldAbsorbed,
       hpLost: combat.damage.hpLost,
+      blindedApplied: combat.blindedApplied ? true : undefined,
       shieldBlockedDrain: combat.shieldBlockedDrain ? true : undefined,
+      shieldBlockedBlind: combat.shieldBlockedBlind ? true : undefined,
     });
 
     let died = combat.damage.isDead;
@@ -666,7 +678,7 @@ function resolveStepOntoTile(
         ? COMBAT_BALANCE.deadlyTrapDamage
         : COMBAT_BALANCE.trapDetonationDamage;
     const damage = applyDamageToHero(baseHero, rawDamage);
-    // Arcane Shield absorbing trap damage ALSO blocks secondary effects (DRAIN / CURSED) from the same hit!
+    // Arcane Shield absorbing trap damage ALSO blocks secondary effects (DRAIN / CURSED / BLINDING) from the same hit!
     const shieldBlockedDrain =
       trapVariant === 'DRAIN' &&
       !damage.isDead &&
@@ -677,12 +689,19 @@ function resolveStepOntoTile(
       !damage.isDead &&
       damage.shieldAbsorbed > 0 &&
       !damage.hero.isCursed;
+    const shieldBlockedBlind =
+      trapVariant === 'BLINDING' &&
+      !damage.isDead &&
+      damage.shieldAbsorbed > 0 &&
+      !damage.hero.isBlinded;
     const manaDrained =
       trapVariant === 'DRAIN' && !damage.isDead && damage.shieldAbsorbed === 0
         ? Math.min(damage.hero.mana, COMBAT_BALANCE.drainTrapManaLoss)
         : 0;
     const applyCurse =
       trapVariant === 'CURSED' && !damage.isDead && damage.shieldAbsorbed === 0;
+    const applyBlind =
+      trapVariant === 'BLINDING' && !damage.isDead && damage.shieldAbsorbed === 0;
     let nextHero: HeroState = {
       ...damage.hero,
       mana: damage.hero.mana - manaDrained,
@@ -690,6 +709,7 @@ function resolveStepOntoTile(
       facing: nextFacing,
       steps: baseHero.steps + 1,
       isCursed: damage.hero.isCursed || applyCurse,
+      isBlinded: damage.hero.isBlinded || applyBlind,
     };
 
     events.push({
@@ -702,8 +722,10 @@ function resolveStepOntoTile(
       hpLost: damage.hpLost,
       manaDrained: manaDrained > 0 ? manaDrained : undefined,
       cursedApplied: applyCurse ? true : undefined,
+      blindedApplied: applyBlind ? true : undefined,
       shieldBlockedDrain: shieldBlockedDrain ? true : undefined,
       shieldBlockedCurse: shieldBlockedCurse ? true : undefined,
+      shieldBlockedBlind: shieldBlockedBlind ? true : undefined,
     });
 
     let died = damage.isDead;
@@ -1016,17 +1038,45 @@ function resolveStepOntoTile(
       });
     } else if (tile.powerup.kind === 'passive') {
       const def = getItemDefinition(tile.powerup.itemId);
-      nextHero = applyPassiveItem(nextHero, tile.powerup.itemId);
-      tile.collected = true;
-      pickedUp = true;
-      computeRadarSignals(nextGrid);
-      events.push({
-        type: 'passive_collected',
-        at: target,
-        itemId: tile.powerup.itemId,
-        itemName: def.name,
-        shortTag: def.shortTag,
-      });
+      // Magic Pouch at 8/8 max slots in SP converts into +1 Lockpick and +1 MP!
+      if (
+        tile.powerup.itemId === 'magic_pouch' &&
+        nextHero.inventorySlots >= MAX_INVENTORY_SLOTS
+      ) {
+        const lockpicksGained = INVENTORY_BALANCE.magicPouchMaxedBonusLockpicks;
+        const nextMana = Math.min(
+          nextHero.maxMana,
+          nextHero.mana + INVENTORY_BALANCE.magicPouchMaxedBonusMana,
+        );
+        const manaGained = Math.max(0, nextMana - nextHero.mana);
+        nextHero = {
+          ...nextHero,
+          lockpicks: nextHero.lockpicks + lockpicksGained,
+          mana: nextMana,
+        };
+        tile.collected = true;
+        pickedUp = true;
+        computeRadarSignals(nextGrid);
+        events.push({
+          type: 'magic_pouch_converted',
+          heroId: nextHero.id,
+          at: target,
+          lockpicksGained,
+          manaGained,
+        });
+      } else {
+        nextHero = applyPassiveItem(nextHero, tile.powerup.itemId);
+        tile.collected = true;
+        pickedUp = true;
+        computeRadarSignals(nextGrid);
+        events.push({
+          type: 'passive_collected',
+          at: target,
+          itemId: tile.powerup.itemId,
+          itemName: def.name,
+          shortTag: def.shortTag,
+        });
+      }
     } else if (tile.powerup.kind === 'consumable') {
       const def = getItemDefinition(tile.powerup.itemId);
       const res = addConsumableToInventory(nextHero, tile.powerup.itemId);
@@ -1054,7 +1104,7 @@ function resolveStepOntoTile(
       const luckRng = createSeededRNG(
         state.config.seed ^ ((state.turn + 1) * 2246822519) ^ (target.row * 31 + target.col),
       );
-      const luck = rollClericBlessingOfLuck(nextHero, luckRng);
+      const luck = rollClericBlessingOfLuck(nextHero, luckRng, state.floor);
       if (luck.triggered) {
         nextHero = luck.hero;
         events.push({
@@ -1969,7 +2019,7 @@ export function confirmExitPortal(state: GameState): GameState {
   const xpResult = grantXp(state.hero, xpGained);
   const vigor = applyWarriorVigorOnFloorClear(xpResult.hero);
   const campfireRng = createSeededRNG(state.config.seed ^ (state.turn * 2654435761));
-  const campfireChoices = rollCampfireChoices(campfireRng);
+  const campfireChoices = rollCampfireChoices(campfireRng, false, state.floor + 1);
 
   events.push({
     type: 'floor_completed',
@@ -2052,6 +2102,7 @@ export function drinkMagicWell(state: GameState, targetCoord?: Coord): GameState
         wellHp: result.wellHp,
         wellMana: result.wellMana,
         curseCleansed: result.curseCleansed ? true : undefined,
+        blindCleansed: result.blindCleansed ? true : undefined,
       },
     ],
   );
@@ -2105,7 +2156,9 @@ export function useInventorySlot(
       };
     }
 
-    const nextInventory = cleanse.hero.inventory.filter((_, idx) => idx !== slotIndex);
+    const nextInventory = sanitizeInventory(
+      cleanse.hero.inventory.filter((_, idx) => idx !== slotIndex),
+    );
     const updatedHero: HeroState = { ...cleanse.hero, inventory: nextInventory };
     const updatedParty = cleanse.party.map((m) => (m.id === updatedHero.id ? updatedHero : m));
 

@@ -250,6 +250,7 @@ export function drinkFromMagicWell(
   wellHp: number;
   wellMana: number;
   curseCleansed: boolean;
+  blindCleansed: boolean;
 } {
   if (tile.category !== 'MAGIC_WELL' || !tile.magicWell || tile.magicWell.used) {
     return {
@@ -260,6 +261,7 @@ export function drinkFromMagicWell(
       wellHp: 0,
       wellMana: 0,
       curseCleansed: false,
+      blindCleansed: false,
     };
   }
 
@@ -269,6 +271,7 @@ export function drinkFromMagicWell(
   const hpRestored = Math.max(0, nextHp - hero.hp);
   const manaRestored = Math.max(0, nextMana - hero.mana);
   const curseCleansed = Boolean(hero.isCursed);
+  const blindCleansed = Boolean(hero.isBlinded);
 
   tile.magicWell = {
     ...tile.magicWell,
@@ -283,12 +286,14 @@ export function drinkFromMagicWell(
       hp: nextHp,
       mana: nextMana,
       isCursed: false,
+      isBlinded: false,
     },
     hpRestored,
     manaRestored,
     wellHp,
     wellMana,
     curseCleansed,
+    blindCleansed,
   };
 }
 

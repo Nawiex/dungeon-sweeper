@@ -3,9 +3,11 @@ import {
   CONSUMABLE_ITEM_IDS,
   DUNGEON_BALANCE,
   INVENTORY_BALANCE,
+  ITEM_LOOT_WEIGHTS,
   JOB_BALANCE,
   LEVEL_UP_HP_RECOVER,
   LEVEL_UP_MANA_RECOVER,
+  MAX_INVENTORY_SLOTS,
   MONSTERS_BY_TIER,
   MONSTER_CATALOG,
   MP_XP_MULTIPLIER,
@@ -14,6 +16,7 @@ import {
   PHOENIX_BALANCE,
   PROGRESSION_BALANCE,
   STARTING_SUPPLY_POOL,
+  SUPPLY_RARITY_WEIGHTS,
   activateJobAbility,
   advanceToNextFloor,
   castRuneSeal,
@@ -54,6 +57,7 @@ import {
   getRuneSealRange,
   getRuneSealTargets,
   getTeleportTargets,
+  getUsedInventorySlots,
   getWarriorStunTargets,
   getXpForNextLevel,
   grantXp,
@@ -64,6 +68,7 @@ import {
   moveHeroByDelta,
   projectGameStateForPlayer,
   rollClericBlessingOfLuck,
+  sanitizeInventory,
   useInventorySlot,
   validateFloorSolvability,
 } from './index';
@@ -1782,72 +1787,77 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
       expect(m.xpReward).toBe(21);
     }
 
-    // 3. Exact configured Tier weight distribution table (same for 1P and 4P!)
+    // 3. Exact configured mixed Tier weight distribution table (same for 1P and 4P!)
     expect(DUNGEON_BALANCE.getMonsterTierWeights(1)).toEqual([
-      { tier: 1, weight: 88 },
-      { tier: 2, weight: 12 },
+      { tier: 1, weight: 100 },
     ]);
     expect(DUNGEON_BALANCE.getMonsterTierWeights(2)).toEqual([
-      { tier: 1, weight: 45 },
-      { tier: 2, weight: 55 },
+      { tier: 1, weight: 65 },
+      { tier: 2, weight: 35 },
     ]);
     expect(DUNGEON_BALANCE.getMonsterTierWeights(3)).toEqual([
-      { tier: 2, weight: 55 },
-      { tier: 3, weight: 45 },
+      { tier: 1, weight: 40 },
+      { tier: 2, weight: 45 },
+      { tier: 3, weight: 15 },
     ]);
     expect(DUNGEON_BALANCE.getMonsterTierWeights(4)).toEqual([
-      { tier: 3, weight: 55 },
-      { tier: 4, weight: 45 },
+      { tier: 1, weight: 25 },
+      { tier: 2, weight: 40 },
+      { tier: 3, weight: 30 },
+      { tier: 4, weight: 5 },
     ]);
-    expect(DUNGEON_BALANCE.getMonsterTierWeights(5)).toEqual(
-      DUNGEON_BALANCE.getMonsterTierWeights(4),
-    );
-    expect(DUNGEON_BALANCE.getMonsterTierWeights(6)).toEqual([
-      { tier: 4, weight: 45 },
-      { tier: 5, weight: 55 },
-    ]);
-    expect(DUNGEON_BALANCE.getMonsterTierWeights(7)).toEqual([
+    expect(DUNGEON_BALANCE.getMonsterTierWeights(5)).toEqual([
+      { tier: 1, weight: 15 },
+      { tier: 2, weight: 30 },
+      { tier: 3, weight: 35 },
       { tier: 4, weight: 20 },
-      { tier: 5, weight: 55 },
-      { tier: 6, weight: 25 },
     ]);
+    expect(DUNGEON_BALANCE.getMonsterTierWeights(6)).toEqual([
+      { tier: 1, weight: 10 },
+      { tier: 2, weight: 20 },
+      { tier: 3, weight: 35 },
+      { tier: 4, weight: 25 },
+      { tier: 5, weight: 10 },
+    ]);
+    expect(DUNGEON_BALANCE.getMonsterTierWeights(7)).toEqual(
+      DUNGEON_BALANCE.getMonsterTierWeights(6),
+    );
     expect(DUNGEON_BALANCE.getMonsterTierWeights(8)).toEqual([
-      { tier: 5, weight: 25 },
-      { tier: 6, weight: 45 },
-      { tier: 7, weight: 30 },
+      { tier: 2, weight: 15 },
+      { tier: 3, weight: 25 },
+      { tier: 4, weight: 30 },
+      { tier: 5, weight: 20 },
+      { tier: 6, weight: 10 },
     ]);
-    for (const f of [1, 2, 3, 4, 6, 7, 8]) {
+    expect(DUNGEON_BALANCE.getMonsterTierWeights(9)).toEqual(
+      DUNGEON_BALANCE.getMonsterTierWeights(8),
+    );
+    expect(DUNGEON_BALANCE.getMonsterTierWeights(10)).toEqual([
+      { tier: 2, weight: 10 },
+      { tier: 3, weight: 20 },
+      { tier: 4, weight: 25 },
+      { tier: 5, weight: 20 },
+      { tier: 6, weight: 15 },
+      { tier: 7, weight: 10 },
+    ]);
+    for (const f of [1, 2, 3, 4, 5, 6, 8, 10]) {
       expect(MULTIPLAYER_SCALING.getCoopMonsterTierWeights(f, 4)).toEqual(
         DUNGEON_BALANCE.getMonsterTierWeights(f),
       );
     }
 
-    // 4. Empirical generation check on Floors 4-5, 7, and 8+: Tier 6 appears on Floor 7, Tier 7 on Floor 8+ with 100% BFS solvability!
-    const counts45 = new Map<number, number>();
-    const counts7 = new Map<number, number>();
+    // 4. Empirical generation check on Floors 5, 8, and 10+: mixed low+high tiers with 100% BFS solvability!
+    const counts5 = new Map<number, number>();
     const counts8 = new Map<number, number>();
+    const counts10 = new Map<number, number>();
     for (let i = 0; i < 20; i += 1) {
-      const f45 = createFloor({ floor: i % 2 === 0 ? 4 : 5, seed: 9800 + i * 19, job: 'ROGUE' });
-      for (const t of f45.grid.flat()) {
+      const f5 = createFloor({ floor: 5, seed: 9800 + i * 19, job: 'ROGUE' });
+      for (const t of f5.grid.flat()) {
         if (t.category === 'DANGER' && t.dangerSubtype === 'MONSTER' && t.monster) {
-          counts45.set(t.monster.tier, (counts45.get(t.monster.tier) ?? 0) + 1);
+          counts5.set(t.monster.tier, (counts5.get(t.monster.tier) ?? 0) + 1);
         }
       }
-      const f7 = createFloor({ floor: 7, seed: 9900 + i * 23, job: 'MAGE' });
-      expect(
-        hasSafeCriticalPath(
-          f7.grid,
-          f7.hero.position,
-          f7.exitCoord,
-          DUNGEON_BALANCE.maxCriticalPathMonsterPower(7),
-        ),
-      ).toBe(true);
-      for (const t of f7.grid.flat()) {
-        if (t.category === 'DANGER' && t.dangerSubtype === 'MONSTER' && t.monster) {
-          counts7.set(t.monster.tier, (counts7.get(t.monster.tier) ?? 0) + 1);
-        }
-      }
-      const f8 = createFloor({ floor: 8, seed: 9950 + i * 29, job: 'WARRIOR' });
+      const f8 = createFloor({ floor: 8, seed: 9900 + i * 23, job: 'MAGE' });
       expect(
         hasSafeCriticalPath(
           f8.grid,
@@ -1861,14 +1871,30 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
           counts8.set(t.monster.tier, (counts8.get(t.monster.tier) ?? 0) + 1);
         }
       }
+      const f10 = createFloor({ floor: 10, seed: 9950 + i * 29, job: 'WARRIOR' });
+      expect(
+        hasSafeCriticalPath(
+          f10.grid,
+          f10.hero.position,
+          f10.exitCoord,
+          DUNGEON_BALANCE.maxCriticalPathMonsterPower(10),
+        ),
+      ).toBe(true);
+      for (const t of f10.grid.flat()) {
+        if (t.category === 'DANGER' && t.dangerSubtype === 'MONSTER' && t.monster) {
+          counts10.set(t.monster.tier, (counts10.get(t.monster.tier) ?? 0) + 1);
+        }
+      }
     }
-    expect(counts45.get(3) ?? 0).toBeGreaterThan(0);
-    expect(counts45.get(4) ?? 0).toBeGreaterThan(0);
-    expect(counts45.get(5) ?? 0).toBe(0);
-    expect(counts7.get(5) ?? 0).toBeGreaterThan(0);
-    expect(counts7.get(6) ?? 0).toBeGreaterThan(0);
+    expect(counts5.get(1) ?? 0).toBeGreaterThan(0);
+    expect(counts5.get(3) ?? 0).toBeGreaterThan(0);
+    expect(counts5.get(4) ?? 0).toBeGreaterThan(0);
+    expect(counts5.get(5) ?? 0).toBe(0);
+    expect(counts8.get(2) ?? 0).toBeGreaterThan(0);
     expect(counts8.get(6) ?? 0).toBeGreaterThan(0);
-    expect(counts8.get(7) ?? 0).toBeGreaterThan(0);
+    expect(counts8.get(7) ?? 0).toBe(0);
+    expect(counts10.get(6) ?? 0).toBeGreaterThan(0);
+    expect(counts10.get(7) ?? 0).toBeGreaterThan(0);
   });
 
   it('Parche 9A.2: Multiplayer horizontal scaling grows map & entities proportionally for 2–4P with ZERO monster stat inflation or Tier advancement and 100% BFS solvability', () => {
@@ -1912,11 +1938,11 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
             t.category === 'MAGIC_WELL',
         ).length;
 
-        // Verify ZERO monster stat inflation & Floor 1 only Tier 1-2
+        // Verify ZERO monster stat inflation & Floor 1 strictly Tier 1
         for (const t of flat) {
           if (t.category === 'DANGER' && t.dangerSubtype === 'MONSTER' && t.monster) {
             if (floor === 1) {
-              expect(t.monster.tier).toBeLessThanOrEqual(2);
+              expect(t.monster.tier).toBe(1);
             }
             if (!t.monster.isGuardian) {
               const def = MONSTER_CATALOG.find((d) => d.id === t.monster?.definitionId);
@@ -2631,5 +2657,337 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
       (s) => s.common > 0 && s.traited > 0 && s.distinctTraits.size >= 3,
     );
     expect(variedSpecies.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('Parche 9A.5: Inventory compaction & getUsedInventorySlots eliminate false "Inventario lleno" after using/dropping a middle slot or syncing sparse arrays', () => {
+    // 1. Direct sparse array compaction helper check
+    const dirty = ['health_potion', null, 'mana_potion', undefined, 'radar_scroll'] as unknown as (typeof CONSUMABLE_ITEM_IDS)[number][];
+    expect(sanitizeInventory(dirty)).toEqual(['health_potion', 'mana_potion', 'radar_scroll']);
+
+    // 2. Use slot 4 of 5 (index 3) and then step onto a new consumable -> MUST pick it up cleanly without "inventory_full"
+    let sp = createFloor({ floor: 2, seed: 9811, job: 'WARRIOR' });
+    sp = {
+      ...sp,
+      hero: {
+        ...sp.hero,
+        hp: 2,
+        maxHp: 4,
+        inventorySlots: 5,
+        inventory: ['mana_potion', 'radar_scroll', 'clarity_elixir', 'health_potion', 'power_elixir'],
+      },
+    };
+    expect(getUsedInventorySlots(sp.hero)).toBe(5);
+
+    // Use slot 4 (index 3 = health_potion) -> 4 items left, strictly compacted
+    sp = useInventorySlot(sp, 3);
+    expect(sp.hero.inventory).toEqual(['mana_potion', 'radar_scroll', 'clarity_elixir', 'power_elixir']);
+    expect(getUsedInventorySlots(sp.hero)).toBe(4);
+
+    // Drop slot 2 (index 1 = radar_scroll) on current revealed tile -> 3 items left, strictly compacted
+    sp = dropInventorySlot(sp, 1);
+    expect(sp.hero.inventory).toEqual(['mana_potion', 'clarity_elixir', 'power_elixir']);
+    expect(getUsedInventorySlots(sp.hero)).toBe(3);
+
+    // Also test a corrupted sparse inventory array (length 5, but only 4 valid items!)
+    const { row, col } = sp.hero.position;
+    const adj = { row, col: col + 1 };
+    sp = {
+      ...sp,
+      hero: {
+        ...sp.hero,
+        inventory: ['mana_potion', 'clarity_elixir', 'power_elixir', null as never, 'radar_scroll'],
+      },
+    };
+    expect(getUsedInventorySlots(sp.hero)).toBe(4);
+    sp.grid[adj.row][adj.col].category = 'POWERUP';
+    sp.grid[adj.row][adj.col].dangerSubtype = undefined;
+    sp.grid[adj.row][adj.col].monster = undefined;
+    sp.grid[adj.row][adj.col].powerup = { kind: 'consumable', itemId: 'health_potion' };
+    sp.grid[adj.row][adj.col].collected = false;
+    sp.grid[adj.row][adj.col].visibility = 'revealed';
+
+    sp = moveHeroByDelta(sp, 0, 1);
+    expect(sp.events.some((e) => e.type === 'inventory_full')).toBe(false);
+    expect(sp.events.some((e) => e.type === 'consumable_collected' && e.itemId === 'health_potion')).toBe(true);
+    expect(sp.hero.inventory).toEqual([
+      'mana_potion',
+      'clarity_elixir',
+      'power_elixir',
+      'radar_scroll',
+      'health_potion',
+    ]);
+    expect(getUsedInventorySlots(sp.hero)).toBe(5);
+  });
+
+  it('Parche 9A.5: Magic Pouch at 8/8 max cap is excluded from rewards/generation, left on floor for MP allies, and converts to +1 Lockpick + +1 MP in SP or full 8/8 party', () => {
+    expect(MAX_INVENTORY_SLOTS).toBe(8);
+
+    // 1. Floor generation with excludeMagicPouch NEVER spawns magic_pouch across 25 seeds
+    for (let s = 9820; s < 9845; s += 1) {
+      const f = createFloor({ floor: 4, seed: s, job: 'ROGUE', excludeMagicPouch: true });
+      const hasPouch = f.grid
+        .flat()
+        .some(
+          (t) =>
+            t.category === 'POWERUP' &&
+            t.powerup?.kind === 'passive' &&
+            t.powerup.itemId === 'magic_pouch',
+        );
+      expect(hasPouch).toBe(false);
+    }
+
+    // 2. Single Player at 8/8 stepping on Magic Pouch -> converts into +1 Lockpick and +1 MP (capped at maxMana)
+    let sp = createFloor({ floor: 2, seed: 9850, job: 'MAGE' });
+    sp = {
+      ...sp,
+      hero: {
+        ...sp.hero,
+        inventorySlots: MAX_INVENTORY_SLOTS,
+        lockpicks: 2,
+        mana: 2,
+        maxMana: 4,
+      },
+    };
+    const { row, col } = sp.hero.position;
+    const pouchPos = { row, col: col + 1 };
+    sp.grid[pouchPos.row][pouchPos.col].category = 'POWERUP';
+    sp.grid[pouchPos.row][pouchPos.col].dangerSubtype = undefined;
+    sp.grid[pouchPos.row][pouchPos.col].monster = undefined;
+    sp.grid[pouchPos.row][pouchPos.col].powerup = { kind: 'passive', itemId: 'magic_pouch' };
+    sp.grid[pouchPos.row][pouchPos.col].collected = false;
+    sp.grid[pouchPos.row][pouchPos.col].visibility = 'revealed';
+
+    sp = moveHeroByDelta(sp, 0, 1);
+    expect(sp.hero.inventorySlots).toBe(8);
+    expect(sp.hero.lockpicks).toBe(3);
+    expect(sp.hero.mana).toBe(3);
+    expect(sp.grid[pouchPos.row][pouchPos.col].collected).toBe(true);
+    expect(
+      sp.events.some(
+        (e) => e.type === 'magic_pouch_converted' && e.lockpicksGained === 1 && e.manaGained === 1,
+      ),
+    ).toBe(true);
+
+    // 3. Multiplayer: Hero A (8/8) steps on Magic Pouch while Ally B has 5/8 -> left INTACT on floor for Ally B!
+    let coop = createCoopFloor(
+      2,
+      [
+        { id: 'p1', name: 'A', job: 'WARRIOR' },
+        { id: 'p2', name: 'B', job: 'CLERIC' },
+      ],
+      9851,
+    );
+    coop = {
+      ...coop,
+      party: coop.party.map((m) =>
+        m.id === 'p1'
+          ? { ...m, inventorySlots: 8, lockpicks: 2, mana: 1, maxMana: 3 }
+          : { ...m, inventorySlots: 5 },
+      ),
+    };
+    const p1Pos = coop.party[0].position;
+    const mpPouchPos = { row: p1Pos.row, col: p1Pos.col + 1 };
+    coop.grid[mpPouchPos.row][mpPouchPos.col].category = 'POWERUP';
+    coop.grid[mpPouchPos.row][mpPouchPos.col].dangerSubtype = undefined;
+    coop.grid[mpPouchPos.row][mpPouchPos.col].monster = undefined;
+    coop.grid[mpPouchPos.row][mpPouchPos.col].powerup = { kind: 'passive', itemId: 'magic_pouch' };
+    coop.grid[mpPouchPos.row][mpPouchPos.col].collected = false;
+    coop.grid[mpPouchPos.row][mpPouchPos.col].visibility = 'revealed';
+
+    coop = coopMovePlayer(coop, 'p1', 0, 1);
+    expect(coop.grid[mpPouchPos.row][mpPouchPos.col].collected).toBe(false);
+    expect(coop.party[0].lockpicks).toBe(2);
+    expect(coop.events.some((e) => e.type === 'magic_pouch_left_for_party')).toBe(true);
+
+    // 4. Now if Ally B ALSO reaches 8/8 and Hero A steps onto the Magic Pouch -> converts to +1 Lockpick + +1 MP!
+    coop = {
+      ...coop,
+      party: coop.party.map((m) => ({
+        ...m,
+        position: m.id === 'p1' ? p1Pos : m.position,
+        inventorySlots: 8,
+      })),
+    };
+    coop = coopMovePlayer(coop, 'p1', 0, 1);
+    expect(coop.grid[mpPouchPos.row][mpPouchPos.col].collected).toBe(true);
+    expect(coop.party[0].lockpicks).toBe(3);
+    expect(coop.party[0].mana).toBe(2);
+    expect(coop.events.some((e) => e.type === 'magic_pouch_converted')).toBe(true);
+  });
+
+  it('Parche 9A.5: Weighted item rarity forbids Cleanse Elixir on Floor 1, keeps Permanent Scrolls secret-only, and makes Common items far more frequent than Rare/Epic', () => {
+    // 1. Starting supplies NEVER include give_cleanse_elixir
+    expect(STARTING_SUPPLY_POOL).not.toContain('give_cleanse_elixir');
+    expect(SUPPLY_RARITY_WEIGHTS.give_cleanse_elixir.minFloor).toBe(2);
+    expect(ITEM_LOOT_WEIGHTS.find((e) => e.id === 'cleanse_elixir')?.minFloor).toBe(2);
+
+    // 2. Floor 1 yellow loot across 35 seeds NEVER spawns cleanse_elixir or secret stat scrolls
+    const f1Counts = new Map<string, number>();
+    for (let s = 9860; s < 9895; s += 1) {
+      const f1 = createFloor({ floor: 1, seed: s, job: 'WARRIOR' });
+      for (const t of f1.grid.flat()) {
+        if (t.category === 'POWERUP' && t.powerup && !t.secretAnnex) {
+          const key = t.powerup.kind === 'lockpicks' ? 'lockpicks' : t.powerup.itemId;
+          f1Counts.set(key, (f1Counts.get(key) ?? 0) + 1);
+        }
+      }
+    }
+    expect(f1Counts.get('cleanse_elixir') ?? 0).toBe(0);
+    expect(f1Counts.get('scroll_power') ?? 0).toBe(0);
+    expect(f1Counts.get('scroll_perception') ?? 0).toBe(0);
+    expect(f1Counts.get('scroll_vitality') ?? 0).toBe(0);
+    expect(f1Counts.get('scroll_mana') ?? 0).toBe(0);
+
+    // 3. Floor 4 yellow loot across 40 seeds DOES spawn cleanse_elixir, and Common > Uncommon > Rare > Epic
+    const f4Counts = new Map<string, number>();
+    for (let s = 9900; s < 9940; s += 1) {
+      const f4 = createFloor({ floor: 4, seed: s, job: 'CLERIC' });
+      for (const t of f4.grid.flat()) {
+        if (t.category === 'POWERUP' && t.powerup && !t.secretAnnex) {
+          const key = t.powerup.kind === 'lockpicks' ? 'lockpicks' : t.powerup.itemId;
+          f4Counts.set(key, (f4Counts.get(key) ?? 0) + 1);
+        }
+      }
+    }
+    const commonTotal =
+      (f4Counts.get('health_potion') ?? 0) +
+      (f4Counts.get('mana_potion') ?? 0) +
+      (f4Counts.get('lockpicks') ?? 0);
+    const rareTotal =
+      (f4Counts.get('power_elixir') ?? 0) +
+      (f4Counts.get('cleanse_elixir') ?? 0) +
+      (f4Counts.get('magic_pouch') ?? 0);
+    const epicTotal = f4Counts.get('phoenix_scroll') ?? 0;
+
+    expect(f4Counts.get('cleanse_elixir') ?? 0).toBeGreaterThan(0);
+    expect(commonTotal).toBeGreaterThan(rareTotal * 2);
+    expect(rareTotal).toBeGreaterThan(epicTotal);
+  });
+
+  it('Parche 9A.5: BLINDING monsters & traps apply Blinded (-2 PER, min 0), respect Arcane Shield immunity, and are cleansed by Magic Well, Dispel, Cleanse Elixir, and floor descent', () => {
+    let sp = createFloor({
+      floor: 3,
+      seed: 9960,
+      job: 'ROGUE',
+      floorConfig: {
+        modifiers: {
+          magicWell: true,
+          magicWellHeal: { hp: 2, mana: 2 },
+          sealedPortal: false,
+          hiddenPortal: false,
+          secretSwitch: false,
+        },
+      },
+    });
+    const { row, col } = sp.hero.position;
+    const adj = { row, col: col + 1 };
+    const monDef = MONSTERS_BY_TIER[2][0];
+
+    // 1. Victory vs BLINDING monster applies Blinded (-2 PER, min 0)
+    sp = {
+      ...sp,
+      hero: { ...sp.hero, power: 8, perception: 3, hp: 3, maxHp: 3, mana: 3, maxMana: 3, shield: 0 },
+    };
+    sp.grid[adj.row][adj.col].category = 'DANGER';
+    sp.grid[adj.row][adj.col].dangerSubtype = 'MONSTER';
+    sp.grid[adj.row][adj.col].monster = {
+      ...createMonsterInstance(monDef, ['BLINDING']),
+      power: 3,
+      revealLevel: 'full',
+    };
+    sp.grid[adj.row][adj.col].visibility = 'revealed';
+
+    sp = moveHeroByDelta(sp, 0, 1);
+    expect(sp.hero.isBlinded).toBe(true);
+    expect(getEffectivePerception(sp.hero)).toBe(1); // 3 - 2 = 1
+    expect(getEffectivePerception({ ...sp.hero, perception: 1, isBlinded: true })).toBe(0); // clamped at 0
+    expect(sp.events.some((e) => e.type === 'combat_victory' && e.blindedApplied)).toBe(true);
+
+    // 2. Drink from Magic Well at FULL HP & MP -> allowed and CLEANSES Blinded!
+    const wellTile = sp.grid.flat().find((t) => t.category === 'MAGIC_WELL' && t.magicWell && !t.magicWell.used)!;
+    expect(wellTile).toBeDefined();
+    sp = { ...sp, hero: { ...sp.hero, position: { row: wellTile.row, col: wellTile.col } } };
+    sp = drinkMagicWell(sp, { row: wellTile.row, col: wellTile.col });
+    expect(sp.hero.isBlinded).toBe(false);
+    expect(getEffectivePerception(sp.hero)).toBe(3);
+    expect(sp.events.some((e) => e.type === 'magic_well_drunk' && e.blindCleansed)).toBe(true);
+
+    // 3. Arcane Shield blocks BLINDING on victory (spends 1 shield only when NOT already blinded)
+    const adj2 = { row: wellTile.row, col: wellTile.col + 1 };
+    sp = { ...sp, hero: { ...sp.hero, shield: 1, isBlinded: false } };
+    sp.grid[adj2.row][adj2.col].category = 'DANGER';
+    sp.grid[adj2.row][adj2.col].dangerSubtype = 'MONSTER';
+    sp.grid[adj2.row][adj2.col].monster = {
+      ...createMonsterInstance(monDef, ['BLINDING']),
+      power: 3,
+      revealLevel: 'full',
+    };
+    sp.grid[adj2.row][adj2.col].visibility = 'revealed';
+    sp = moveHeroByDelta(sp, 0, 1);
+    expect(sp.hero.shield).toBe(0);
+    expect(sp.hero.isBlinded).toBe(false);
+    expect(sp.events.some((e) => e.type === 'combat_victory' && e.shieldBlockedBlind && e.shieldAbsorbed === 1)).toBe(true);
+
+    // 4. Bounce vs stronger BLINDING monster applies Blinded without shield; with Shield=1 it blocks damage AND Blinded
+    sp = { ...sp, hero: { ...sp.hero, power: 2, hp: 3, shield: 1, isBlinded: false } };
+    sp.grid[adj2.row][adj2.col].category = 'DANGER';
+    sp.grid[adj2.row][adj2.col].dangerSubtype = 'MONSTER';
+    sp.grid[adj2.row][adj2.col].monster = {
+      ...createMonsterInstance(monDef, ['BLINDING']),
+      power: 6,
+      revealLevel: 'full',
+    };
+    sp.grid[adj2.row][adj2.col].visibility = 'revealed';
+    sp = moveHeroByDelta(sp, 0, 1);
+    expect(sp.hero.shield).toBe(0);
+    expect(sp.hero.hp).toBe(3);
+    expect(sp.hero.isBlinded).toBe(false);
+    expect(sp.events.some((e) => e.type === 'combat_bounce' && e.shieldBlockedBlind)).toBe(true);
+
+    // 5. Stepping on BLINDING trap deals 1 HP + applies Blinded; Cleanse Elixir cleanses Blinded hero & purifies BLINDING trap
+    sp = { ...sp, hero: { ...sp.hero, hp: 3, shield: 0, isBlinded: false, inventory: ['cleanse_elixir', 'cleanse_elixir'] } };
+    sp.grid[adj2.row][adj2.col].category = 'DANGER';
+    sp.grid[adj2.row][adj2.col].dangerSubtype = 'TRAP';
+    sp.grid[adj2.row][adj2.col].trapVariant = 'BLINDING';
+    sp.grid[adj2.row][adj2.col].monster = undefined;
+    sp.grid[adj2.row][adj2.col].disarmed = false;
+    sp.grid[adj2.row][adj2.col].destroyed = false;
+    sp.grid[adj2.row][adj2.col].visibility = 'hidden';
+    sp.grid[adj2.row][adj2.col].sealed = false;
+
+    sp = moveHeroByDelta(sp, 0, 1);
+    expect(sp.hero.hp).toBe(2);
+    expect(sp.hero.isBlinded).toBe(true);
+    expect(sp.events.some((e) => e.type === 'trap_triggered' && e.trapVariant === 'BLINDING' && e.blindedApplied)).toBe(true);
+
+    // Cleanse Elixir targets & cures blinded hero
+    expect(getCleanseElixirTargets(sp).has(coordKey(sp.hero.position))).toBe(true);
+    sp = useInventorySlot(sp, 0, sp.hero.position);
+    expect(sp.hero.isBlinded).toBe(false);
+
+    // Cleanse Elixir purifies revealed BLINDING trap into NORMAL
+    const trapPos2 = { row: sp.hero.position.row, col: sp.hero.position.col - 1 };
+    sp.grid[trapPos2.row][trapPos2.col].category = 'DANGER';
+    sp.grid[trapPos2.row][trapPos2.col].dangerSubtype = 'TRAP';
+    sp.grid[trapPos2.row][trapPos2.col].trapVariant = 'BLINDING';
+    sp.grid[trapPos2.row][trapPos2.col].radarScanned = true;
+    sp.grid[trapPos2.row][trapPos2.col].disarmed = false;
+    sp.grid[trapPos2.row][trapPos2.col].destroyed = false;
+    sp.grid[trapPos2.row][trapPos2.col].visibility = 'hidden';
+    expect(getCleanseElixirTargets(sp).has(coordKey(trapPos2))).toBe(true);
+    sp = useInventorySlot(sp, 0, trapPos2);
+    expect(sp.grid[trapPos2.row][trapPos2.col].trapVariant).toBe('NORMAL');
+
+    // 6. Disarming BLINDING trap with Lockpick neutralizes cleanly without applying Blinded
+    sp.grid[trapPos2.row][trapPos2.col].trapVariant = 'BLINDING';
+    sp = { ...sp, hero: { ...sp.hero, lockpicks: 2, isBlinded: false } };
+    sp = disableDevice(sp, trapPos2);
+    expect(sp.hero.isBlinded).toBe(false);
+    expect(sp.grid[trapPos2.row][trapPos2.col].disarmed).toBe(true);
+
+    // 7. Descending to next floor automatically clears Blinded
+    sp = { ...sp, hero: { ...sp.hero, isBlinded: true } };
+    const nextFloor = advanceToNextFloor(sp);
+    expect(nextFloor.hero.isBlinded).toBe(false);
   });
 });

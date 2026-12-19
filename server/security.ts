@@ -1,4 +1,4 @@
-import { projectGameStateForPlayer } from '../src/engine/index';
+import { projectGameStateForPlayer, sanitizeInventory } from '../src/engine/index';
 import type {
   AbilityId,
   CampfireSupplyId,
@@ -222,9 +222,18 @@ function sanitizeShadowMonster(source?: TileMonsterInstance): TileMonsterInstanc
 export function sanitizeStateForPlayer(gameState: GameState, playerId: string): GameState {
   const projected = projectGameStateForPlayer(gameState, playerId);
 
+  const sanitizeHeroInv = (h: GameState['hero']): GameState['hero'] => ({
+    ...h,
+    inventory: sanitizeInventory(h.inventory),
+  });
+
   // After party wipe, post-mortem board is already revealed for inspection
   if (projected.status === 'lost') {
-    return projected;
+    return {
+      ...projected,
+      hero: sanitizeHeroInv(projected.hero),
+      party: projected.party.map(sanitizeHeroInv),
+    };
   }
 
   const sanitizedGrid: Tile[][] = projected.grid.map((row) =>
@@ -342,6 +351,8 @@ export function sanitizeStateForPlayer(gameState: GameState, playerId: string): 
 
   return {
     ...projected,
+    hero: sanitizeHeroInv(projected.hero),
+    party: projected.party.map(sanitizeHeroInv),
     grid: sanitizedGrid,
     exitCoord: isExitRevealed ? { ...projected.exitCoord } : { row: -1, col: -1 },
   };

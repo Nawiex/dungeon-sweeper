@@ -11934,3 +11934,72 @@ body,
   color: #bbf7d0;
   background: rgba(22, 42, 46, 0.92);
 }
+
+/* ============================================================================
+   PARCHE 9A.5 — BLINDING TRAIT & BLINDED STATUS (Zero backdrop-blur, flat borders)
+   ============================================================================ */
+
+.hud-blind-badge {
+  margin-top: 6px;
+  padding: 4px 10px;
+  border-radius: 9px;
+  background: rgba(66, 26, 12, 0.96);
+  border: 1.5px solid #fb923c;
+  color: #ffedd5;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.69rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  box-sizing: border-box;
+  cursor: help;
+}
+
+.hud-stat-chip.is-blinded-stat {
+  border-color: rgba(251, 146, 60, 0.72) !important;
+  background: rgba(66, 26, 12, 0.92) !important;
+}
+
+.hud-stat-chip.is-blinded-stat .hud-stat-val {
+  color: #fed7aa;
+}
+
+.party-status-pill.is-blinded {
+  background: rgba(67, 20, 7, 0.94);
+  border: 1px solid #fb923c;
+  color: #fed7aa;
+}
+
+.mt-trait-pill.is-blinding {
+  background: rgba(67, 20, 7, 0.94);
+  border: 1px solid #fb923c;
+  color: #fed7aa;
+}
+
+.mt-verdict-banner.is-win-blind {
+  background: rgba(67, 20, 7, 0.94);
+  border: 1.5px solid #fb923c;
+  color: #ffedd5;
+}
+
+.trap-variant-pill.is-blinding {
+  background: rgba(67, 20, 7, 0.94);
+  border: 1px solid #fb923c;
+  color: #fed7aa;
+}
+
+.well-stat-pill.is-cleanse-blind {
+  background: rgba(67, 20, 7, 0.95);
+  border: 1.5px solid #fb923c;
+  color: #fed7aa;
+}
+
+@media (max-height: 520px) {
+  .hud-blind-badge {
+    margin-top: 3px;
+    padding: 2px 7px;
+    font-size: 0.6rem;
+  }
+}

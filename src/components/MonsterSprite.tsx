@@ -19,11 +19,13 @@ function TraitMiniBadge({ kind, x }: { kind: MonsterTrait | 'GUARDIAN'; x: numbe
       ? { bg: '#082f49', stroke: '#38e4ff' }
       : kind === 'CURSED'
         ? { bg: '#1c1033', stroke: '#4ade80' }
-        : kind === 'MANA_DRAIN'
-          ? { bg: '#2e1065', stroke: '#c084fc' }
-          : kind === 'ARMORED'
-            ? { bg: '#1e293b', stroke: '#cbd5e1' }
-            : { bg: '#580a22', stroke: '#ff3366' };
+        : kind === 'BLINDING'
+          ? { bg: '#2b1608', stroke: '#fb923c' }
+          : kind === 'MANA_DRAIN'
+            ? { bg: '#2e1065', stroke: '#c084fc' }
+            : kind === 'ARMORED'
+              ? { bg: '#1e293b', stroke: '#cbd5e1' }
+              : { bg: '#580a22', stroke: '#ff3366' };
 
   return (
     <g transform={`translate(${x}, 42)`}>
@@ -65,6 +67,19 @@ function TraitMiniBadge({ kind, x }: { kind: MonsterTrait | 'GUARDIAN'; x: numbe
           <circle cx="7" cy="7" r="1.7" fill="#c084fc" />
         </g>
       )}
+      {kind === 'BLINDING' && (
+        /* Slashed amber eye for Blinding trait */
+        <g>
+          <path
+            d="M2.6 7 Q7 3.6 11.4 7 Q7 10.4 2.6 7 Z"
+            fill="#431407"
+            stroke="#fb923c"
+            strokeWidth="1.1"
+          />
+          <circle cx="7" cy="7" r="1.5" fill="#fde047" />
+          <line x1="3.2" y1="10.8" x2="10.8" y2="3.2" stroke="#fdba74" strokeWidth="1.4" strokeLinecap="round" />
+        </g>
+      )}
       {kind === 'GUARDIAN' && (
         /* Blue crown / seal crest */
         <path
@@ -103,6 +118,7 @@ export function MonsterSprite({
   const isTargeted = isCrushingTarget || isStunTarget;
   const isGuardian = Boolean(monster.isGuardian);
   const hasCursed = monster.abilities.includes('CURSED');
+  const hasBlinding = monster.abilities.includes('BLINDING');
   const hasDrain = monster.abilities.includes('MANA_DRAIN');
   const hasArmor = monster.abilities.includes('ARMORED');
   const hasBrutal = monster.abilities.includes('BRUTAL');
@@ -237,25 +253,29 @@ export function MonsterSprite({
     ? '#38e4ff'
     : hasCursed
       ? '#4ade80'
-      : hasBrutal
-        ? '#ff3366'
-        : hasDrain
-          ? '#a855f7'
-          : hasArmor
-            ? '#cbd5e1'
-            : null;
+      : hasBlinding
+        ? '#fb923c'
+        : hasBrutal
+          ? '#ff3366'
+          : hasDrain
+            ? '#a855f7'
+            : hasArmor
+              ? '#cbd5e1'
+              : null;
 
   const primaryRingFill = isGuardian
     ? 'rgba(14, 165, 233, 0.24)'
     : hasCursed
       ? 'rgba(46, 16, 101, 0.34)'
-      : hasBrutal
-        ? 'rgba(255, 51, 102, 0.16)'
-        : hasDrain
-          ? 'rgba(168, 85, 247, 0.2)'
-          : hasArmor
-            ? 'rgba(148, 163, 184, 0.18)'
-            : 'none';
+      : hasBlinding
+        ? 'rgba(124, 45, 18, 0.3)'
+        : hasBrutal
+          ? 'rgba(255, 51, 102, 0.16)'
+          : hasDrain
+            ? 'rgba(168, 85, 247, 0.2)'
+            : hasArmor
+              ? 'rgba(148, 163, 184, 0.18)'
+              : 'none';
 
   return (
     <motion.g

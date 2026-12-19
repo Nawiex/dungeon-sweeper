@@ -107,6 +107,9 @@ export function PartyPanelOverlay({
                     {ally.isCursed && !ally.isGhost && (
                       <span className="party-status-pill is-cursed">{pp.cursedTag}</span>
                     )}
+                    {ally.isBlinded && !ally.isGhost && (
+                      <span className="party-status-pill is-blinded">{pp.blindedTag}</span>
+                    )}
                     <span className={`party-status-pill ${statusClass}`}>
                       {ally.isGhost && !isOffline && <GhostLinearIcon size={11} />}
                       <span>{statusLabel}</span>

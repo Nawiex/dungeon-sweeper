@@ -438,6 +438,7 @@ export function DungeonBoard2D({
                 const mon = hoveredMonsterTile.monster!;
                 const canWin = effectiveHeroPower >= mon.power;
                 const isCursedMon = mon.abilities.includes('CURSED');
+                const isBlindingMon = mon.abilities.includes('BLINDING');
                 const isBrutal = mon.abilities.includes('BRUTAL');
                 const isArmored = mon.abilities.includes('ARMORED');
                 const hasDrain = mon.abilities.includes('MANA_DRAIN');
@@ -451,6 +452,9 @@ export function DungeonBoard2D({
                   if (hasDrain && state.hero.mana > 0) {
                     losePenalties.push(`-${COMBAT_BALANCE.manaDrainTraitAmount} MP`);
                   }
+                  if (isBlindingMon && !state.hero.isBlinded) {
+                    losePenalties.push(mc.verdictShieldBlindTag);
+                  }
                 }
                 const afterBounce = isArmored ? mc.verdictBreakArmor : mc.verdictWeaken;
                 const hasAnyTraits = mon.abilities.length > 0 || Boolean(mon.isGuardian);
@@ -458,11 +462,15 @@ export function DungeonBoard2D({
                 // Arcane Shield victory interaction: consumes 1 shield ONLY if a negative effect would actually apply
                 const wouldApplyDrainOnWin = hasDrain && state.hero.mana > 0;
                 const wouldApplyCurseOnWin = isCursedMon && !state.hero.isCursed;
+                const wouldApplyBlindOnWin = isBlindingMon && !state.hero.isBlinded;
                 const shieldBlocksOnWin =
-                  canWin && heroHasShield && (wouldApplyDrainOnWin || wouldApplyCurseOnWin);
+                  canWin &&
+                  heroHasShield &&
+                  (wouldApplyDrainOnWin || wouldApplyCurseOnWin || wouldApplyBlindOnWin);
 
                 const shieldBlockedLabels: string[] = [];
                 if (wouldApplyCurseOnWin) shieldBlockedLabels.push(mc.verdictShieldCurseTag);
+                if (wouldApplyBlindOnWin) shieldBlockedLabels.push(mc.verdictShieldBlindTag);
                 if (wouldApplyDrainOnWin) shieldBlockedLabels.push(mc.verdictShieldDrainTag);
 
                 const winWarnings: string[] = [];
@@ -472,16 +480,21 @@ export function DungeonBoard2D({
                 if (wouldApplyCurseOnWin) {
                   winWarnings.push(mc.verdictWinCurseTag);
                 }
+                if (wouldApplyBlindOnWin) {
+                  winWarnings.push(mc.verdictWinBlindTag);
+                }
                 const hasWinWarning = winWarnings.length > 0;
                 const verdictClass = !canWin
                   ? 'is-lose'
                   : shieldBlocksOnWin
                     ? 'is-win-shield'
-                    : isCursedMon && wouldApplyCurseOnWin
+                    : wouldApplyCurseOnWin
                       ? 'is-win-cursed'
-                      : hasDrain && wouldApplyDrainOnWin
-                        ? 'is-win-drain'
-                        : 'is-win';
+                      : wouldApplyBlindOnWin
+                        ? 'is-win-blind'
+                        : wouldApplyDrainOnWin
+                          ? 'is-win-drain'
+                          : 'is-win';
                 const verdictText = canWin
                   ? shieldBlocksOnWin
                     ? mc.verdictWinShieldBlocks(shieldBlockedLabels.join(' + '))
@@ -1443,15 +1456,26 @@ export function DungeonBoard2D({
                         {state.hero.isCursed && (
                           <span className="well-stat-pill is-cleanse">{dec.wellCleanseBadge}</span>
                         )}
+                        {state.hero.isBlinded && (
+                          <span className="well-stat-pill is-cleanse-blind">
+                            {dec.wellCleanseBlindBadge}
+                          </span>
+                        )}
                       </div>
                       {state.hero.hp >= state.hero.maxHp &&
                         state.hero.mana >= state.hero.maxMana && (
                           <p
                             className={`well-full-warning ${
-                              state.hero.isCursed ? 'is-curse-cleanse-note' : ''
+                              state.hero.isCursed || state.hero.isBlinded
+                                ? 'is-curse-cleanse-note'
+                                : ''
                             }`}
                           >
-                            {state.hero.isCursed ? dec.wellFullButCursed : dec.wellFullWarning}
+                            {state.hero.isCursed
+                              ? dec.wellFullButCursed
+                              : state.hero.isBlinded
+                                ? dec.wellFullButBlinded
+                                : dec.wellFullWarning}
                           </p>
                         )}
                       <div className="exit-confirm-actions">

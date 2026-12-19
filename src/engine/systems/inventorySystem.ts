@@ -19,21 +19,38 @@ import { runPerceptionDetection } from './perceptionSystem';
 import type { DetectedMonsterEntry } from './perceptionSystem';
 import { getNextStatCapRaiseLevel, isPermanentStatAtCap } from './progressionSystem';
 
+/** Compacts an inventory array, stripping any null/undefined holes cleanly. */
+export function sanitizeInventory(
+  inventory: readonly (ConsumableItemId | null | undefined)[] | undefined | null,
+): ConsumableItemId[] {
+  if (!Array.isArray(inventory)) return [];
+  return inventory.filter((item): item is ConsumableItemId => Boolean(item));
+}
+
+/** Safe count of occupied inventory slots (ignores any nullish holes). */
+export function getUsedInventorySlots(hero: Pick<HeroState, 'inventory'>): number {
+  return sanitizeInventory(hero.inventory).length;
+}
+
 export function hasInventorySpace(hero: HeroState): boolean {
-  return hero.inventory.length < hero.inventorySlots;
+  return getUsedInventorySlots(hero) < hero.inventorySlots;
 }
 
 export function addConsumableToInventory(
   hero: HeroState,
   itemId: ConsumableItemId,
 ): { hero: HeroState; added: boolean } {
-  if (!hasInventorySpace(hero)) {
-    return { hero, added: false };
+  const cleanInv = sanitizeInventory(hero.inventory);
+  if (cleanInv.length >= hero.inventorySlots) {
+    return {
+      hero: cleanInv.length !== hero.inventory.length ? { ...hero, inventory: cleanInv } : hero,
+      added: false,
+    };
   }
   return {
     hero: {
       ...hero,
-      inventory: [...hero.inventory, itemId],
+      inventory: [...cleanInv, itemId],
     },
     added: true,
   };
@@ -79,12 +96,13 @@ export function tryConsumePhoenixAutoRevive(hero: HeroState): {
   if (hero.hp > 0) {
     return { revived: false, hero, hp: hero.hp, mana: hero.mana };
   }
-  const idx = hero.inventory.indexOf('phoenix_scroll');
+  const cleanInv = sanitizeInventory(hero.inventory);
+  const idx = cleanInv.indexOf('phoenix_scroll');
   if (idx === -1) {
     return { revived: false, hero, hp: hero.hp, mana: hero.mana };
   }
 
-  const nextInventory = hero.inventory.filter((_, i) => i !== idx);
+  const nextInventory = cleanInv.filter((_, i) => i !== idx);
   const hp = Math.min(hero.maxHp, PHOENIX_BALANCE.reviveHp);
   const mana = Math.min(hero.maxMana, PHOENIX_BALANCE.reviveMana);
 
@@ -96,6 +114,7 @@ export function tryConsumePhoenixAutoRevive(hero: HeroState): {
       mana,
       isGhost: false,
       isCursed: false,
+      isBlinded: false,
       inventory: nextInventory,
     },
     hp,
@@ -164,7 +183,8 @@ export function dropConsumableFromSlot(
   if (hero.isGhost) {
     return { dropped: false, reason: 'ghost_mode' };
   }
-  if (slotIndex < 0 || slotIndex >= hero.inventory.length) {
+  const cleanInv = sanitizeInventory(hero.inventory);
+  if (slotIndex < 0 || slotIndex >= cleanInv.length) {
     return { dropped: false, reason: 'empty_slot' };
   }
 
@@ -183,7 +203,7 @@ export function dropConsumableFromSlot(
     return { dropped: false, reason: 'tile_occupied' };
   }
 
-  const itemId = hero.inventory[slotIndex];
+  const itemId = cleanInv[slotIndex];
   const def = getItemDefinition(itemId);
   tile.droppedItem = itemId;
 
@@ -191,7 +211,7 @@ export function dropConsumableFromSlot(
     dropped: true,
     hero: {
       ...hero,
-      inventory: hero.inventory.filter((_, idx) => idx !== slotIndex),
+      inventory: cleanInv.filter((_, idx) => idx !== slotIndex),
     },
     itemId,
     itemName: def.name,
@@ -308,13 +328,14 @@ export function useConsumableFromSlot(
   grid: Tile[][],
   slotIndex: number,
 ): ConsumableUseResult {
-  if (slotIndex < 0 || slotIndex >= hero.inventory.length) {
+  const cleanInv = sanitizeInventory(hero.inventory);
+  if (slotIndex < 0 || slotIndex >= cleanInv.length) {
     return { used: false, reason: 'empty_slot' };
   }
 
-  const itemId = hero.inventory[slotIndex];
+  const itemId = cleanInv[slotIndex];
   const def = getItemDefinition(itemId);
-  const nextInventory = hero.inventory.filter((_, idx) => idx !== slotIndex);
+  const nextInventory = cleanInv.filter((_, idx) => idx !== slotIndex);
 
   if (def.effect.type === 'phoenix_revive') {
     return { used: false, reason: 'no_fallen_allies', itemName: def.name };

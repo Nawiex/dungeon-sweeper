@@ -3,12 +3,15 @@ import {
   COMBAT_BALANCE,
   DUNGEON_BALANCE,
   INVENTORY_BALANCE,
+  ITEM_LOOT_WEIGHTS,
   JOB_BALANCE,
+  MAX_INVENTORY_SLOTS,
   PHOENIX_CAMPFIRE_SUPPLY,
   PROGRESSION_BALANCE,
   STARTING_SUPPLY_POOL,
+  SUPPLY_RARITY_WEIGHTS,
 } from '../config/balance';
-import { CONSUMABLE_ITEM_IDS, PASSIVE_ITEM_IDS, getItemDefinition } from '../data/items';
+import { getItemDefinition } from '../data/items';
 import { isAbilityUnlocked } from '../data/jobs';
 import {
   floodFillReveal,
@@ -355,10 +358,10 @@ export function getDispelTargetIds(
   const cols = grid[0]?.length ?? 0;
   const radius = JOB_BALANCE.MAGE_DISPEL_RANGE;
 
-  const cursedHeroCoords = new Set<string>();
+  const afflictedHeroCoords = new Set<string>();
   for (const member of party) {
-    if (!member.isGhost && member.isCursed) {
-      cursedHeroCoords.add(`${member.position.row}-${member.position.col}`);
+    if (!member.isGhost && (member.isCursed || member.isBlinded)) {
+      afflictedHeroCoords.add(`${member.position.row}-${member.position.col}`);
     }
   }
 
@@ -370,7 +373,7 @@ export function getDispelTargetIds(
       const tile = grid[r][c];
       if (tile.category === 'VOID') continue;
 
-      if (cursedHeroCoords.has(tile.id)) {
+      if (afflictedHeroCoords.has(tile.id)) {
         result.add(tile.id);
         continue;
       }
@@ -448,33 +451,40 @@ export function executeMageDispel(
       m.id === hero.id ? { ...m, mana: m.mana - JOB_BALANCE.activeAbilityManaCost } : m,
     );
 
-  // 1. Cleanse Curse on self or any living cursed ally standing on `target`
-  const cursedTarget = party.find(
+  // 1. Cleanse Curse and/or Blinded on self or any living afflicted ally standing on `target`
+  const afflictedTarget = party.find(
     (m) =>
       !m.isGhost &&
-      m.isCursed &&
+      (m.isCursed || m.isBlinded) &&
       m.position.row === target.row &&
       m.position.col === target.col,
   );
-  if (cursedTarget) {
+  if (afflictedTarget) {
     const nextParty = spendMana(party).map((m) =>
       !m.isGhost && m.position.row === target.row && m.position.col === target.col
-        ? { ...m, isCursed: false }
+        ? { ...m, isCursed: false, isBlinded: false }
         : m,
     );
     const updatedHero = nextParty.find((m) => m.id === hero.id) ?? {
       ...hero,
       mana: hero.mana - JOB_BALANCE.activeAbilityManaCost,
-      isCursed: hero.id === cursedTarget.id ? false : hero.isCursed,
+      isCursed: hero.id === afflictedTarget.id ? false : hero.isCursed,
+      isBlinded: hero.id === afflictedTarget.id ? false : hero.isBlinded,
     };
+    const cleansedLabel =
+      afflictedTarget.isCursed && afflictedTarget.isBlinded
+        ? `Maldición y Ceguera eliminadas de ${afflictedTarget.name}`
+        : afflictedTarget.isBlinded
+          ? `Ceguera eliminada de ${afflictedTarget.name}`
+          : `Maldición eliminada de ${afflictedTarget.name}`;
     return {
       ok: true,
       party: nextParty,
       hero: updatedHero,
       targetKind: 'hero',
-      targetHeroId: cursedTarget.id,
-      targetHeroName: cursedTarget.name,
-      detail: `Maldición eliminada de ${cursedTarget.name}`,
+      targetHeroId: afflictedTarget.id,
+      targetHeroName: afflictedTarget.name,
+      detail: cleansedLabel,
     };
   }
 
@@ -552,10 +562,10 @@ export function getCleanseElixirTargetIds(
   const cols = grid[0]?.length ?? 0;
   const radius = INVENTORY_BALANCE.CLEANSE_ELIXIR_RANGE;
 
-  const cursedHeroCoords = new Set<string>();
+  const afflictedHeroCoords = new Set<string>();
   for (const member of party) {
-    if (!member.isGhost && member.isCursed) {
-      cursedHeroCoords.add(`${member.position.row}-${member.position.col}`);
+    if (!member.isGhost && (member.isCursed || member.isBlinded)) {
+      afflictedHeroCoords.add(`${member.position.row}-${member.position.col}`);
     }
   }
 
@@ -567,7 +577,7 @@ export function getCleanseElixirTargetIds(
       const tile = grid[r][c];
       if (tile.category === 'VOID') continue;
 
-      if (cursedHeroCoords.has(tile.id)) {
+      if (afflictedHeroCoords.has(tile.id)) {
         result.add(tile.id);
         continue;
       }
@@ -637,32 +647,39 @@ export function executeCleanseElixir(
     return { ok: false, detail: 'Objetivo inválido.' };
   }
 
-  // 1. Living cursed hero (self or ally) on `target`
-  const cursedTarget = party.find(
+  // 1. Living cursed/blinded hero (self or ally) on `target`
+  const afflictedTarget = party.find(
     (m) =>
       !m.isGhost &&
-      m.isCursed &&
+      (m.isCursed || m.isBlinded) &&
       m.position.row === target.row &&
       m.position.col === target.col,
   );
-  if (cursedTarget) {
+  if (afflictedTarget) {
     const nextParty = party.map((m) =>
       !m.isGhost && m.position.row === target.row && m.position.col === target.col
-        ? { ...m, isCursed: false }
+        ? { ...m, isCursed: false, isBlinded: false }
         : m,
     );
     const updatedHero = nextParty.find((m) => m.id === hero.id) ?? {
       ...hero,
-      isCursed: hero.id === cursedTarget.id ? false : hero.isCursed,
+      isCursed: hero.id === afflictedTarget.id ? false : hero.isCursed,
+      isBlinded: hero.id === afflictedTarget.id ? false : hero.isBlinded,
     };
+    const cleansedLabel =
+      afflictedTarget.isCursed && afflictedTarget.isBlinded
+        ? `Maldición y Ceguera eliminadas de ${afflictedTarget.name}`
+        : afflictedTarget.isBlinded
+          ? `Ceguera eliminada de ${afflictedTarget.name}`
+          : `Maldición eliminada de ${afflictedTarget.name}`;
     return {
       ok: true,
       party: nextParty,
       hero: updatedHero,
       targetKind: 'hero',
-      targetHeroId: cursedTarget.id,
-      targetHeroName: cursedTarget.name,
-      detail: `Maldición eliminada de ${cursedTarget.name}`,
+      targetHeroId: afflictedTarget.id,
+      targetHeroName: afflictedTarget.name,
+      detail: cleansedLabel,
     };
   }
 
@@ -860,11 +877,13 @@ export function executeClericHeal(
 }
 
 /**
- * Cleric Lv 7 Passive: Blessing of Luck (25% chance to award 1 random extra loot on POWERUP pickup).
+ * Cleric Lv 4 Passive: Blessing of Luck (25% chance to award 1 weighted extra loot on POWERUP pickup).
+ * Uses `ITEM_LOOT_WEIGHTS` (respecting `minFloor` & excluding `magic_pouch` if at 8/8 cap; never rolls secret scrolls).
  */
 export function rollClericBlessingOfLuck(
   hero: HeroState,
   rng: SeededRNG,
+  floor = 2,
 ): { triggered: false; hero: HeroState } | { triggered: true; hero: HeroState; bonusDetail: string } {
   if (!isAbilityUnlocked(hero.job, 'blessing_of_luck', hero.level)) {
     return { triggered: false, hero };
@@ -874,8 +893,23 @@ export function rollClericBlessingOfLuck(
     return { triggered: false, hero };
   }
 
-  const roll = rng.next();
-  if (roll < 0.34) {
+  const pool = ITEM_LOOT_WEIGHTS.filter((entry) => {
+    if (entry.minFloor !== undefined && floor < entry.minFloor) return false;
+    if (hero.inventorySlots >= MAX_INVENTORY_SLOTS && entry.id === 'magic_pouch') return false;
+    return true;
+  });
+  const totalWeight = pool.reduce((acc, e) => acc + e.weight, 0);
+  let pick = rng.next() * totalWeight;
+  let chosen = pool[0];
+  for (const entry of pool) {
+    pick -= entry.weight;
+    if (pick <= 0) {
+      chosen = entry;
+      break;
+    }
+  }
+
+  if (chosen.kind === 'lockpicks') {
     const span = DUNGEON_BALANCE.lockpickBundleMax - DUNGEON_BALANCE.lockpickBundleMin + 1;
     const amount = DUNGEON_BALANCE.lockpickBundleMin + rng.nextInt(span);
     return {
@@ -885,8 +919,8 @@ export function rollClericBlessingOfLuck(
     };
   }
 
-  if (roll < 0.67) {
-    const passiveId = PASSIVE_ITEM_IDS[rng.nextInt(PASSIVE_ITEM_IDS.length)];
+  if (chosen.kind === 'passive') {
+    const passiveId = chosen.id as 'arcane_shield' | 'magic_pouch';
     const def = getItemDefinition(passiveId);
     return {
       triggered: true,
@@ -895,7 +929,10 @@ export function rollClericBlessingOfLuck(
     };
   }
 
-  const consumableId = CONSUMABLE_ITEM_IDS[rng.nextInt(CONSUMABLE_ITEM_IDS.length)];
+  const consumableId = chosen.id as Exclude<
+    typeof chosen.id,
+    'lockpicks' | 'arcane_shield' | 'magic_pouch'
+  >;
   const def = getItemDefinition(consumableId);
   const added = addConsumableToInventory(hero, consumableId);
   if (added.added) {
@@ -950,27 +987,63 @@ export function executePowerInfusion(
   };
 }
 
+/** Weighted sampling without replacement for Campfire & Starting Supply modals. */
+function pickWeightedDistinctSupplies(
+  pool: readonly CampfireSupplyOption[],
+  count: number,
+  rng: SeededRNG,
+  floor: number,
+): CampfireSupplyOption[] {
+  const eligible = pool.filter((opt) => {
+    const meta = SUPPLY_RARITY_WEIGHTS[opt.id];
+    if (meta?.minFloor !== undefined && floor < meta.minFloor) return false;
+    return true;
+  });
+  const remaining = [...eligible];
+  const chosen: CampfireSupplyOption[] = [];
+
+  while (chosen.length < count && remaining.length > 0) {
+    const totalWeight = remaining.reduce(
+      (sum, opt) => sum + (SUPPLY_RARITY_WEIGHTS[opt.id]?.weight ?? 10),
+      0,
+    );
+    let roll = rng.next() * totalWeight;
+    let pickIdx = 0;
+    for (let i = 0; i < remaining.length; i += 1) {
+      roll -= SUPPLY_RARITY_WEIGHTS[remaining[i].id]?.weight ?? 10;
+      if (roll <= 0) {
+        pickIdx = i;
+        break;
+      }
+    }
+    chosen.push(remaining.splice(pickIdx, 1)[0]);
+  }
+
+  return chosen;
+}
+
 /**
- * Rolls 3 distinct random supplies for the between-floor Campfire rest modal.
+ * Rolls 3 distinct weighted supplies for the between-floor Campfire rest modal.
  * In Multiplayer, when at least one ally is in Ghost Mode (`hasDeadAlly`), guarantees
  * the rare Phoenix Scroll (`give_phoenix_scroll`) appears as one of the 3 choices!
  */
 export function rollCampfireChoices(
   rng: SeededRNG,
   hasDeadAlly = false,
+  nextFloor = 2,
 ): CampfireSupplyOption[] {
-  const shuffled = rng.shuffle(CAMPFIRE_SUPPLY_POOL);
   if (hasDeadAlly) {
-    return rng.shuffle([PHOENIX_CAMPFIRE_SUPPLY, shuffled[0], shuffled[1]]);
+    const others = pickWeightedDistinctSupplies(CAMPFIRE_SUPPLY_POOL, 2, rng, nextFloor);
+    return rng.shuffle([PHOENIX_CAMPFIRE_SUPPLY, ...others]);
   }
-  return shuffled.slice(0, 3);
+  return pickWeightedDistinctSupplies(CAMPFIRE_SUPPLY_POOL, 3, rng, nextFloor);
 }
 
 /**
- * Rolls 3 distinct random Starting Supplies for Floor 01 (strictly excluding HP heal/rest options).
+ * Rolls 3 distinct weighted Starting Supplies for Floor 01 (strictly excluding HP heal/rest & Floor 2+ items).
  */
 export function rollStartingSupplyChoices(rng: SeededRNG): CampfireSupplyOption[] {
-  return rng.shuffle(STARTING_SUPPLY_POOL).slice(0, 3);
+  return pickWeightedDistinctSupplies(STARTING_SUPPLY_POOL, 3, rng, 1);
 }
 
 /**

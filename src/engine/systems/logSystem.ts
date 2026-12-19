@@ -58,6 +58,7 @@ export function appendEventsToLog(
       case 'combat_victory': {
         const shieldBlockedParts: string[] = [];
         if (event.shieldBlockedCurse) shieldBlockedParts.push('Maldición');
+        if (event.shieldBlockedBlind) shieldBlockedParts.push('Ceguera');
         if (event.shieldBlockedDrain) shieldBlockedParts.push('Drenaje');
         const shieldPart =
           shieldBlockedParts.length > 0
@@ -68,12 +69,15 @@ export function appendEventsToLog(
         const cursePart = event.cursedApplied
           ? ' ☠ ¡Recibes Maldición (-2 POD el resto del piso)!'
           : '';
+        const blindPart = event.blindedApplied
+          ? ' 👁 ¡Recibes Ceguera (-2 PER el resto del piso)!'
+          : '';
         added.push(
           makeEntry(
             idCounter++,
             ctx,
             'combat',
-            `Derrotaste a ${event.monsterName} (Tier ${event.tier}) y ganaste +${event.xpGained} XP.${shieldPart}${drainPart}${cursePart}`,
+            `Derrotaste a ${event.monsterName} (Tier ${event.tier}) y ganaste +${event.xpGained} XP.${shieldPart}${drainPart}${cursePart}${blindPart}`,
           ),
         );
         break;
@@ -91,17 +95,24 @@ export function appendEventsToLog(
           : event.powerLost > 0
             ? ` Se debilita a PWR ${event.newMonsterPower} (-${event.powerLost} PWR).`
             : ` Permanece en PWR ${event.newMonsterPower}.`;
-        const manaPart = event.shieldBlockedDrain
-          ? ' 🛡 Escudo absorbió Drenaje.'
-          : event.manaDrained > 0
-            ? ` Drenaje: -${event.manaDrained} Maná.`
-            : '';
+        const shieldStatusParts: string[] = [];
+        if (event.shieldBlockedDrain) shieldStatusParts.push('Drenaje');
+        if (event.shieldBlockedBlind) shieldStatusParts.push('Ceguera');
+        const manaPart =
+          shieldStatusParts.length > 0
+            ? ` 🛡 Escudo absorbió ${shieldStatusParts.join(' y ')}.`
+            : event.manaDrained > 0
+              ? ` Drenaje: -${event.manaDrained} Maná.`
+              : '';
+        const blindPart = event.blindedApplied
+          ? ' 👁 ¡Recibes Ceguera (-2 PER el resto del piso)!'
+          : '';
         added.push(
           makeEntry(
             idCounter++,
             ctx,
             'combat',
-            `Rebote contra ${event.monsterName} (${dmgPart}).${armorPart}${manaPart}`,
+            `Rebote contra ${event.monsterName} (${dmgPart}).${armorPart}${manaPart}${blindPart}`,
           ),
         );
         break;
@@ -290,6 +301,7 @@ export function appendEventsToLog(
           event.manaDrained && event.manaDrained > 0 ? ` · -${event.manaDrained} MP` : '';
         const shieldBlockedParts: string[] = [];
         if (event.shieldBlockedCurse) shieldBlockedParts.push('Maldición');
+        if (event.shieldBlockedBlind) shieldBlockedParts.push('Ceguera');
         if (event.shieldBlockedDrain) shieldBlockedParts.push('Drenaje');
         const shieldStatusPart =
           shieldBlockedParts.length > 0
@@ -298,6 +310,9 @@ export function appendEventsToLog(
         const cursePart = event.cursedApplied
           ? ' ☠ ¡Trampa Maldita (-2 POD el resto del piso)!'
           : '';
+        const blindPart = event.blindedApplied
+          ? ' 👁 ¡Trampa Cegadora (-2 PER el resto del piso)!'
+          : '';
         const trapLabel =
           event.trapVariant === 'DEADLY'
             ? 'una trampa Letal'
@@ -305,13 +320,15 @@ export function appendEventsToLog(
               ? 'una trampa de Drenaje'
               : event.trapVariant === 'CURSED'
                 ? 'una trampa Maldita'
-                : 'una trampa';
+                : event.trapVariant === 'BLINDING'
+                  ? 'una trampa Cegadora'
+                  : 'una trampa';
         added.push(
           makeEntry(
             idCounter++,
             ctx,
             'trap',
-            `Detonaste ${trapLabel} (${dmgPart}${drainPart}).${shieldStatusPart}${cursePart} Baldosa despejada.`,
+            `Detonaste ${trapLabel} (${dmgPart}${drainPart}).${shieldStatusPart}${cursePart}${blindPart} Baldosa despejada.`,
           ),
         );
         break;
@@ -366,6 +383,32 @@ export function appendEventsToLog(
             ctx,
             'loot',
             `Botín pasivo: ${event.itemName} (${event.shortTag}).`,
+          ),
+        );
+        break;
+      }
+
+      case 'magic_pouch_left_for_party': {
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'loot',
+            'Mochila al máximo (8/8): Bolsa Mágica queda en el suelo para el equipo.',
+          ),
+        );
+        break;
+      }
+
+      case 'magic_pouch_converted': {
+        const parts = [`+${event.lockpicksGained} Ganzúa`];
+        if (event.manaGained > 0) parts.push(`+${event.manaGained} MP`);
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'loot',
+            `Mochila al máximo (8/8): Bolsa Mágica convertida en ${parts.join(' y ')}.`,
           ),
         );
         break;
@@ -545,6 +588,7 @@ export function appendEventsToLog(
         if (event.hpRestored > 0) parts.push(`+${event.hpRestored} HP`);
         if (event.manaRestored > 0) parts.push(`+${event.manaRestored} MP`);
         if (event.curseCleansed) parts.push('Maldición limpiada');
+        if (event.blindCleansed) parts.push('Ceguera limpiada');
         const gained = parts.length > 0 ? parts.join(' y ') : 'ya estabas al máximo';
         added.push(
           makeEntry(

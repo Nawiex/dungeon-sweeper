@@ -1,10 +1,9 @@
 import {
   COMBAT_BALANCE,
   DUNGEON_BALANCE,
+  ITEM_LOOT_WEIGHTS,
   MULTIPLAYER_SCALING,
-  PHOENIX_BALANCE,
 } from '../config/balance';
-import { COMMON_CONSUMABLE_ITEM_IDS, PASSIVE_ITEM_IDS } from '../data/items';
 import {
   MONSTERS_BY_TIER,
   MONSTER_CATALOG,
@@ -163,30 +162,47 @@ function rollTrapVariant(floor: number, rng: SeededRNG): TrapVariant {
   return weights[0].variant;
 }
 
-function rollConsumableId(rng: SeededRNG) {
-  if (rng.next() < PHOENIX_BALANCE.rareDropChance) {
-    return 'phoenix_scroll' as const;
+function rollWeightedLootEntry(
+  rng: SeededRNG,
+  floor: number,
+  excludeMagicPouch: boolean,
+  filterKind?: 'passive' | 'consumable',
+) {
+  const pool = ITEM_LOOT_WEIGHTS.filter((entry) => {
+    if (entry.minFloor !== undefined && floor < entry.minFloor) return false;
+    if (excludeMagicPouch && entry.kind === 'passive' && entry.id === 'magic_pouch') return false;
+    if (filterKind && entry.kind !== filterKind) return false;
+    return true;
+  });
+  const activePool = pool.length > 0 ? pool : ITEM_LOOT_WEIGHTS.filter((e) => !e.minFloor);
+  const totalWeight = activePool.reduce((acc, e) => acc + e.weight, 0);
+  let roll = rng.next() * totalWeight;
+  for (const entry of activePool) {
+    roll -= entry.weight;
+    if (roll <= 0) return entry;
   }
-  return COMMON_CONSUMABLE_ITEM_IDS[rng.nextInt(COMMON_CONSUMABLE_ITEM_IDS.length)];
+  return activePool[0];
 }
 
-function rollPowerupPayload(rng: SeededRNG): PowerupPayload {
-  const { lockpicks, passive } = DUNGEON_BALANCE.powerupDropWeights;
-  const roll = rng.next();
-
-  if (roll < lockpicks) {
+function rollPowerupPayload(
+  rng: SeededRNG,
+  floor: number,
+  excludeMagicPouch: boolean,
+  filterKind?: 'passive' | 'consumable',
+): PowerupPayload {
+  const chosen = rollWeightedLootEntry(rng, floor, excludeMagicPouch, filterKind);
+  if (chosen.kind === 'lockpicks') {
     const span = DUNGEON_BALANCE.lockpickBundleMax - DUNGEON_BALANCE.lockpickBundleMin + 1;
     const amount = DUNGEON_BALANCE.lockpickBundleMin + rng.nextInt(span);
     return { kind: 'lockpicks', amount };
   }
-
-  if (roll < lockpicks + passive) {
-    const itemId = PASSIVE_ITEM_IDS[rng.nextInt(PASSIVE_ITEM_IDS.length)];
-    return { kind: 'passive', itemId };
+  if (chosen.kind === 'passive') {
+    return { kind: 'passive', itemId: chosen.id as 'arcane_shield' | 'magic_pouch' };
   }
-
-  const itemId = rollConsumableId(rng);
-  return { kind: 'consumable', itemId };
+  return {
+    kind: 'consumable',
+    itemId: chosen.id as Exclude<PowerupPayload & { kind: 'consumable' }, never>['itemId'],
+  };
 }
 
 /**
@@ -1074,7 +1090,8 @@ export function generateOrganicDungeon(
   void secretSwitchACoord;
   const remainingCandidates = shuffled.filter((c) => !usedSpecialKeys.has(coordKey(c)));
 
-  // 6. Place POWERUP tiles (lockpicks, passives, consumables)
+  // 6. Place POWERUP tiles using weighted rarity table (ITEM_LOOT_WEIGHTS; respects minFloor & 8/8 Magic Pouch cap)
+  const excludeMagicPouch = Boolean(config.excludeMagicPouch);
   const powerupTarget = Math.min(
     config.powerupCount,
     Math.max(2, Math.floor(remainingCandidates.length * 0.2)),
@@ -1084,15 +1101,7 @@ export function generateOrganicDungeon(
     const coord = powerupCoords[i];
     const tile = grid[coord.row][coord.col];
     tile.category = 'POWERUP';
-    if (i === 0) {
-      const passiveId = PASSIVE_ITEM_IDS[rng.nextInt(PASSIVE_ITEM_IDS.length)];
-      tile.powerup = { kind: 'passive', itemId: passiveId };
-    } else if (i === 1) {
-      const consumableId = rollConsumableId(rng);
-      tile.powerup = { kind: 'consumable', itemId: consumableId };
-    } else {
-      tile.powerup = rollPowerupPayload(rng);
-    }
+    tile.powerup = rollPowerupPayload(rng, config.floor, excludeMagicPouch);
   }
 
   // 7. Place DANGER tiles (TRAP + tiered MONSTER) enforcing anti-softlock corridor rule:

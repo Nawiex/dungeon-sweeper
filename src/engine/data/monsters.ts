@@ -39,6 +39,12 @@ export const MONSTER_TRAIT_META: Record<MonsterTrait, MonsterTraitMeta> = {
     shortTag: '☠',
     description: `Al vencerlo aplica Maldición (-${COMBAT_BALANCE.CURSE_POWER_PENALTY} POD efectivo el resto del piso).`,
   },
+  BLINDING: {
+    id: 'BLINDING',
+    name: 'Cegador',
+    shortTag: '👁✕',
+    description: `Al combatirlo aplica Ceguera (-${COMBAT_BALANCE.BLIND_PERCEPTION_PENALTY} PER efectiva el resto del piso, mín. 0).`,
+  },
 };
 
 /**

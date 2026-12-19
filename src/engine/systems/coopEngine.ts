@@ -1,8 +1,10 @@
 import {
   COMBAT_BALANCE,
   DUNGEON_BALANCE,
+  INVENTORY_BALANCE,
   JOB_BALANCE,
   MANA_BALANCE,
+  MAX_INVENTORY_SLOTS,
   PHOENIX_BALANCE,
   computeScaledDungeonParams,
 } from '../config/balance';
@@ -68,6 +70,7 @@ import {
   dropConsumableFromSlot,
   findNearestSafeReviveTile,
   flushPendingFloorDropsForHero,
+  sanitizeInventory,
   tryConsumePhoenixAutoRevive,
   useConsumableFromSlot,
 } from './inventorySystem';
@@ -288,7 +291,7 @@ function evaluateCoordinatedExit(
     }
 
     const rng = createSeededRNG(baseSeed + idx * 7919);
-    const choices = rollCampfireChoices(rng, hasDeadAlly);
+    const choices = rollCampfireChoices(rng, hasDeadAlly, state.floor + 1);
     return {
       ...next,
       campfireChoices: choices,
@@ -324,7 +327,12 @@ export function createCoopFloor(
       ? players.slice(0, 4)
       : [{ id: 'player-1', name: 'Aventurero', job: 'WARRIOR' }];
 
-  const config = resolveCoopConfig(floor, safePlayers.length, safePlayers[0], seed, floorConfig);
+  const baseConfig = resolveCoopConfig(floor, safePlayers.length, safePlayers[0], seed, floorConfig);
+  const livingCarryOver = carryOver ? carryOver.party.filter((m) => !m.isGhost) : [];
+  const excludeMagicPouch =
+    livingCarryOver.length > 0 &&
+    livingCarryOver.every((m) => m.inventorySlots >= MAX_INVENTORY_SLOTS);
+  const config = { ...baseConfig, excludeMagicPouch };
   const rng = createSeededRNG(config.seed);
 
   const { grid, rooms, startCoord, startSpawns, exitCoord, floorMechanics } = generateOrganicDungeon(
@@ -359,11 +367,12 @@ export function createCoopFloor(
           itemTempPerceptionBonus: 0,
           clarityElixirActive: false,
           isCursed: false,
+          isBlinded: false,
           atExitPortal: false,
           campfireChoices: [],
           campfirePicked: false,
           pendingLevelUpLevels: [...prev.pendingLevelUpLevels],
-          inventory: [...prev.inventory],
+          inventory: sanitizeInventory(prev.inventory),
           pendingFloorDrops: [...(prev.pendingFloorDrops ?? [])],
         };
       })
@@ -549,6 +558,7 @@ function resolveCoopStepOntoTile(
         shield: Math.max(0, actor.shield - combat.shieldAbsorbed),
         mana: Math.max(0, actor.mana - combat.manaDrained),
         isCursed: actor.isCursed || combat.cursedApplied,
+        isBlinded: actor.isBlinded || combat.blindedApplied,
       };
       party = replaceHeroInParty(party, updatedActor);
 
@@ -563,8 +573,10 @@ function resolveCoopStepOntoTile(
         xpGained: combat.xpGained,
         manaDrained: combat.manaDrained > 0 ? combat.manaDrained : undefined,
         cursedApplied: combat.cursedApplied ? true : undefined,
+        blindedApplied: combat.blindedApplied ? true : undefined,
         shieldAbsorbed: combat.shieldAbsorbed > 0 ? combat.shieldAbsorbed : undefined,
         shieldBlockedCurse: combat.shieldBlockedCurse ? true : undefined,
+        shieldBlockedBlind: combat.shieldBlockedBlind ? true : undefined,
         shieldBlockedDrain: combat.shieldBlockedDrain ? true : undefined,
       });
 
@@ -627,7 +639,9 @@ function resolveCoopStepOntoTile(
       damageTaken: combat.damage.damageTaken,
       shieldAbsorbed: combat.damage.shieldAbsorbed,
       hpLost: combat.damage.hpLost,
+      blindedApplied: combat.blindedApplied ? true : undefined,
       shieldBlockedDrain: combat.shieldBlockedDrain ? true : undefined,
+      shieldBlockedBlind: combat.shieldBlockedBlind ? true : undefined,
     });
 
     if (combat.damage.isDead) {
@@ -698,12 +712,19 @@ function resolveCoopStepOntoTile(
       !damage.isDead &&
       damage.shieldAbsorbed > 0 &&
       !damage.hero.isCursed;
+    const shieldBlockedBlind =
+      trapVariant === 'BLINDING' &&
+      !damage.isDead &&
+      damage.shieldAbsorbed > 0 &&
+      !damage.hero.isBlinded;
     const manaDrained =
       trapVariant === 'DRAIN' && !damage.isDead && damage.shieldAbsorbed === 0
         ? Math.min(damage.hero.mana, COMBAT_BALANCE.drainTrapManaLoss)
         : 0;
     const applyCurse =
       trapVariant === 'CURSED' && !damage.isDead && damage.shieldAbsorbed === 0;
+    const applyBlind =
+      trapVariant === 'BLINDING' && !damage.isDead && damage.shieldAbsorbed === 0;
     let nextActor: HeroState = {
       ...damage.hero,
       mana: damage.hero.mana - manaDrained,
@@ -711,6 +732,7 @@ function resolveCoopStepOntoTile(
       facing: nextFacing,
       steps: actor.steps + 1,
       isCursed: damage.hero.isCursed || applyCurse,
+      isBlinded: damage.hero.isBlinded || applyBlind,
     };
 
     events.push({
@@ -723,8 +745,10 @@ function resolveCoopStepOntoTile(
       hpLost: damage.hpLost,
       manaDrained: manaDrained > 0 ? manaDrained : undefined,
       cursedApplied: applyCurse ? true : undefined,
+      blindedApplied: applyBlind ? true : undefined,
       shieldBlockedDrain: shieldBlockedDrain ? true : undefined,
       shieldBlockedCurse: shieldBlockedCurse ? true : undefined,
+      shieldBlockedBlind: shieldBlockedBlind ? true : undefined,
     });
 
     if (damage.isDead) {
@@ -1063,18 +1087,58 @@ function resolveCoopStepOntoTile(
       });
     } else if (tile.powerup.kind === 'passive') {
       const def = getItemDefinition(tile.powerup.itemId);
-      nextActor = applyPassiveItem(nextActor, tile.powerup.itemId);
-      tile.collected = true;
-      pickedUp = true;
-      computeRadarSignals(nextGrid);
-      events.push({
-        type: 'passive_collected',
-        heroId: nextActor.id,
-        at: target,
-        itemId: tile.powerup.itemId,
-        itemName: def.name,
-        shortTag: def.shortTag,
-      });
+      if (
+        tile.powerup.itemId === 'magic_pouch' &&
+        nextActor.inventorySlots >= MAX_INVENTORY_SLOTS
+      ) {
+        const allyNeedsBag = party.some(
+          (m) => m.id !== nextActor.id && m.inventorySlots < MAX_INVENTORY_SLOTS,
+        );
+        if (allyNeedsBag) {
+          // Leave Magic Pouch intact on the floor for allies who still have < 8 slots!
+          events.push({
+            type: 'magic_pouch_left_for_party',
+            heroId: nextActor.id,
+            at: target,
+          });
+        } else {
+          // Entire party is already at 8/8 slots -> convert into +1 Lockpick + +1 MP!
+          const lockpicksGained = INVENTORY_BALANCE.magicPouchMaxedBonusLockpicks;
+          const nextMana = Math.min(
+            nextActor.maxMana,
+            nextActor.mana + INVENTORY_BALANCE.magicPouchMaxedBonusMana,
+          );
+          const manaGained = Math.max(0, nextMana - nextActor.mana);
+          nextActor = {
+            ...nextActor,
+            lockpicks: nextActor.lockpicks + lockpicksGained,
+            mana: nextMana,
+          };
+          tile.collected = true;
+          pickedUp = true;
+          computeRadarSignals(nextGrid);
+          events.push({
+            type: 'magic_pouch_converted',
+            heroId: nextActor.id,
+            at: target,
+            lockpicksGained,
+            manaGained,
+          });
+        }
+      } else {
+        nextActor = applyPassiveItem(nextActor, tile.powerup.itemId);
+        tile.collected = true;
+        pickedUp = true;
+        computeRadarSignals(nextGrid);
+        events.push({
+          type: 'passive_collected',
+          heroId: nextActor.id,
+          at: target,
+          itemId: tile.powerup.itemId,
+          itemName: def.name,
+          shortTag: def.shortTag,
+        });
+      }
     } else {
       const def = getItemDefinition(tile.powerup.itemId);
       const added = addConsumableToInventory(nextActor, tile.powerup.itemId);
@@ -1107,7 +1171,7 @@ function resolveCoopStepOntoTile(
         job: luckCleric.job,
         level: luckCleric.level,
       };
-      const luckResult = rollClericBlessingOfLuck(luckProxy, luckRng);
+      const luckResult = rollClericBlessingOfLuck(luckProxy, luckRng, state.floor);
       if (luckResult.triggered) {
         nextActor = {
           ...luckResult.hero,
@@ -1412,6 +1476,7 @@ export function coopDrinkMagicWell(
         wellHp: result.wellHp,
         wellMana: result.wellMana,
         curseCleansed: result.curseCleansed ? true : undefined,
+        blindCleansed: result.blindCleansed ? true : undefined,
       },
     ],
   );
@@ -2039,7 +2104,9 @@ export function coopUseInventorySlot(
 
     const updatedCaster: HeroState = {
       ...cleanse.hero,
-      inventory: cleanse.hero.inventory.filter((_, idx) => idx !== slotIndex),
+      inventory: sanitizeInventory(
+        cleanse.hero.inventory.filter((_, idx) => idx !== slotIndex),
+      ),
     };
     const nextParty = cleanse.party.map((m) => (m.id === updatedCaster.id ? updatedCaster : m));
 
@@ -2124,12 +2191,13 @@ export function coopUseInventorySlot(
 
     const updatedCaster: HeroState = {
       ...actor,
-      inventory: actor.inventory.filter((_, idx) => idx !== slotIndex),
+      inventory: sanitizeInventory(actor.inventory.filter((_, idx) => idx !== slotIndex)),
     };
     const revivedAlly: HeroState = {
       ...targetAlly,
       isGhost: false,
       isCursed: false,
+      isBlinded: false,
       hp,
       mana,
       position: reviveCoord,

@@ -266,31 +266,49 @@ export function HeroHudOverlay({
           badge={`PER ${effectivePerception}`}
           description={hh.perceptionDesc}
           metaRows={
-            totalTempPerception > 0
+            totalTempPerception > 0 || hero.isBlinded
               ? [
                   { label: hh.baseStat, value: String(hero.perception) },
-                  {
-                    label: t.inGame.inventory.items.clarity_elixir.name,
-                    value: `+${totalTempPerception} PER`,
-                    tone: 'cyan' as const,
-                  },
+                  ...(totalTempPerception > 0
+                    ? [
+                        {
+                          label: t.inGame.inventory.items.clarity_elixir.name,
+                          value: `+${totalTempPerception} PER`,
+                          tone: 'cyan' as const,
+                        },
+                      ]
+                    : []),
+                  ...(hero.isBlinded
+                    ? [
+                        {
+                          label: hh.blindTitle,
+                          value: `-${COMBAT_BALANCE.BLIND_PERCEPTION_PENALTY} PER`,
+                          tone: 'gold' as const,
+                        },
+                      ]
+                    : []),
                 ]
               : undefined
           }
-          footer={totalTempPerception > 0 ? hh.tempFloorNote : undefined}
+          footer={totalTempPerception > 0 || hero.isBlinded ? hh.tempFloorNote : undefined}
           placement="bottom"
         >
           <div
-            className={`hud-stat-chip is-perception ${totalTempPerception > 0 ? 'is-buffed-cyan' : ''}`}
+            className={`hud-stat-chip is-perception ${totalTempPerception > 0 ? 'is-buffed-cyan' : ''} ${
+              hero.isBlinded ? 'is-blinded-stat' : ''
+            }`}
           >
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" aria-hidden="true">
               <path
                 d="M2.5 12 Q12 4.5 21.5 12 Q12 19.5 2.5 12 Z"
-                stroke="#67e8f9"
+                stroke={hero.isBlinded ? '#fb923c' : '#67e8f9'}
                 strokeWidth="2.1"
-                fill="rgba(56, 228, 255, 0.14)"
+                fill={hero.isBlinded ? 'rgba(251, 146, 60, 0.16)' : 'rgba(56, 228, 255, 0.14)'}
               />
-              <circle cx="12" cy="12" r="3" fill="#38e4ff" />
+              <circle cx="12" cy="12" r="3" fill={hero.isBlinded ? '#fb923c' : '#38e4ff'} />
+              {hero.isBlinded && (
+                <path d="M5 19 L19 5" stroke="#fde047" strokeWidth="2.2" strokeLinecap="round" />
+              )}
             </svg>
             <span className="hud-stat-name">{hh.perceptionLabel}</span>
             <strong className="hud-stat-val">{effectivePerception}</strong>
@@ -321,6 +339,31 @@ export function HeroHudOverlay({
               <circle cx="9" cy="9" r="2.4" fill="#c084fc" />
             </svg>
             <span>{hh.curseBadge}</span>
+          </div>
+        </GameTooltip>
+      )}
+
+      {/* Active Blindness Status Badge (-2 PER, cleansable via Magic Well, Dispel, Cleanse Elixir, or floor descent) */}
+      {hero.isBlinded && !hero.isGhost && (
+        <GameTooltip
+          title={hh.blindTitle}
+          category="stat"
+          badge={`-${COMBAT_BALANCE.BLIND_PERCEPTION_PENALTY} PER`}
+          description={hh.blindDesc}
+          placement="right"
+        >
+          <div className="hud-blind-badge" role="status">
+            <svg viewBox="0 0 18 18" width="14" height="14" fill="none" aria-hidden="true">
+              <path
+                d="M2.2 9 Q9 3.6 15.8 9 Q9 14.4 2.2 9 Z"
+                fill="rgba(124, 45, 18, 0.78)"
+                stroke="#fb923c"
+                strokeWidth="1.5"
+              />
+              <circle cx="9" cy="9" r="2" fill="#fed7aa" />
+              <path d="M3.5 14.5 L14.5 3.5" stroke="#fde047" strokeWidth="1.7" strokeLinecap="round" />
+            </svg>
+            <span>{hh.blindBadge}</span>
           </div>
         </GameTooltip>
       )}

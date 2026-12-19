@@ -1,4 +1,12 @@
-import type { CampfireSupplyOption, JobId, MonsterTier } from '../types';
+import type {
+  CampfireSupplyId,
+  CampfireSupplyOption,
+  ConsumableItemId,
+  ItemRarity,
+  JobId,
+  MonsterTier,
+  PassiveItemId,
+} from '../types';
 
 /**
  * Central gameplay & difficulty tuning table (Hito 4.1).
@@ -147,22 +155,27 @@ export const COMBAT_BALANCE = {
   CURSE_POWER_PENALTY: 2,
   /** Minimum effective POWER a cursed hero can drop to. */
   minHeroEffectivePower: 1,
+  /** Effective PERCEPTION penalty while hero is afflicted by Blinded (non-stackable, min 0 effective PERCEPTION). */
+  BLIND_PERCEPTION_PENALTY: 2,
+  /** Minimum effective PERCEPTION a blinded hero can drop to. */
+  minHeroEffectivePerception: 0,
   /** Damage inflicted by DEADLY traps (Shield absorbs first). */
   deadlyTrapDamage: 2,
   /** Mana drained when stepping on a DRAIN trap. */
   drainTrapManaLoss: 1,
-  /** Floor 1 spawns strictly NORMAL traps; Floor 2+ progressively introduces DEADLY, DRAIN & CURSED traps. */
+  /** Floor 1 spawns strictly NORMAL traps; Floor 2+ progressively introduces DEADLY, DRAIN, CURSED & BLINDING traps. */
   specialTrapMinFloor: 2,
   specialTrapChance: (floor: number): number =>
     floor < 2 ? 0 : Math.min(0.45, 0.16 + (floor - 2) * 0.06),
   /** Weighted distribution when rolling a special trap variant on Floor 2+. */
   specialTrapVariantWeights: [
-    { variant: 'DEADLY' as const, weight: 38 },
-    { variant: 'DRAIN' as const, weight: 34 },
-    { variant: 'CURSED' as const, weight: 28 },
+    { variant: 'DEADLY' as const, weight: 30 },
+    { variant: 'DRAIN' as const, weight: 26 },
+    { variant: 'CURSED' as const, weight: 22 },
+    { variant: 'BLINDING' as const, weight: 22 },
   ],
   /** Procedural monster variant probabilities by Tier (species stay traitless; traits roll per instance). */
-  proceduralTraitPool: ['BRUTAL', 'ARMORED', 'MANA_DRAIN', 'CURSED'] as const,
+  proceduralTraitPool: ['BRUTAL', 'ARMORED', 'MANA_DRAIN', 'CURSED', 'BLINDING'] as const,
   proceduralTraitChancesByTier: {
     1: { oneTrait: 0, twoTraits: 0 },
     2: { oneTrait: 0.35, twoTraits: 0 },
@@ -185,9 +198,11 @@ export const PERCEPTION_BALANCE = {
   shadowMaxStealthDiff: 2,
 } as const;
 
+export const MAX_INVENTORY_SLOTS = 8;
+
 export const INVENTORY_BALANCE = {
   initialSlots: INITIAL_PLAYER_STATS.inventorySlots,
-  maxSlotsCap: 8,
+  maxSlotsCap: MAX_INVENTORY_SLOTS,
   radarScrollRadius: 1,
   /** Poción de Vida rebalanced to +2 HP. */
   healthPotionHeal: 2,
@@ -198,7 +213,57 @@ export const INVENTORY_BALANCE = {
   TEMP_PERCEPTION_ITEM_BONUS: 2,
   /** Elixir de Purificación: Chebyshev radius for 5x5 targeted cleanse (radius 2 => 5x5). */
   CLEANSE_ELIXIR_RANGE: 2,
+  /** Bonus granted when converting a Magic Pouch at 8/8 max slots (SP or full 8/8 party). */
+  magicPouchMaxedBonusLockpicks: 1,
+  magicPouchMaxedBonusMana: 1,
 } as const;
+
+export interface WeightedLootEntry {
+  kind: 'lockpicks' | 'passive' | 'consumable';
+  id: 'lockpicks' | PassiveItemId | ConsumableItemId;
+  rarity: Exclude<ItemRarity, 'secret'>;
+  weight: number;
+  minFloor?: number;
+}
+
+/**
+ * Weighted rarity table controlling yellow floor loot drops and Cleric Luck rolls:
+ * - Common (18–22): Health Potion, Mana Potion, Lockpicks
+ * - Uncommon (10–12): Radar Scroll, Arcane Shield, Clarity Elixir
+ * - Rare (5–7): Power Elixir, Cleanse Elixir (Floor 2+ only), Magic Pouch (filtered at 8/8 cap)
+ * - Epic (2–3): Phoenix Scroll
+ * - Secret Treasure (Permanent Stat Scrolls) stays strictly outside this table.
+ */
+export const ITEM_LOOT_WEIGHTS: readonly WeightedLootEntry[] = [
+  // Common (weight 20 each)
+  { kind: 'consumable', id: 'health_potion', rarity: 'common', weight: 20 },
+  { kind: 'consumable', id: 'mana_potion', rarity: 'common', weight: 20 },
+  { kind: 'lockpicks', id: 'lockpicks', rarity: 'common', weight: 20 },
+  // Uncommon (weight 10–11 each)
+  { kind: 'consumable', id: 'radar_scroll', rarity: 'uncommon', weight: 11 },
+  { kind: 'passive', id: 'arcane_shield', rarity: 'uncommon', weight: 11 },
+  { kind: 'consumable', id: 'clarity_elixir', rarity: 'uncommon', weight: 10 },
+  // Rare (weight 6 each)
+  { kind: 'consumable', id: 'power_elixir', rarity: 'rare', weight: 6 },
+  { kind: 'consumable', id: 'cleanse_elixir', rarity: 'rare', weight: 6, minFloor: 2 },
+  { kind: 'passive', id: 'magic_pouch', rarity: 'rare', weight: 6 },
+  // Epic (weight 3)
+  { kind: 'consumable', id: 'phoenix_scroll', rarity: 'epic', weight: 3 },
+];
+
+/** Rarity weights for Campfire / Starting Supply choices (aligned with ITEM_LOOT_WEIGHTS). */
+export const SUPPLY_RARITY_WEIGHTS: Record<CampfireSupplyId, { weight: number; minFloor?: number }> = {
+  heal_2_hp: { weight: 20 },
+  add_2_lockpicks: { weight: 20 },
+  give_health_potion: { weight: 20 },
+  give_mana_potion: { weight: 20 },
+  add_1_shield: { weight: 11 },
+  give_radar_scroll: { weight: 11 },
+  give_clarity_elixir: { weight: 10 },
+  give_power_elixir: { weight: 6 },
+  give_cleanse_elixir: { weight: 6, minFloor: 2 },
+  give_phoenix_scroll: { weight: 3 },
+};
 
 /**
  * Hito 9A / Parche 9A.1: Magic Wells, Seal Guardians, 2-Seal Portals & Secret Room balance
@@ -486,13 +551,6 @@ export const STARTING_SUPPLY_POOL: readonly CampfireSupplyOption[] = [
     shortTag: `+${INVENTORY_BALANCE.TEMP_PERCEPTION_ITEM_BONUS} PER Piso`,
     description: `Añade un Elixir de Claridad (+${INVENTORY_BALANCE.TEMP_PERCEPTION_ITEM_BONUS} PER por todo el piso + escaneo 3×3) a tu inventario inicial.`,
   },
-  {
-    id: 'give_cleanse_elixir',
-    name: 'Elixir de Purificación',
-    shortTag: 'Purificar 5×5',
-    description:
-      'Añade un Elixir de Purificación (5×5: limpia Maldición, quita rasgos de un monstruo o purifica una trampa especial).',
-  },
 ];
 
 export interface TierWeightEntry {
@@ -532,55 +590,72 @@ export const DUNGEON_BALANCE = {
   lockpickBundleMin: 1,
   lockpickBundleMax: 2,
   /**
-   * Progressive Tier distribution table by floor bracket (Tiers 1–7):
-   * - Floor 1: Tier 1 + occasional Tier 2 in optional rooms (BFS critical path strictly <= PWR 2)
-   * - Floor 2: Tier 1–2
-   * - Floor 3: Tier 2–3
-   * - Floors 4–5: Tier 3–4
-   * - Floor 6: Tier 4–5
-   * - Floor 7: Tier 4–5–6
-   * - Floors 8+: Tier 5–6–7
+   * Mixed progressive Tier distribution table by floor bracket (Tiers 1–7):
+   * Always retains manageable lower/mid tiers alongside controlled high-tier elites.
+   * - Floor 1:    100% T1
+   * - Floor 2:    65% T1 · 35% T2
+   * - Floor 3:    40% T1 · 45% T2 · 15% T3
+   * - Floor 4:    25% T1 · 40% T2 · 30% T3 · 5% T4
+   * - Floor 5:    15% T1 · 30% T2 · 35% T3 · 20% T4
+   * - Floors 6–7: 10% T1 · 20% T2 · 35% T3 · 25% T4 · 10% T5
+   * - Floors 8–9: 15% T2 · 25% T3 · 30% T4 · 20% T5 · 10% T6
+   * - Floors 10+: 10% T2 · 20% T3 · 25% T4 · 20% T5 · 15% T6 · 10% T7
    */
   monsterTierDistribution: {
-    floor1: [
-      { tier: 1, weight: 88 },
-      { tier: 2, weight: 12 },
-    ] as readonly TierWeightEntry[],
+    floor1: [{ tier: 1, weight: 100 }] as readonly TierWeightEntry[],
     floor2: [
-      { tier: 1, weight: 45 },
-      { tier: 2, weight: 55 },
+      { tier: 1, weight: 65 },
+      { tier: 2, weight: 35 },
     ] as readonly TierWeightEntry[],
     floor3: [
-      { tier: 2, weight: 55 },
-      { tier: 3, weight: 45 },
+      { tier: 1, weight: 40 },
+      { tier: 2, weight: 45 },
+      { tier: 3, weight: 15 },
     ] as readonly TierWeightEntry[],
-    floors4to5: [
-      { tier: 3, weight: 55 },
-      { tier: 4, weight: 45 },
+    floor4: [
+      { tier: 1, weight: 25 },
+      { tier: 2, weight: 40 },
+      { tier: 3, weight: 30 },
+      { tier: 4, weight: 5 },
     ] as readonly TierWeightEntry[],
-    floor6: [
-      { tier: 4, weight: 45 },
-      { tier: 5, weight: 55 },
-    ] as readonly TierWeightEntry[],
-    floor7: [
+    floor5: [
+      { tier: 1, weight: 15 },
+      { tier: 2, weight: 30 },
+      { tier: 3, weight: 35 },
       { tier: 4, weight: 20 },
-      { tier: 5, weight: 55 },
-      { tier: 6, weight: 25 },
     ] as readonly TierWeightEntry[],
-    floors8Plus: [
-      { tier: 5, weight: 25 },
-      { tier: 6, weight: 45 },
-      { tier: 7, weight: 30 },
+    floors6to7: [
+      { tier: 1, weight: 10 },
+      { tier: 2, weight: 20 },
+      { tier: 3, weight: 35 },
+      { tier: 4, weight: 25 },
+      { tier: 5, weight: 10 },
+    ] as readonly TierWeightEntry[],
+    floors8to9: [
+      { tier: 2, weight: 15 },
+      { tier: 3, weight: 25 },
+      { tier: 4, weight: 30 },
+      { tier: 5, weight: 20 },
+      { tier: 6, weight: 10 },
+    ] as readonly TierWeightEntry[],
+    floors10Plus: [
+      { tier: 2, weight: 10 },
+      { tier: 3, weight: 20 },
+      { tier: 4, weight: 25 },
+      { tier: 5, weight: 20 },
+      { tier: 6, weight: 15 },
+      { tier: 7, weight: 10 },
     ] as readonly TierWeightEntry[],
   } as const,
-  /** Returns the progressive Tier weight table for the given floor (same for 1P–4P). */
+  /** Returns the mixed progressive Tier weight table for the given floor (same for 1P–4P). */
   getMonsterTierWeights: (floor: number): TierWeightEntry[] => {
     if (floor <= 1) return [...DUNGEON_BALANCE.monsterTierDistribution.floor1];
     if (floor === 2) return [...DUNGEON_BALANCE.monsterTierDistribution.floor2];
     if (floor === 3) return [...DUNGEON_BALANCE.monsterTierDistribution.floor3];
-    if (floor <= 5) return [...DUNGEON_BALANCE.monsterTierDistribution.floors4to5];
-    if (floor === 6) return [...DUNGEON_BALANCE.monsterTierDistribution.floor6];
-    if (floor === 7) return [...DUNGEON_BALANCE.monsterTierDistribution.floor7];
-    return [...DUNGEON_BALANCE.monsterTierDistribution.floors8Plus];
+    if (floor === 4) return [...DUNGEON_BALANCE.monsterTierDistribution.floor4];
+    if (floor === 5) return [...DUNGEON_BALANCE.monsterTierDistribution.floor5];
+    if (floor <= 7) return [...DUNGEON_BALANCE.monsterTierDistribution.floors6to7];
+    if (floor <= 9) return [...DUNGEON_BALANCE.monsterTierDistribution.floors8to9];
+    return [...DUNGEON_BALANCE.monsterTierDistribution.floors10Plus];
   },
 } as const;

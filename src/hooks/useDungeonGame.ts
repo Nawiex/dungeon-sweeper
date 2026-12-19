@@ -508,6 +508,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
             if (event.hpRestored > 0) recParts.push(`+${event.hpRestored} HP`);
             if (event.manaRestored > 0) recParts.push(`+${event.manaRestored} MP`);
             if (event.curseCleansed) recParts.push(tr.curseCleansed);
+            if (event.blindCleansed) recParts.push(tr.blindCleansed);
             const detail = recParts.length > 0 ? recParts.join(' · ') : '+0';
             pushFeedback(event.at, `⛲ ${detail}`, 'gold');
             pushToast('⛲', tr.wellDrunk(detail), 'loot');
@@ -605,14 +606,25 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
               `${baseMsg}${drainSuffix}`,
               event.hpLost === 0 ? 'cyan' : 'danger',
             );
+            const tr = tRef.current.inGame.toasts;
             if (event.cursedApplied) {
-              pushToast('☠', tRef.current.inGame.toasts.curseApplied, 'curse');
-            } else if (event.shieldBlockedCurse && event.shieldBlockedDrain) {
-              pushToast('🛡', tRef.current.inGame.toasts.shieldBlockedBoth, 'power');
+              pushToast('☠', tr.curseApplied, 'curse');
+            }
+            if (event.blindedApplied) {
+              pushToast('👁', tr.blindApplied, 'curse');
+            }
+            const trapShieldCount =
+              (event.shieldBlockedCurse ? 1 : 0) +
+              (event.shieldBlockedDrain ? 1 : 0) +
+              (event.shieldBlockedBlind ? 1 : 0);
+            if (trapShieldCount >= 2) {
+              pushToast('🛡', tr.shieldBlockedBoth, 'power');
             } else if (event.shieldBlockedCurse) {
-              pushToast('🛡', tRef.current.inGame.toasts.shieldBlockedCurse, 'power');
+              pushToast('🛡', tr.shieldBlockedCurse, 'power');
+            } else if (event.shieldBlockedBlind) {
+              pushToast('🛡', tr.shieldBlockedBlind, 'power');
             } else if (event.shieldBlockedDrain) {
-              pushToast('🛡', tRef.current.inGame.toasts.shieldBlockedDrain, 'power');
+              pushToast('🛡', tr.shieldBlockedDrain, 'power');
             }
             break;
           }
@@ -800,10 +812,20 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
                 const tr = tRef.current.inGame.toasts;
                 if (event.cursedApplied) {
                   pushToast('☠', tr.curseApplied, 'curse');
-                } else if (event.shieldBlockedCurse && event.shieldBlockedDrain) {
+                }
+                if (event.blindedApplied) {
+                  pushToast('👁', tr.blindApplied, 'curse');
+                }
+                const winShieldCount =
+                  (event.shieldBlockedCurse ? 1 : 0) +
+                  (event.shieldBlockedDrain ? 1 : 0) +
+                  (event.shieldBlockedBlind ? 1 : 0);
+                if (winShieldCount >= 2) {
                   pushToast('🛡', tr.shieldBlockedBoth, 'power');
                 } else if (event.shieldBlockedCurse) {
                   pushToast('🛡', tr.shieldBlockedCurse, 'power');
+                } else if (event.shieldBlockedBlind) {
+                  pushToast('🛡', tr.shieldBlockedBlind, 'power');
                 } else if (event.shieldBlockedDrain) {
                   pushToast('🛡', tr.shieldBlockedDrain, 'power');
                 }
@@ -836,8 +858,16 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
                 if (event.shieldAbsorbed > 0) {
                   setShieldBreakPulse((p) => p + 1);
                 }
-                if (event.shieldBlockedDrain) {
-                  pushToast('🛡', tRef.current.inGame.toasts.shieldBlockedDrain, 'power');
+                const tr = tRef.current.inGame.toasts;
+                if (event.blindedApplied) {
+                  pushToast('👁', tr.blindApplied, 'curse');
+                }
+                if (event.shieldBlockedDrain && event.shieldBlockedBlind) {
+                  pushToast('🛡', tr.shieldBlockedBoth, 'power');
+                } else if (event.shieldBlockedBlind) {
+                  pushToast('🛡', tr.shieldBlockedBlind, 'power');
+                } else if (event.shieldBlockedDrain) {
+                  pushToast('🛡', tr.shieldBlockedDrain, 'power');
                 }
                 pushFeedback(
                   event.from,
@@ -875,6 +905,30 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
             );
             break;
           }
+
+          case 'magic_pouch_left_for_party':
+            pushToast('🎒', tRef.current.inGame.toasts.magicPouchLeftForParty, 'loot');
+            break;
+
+          case 'magic_pouch_converted':
+            setLockpickPulse((p) => p + 1);
+            if (event.manaGained > 0) setManaPulse((p) => p + 1);
+            pushFeedback(
+              event.at,
+              event.manaGained > 0
+                ? `+${event.lockpicksGained} 🗝️ · +${event.manaGained} MP`
+                : `+${event.lockpicksGained} 🗝️`,
+              'gold',
+            );
+            pushToast(
+              '🎒',
+              tRef.current.inGame.toasts.magicPouchConverted(
+                event.lockpicksGained,
+                event.manaGained,
+              ),
+              'loot',
+            );
+            break;
 
           case 'consumable_collected': {
             const locItem = tRef.current.inGame.inventory.items[event.itemId];

@@ -17,12 +17,17 @@ export function getEffectivePower(hero: HeroState): number {
 }
 
 /**
- * Total effective PERCEPTION of a hero including floor-scoped buffs:
+ * Total effective PERCEPTION of a hero including floor-scoped buffs & Blinded debuff:
  * - Consumable `Elixir de Claridad` (`itemTempPerceptionBonus`)
+ * - Blinded debuff (`isBlinded`: -BLIND_PERCEPTION_PENALTY, floored at minHeroEffectivePerception = 0)
  * Resets automatically on floor change.
  */
 export function getEffectivePerception(hero: HeroState): number {
-  return hero.perception + hero.itemTempPerceptionBonus;
+  const penalty = hero.isBlinded ? COMBAT_BALANCE.BLIND_PERCEPTION_PENALTY : 0;
+  return Math.max(
+    COMBAT_BALANCE.minHeroEffectivePerception,
+    hero.perception + hero.itemTempPerceptionBonus - penalty,
+  );
 }
 
 export interface DamageResolution {
@@ -67,10 +72,14 @@ export type CombatOutcome =
       manaDrained: number;
       /** True if the defeated monster carried the CURSED trait and afflicts the hero (unless blocked by Shield). */
       cursedApplied: boolean;
-      /** 1 when Arcane Shield was consumed on victory to block CURSED and/or MANA_DRAIN. */
+      /** True if the defeated monster carried the BLINDING trait and afflicts the hero (unless blocked by Shield). */
+      blindedApplied: boolean;
+      /** 1 when Arcane Shield was consumed on victory to block CURSED, BLINDING, and/or MANA_DRAIN. */
       shieldAbsorbed: number;
       /** True when Arcane Shield blocked the CURSED affliction on this victory. */
       shieldBlockedCurse: boolean;
+      /** True when Arcane Shield blocked the BLINDING affliction on this victory. */
+      shieldBlockedBlind: boolean;
       /** True when Arcane Shield blocked the MANA_DRAIN affliction on this victory. */
       shieldBlockedDrain: boolean;
     }
@@ -82,7 +91,9 @@ export type CombatOutcome =
       powerLost: number;
       armorBroken: boolean;
       manaDrained: number;
+      blindedApplied: boolean;
       shieldBlockedDrain: boolean;
+      shieldBlockedBlind: boolean;
       remainingTraits: TileMonsterInstance['abilities'];
     };
 
@@ -99,19 +110,23 @@ export function resolveMonsterCombat(
   if (getEffectivePower(hero) >= monster.power) {
     const hasManaDrain = monster.abilities.includes('MANA_DRAIN');
     const hasCurse = monster.abilities.includes('CURSED');
+    const hasBlind = monster.abilities.includes('BLINDING');
     const wouldDrain = hasManaDrain && hero.mana > 0;
     const wouldCurse = hasCurse && !hero.isCursed;
+    const wouldBlind = hasBlind && !hero.isBlinded;
 
     // Arcane Shield on victory: consumes 1 shield ONLY if a negative status would actually apply
-    if (hero.shield > 0 && (wouldDrain || wouldCurse)) {
+    if (hero.shield > 0 && (wouldDrain || wouldCurse || wouldBlind)) {
       return {
         victory: true,
         xpGained: monster.xpReward,
         advanceIntoTile: COMBAT_BALANCE.advanceOnVictory,
         manaDrained: 0,
         cursedApplied: false,
+        blindedApplied: false,
         shieldAbsorbed: 1,
         shieldBlockedCurse: wouldCurse,
+        shieldBlockedBlind: wouldBlind,
         shieldBlockedDrain: wouldDrain,
       };
     }
@@ -125,8 +140,10 @@ export function resolveMonsterCombat(
       advanceIntoTile: COMBAT_BALANCE.advanceOnVictory,
       manaDrained,
       cursedApplied: hasCurse,
+      blindedApplied: hasBlind,
       shieldAbsorbed: 0,
       shieldBlockedCurse: false,
+      shieldBlockedBlind: false,
       shieldBlockedDrain: false,
     };
   }
@@ -134,21 +151,26 @@ export function resolveMonsterCombat(
   const isBrutal = monster.abilities.includes('BRUTAL');
   const isArmored = monster.abilities.includes('ARMORED');
   const hasManaDrain = monster.abilities.includes('MANA_DRAIN');
+  const hasBlind = monster.abilities.includes('BLINDING');
 
   const rawDamage = isBrutal ? COMBAT_BALANCE.brutalTraitDamage : monster.damage;
   const damage = applyDamageToHero(hero, rawDamage);
 
-  // If Arcane Shield absorbed damage on bounce, it ALSO blocks MANA_DRAIN from the same hit without spending a 2nd charge!
+  // If Arcane Shield absorbed damage on bounce, it ALSO blocks MANA_DRAIN and BLINDING from the same hit!
   const shieldBlockedDrain =
     hasManaDrain && damage.shieldAbsorbed > 0 && damage.hero.mana > 0;
+  const shieldBlockedBlind =
+    hasBlind && damage.shieldAbsorbed > 0 && !damage.hero.isBlinded;
   const manaDrained =
     hasManaDrain && damage.shieldAbsorbed === 0
       ? Math.min(damage.hero.mana, COMBAT_BALANCE.manaDrainTraitAmount)
       : 0;
-  if (manaDrained > 0) {
+  const blindedApplied = hasBlind && damage.shieldAbsorbed === 0 && !damage.isDead;
+  if (manaDrained > 0 || blindedApplied) {
     damage.hero = {
       ...damage.hero,
       mana: damage.hero.mana - manaDrained,
+      isBlinded: damage.hero.isBlinded || blindedApplied,
     };
   }
 
@@ -177,7 +199,9 @@ export function resolveMonsterCombat(
     powerLost,
     armorBroken,
     manaDrained,
+    blindedApplied,
     shieldBlockedDrain,
+    shieldBlockedBlind,
     remainingTraits,
   };
 }
