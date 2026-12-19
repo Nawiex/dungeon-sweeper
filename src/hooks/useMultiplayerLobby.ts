@@ -73,7 +73,7 @@ export interface UseMultiplayerLobbyResult {
   sendDisarm: (target: Coord) => void;
   sendRuneSeal: (target: Coord) => void;
   sendAbility: (abilityId: AbilityId, target?: Coord, targetHeroId?: string) => void;
-  sendUseItem: (slotIndex: number, targetHeroId?: string) => void;
+  sendUseItem: (slotIndex: number, targetHeroId?: string, targetCoord?: Coord) => void;
   sendDropItem: (slotIndex: number) => void;
   sendLevelUp: (choice: LevelUpChoice) => void;
   sendCampfirePick: (supplyId: CampfireSupplyId) => void;
@@ -484,13 +484,14 @@ export function useMultiplayerLobby(): UseMultiplayerLobbyResult {
   );
 
   const sendUseItem = useCallback(
-    (slotIndex: number, targetHeroId?: string) => {
+    (slotIndex: number, targetHeroId?: string, targetCoord?: Coord) => {
       if (!currentRoom) return;
       getGameSocket().emit('game:use_item', {
         roomId: currentRoom.id,
         sessionId,
         slotIndex,
         targetHeroId,
+        targetCoord,
       });
     },
     [currentRoom, sessionId],

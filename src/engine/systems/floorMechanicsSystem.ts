@@ -1,6 +1,10 @@
 import { DUNGEON_BALANCE, FLOOR_MECHANICS_BALANCE, MULTIPLAYER_SCALING } from '../config/balance';
 import { PERMANENT_SCROLL_ITEM_IDS } from '../data/items';
-import { MONSTERS_BY_TIER, createMonsterInstance } from '../data/monsters';
+import {
+  MONSTERS_BY_TIER,
+  createMonsterInstance,
+  rollProceduralMonsterTraits,
+} from '../data/monsters';
 import { cloneGrid, coordKey, getNeighbors, isTileLivingMonster } from '../grid';
 import type { SeededRNG } from '../rng';
 import type {
@@ -211,8 +215,10 @@ export function createSealGuardianInstance(
   def: MonsterDefinition,
   floor: number,
   _playerCount = 1,
+  rng?: SeededRNG,
 ): TileMonsterInstance {
-  const base = createMonsterInstance(def);
+  const traits = rng ? rollProceduralMonsterTraits(def.tier, floor, rng) : [];
+  const base = createMonsterInstance(def, traits);
   const floorAvg = computeFloorAverageStealth(floor);
   const reduction = FLOOR_MECHANICS_BALANCE.guardianStealthReduction;
   const reducedStealth = Math.max(

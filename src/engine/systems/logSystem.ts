@@ -56,6 +56,13 @@ export function appendEventsToLog(
       }
 
       case 'combat_victory': {
+        const shieldBlockedParts: string[] = [];
+        if (event.shieldBlockedCurse) shieldBlockedParts.push('Maldición');
+        if (event.shieldBlockedDrain) shieldBlockedParts.push('Drenaje');
+        const shieldPart =
+          shieldBlockedParts.length > 0
+            ? ` 🛡 Escudo absorbió ${shieldBlockedParts.join(' y ')}.`
+            : '';
         const drainPart =
           event.manaDrained && event.manaDrained > 0 ? ` Drenaje: -${event.manaDrained} MP.` : '';
         const cursePart = event.cursedApplied
@@ -66,7 +73,7 @@ export function appendEventsToLog(
             idCounter++,
             ctx,
             'combat',
-            `Derrotaste a ${event.monsterName} (Tier ${event.tier}) y ganaste +${event.xpGained} XP.${drainPart}${cursePart}`,
+            `Derrotaste a ${event.monsterName} (Tier ${event.tier}) y ganaste +${event.xpGained} XP.${shieldPart}${drainPart}${cursePart}`,
           ),
         );
         break;
@@ -84,8 +91,11 @@ export function appendEventsToLog(
           : event.powerLost > 0
             ? ` Se debilita a PWR ${event.newMonsterPower} (-${event.powerLost} PWR).`
             : ` Permanece en PWR ${event.newMonsterPower}.`;
-        const manaPart =
-          event.manaDrained > 0 ? ` Drenaje: -${event.manaDrained} Maná.` : '';
+        const manaPart = event.shieldBlockedDrain
+          ? ' 🛡 Escudo absorbió Drenaje.'
+          : event.manaDrained > 0
+            ? ` Drenaje: -${event.manaDrained} Maná.`
+            : '';
         added.push(
           makeEntry(
             idCounter++,
@@ -278,6 +288,13 @@ export function appendEventsToLog(
               : `-${event.hpLost} HP`;
         const drainPart =
           event.manaDrained && event.manaDrained > 0 ? ` · -${event.manaDrained} MP` : '';
+        const shieldBlockedParts: string[] = [];
+        if (event.shieldBlockedCurse) shieldBlockedParts.push('Maldición');
+        if (event.shieldBlockedDrain) shieldBlockedParts.push('Drenaje');
+        const shieldStatusPart =
+          shieldBlockedParts.length > 0
+            ? ` 🛡 Escudo bloqueó ${shieldBlockedParts.join(' y ')}.`
+            : '';
         const cursePart = event.cursedApplied
           ? ' ☠ ¡Trampa Maldita (-2 POD el resto del piso)!'
           : '';
@@ -294,7 +311,7 @@ export function appendEventsToLog(
             idCounter++,
             ctx,
             'trap',
-            `Detonaste ${trapLabel} (${dmgPart}${drainPart}).${cursePart} Baldosa despejada.`,
+            `Detonaste ${trapLabel} (${dmgPart}${drainPart}).${shieldStatusPart}${cursePart} Baldosa despejada.`,
           ),
         );
         break;
@@ -302,21 +319,17 @@ export function appendEventsToLog(
 
       case 'disarm_hit_monster': {
         const msg = event.viaShadowHands
-          ? `Manos de Sombra reveló a ${event.monsterName} (PWR ${event.power}) sin romper ganzúa ni recibir daño.`
-          : `Ganzúa rota al revelar a ${event.monsterName} (PWR ${event.power}) sin daño (quedan ${event.remainingLockpicks}).`;
+          ? `¡Era un monstruo! ${event.monsterName} (POD ${event.power}) revelado sin gastar ganzúa.`
+          : `Ganzúa rota al revelar a ${event.monsterName} (POD ${event.power}) sin daño (quedan ${event.remainingLockpicks}).`;
         added.push(makeEntry(idCounter++, ctx, 'trap', msg));
         break;
       }
 
       case 'lockpick_broken': {
-        added.push(
-          makeEntry(
-            idCounter++,
-            ctx,
-            'trap',
-            `Fallo de Disable Device: se rompió 1 ganzúa (quedan ${event.remainingLockpicks}).`,
-          ),
-        );
+        const msg = event.viaShadowHands
+          ? 'Sin trampa en esta casilla (sin gastar ganzúa).'
+          : `Fallo de Disable Device: se rompió 1 ganzúa (quedan ${event.remainingLockpicks}).`;
+        added.push(makeEntry(idCounter++, ctx, 'trap', msg));
         break;
       }
 

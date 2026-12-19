@@ -47,7 +47,7 @@ export const HERO_PORTRAIT_MANIFEST: Record<JobId, string> = {
 };
 
 /**
- * Replaceable monster sprite paths spanning Tiers 1 through 5.
+ * Replaceable monster sprite paths spanning Tiers 1 through 7.
  * Swap any SVG inside /public/assets/sprites/monsters/ without touching code.
  */
 export const MONSTER_SPRITE_MANIFEST: Record<MonsterVisualId, string> = {
@@ -61,6 +61,10 @@ export const MONSTER_SPRITE_MANIFEST: Record<MonsterVisualId, string> = {
   dragon: '/assets/sprites/monsters/dragon.svg',
   lich: '/assets/sprites/monsters/lich.svg',
   titan: '/assets/sprites/monsters/titan.svg',
+  archlich: '/assets/sprites/monsters/archlich.svg',
+  magma_colossus: '/assets/sprites/monsters/magma_colossus.svg',
+  void_overlord: '/assets/sprites/monsters/void_overlord.svg',
+  crystal_hydra: '/assets/sprites/monsters/crystal_hydra.svg',
 };
 
 /**

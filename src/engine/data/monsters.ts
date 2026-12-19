@@ -1,4 +1,5 @@
 import { COMBAT_BALANCE, PROGRESSION_BALANCE } from '../config/balance';
+import type { SeededRNG } from '../rng';
 import type {
   MonsterDefinition,
   MonsterTier,
@@ -41,18 +42,20 @@ export const MONSTER_TRAIT_META: Record<MonsterTrait, MonsterTraitMeta> = {
 };
 
 /**
- * Declarative monster catalog spanning Tiers 1 to 5 (Parche 9A.2):
- * Mixes straightforward combatants with lower/medium-Power high-Stealth ambushers
- * so full-Power Warriors face tactical stealth/trap counterplay while Rogues, Mages,
- * and Clerics always have viable targets across every floor.
- * - Tier 1 (3 XP):  power 1–2,  stealth 1–2,  0 traits
- * - Tier 2 (6 XP):  power 3–4,  stealth 3–5,  1 trait  (Goblin = ambusher P3/S5)
- * - Tier 3 (9 XP):  power 4–6,  stealth 5–6,  1–2 traits (Mimic = ambusher P4/S6)
- * - Tier 4 (12 XP): power 6–7,  stealth 7–8,  2 traits (Wraith = ambusher P6/S8)
- * - Tier 5 (15 XP): power 8–10, stealth 9–10, 2 traits incl. BRUTAL (Lich = ambusher P8/S10)
+ * Declarative monster catalog spanning Tiers 1 through 7.
+ * All base species carry `abilities: []` by default: traits are assigned procedurally
+ * per spawned instance via `rollProceduralMonsterTraits(tier, floor, rng)` so every
+ * run features both common variants and randomized elite variants.
+ * - Tier 1 (3 XP):  power 1–2,   stealth 1–2
+ * - Tier 2 (6 XP):  power 3–4,   stealth 3–5
+ * - Tier 3 (9 XP):  power 4–6,   stealth 5–6
+ * - Tier 4 (12 XP): power 6–7,   stealth 7–8
+ * - Tier 5 (15 XP): power 8–10,  stealth 9–10
+ * - Tier 6 (18 XP): power 13–16, stealth 11–12
+ * - Tier 7 (21 XP): power 18–22, stealth 13–14
  */
 export const MONSTER_CATALOG: readonly MonsterDefinition[] = [
-  // Tier 1 (3 XP, 0 traits)
+  // Tier 1 (3 XP)
   {
     id: 'slime_indigo',
     name: 'Slime Índigo',
@@ -80,7 +83,7 @@ export const MONSTER_CATALOG: readonly MonsterDefinition[] = [
     abilities: [],
   },
 
-  // Tier 2 (6 XP, 1 trait)
+  // Tier 2 (6 XP)
   {
     id: 'goblin_stalker',
     name: 'Goblin Acechador',
@@ -92,7 +95,7 @@ export const MONSTER_CATALOG: readonly MonsterDefinition[] = [
     visualId: 'goblin',
     idleAnimation: 'beast',
     animationType: 'sway',
-    abilities: ['MANA_DRAIN'],
+    abilities: [],
   },
   {
     id: 'runic_skeleton',
@@ -105,10 +108,10 @@ export const MONSTER_CATALOG: readonly MonsterDefinition[] = [
     visualId: 'skeleton',
     idleAnimation: 'beast',
     animationType: 'sway',
-    abilities: ['ARMORED', 'CURSED'],
+    abilities: [],
   },
 
-  // Tier 3 (9 XP, 1–2 traits)
+  // Tier 3 (9 XP)
   {
     id: 'crystal_mimic',
     name: 'Mímico de Cristal',
@@ -120,7 +123,7 @@ export const MONSTER_CATALOG: readonly MonsterDefinition[] = [
     visualId: 'mimic',
     idleAnimation: 'slime',
     animationType: 'bounce',
-    abilities: ['BRUTAL', 'CURSED'],
+    abilities: [],
   },
   {
     id: 'abyss_golem',
@@ -133,10 +136,10 @@ export const MONSTER_CATALOG: readonly MonsterDefinition[] = [
     visualId: 'golem',
     idleAnimation: 'beast',
     animationType: 'breathe',
-    abilities: ['ARMORED', 'BRUTAL'],
+    abilities: [],
   },
 
-  // Tier 4 (12 XP, Power 6–7, 2 traits)
+  // Tier 4 (12 XP)
   {
     id: 'void_wraith',
     name: 'Espectro del Vacío',
@@ -148,7 +151,7 @@ export const MONSTER_CATALOG: readonly MonsterDefinition[] = [
     visualId: 'wraith',
     idleAnimation: 'spirit',
     animationType: 'float',
-    abilities: ['MANA_DRAIN', 'CURSED'],
+    abilities: [],
   },
   {
     id: 'crystal_wyrm',
@@ -161,10 +164,10 @@ export const MONSTER_CATALOG: readonly MonsterDefinition[] = [
     visualId: 'dragon',
     idleAnimation: 'beast',
     animationType: 'breathe',
-    abilities: ['ARMORED', 'BRUTAL'],
+    abilities: [],
   },
 
-  // Tier 5 (15 XP, Power 8–10, 2 traits incl. BRUTAL)
+  // Tier 5 (15 XP)
   {
     id: 'astral_lich',
     name: 'Liche Astral',
@@ -176,7 +179,7 @@ export const MONSTER_CATALOG: readonly MonsterDefinition[] = [
     visualId: 'lich',
     idleAnimation: 'spirit',
     animationType: 'float',
-    abilities: ['MANA_DRAIN', 'BRUTAL', 'CURSED'],
+    abilities: [],
   },
   {
     id: 'eclipse_titan',
@@ -189,7 +192,63 @@ export const MONSTER_CATALOG: readonly MonsterDefinition[] = [
     visualId: 'titan',
     idleAnimation: 'beast',
     animationType: 'breathe',
-    abilities: ['ARMORED', 'BRUTAL'],
+    abilities: [],
+  },
+
+  // Tier 6 (18 XP, Power 13–16, Stealth 11–12)
+  {
+    id: 'abyssal_archlich',
+    name: 'Archiliche Abisal',
+    tier: 6,
+    power: 13,
+    stealth: 12,
+    damage: 1,
+    xpReward: 6 * PROGRESSION_BALANCE.monsterXpPerTier,
+    visualId: 'archlich',
+    idleAnimation: 'spirit',
+    animationType: 'float',
+    abilities: [],
+  },
+  {
+    id: 'magma_colossus',
+    name: 'Coloso de Magma',
+    tier: 6,
+    power: 16,
+    stealth: 11,
+    damage: 1,
+    xpReward: 6 * PROGRESSION_BALANCE.monsterXpPerTier,
+    visualId: 'magma_colossus',
+    idleAnimation: 'beast',
+    animationType: 'breathe',
+    abilities: [],
+  },
+
+  // Tier 7 (21 XP, Power 18–22, Stealth 13–14)
+  {
+    id: 'void_overlord',
+    name: 'Señor del Vacío',
+    tier: 7,
+    power: 18,
+    stealth: 14,
+    damage: 1,
+    xpReward: 7 * PROGRESSION_BALANCE.monsterXpPerTier,
+    visualId: 'void_overlord',
+    idleAnimation: 'spirit',
+    animationType: 'float',
+    abilities: [],
+  },
+  {
+    id: 'crystal_hydra',
+    name: 'Hidra Cristalina',
+    tier: 7,
+    power: 22,
+    stealth: 13,
+    damage: 1,
+    xpReward: 7 * PROGRESSION_BALANCE.monsterXpPerTier,
+    visualId: 'crystal_hydra',
+    idleAnimation: 'beast',
+    animationType: 'sway',
+    abilities: [],
   },
 ];
 
@@ -199,9 +258,66 @@ export const MONSTERS_BY_TIER: Record<MonsterTier, readonly MonsterDefinition[]>
   3: MONSTER_CATALOG.filter((m) => m.tier === 3),
   4: MONSTER_CATALOG.filter((m) => m.tier === 4),
   5: MONSTER_CATALOG.filter((m) => m.tier === 5),
+  6: MONSTER_CATALOG.filter((m) => m.tier === 6),
+  7: MONSTER_CATALOG.filter((m) => m.tier === 7),
 };
 
-export function createMonsterInstance(definition: MonsterDefinition): TileMonsterInstance {
+/**
+ * Procedurally rolls 0, 1, or 2 monster traits for a newly spawned instance based on Tier & Floor:
+ * - Tier 1: always 0 traits (common).
+ * - Floors <= 3: capped at max 1 trait.
+ * - Anti-unfair combo: floors <= 5 forbid CURSED + MANA_DRAIN together on the same monster.
+ */
+export function rollProceduralMonsterTraits(
+  tier: MonsterTier,
+  floor: number,
+  rng: SeededRNG,
+): MonsterTrait[] {
+  if (tier <= 1) return [];
+
+  const odds = COMBAT_BALANCE.proceduralTraitChancesByTier[tier] ?? {
+    oneTrait: 0,
+    twoTraits: 0,
+  };
+  const roll = rng.next();
+  let traitCount = 0;
+
+  if (roll < odds.twoTraits) {
+    traitCount = 2;
+  } else if (roll < odds.twoTraits + odds.oneTrait) {
+    traitCount = 1;
+  }
+
+  // Floors 1..3 cap at max 1 trait per monster
+  if (floor <= COMBAT_BALANCE.maxTraitsEarlyFloorLimit) {
+    traitCount = Math.min(1, traitCount);
+  }
+
+  if (traitCount === 0) return [];
+
+  const shuffled = rng.shuffle([...COMBAT_BALANCE.proceduralTraitPool]);
+  const chosen: MonsterTrait[] = shuffled.slice(0, traitCount);
+
+  // Anti-unfair combo rule: avoid CURSED + MANA_DRAIN together on low/mid floors (<= 5)
+  if (
+    chosen.length === 2 &&
+    floor <= COMBAT_BALANCE.forbidCurseDrainComboMaxFloor &&
+    chosen.includes('CURSED') &&
+    chosen.includes('MANA_DRAIN')
+  ) {
+    const safeAlt = shuffled.find((t) => t !== 'CURSED' && t !== 'MANA_DRAIN');
+    if (safeAlt) {
+      chosen[1] = safeAlt;
+    }
+  }
+
+  return chosen;
+}
+
+export function createMonsterInstance(
+  definition: MonsterDefinition,
+  proceduralTraits?: readonly MonsterTrait[],
+): TileMonsterInstance {
   return {
     definitionId: definition.id,
     name: definition.name,
@@ -213,7 +329,7 @@ export function createMonsterInstance(definition: MonsterDefinition): TileMonste
     visualId: definition.visualId,
     idleAnimation: definition.idleAnimation,
     animationType: definition.animationType,
-    abilities: [...definition.abilities],
+    abilities: proceduralTraits ? [...proceduralTraits] : [...definition.abilities],
     revealLevel: 'hidden',
     defeated: false,
   };

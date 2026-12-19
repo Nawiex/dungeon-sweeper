@@ -448,32 +448,46 @@ export function DungeonBoard2D({
                   losePenalties.push(mc.verdictShieldAbsorb);
                 } else {
                   losePenalties.push(`-${actualDmg} HP`);
-                }
-                if (hasDrain) {
-                  losePenalties.push(`-${COMBAT_BALANCE.manaDrainTraitAmount} MP`);
+                  if (hasDrain && state.hero.mana > 0) {
+                    losePenalties.push(`-${COMBAT_BALANCE.manaDrainTraitAmount} MP`);
+                  }
                 }
                 const afterBounce = isArmored ? mc.verdictBreakArmor : mc.verdictWeaken;
                 const hasAnyTraits = mon.abilities.length > 0 || Boolean(mon.isGuardian);
 
+                // Arcane Shield victory interaction: consumes 1 shield ONLY if a negative effect would actually apply
+                const wouldApplyDrainOnWin = hasDrain && state.hero.mana > 0;
+                const wouldApplyCurseOnWin = isCursedMon && !state.hero.isCursed;
+                const shieldBlocksOnWin =
+                  canWin && heroHasShield && (wouldApplyDrainOnWin || wouldApplyCurseOnWin);
+
+                const shieldBlockedLabels: string[] = [];
+                if (wouldApplyCurseOnWin) shieldBlockedLabels.push(mc.verdictShieldCurseTag);
+                if (wouldApplyDrainOnWin) shieldBlockedLabels.push(mc.verdictShieldDrainTag);
+
                 const winWarnings: string[] = [];
-                if (hasDrain) {
+                if (wouldApplyDrainOnWin) {
                   winWarnings.push(`-${COMBAT_BALANCE.manaDrainTraitAmount} MP`);
                 }
-                if (isCursedMon) {
+                if (wouldApplyCurseOnWin) {
                   winWarnings.push(mc.verdictWinCurseTag);
                 }
                 const hasWinWarning = winWarnings.length > 0;
                 const verdictClass = !canWin
                   ? 'is-lose'
-                  : isCursedMon
-                    ? 'is-win-cursed'
-                    : hasDrain
-                      ? 'is-win-drain'
-                      : 'is-win';
+                  : shieldBlocksOnWin
+                    ? 'is-win-shield'
+                    : isCursedMon && wouldApplyCurseOnWin
+                      ? 'is-win-cursed'
+                      : hasDrain && wouldApplyDrainOnWin
+                        ? 'is-win-drain'
+                        : 'is-win';
                 const verdictText = canWin
-                  ? hasWinWarning
-                    ? `${mc.verdictWinPrefix} · ⚠ ${winWarnings.join(' · ')}`
-                    : mc.verdictSafeWin
+                  ? shieldBlocksOnWin
+                    ? mc.verdictWinShieldBlocks(shieldBlockedLabels.join(' + '))
+                    : hasWinWarning
+                      ? `${mc.verdictWinPrefix} · ⚠ ${winWarnings.join(' · ')}`
+                      : mc.verdictSafeWin
                   : `${mc.verdictLosePrefix} (${losePenalties.join(', ')}) · ${afterBounce}`;
 
                 return (
@@ -481,7 +495,9 @@ export function DungeonBoard2D({
                     {/* Block 1: Header (Name + Tier left | Semantic PWR badge right) */}
                     <div className="mt-tactical-head">
                       <div className="mt-tactical-ident">
-                        <div className="mt-tactical-name">{mon.name}</div>
+                        <div className="mt-tactical-name">
+                          {mc.names[mon.definitionId] ?? mon.name}
+                        </div>
                         <div className="mt-tactical-sub-tags">
                           <span className="mt-tier-tag">
                             {mc.tierPrefix} {mon.tier}

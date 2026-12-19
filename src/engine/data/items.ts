@@ -18,7 +18,7 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
     name: 'Escudo Arcano',
     kind: 'passive',
     shortTag: '+1 Escudo',
-    description: `Otorga +1 corazón azul temporal (máx. ${JOB_BALANCE.MAX_SHIELD}).`,
+    description: `Otorga +1 escudo azul temporal que absorbe daño y bloquea efectos negativos (Maldición/Drenaje, máx. ${JOB_BALANCE.MAX_SHIELD}).`,
     effect: { type: 'add_shield', amount: 1 },
   },
   magic_pouch: {
@@ -72,6 +72,17 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
     effect: {
       type: 'temp_perception_floor',
       amount: INVENTORY_BALANCE.TEMP_PERCEPTION_ITEM_BONUS,
+    },
+  },
+  cleanse_elixir: {
+    id: 'cleanse_elixir',
+    name: 'Elixir de Purificación',
+    kind: 'consumable',
+    shortTag: 'Purificar 5×5',
+    description: `En 5×5 (hasta a ${INVENTORY_BALANCE.CLEANSE_ELIXIR_RANGE} casillas): limpia Maldición de un héroe, elimina los rasgos de un monstruo o convierte una trampa especial revelada en Normal.`,
+    effect: {
+      type: 'cleanse_target',
+      radius: INVENTORY_BALANCE.CLEANSE_ELIXIR_RANGE,
     },
   },
   phoenix_scroll: {
@@ -141,6 +152,7 @@ export const COMMON_CONSUMABLE_ITEM_IDS: readonly ConsumableItemId[] = [
   'radar_scroll',
   'power_elixir',
   'clarity_elixir',
+  'cleanse_elixir',
 ];
 
 export const CONSUMABLE_ITEM_IDS: readonly ConsumableItemId[] = [

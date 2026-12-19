@@ -284,6 +284,7 @@ export type ConsumableUseResult =
         | 'full_mana'
         | 'already_active'
         | 'no_fallen_allies'
+        | 'no_cleanse_targets'
         | 'stat_cap_reached';
       itemName?: string;
       stat?: LevelUpChoice;
@@ -317,6 +318,10 @@ export function useConsumableFromSlot(
 
   if (def.effect.type === 'phoenix_revive') {
     return { used: false, reason: 'no_fallen_allies', itemName: def.name };
+  }
+
+  if (def.effect.type === 'cleanse_target') {
+    return { used: false, reason: 'no_cleanse_targets', itemName: def.name };
   }
 
   if (def.effect.type === 'heal_hp') {

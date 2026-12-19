@@ -5,7 +5,12 @@ import {
   PHOENIX_BALANCE,
 } from '../config/balance';
 import { COMMON_CONSUMABLE_ITEM_IDS, PASSIVE_ITEM_IDS } from '../data/items';
-import { MONSTERS_BY_TIER, MONSTER_CATALOG, createMonsterInstance } from '../data/monsters';
+import {
+  MONSTERS_BY_TIER,
+  MONSTER_CATALOG,
+  createMonsterInstance,
+  rollProceduralMonsterTraits,
+} from '../data/monsters';
 import { coordKey, getNeighbors, isTileLivingMonster } from '../grid';
 import type { SeededRNG } from '../rng';
 import type {
@@ -660,6 +665,7 @@ export function generateOrganicDungeon(
             pickGuardianDef(),
             config.floor,
             config.playerCount,
+            rng,
           );
           if (gInst.power > maxCriticalPower) gInst.power = maxCriticalPower;
           grid[sealCell.row][sealCell.col].secretAnnex = {
@@ -766,7 +772,10 @@ export function generateOrganicDungeon(
         const monCell = shuffledInterior[cursor++];
         const tier = pickWeightedTier(config.floor, rng);
         const def = MONSTERS_BY_TIER[tier][rng.nextInt(MONSTERS_BY_TIER[tier].length)];
-        const inst = createMonsterInstance(def);
+        const inst = createMonsterInstance(
+          def,
+          rollProceduralMonsterTraits(def.tier, config.floor, rng),
+        );
         if (inst.power > maxCriticalPower) inst.power = maxCriticalPower;
         grid[monCell.row][monCell.col].secretAnnex = {
           groupId: groupA,
@@ -1010,6 +1019,7 @@ export function generateOrganicDungeon(
         pickGuardianDef(),
         config.floor,
         config.playerCount,
+        rng,
       );
       if (gInst.power > maxCriticalPower) gInst.power = maxCriticalPower;
       gTile.category = 'DANGER';
@@ -1115,7 +1125,10 @@ export function generateOrganicDungeon(
       const tierPool = MONSTERS_BY_TIER[tier];
       const def = tierPool[rng.nextInt(tierPool.length)];
       tile.dangerSubtype = 'MONSTER';
-      tile.monster = createMonsterInstance(def);
+      tile.monster = createMonsterInstance(
+        def,
+        rollProceduralMonsterTraits(def.tier, config.floor, rng),
+      );
       monstersPlaced += 1;
     } else {
       tile.dangerSubtype = 'TRAP';
@@ -1153,7 +1166,10 @@ export function generateOrganicDungeon(
             const isNarrow =
               !isCoordInsideAnyRoom(coord, rooms) || isNarrowCorridorTile(grid, coord);
             const replacement = isNarrow ? tier1Power1Def : safestDef;
-            tile.monster = createMonsterInstance(replacement);
+            tile.monster = createMonsterInstance(
+              replacement,
+              rollProceduralMonsterTraits(replacement.tier, config.floor, rng),
+            );
           }
         }
       }

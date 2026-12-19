@@ -6,7 +6,7 @@ import type { AbilityId, HeroState } from '../engine';
 import { useI18n } from '../i18n/I18nProvider';
 import { GameTooltip } from './GameTooltip';
 
-export type ArmedActionId = AbilityId | 'rune_seal' | 'disable_device';
+export type ArmedActionId = AbilityId | 'rune_seal' | 'disable_device' | 'cleanse_elixir';
 
 interface ActionDockProps {
   hero: HeroState;
@@ -397,7 +397,12 @@ export function ActionDock({
   }, []);
 
   useEffect(() => {
-    if (armedAction && armedAction !== 'rune_seal' && armedAction !== 'disable_device') {
+    if (
+      armedAction &&
+      armedAction !== 'rune_seal' &&
+      armedAction !== 'disable_device' &&
+      armedAction !== 'cleanse_elixir'
+    ) {
       dismissNewBadge(armedAction);
     }
   }, [armedAction, dismissNewBadge]);
@@ -588,6 +593,16 @@ export function ActionDock({
         effect: dk.runeDesc.split('\n')[0],
         instruction: dk.tapHighlighted,
         tone: 'violet' as const,
+      };
+    }
+    if (armedAction === 'cleanse_elixir') {
+      const copy = t.inGame.inventory.items.cleanse_elixir;
+      return {
+        title: copy.name,
+        costBadge: copy.shortTag,
+        effect: copy.shortDesc,
+        instruction: dk.tapHighlighted,
+        tone: 'cyan' as const,
       };
     }
     if (armedAction) {

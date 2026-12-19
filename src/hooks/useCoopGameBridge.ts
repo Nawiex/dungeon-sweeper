@@ -5,6 +5,7 @@ import {
   JOB_BALANCE,
   MOVEMENT_BALANCE,
   audioSystem,
+  getCleanseElixirTargets,
   getClericHealTargets,
   getCrushingBlowTargets,
   getDisarmableTileIds,
@@ -230,6 +231,7 @@ export function useCoopGameBridge({
   isTouchModeRef.current = isTouchMode;
 
   const [armedAction, setArmedAction] = useState<ArmedActionId | null>(null);
+  const armedCleanseSlotRef = useRef<number | null>(null);
   const [isLevelUpModalOpen, setIsLevelUpModalOpen] = useState(false);
   const [isExitConfirmOpen, setIsExitConfirmOpen] = useState(false);
   const [isPortalSealedModalOpen, setIsPortalSealedModalOpen] = useState(false);
@@ -766,6 +768,12 @@ export function useCoopGameBridge({
             if (trapManaDrained > 0) setManaPulse((p) => p + 1);
             if (event.cursedApplied) {
               pushToast('☠', tRef.current.inGame.toasts.curseApplied, 'curse');
+            } else if (event.shieldBlockedCurse && event.shieldBlockedDrain) {
+              pushToast('🛡', tRef.current.inGame.toasts.shieldBlockedBoth, 'power');
+            } else if (event.shieldBlockedCurse) {
+              pushToast('🛡', tRef.current.inGame.toasts.shieldBlockedCurse, 'power');
+            } else if (event.shieldBlockedDrain) {
+              pushToast('🛡', tRef.current.inGame.toasts.shieldBlockedDrain, 'power');
             }
           } else if (event.heroId) {
             const victimId = event.heroId;
@@ -792,25 +800,42 @@ export function useCoopGameBridge({
           pushFeedback(event.at, `+${event.xpGained} XP`, 'gold');
           break;
 
-        case 'disarm_hit_monster':
-          audioSystem.playSfx('disarm_fail');
-          triggerDisarmFx(heroPos, event.at, false);
-          if (!event.viaShadowHands) setLockpickPulse((p) => p + 1);
-          pushFeedback(
-            event.at,
-            event.viaShadowHands
-              ? `✦ ${event.monsterName} (PWR ${event.power})`
-              : `✕ Ganzúa rota · ${event.monsterName} (PWR ${event.power})`,
-            event.viaShadowHands ? 'cyan' : 'warning',
-          );
+        case 'disarm_hit_monster': {
+          const isLocalActor = !event.heroId || event.heroId === hero.id;
+          if (event.viaShadowHands) {
+            audioSystem.playSfx('power_cast');
+            triggerDisarmFx(heroPos, event.at, true);
+            pushFeedback(event.at, `✦ ${event.monsterName} (${event.power})`, 'cyan');
+            if (isLocalActor) {
+              pushToast('👁', tRef.current.inGame.toasts.shadowHandsMonster, 'power');
+            }
+          } else {
+            audioSystem.playSfx('disarm_fail');
+            triggerDisarmFx(heroPos, event.at, false);
+            if (isLocalActor) setLockpickPulse((p) => p + 1);
+            pushFeedback(event.at, `✕ ${event.monsterName} (${event.power})`, 'warning');
+          }
           break;
+        }
 
-        case 'lockpick_broken':
-          audioSystem.playSfx('disarm_fail');
-          triggerDisarmFx(heroPos, event.at, false);
-          setLockpickPulse((p) => p + 1);
-          pushFeedback(event.at, '✕ Ganzúa rota', 'warning');
+        case 'lockpick_broken': {
+          const isLocalActor = !event.heroId || event.heroId === hero.id;
+          if (event.viaShadowHands) {
+            audioSystem.playSfx('power_cast');
+            triggerDisarmFx(heroPos, event.at, true);
+            const msg = tRef.current.inGame.toasts.shadowHandsNoTrap;
+            pushFeedback(event.at, msg, 'info');
+            if (isLocalActor) {
+              pushToast('✦', msg, 'power');
+            }
+          } else {
+            audioSystem.playSfx('disarm_fail');
+            triggerDisarmFx(heroPos, event.at, false);
+            if (isLocalActor) setLockpickPulse((p) => p + 1);
+            pushFeedback(event.at, '✕ Ganzúa rota', 'warning');
+          }
           break;
+        }
 
         case 'disarm_blocked':
           if (event.reason === 'no_lockpicks') {
@@ -976,6 +1001,7 @@ export function useCoopGameBridge({
             ? event.heroId === hero.id
             : event.from.row === heroPos.row && event.from.col === heroPos.col;
           const winManaDrained = event.manaDrained ?? 0;
+          const winShieldUsed = (event.shieldAbsorbed ?? 0) > 0;
           if (isLocalCombat) {
             startCombatSequence({
               outcome: 'victory',
@@ -983,19 +1009,30 @@ export function useCoopGameBridge({
               monsterAt: event.at,
               monsterVisualId: event.visualId,
               monsterName: event.monsterName,
-              shieldBroken: false,
+              shieldBroken: winShieldUsed,
             });
+            if (winShieldUsed) {
+              setShieldBreakPulse((p) => p + 1);
+            }
             if (winManaDrained > 0) {
               setManaPulse((p) => p + 1);
             }
+            const tr = tRef.current.inGame.toasts;
             if (event.cursedApplied) {
-              pushToast('☠', tRef.current.inGame.toasts.curseApplied, 'curse');
+              pushToast('☠', tr.curseApplied, 'curse');
+            } else if (event.shieldBlockedCurse && event.shieldBlockedDrain) {
+              pushToast('🛡', tr.shieldBlockedBoth, 'power');
+            } else if (event.shieldBlockedCurse) {
+              pushToast('🛡', tr.shieldBlockedCurse, 'power');
+            } else if (event.shieldBlockedDrain) {
+              pushToast('🛡', tr.shieldBlockedDrain, 'power');
             }
           } else {
             setClashShakePulse((p) => p + 1);
           }
           const drainSuffix = winManaDrained > 0 ? ` · -${winManaDrained} MP` : '';
-          pushFeedback(event.from, `+${event.xpGained} XP${drainSuffix}`, 'gold');
+          const shieldSuffix = winShieldUsed ? ' · -1 🛡' : '';
+          pushFeedback(event.from, `+${event.xpGained} XP${shieldSuffix}${drainSuffix}`, 'gold');
           break;
         }
 
@@ -1017,6 +1054,9 @@ export function useCoopGameBridge({
             setDamagePulse((p) => p + 1);
             if (event.shieldAbsorbed > 0) setShieldBreakPulse((p) => p + 1);
             if (event.manaDrained > 0) setManaPulse((p) => p + 1);
+            if (event.shieldBlockedDrain) {
+              pushToast('🛡', tRef.current.inGame.toasts.shieldBlockedDrain, 'power');
+            }
           } else if (event.heroId) {
             const victimId = event.heroId;
             setAllyDamagePulses((prevMap) => ({
@@ -1078,6 +1118,8 @@ export function useCoopGameBridge({
           audioSystem.playSfx(event.itemId.startsWith('scroll_') ? 'floor_complete' : 'power_cast');
           if (event.itemId === 'radar_scroll' || event.itemId === 'clarity_elixir') {
             triggerAreaPulse(event.at, 1, '#38e4ff');
+          } else if (event.itemId === 'cleanse_elixir') {
+            triggerAreaPulse(event.at, 1, '#4ade80');
           } else if (isLocalUser && (event.itemId === 'mana_potion' || event.itemId === 'scroll_mana')) {
             setManaPulse((p) => p + 1);
           } else if (isLocalUser && (event.itemId === 'power_elixir' || event.itemId.startsWith('scroll_'))) {
@@ -1108,6 +1150,9 @@ export function useCoopGameBridge({
             }
             if (event.reason === 'no_fallen_allies') {
               pushToast('🔥', tr.noFallenAllies, 'consume');
+            }
+            if (event.reason === 'no_cleanse_targets') {
+              pushToast('🧪', tr.noCleanseTargets, 'consume');
             }
             if (event.reason === 'stat_cap_reached') {
               pushToast('🔒', tr.statCapReached(event.capLevel ?? 3), 'curse');
@@ -1280,7 +1325,9 @@ export function useCoopGameBridge({
     () =>
       state && armedAction === 'mage_dispel'
         ? getDispelTargets(state)
-        : new Set<string>(),
+        : state && armedAction === 'cleanse_elixir'
+          ? getCleanseElixirTargets(state)
+          : new Set<string>(),
     [armedAction, state],
   );
 
@@ -1709,6 +1756,24 @@ export function useCoopGameBridge({
       const itemId = state.hero.inventory[slotIndex];
       if (!itemId) return;
 
+      if (itemId === 'cleanse_elixir') {
+        if (armedAction === 'cleanse_elixir' && armedCleanseSlotRef.current === slotIndex) {
+          armedCleanseSlotRef.current = null;
+          setArmedAction(null);
+          return;
+        }
+        const validTargets = getCleanseElixirTargets(state);
+        if (validTargets.size === 0) {
+          const msg = tRef.current.inGame.toasts.noCleanseTargets;
+          pushToast('🧪', msg, 'consume');
+          pushFeedback(state.hero.position, msg, 'warning');
+          return;
+        }
+        armedCleanseSlotRef.current = slotIndex;
+        setArmedAction('cleanse_elixir');
+        return;
+      }
+
       if (itemId === 'phoenix_scroll') {
         if (fallenAllies.length === 0) {
           pushFeedback(
@@ -1728,7 +1793,7 @@ export function useCoopGameBridge({
 
       mp.sendUseItem(slotIndex);
     },
-    [fallenAllies, isCombatAnimating, isExitConfirmOpen, mp, pushFeedback, state],
+    [armedAction, fallenAllies, isCombatAnimating, isExitConfirmOpen, mp, pushFeedback, pushToast, state],
   );
 
   const handleDropInventorySlot = useCallback(
@@ -1823,6 +1888,18 @@ export function useCoopGameBridge({
           return;
         }
         mp.sendAbility('mage_dispel', coord);
+        setArmedAction(null);
+        return;
+      }
+
+      if (armedAction === 'cleanse_elixir') {
+        const slotIdx = armedCleanseSlotRef.current;
+        if (slotIdx === null || !dispelTargetIds.has(key)) {
+          pushFeedback(coord, tRef.current.inGame.toasts.noCleanseTargets, 'warning');
+          return;
+        }
+        armedCleanseSlotRef.current = null;
+        mp.sendUseItem(slotIdx, undefined, coord);
         setArmedAction(null);
         return;
       }

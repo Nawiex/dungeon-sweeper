@@ -43,6 +43,7 @@ import {
   dropInventorySlot,
   executeClericHeal,
   executePowerInfusion,
+  getCleanseElixirTargets,
   getDispelTargets,
   getEffectivePerception,
   getEffectivePower,
@@ -68,26 +69,27 @@ import {
 } from './index';
 
 describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & Cleric)', () => {
-  it('enforces smoothed Parche 9A.2 XP curve (8*n + round(0.8*(n-1)^2)), Tier*3 monster XP, +2 HP Health Potion, and 4 Jobs', () => {
-    expect(getXpForNextLevel(1)).toBe(8);
-    expect(getXpForNextLevel(2)).toBe(17);
-    expect(getXpForNextLevel(3)).toBe(27);
-    expect(getXpForNextLevel(4)).toBe(39);
-    expect(getXpForNextLevel(5)).toBe(53);
-    expect(getXpForNextLevel(6)).toBe(68);
-    expect(getXpForNextLevel(7)).toBe(85);
-    expect(getXpForNextLevel(8)).toBe(103);
+  it('enforces rebalanced XP curve (12*n + 3*(n-1)^2), Tier*3 monster XP (T1-T7), +2 HP Health Potion, and 4 Jobs', () => {
+    expect(getXpForNextLevel(1)).toBe(12);
+    expect(getXpForNextLevel(2)).toBe(27);
+    expect(getXpForNextLevel(3)).toBe(48);
+    expect(getXpForNextLevel(4)).toBe(75);
+    expect(getXpForNextLevel(5)).toBe(108);
+    expect(getXpForNextLevel(6)).toBe(147);
+    expect(getXpForNextLevel(7)).toBe(192);
+    expect(getXpForNextLevel(8)).toBe(243);
     expect(PROGRESSION_BALANCE.TRAP_DISARM_BASE_XP).toBe(2);
-    expect(PROGRESSION_BALANCE.FLOOR_CLEAR_XP_MULTIPLIER).toBe(3);
-    expect(getFloorClearXp(1)).toBe(3);
-    expect(getFloorClearXp(2)).toBe(6);
-    expect(getFloorClearXp(5)).toBe(15);
+    expect(PROGRESSION_BALANCE.FLOOR_CLEAR_XP_MULTIPLIER).toBe(2);
+    expect(getFloorClearXp(1)).toBe(2);
+    expect(getFloorClearXp(2)).toBe(4);
+    expect(getFloorClearXp(5)).toBe(10);
 
-    // Tier 1..5 monster XP = tier * 3
-    for (const tier of [1, 2, 3, 4, 5] as const) {
+    // Tier 1..7 monster XP = tier * 3, and all base species start traitless
+    for (const tier of [1, 2, 3, 4, 5, 6, 7] as const) {
       expect(MONSTERS_BY_TIER[tier].length).toBeGreaterThanOrEqual(2);
       for (const m of MONSTERS_BY_TIER[tier]) {
         expect(m.xpReward).toBe(tier * 3);
+        expect(m.abilities).toEqual([]);
       }
     }
 
@@ -98,8 +100,8 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
 
     expect(warrior.hero.power).toBe(2);
     expect(rogue.hero.perception).toBe(2);
-    expect(mage.hero.maxMana).toBe(5);
-    expect(mage.hero.mana).toBe(5);
+    expect(mage.hero.maxMana).toBe(4);
+    expect(mage.hero.mana).toBe(4);
     expect(cleric.hero.maxHp).toBe(4);
     expect(cleric.hero.hp).toBe(4);
 
@@ -193,7 +195,7 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     expect(rogue.hero.xp).toBe(8); // (2 + floor 3) + Rogue Lv7 bonus 3 = 8 XP!
   });
 
-  it('enforces Mage Rework: +2 MP start (5/5), Lv 2 Dispel (5x5), Lv 4 Far Sight (7x7 Rune) & Lv 7 Teleport (5x5)', () => {
+  it('enforces Mage Rework: +1 MP start (4/4), Lv 2 Dispel (5x5), Lv 4 Far Sight (7x7 Rune) & Lv 7 Teleport (5x5)', () => {
     const mageDef = getJobDefinition('MAGE');
     expect(mageDef.abilities.map((a) => `${a.unlockLevel}:${a.id}`)).toEqual([
       '2:mage_dispel',
@@ -202,16 +204,16 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     ]);
 
     let state = createFloor({ floor: 1, seed: 314, job: 'MAGE' });
-    expect(state.hero.maxMana).toBe(5);
-    expect(state.hero.mana).toBe(5);
+    expect(state.hero.maxMana).toBe(4);
+    expect(state.hero.mana).toBe(4);
     expect(getRuneSealRange(state.hero)).toBe(1); // Lv 1 = standard 3x3
 
     // Exact unlock progression: Lv 2 -> Dispel, Lv 4 -> Far Sight, Lv 7 -> Teleport
-    const lv2 = grantXp({ ...state.hero, hp: 1, mana: 0 }, 8); // Lv 1 -> 2
+    const lv2 = grantXp({ ...state.hero, hp: 1, mana: 0 }, 12); // Lv 1 -> 2
     expect(lv2.hero.level).toBe(2);
     expect(lv2.unlockedAbilities.map((a) => a.id)).toEqual(['mage_dispel']);
 
-    const lv4 = grantXp({ ...state.hero, hp: 1, mana: 0 }, 8 + 17 + 27); // Lv 1 -> 4
+    const lv4 = grantXp({ ...state.hero, hp: 1, mana: 0 }, 12 + 27 + 48); // Lv 1 -> 4
     expect(lv4.hero.level).toBe(4);
     expect(lv4.unlockedAbilities.map((a) => a.id)).toEqual([
       'mage_dispel',
@@ -219,11 +221,11 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     ]);
     expect(getRuneSealRange(lv4.hero)).toBe(3); // Lv 4+ Far Sight = 7x7 Rune!
 
-    const lv7 = grantXp(lv4.hero, 39 + 53 + 68); // Lv 4 -> 7
+    const lv7 = grantXp(lv4.hero, 75 + 108 + 147); // Lv 4 -> 7
     expect(lv7.hero.level).toBe(7);
     expect(lv7.unlockedAbilities.map((a) => a.id)).toEqual(['mage_teleport']);
 
-    const lv3 = grantXp({ ...state.hero, hp: 1, mana: 0 }, 8 + 17); // Lv 1 -> 2 -> 3
+    const lv3 = grantXp({ ...state.hero, hp: 1, mana: 0 }, 12 + 27); // Lv 1 -> 2 -> 3
     expect(lv3.hero.level).toBe(3);
     expect(lv3.hero.mana).toBe(0);
     expect(lv3.hero.pendingLevelUpLevels).toEqual([2, 3]);
@@ -237,8 +239,8 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     expect(multi.hero.mana).toBe(2); // 0 + 2 = 2
     expect(multi.hero.pendingLevelUpLevels[0]).toBe(3);
     multi = chooseLevelUpUpgrade(multi, 'mana');
-    expect(multi.hero.maxMana).toBe(6); // 5 + 1 = 6
-    expect(multi.hero.mana).toBe(5); // 2 + 2 base + 1 mana stat = 5
+    expect(multi.hero.maxMana).toBe(5); // 4 + 1 = 5
+    expect(multi.hero.mana).toBe(5); // 2 + 2 base + 1 mana stat = 5 (capped at 5)
     expect(multi.hero.pendingLevelUpLevels).toEqual([]);
 
     // Far Sight (Lv 4+): Exploration Rune works up to distance 3 (7x7)!
@@ -342,7 +344,7 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     expect(floor2.hero.powerInfusionActive).toBe(false);
     expect(getEffectivePower(floor2.hero)).toBe(1);
 
-    // Verify EXIT floor-clear XP (`floor * 3`) triggers Level-Up cleanly BEFORE Campfire choice!
+    // Verify EXIT floor-clear XP (`floor * 2`) triggers Level-Up cleanly BEFORE Campfire choice!
     let lvUp = {
       ...floor2,
       floorMechanics: {
@@ -355,8 +357,8 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
       hero: {
         ...floor2.hero,
         level: 2,
-        xp: 14,
-        xpToNextLevel: 17,
+        xp: 25,
+        xpToNextLevel: 27,
         pendingLevelUps: 0,
         pendingLevelUpLevels: [] as number[],
       },
@@ -371,11 +373,11 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     lvUp = confirmExitPortal(lvUp);
 
     expect(lvUp.status).toBe('floor_cleared');
-    expect(lvUp.lastFloorClearXp).toBe(6); // Floor 2 * 3 = +6 XP (16 + 6 = 22 -> reaches Lv 3!)
+    expect(lvUp.lastFloorClearXp).toBe(4); // Floor 2 * 2 = +4 XP (25 + 4 = 29 -> reaches Lv 3!)
     expect(lvUp.hero.level).toBe(3);
     expect(lvUp.hero.pendingLevelUps).toBe(1);
     expect(lvUp.hero.pendingLevelUpLevels).toEqual([3]);
-    expect(lvUp.logs.some((l) => l.message.includes('+6 XP'))).toBe(true);
+    expect(lvUp.logs.some((l) => l.message.includes('+4 XP'))).toBe(true);
 
     // Hito 6.2: Campfire choice is NEVER blocked by pendingLevelUps; carries pendingLevelUps to Floor 3!
     const floor3 = chooseCampfireSupply(lvUp, 'heal_2_hp', 999);
@@ -677,9 +679,9 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
 
   it('Hito 6B (Coop Engine): 2P scaling, anti-collision, shared XP w/ Ghosts, Cleric coop abilities, Phoenix ally revive, and coordinated EXIT', () => {
     // 1. Scaling checks (1P vs 2P vs 4P)
-    expect(getXpForNextLevel(1, 1)).toBe(8);
-    expect(getXpForNextLevel(1, 2)).toBe(Math.round(8 * MULTIPLAYER_SCALING.xpMultiplier[2]));
-    expect(getXpForNextLevel(1, 4)).toBe(Math.round(8 * MULTIPLAYER_SCALING.xpMultiplier[4]));
+    expect(getXpForNextLevel(1, 1)).toBe(12);
+    expect(getXpForNextLevel(1, 2)).toBe(Math.round(12 * MULTIPLAYER_SCALING.xpMultiplier[2]));
+    expect(getXpForNextLevel(1, 4)).toBe(Math.round(12 * MULTIPLAYER_SCALING.xpMultiplier[4]));
 
     let coop = createCoopFloor(
       1,
@@ -852,12 +854,12 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     expect(coop.party[0].inventory).toEqual([]);
   });
 
-  it('Hito 6.1 + Parche 9A.2: full-inventory reward drops on next floor spawn (SP & MP), horizontal MP XP multipliers (1.0/1.35/1.70/2.00x), and coopRemovePlayer unblocks EXIT', () => {
-    // 1. Parche 9A.2 horizontal MP XP multiplier
-    expect(MP_XP_MULTIPLIER).toEqual({ 1: 1.0, 2: 1.35, 3: 1.7, 4: 2.0 });
-    expect(getXpForNextLevel(1, 2)).toBe(Math.round(8 * 1.35));
-    expect(getXpForNextLevel(1, 3)).toBe(Math.round(8 * 1.7));
-    expect(getXpForNextLevel(1, 4)).toBe(Math.round(8 * 2.0));
+  it('Hito 6.1 + Rebalance: full-inventory reward drops on next floor spawn (SP & MP), MP XP multipliers (1.0/1.55/2.00/2.45x), and coopRemovePlayer unblocks EXIT', () => {
+    // 1. Horizontal MP XP multiplier
+    expect(MP_XP_MULTIPLIER).toEqual({ 1: 1.0, 2: 1.55, 3: 2.0, 4: 2.45 });
+    expect(getXpForNextLevel(1, 2)).toBe(Math.round(12 * 1.55));
+    expect(getXpForNextLevel(1, 3)).toBe(Math.round(12 * 2.0));
+    expect(getXpForNextLevel(1, 4)).toBe(Math.round(12 * 2.45));
 
     // 2. SP full-inventory Campfire consumable reward -> queued in pendingFloorDrops -> auto-dropped on Floor 2 spawn!
     let spRun = createFloor({ floor: 1, seed: 5511, heroName: 'Lia', job: 'MAGE' });
@@ -1745,18 +1747,18 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     expect(sawCompleteSecretRoom).toBe(true);
   });
 
-  it('Parche 9A.2: enforces smoothed XP curve, MP XP multipliers (1.0/1.35/1.70/2.00x), Tier 4–5 power caps & ambushers, and mixed-ecosystem floor distribution', () => {
-    // 1. Exact smoothed XP formula across levels 1..8 and 1P..4P multipliers
-    const expectedBase = [8, 17, 27, 39, 53, 68, 85, 103];
+  it('Rebalance + Tiers 6–7: enforces XP curve (12*n + 3*(n-1)^2), MP XP multipliers (1.0/1.55/2.0/2.45x), Tier 4–7 stat ranges, and earlier progressive floor distribution', () => {
+    // 1. Exact XP formula across levels 1..8 and 1P..4P multipliers
+    const expectedBase = [12, 27, 48, 75, 108, 147, 192, 243];
     expectedBase.forEach((xp, idx) => {
       const level = idx + 1;
       expect(getXpForNextLevel(level, 1)).toBe(xp);
-      expect(getXpForNextLevel(level, 2)).toBe(Math.round(xp * 1.35));
-      expect(getXpForNextLevel(level, 3)).toBe(Math.round(xp * 1.7));
-      expect(getXpForNextLevel(level, 4)).toBe(Math.round(xp * 2.0));
+      expect(getXpForNextLevel(level, 2)).toBe(Math.round(xp * 1.55));
+      expect(getXpForNextLevel(level, 3)).toBe(Math.round(xp * 2.0));
+      expect(getXpForNextLevel(level, 4)).toBe(Math.round(xp * 2.45));
     });
 
-    // 2. Monster Tier 4 (Power 6-7) & Tier 5 (Power 8-10) caps + high-stealth ambushers in T2..T5
+    // 2. Monster Tier 4–7 stat ranges
     for (const m of MONSTERS_BY_TIER[4]) {
       expect(m.power).toBeGreaterThanOrEqual(6);
       expect(m.power).toBeLessThanOrEqual(7);
@@ -1765,81 +1767,108 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
       expect(m.power).toBeGreaterThanOrEqual(8);
       expect(m.power).toBeLessThanOrEqual(10);
     }
-    for (const tier of [2, 3, 4, 5] as const) {
-      expect(MONSTERS_BY_TIER[tier].some((m) => m.stealth > m.power)).toBe(true);
+    for (const m of MONSTERS_BY_TIER[6]) {
+      expect(m.power).toBeGreaterThanOrEqual(13);
+      expect(m.power).toBeLessThanOrEqual(16);
+      expect(m.stealth).toBeGreaterThanOrEqual(11);
+      expect(m.stealth).toBeLessThanOrEqual(12);
+      expect(m.xpReward).toBe(18);
+    }
+    for (const m of MONSTERS_BY_TIER[7]) {
+      expect(m.power).toBeGreaterThanOrEqual(17);
+      expect(m.power).toBeLessThanOrEqual(22);
+      expect(m.stealth).toBeGreaterThanOrEqual(13);
+      expect(m.stealth).toBeLessThanOrEqual(14);
+      expect(m.xpReward).toBe(21);
     }
 
     // 3. Exact configured Tier weight distribution table (same for 1P and 4P!)
-    expect(DUNGEON_BALANCE.getMonsterTierWeights(1)).toEqual([{ tier: 1, weight: 100 }]);
+    expect(DUNGEON_BALANCE.getMonsterTierWeights(1)).toEqual([
+      { tier: 1, weight: 88 },
+      { tier: 2, weight: 12 },
+    ]);
     expect(DUNGEON_BALANCE.getMonsterTierWeights(2)).toEqual([
-      { tier: 1, weight: 65 },
-      { tier: 2, weight: 35 },
+      { tier: 1, weight: 45 },
+      { tier: 2, weight: 55 },
     ]);
     expect(DUNGEON_BALANCE.getMonsterTierWeights(3)).toEqual([
-      { tier: 1, weight: 35 },
-      { tier: 2, weight: 50 },
-      { tier: 3, weight: 15 },
+      { tier: 2, weight: 55 },
+      { tier: 3, weight: 45 },
     ]);
     expect(DUNGEON_BALANCE.getMonsterTierWeights(4)).toEqual([
-      { tier: 1, weight: 20 },
-      { tier: 2, weight: 40 },
-      { tier: 3, weight: 30 },
-      { tier: 4, weight: 10 },
+      { tier: 3, weight: 55 },
+      { tier: 4, weight: 45 },
     ]);
     expect(DUNGEON_BALANCE.getMonsterTierWeights(5)).toEqual(
       DUNGEON_BALANCE.getMonsterTierWeights(4),
     );
     expect(DUNGEON_BALANCE.getMonsterTierWeights(6)).toEqual([
-      { tier: 1, weight: 10 },
-      { tier: 2, weight: 25 },
-      { tier: 3, weight: 40 },
+      { tier: 4, weight: 45 },
+      { tier: 5, weight: 55 },
+    ]);
+    expect(DUNGEON_BALANCE.getMonsterTierWeights(7)).toEqual([
       { tier: 4, weight: 20 },
-      { tier: 5, weight: 5 },
+      { tier: 5, weight: 55 },
+      { tier: 6, weight: 25 },
     ]);
     expect(DUNGEON_BALANCE.getMonsterTierWeights(8)).toEqual([
-      { tier: 2, weight: 15 },
-      { tier: 3, weight: 35 },
-      { tier: 4, weight: 35 },
-      { tier: 5, weight: 15 },
+      { tier: 5, weight: 25 },
+      { tier: 6, weight: 45 },
+      { tier: 7, weight: 30 },
     ]);
-    for (const f of [1, 2, 3, 4, 6, 8]) {
+    for (const f of [1, 2, 3, 4, 6, 7, 8]) {
       expect(MULTIPLAYER_SCALING.getCoopMonsterTierWeights(f, 4)).toEqual(
         DUNGEON_BALANCE.getMonsterTierWeights(f),
       );
     }
 
-    // 4. Empirical generation check on Floors 4-7: rich mix of Tiers without monoculture of elites
+    // 4. Empirical generation check on Floors 4-5, 7, and 8+: Tier 6 appears on Floor 7, Tier 7 on Floor 8+ with 100% BFS solvability!
     const counts45 = new Map<number, number>();
-    const counts67 = new Map<number, number>();
-    for (let i = 0; i < 24; i += 1) {
+    const counts7 = new Map<number, number>();
+    const counts8 = new Map<number, number>();
+    for (let i = 0; i < 20; i += 1) {
       const f45 = createFloor({ floor: i % 2 === 0 ? 4 : 5, seed: 9800 + i * 19, job: 'ROGUE' });
       for (const t of f45.grid.flat()) {
         if (t.category === 'DANGER' && t.dangerSubtype === 'MONSTER' && t.monster) {
           counts45.set(t.monster.tier, (counts45.get(t.monster.tier) ?? 0) + 1);
         }
       }
-      const f67 = createFloor({ floor: i % 2 === 0 ? 6 : 7, seed: 9900 + i * 23, job: 'MAGE' });
-      for (const t of f67.grid.flat()) {
+      const f7 = createFloor({ floor: 7, seed: 9900 + i * 23, job: 'MAGE' });
+      expect(
+        hasSafeCriticalPath(
+          f7.grid,
+          f7.hero.position,
+          f7.exitCoord,
+          DUNGEON_BALANCE.maxCriticalPathMonsterPower(7),
+        ),
+      ).toBe(true);
+      for (const t of f7.grid.flat()) {
         if (t.category === 'DANGER' && t.dangerSubtype === 'MONSTER' && t.monster) {
-          counts67.set(t.monster.tier, (counts67.get(t.monster.tier) ?? 0) + 1);
+          counts7.set(t.monster.tier, (counts7.get(t.monster.tier) ?? 0) + 1);
+        }
+      }
+      const f8 = createFloor({ floor: 8, seed: 9950 + i * 29, job: 'WARRIOR' });
+      expect(
+        hasSafeCriticalPath(
+          f8.grid,
+          f8.hero.position,
+          f8.exitCoord,
+          DUNGEON_BALANCE.maxCriticalPathMonsterPower(8),
+        ),
+      ).toBe(true);
+      for (const t of f8.grid.flat()) {
+        if (t.category === 'DANGER' && t.dangerSubtype === 'MONSTER' && t.monster) {
+          counts8.set(t.monster.tier, (counts8.get(t.monster.tier) ?? 0) + 1);
         }
       }
     }
-    // Floors 4-5 spawn Tiers 1, 2, 3, and 4 (and zero Tier 5!)
-    expect(counts45.get(1) ?? 0).toBeGreaterThan(0);
-    expect(counts45.get(2) ?? 0).toBeGreaterThan(0);
     expect(counts45.get(3) ?? 0).toBeGreaterThan(0);
     expect(counts45.get(4) ?? 0).toBeGreaterThan(0);
     expect(counts45.get(5) ?? 0).toBe(0);
-
-    // Floors 6-7 mix manageable T1-T3 alongside T4 and controlled T5 elites
-    expect(counts67.get(1) ?? 0).toBeGreaterThan(0);
-    expect(counts67.get(2) ?? 0).toBeGreaterThan(0);
-    expect(counts67.get(3) ?? 0).toBeGreaterThan(0);
-    expect(counts67.get(4) ?? 0).toBeGreaterThan(0);
-    expect(counts67.get(5) ?? 0).toBeGreaterThan(0);
-    const total67 = Array.from(counts67.values()).reduce((a, b) => a + b, 0);
-    expect((counts67.get(5) ?? 0) / total67).toBeLessThan(0.2);
+    expect(counts7.get(5) ?? 0).toBeGreaterThan(0);
+    expect(counts7.get(6) ?? 0).toBeGreaterThan(0);
+    expect(counts8.get(6) ?? 0).toBeGreaterThan(0);
+    expect(counts8.get(7) ?? 0).toBeGreaterThan(0);
   });
 
   it('Parche 9A.2: Multiplayer horizontal scaling grows map & entities proportionally for 2–4P with ZERO monster stat inflation or Tier advancement and 100% BFS solvability', () => {
@@ -1883,11 +1912,11 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
             t.category === 'MAGIC_WELL',
         ).length;
 
-        // Verify ZERO monster stat inflation & ZERO Tier advancement (Floor 1 = strictly Tier 1!)
+        // Verify ZERO monster stat inflation & Floor 1 only Tier 1-2
         for (const t of flat) {
           if (t.category === 'DANGER' && t.dangerSubtype === 'MONSTER' && t.monster) {
             if (floor === 1) {
-              expect(t.monster.tier).toBe(1);
+              expect(t.monster.tier).toBeLessThanOrEqual(2);
             }
             if (!t.monster.isGuardian) {
               const def = MONSTER_CATALOG.find((d) => d.id === t.monster?.definitionId);
@@ -1990,13 +2019,12 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     // 1. Defeat a CURSED monster -> Warrior receives Curse (-2 effective POWER, min 1)
     const { row, col } = sp.hero.position;
     const adj = { row, col: col + 1 };
-    const cursedDef = MONSTER_CATALOG.find((m) => m.abilities.includes('CURSED'))!;
-    expect(cursedDef).toBeDefined();
+    const cursedDef = MONSTERS_BY_TIER[2][1];
     sp = { ...sp, hero: { ...sp.hero, power: 6, hp: 3, maxHp: 3, mana: 3, maxMana: 3 } };
     sp.grid[adj.row][adj.col].category = 'DANGER';
     sp.grid[adj.row][adj.col].dangerSubtype = 'MONSTER';
     sp.grid[adj.row][adj.col].monster = {
-      ...createMonsterInstance(cursedDef),
+      ...createMonsterInstance(cursedDef, ['CURSED']),
       power: 4,
       revealLevel: 'full',
     };
@@ -2061,7 +2089,7 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     coop.grid[monPos.row][monPos.col].category = 'DANGER';
     coop.grid[monPos.row][monPos.col].dangerSubtype = 'MONSTER';
     coop.grid[monPos.row][monPos.col].monster = {
-      ...createMonsterInstance(cursedDef),
+      ...createMonsterInstance(cursedDef, ['CURSED']),
       revealLevel: 'full',
     };
     coop.grid[monPos.row][monPos.col].visibility = 'revealed';
@@ -2100,12 +2128,9 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     const { row, col } = sp.hero.position;
     const adj = { row, col: col + 1 };
 
-    const drainDef = MONSTER_CATALOG.find((m) => m.abilities.includes('MANA_DRAIN'))!;
-    const brutalDef = MONSTER_CATALOG.find((m) => m.abilities.includes('BRUTAL'))!;
-    const armoredDef = MONSTER_CATALOG.find((m) => m.abilities.includes('ARMORED'))!;
-    expect(drainDef).toBeDefined();
-    expect(brutalDef).toBeDefined();
-    expect(armoredDef).toBeDefined();
+    const drainDef = MONSTERS_BY_TIER[2][0];
+    const brutalDef = MONSTERS_BY_TIER[3][0];
+    const armoredDef = MONSTERS_BY_TIER[3][1];
 
     // 1. Defeating a DRAIN monster ALWAYS drains -1 MP
     sp = { ...sp, hero: { ...sp.hero, level: 5, power: 10, hp: 4, maxHp: 4, mana: 5, maxMana: 5 } };
@@ -2306,5 +2331,305 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     expect(sp.grid[lootCoord.row][lootCoord.col].visibility).toBe('revealed');
     expect(sp.grid[lootCoord.row][lootCoord.col].collected).toBe(false);
     expect(sp.hero.inventory).toEqual(invBefore);
+  });
+
+  it('Parche Balance+Ítems: Cleanse Elixir (5x5) purifies cursed hero, monster with traits, and special trap with strict anti-waste validation', () => {
+    let coop = createCoopFloor(
+      3,
+      [
+        { id: 'p1', name: 'Kaelen', job: 'WARRIOR' },
+        { id: 'p2', name: 'Lyra', job: 'ROGUE' },
+      ],
+      9501,
+    );
+    const p1Pos = coop.party[0].position;
+    const p2Pos = { row: p1Pos.row, col: p1Pos.col + 1 };
+    const cleanMonPos = { row: p1Pos.row + 1, col: p1Pos.col };
+    const traitMonPos = { row: p1Pos.row + 2, col: p1Pos.col };
+    const normalTrapPos = { row: p1Pos.row, col: p1Pos.col + 2 };
+    const specialTrapPos = { row: p1Pos.row + 1, col: p1Pos.col + 1 };
+
+    const drainDef = MONSTERS_BY_TIER[2][0];
+    const plainDef = MONSTERS_BY_TIER[1][0];
+
+    // Start with ZERO valid targets (non-cursed heroes, traitless monster, NORMAL revealed trap)
+    coop = {
+      ...coop,
+      party: coop.party.map((m) =>
+        m.id === 'p1'
+          ? { ...m, isCursed: false, inventory: ['cleanse_elixir', 'cleanse_elixir', 'cleanse_elixir'] }
+          : { ...m, position: p2Pos, isCursed: false },
+      ),
+    };
+    coop.grid[cleanMonPos.row][cleanMonPos.col].category = 'DANGER';
+    coop.grid[cleanMonPos.row][cleanMonPos.col].dangerSubtype = 'MONSTER';
+    coop.grid[cleanMonPos.row][cleanMonPos.col].monster = {
+      ...createMonsterInstance(plainDef),
+      abilities: [],
+      revealLevel: 'full',
+    };
+    coop.grid[cleanMonPos.row][cleanMonPos.col].visibility = 'revealed';
+
+    coop.grid[normalTrapPos.row][normalTrapPos.col].category = 'DANGER';
+    coop.grid[normalTrapPos.row][normalTrapPos.col].dangerSubtype = 'TRAP';
+    coop.grid[normalTrapPos.row][normalTrapPos.col].trapVariant = 'NORMAL';
+    coop.grid[normalTrapPos.row][normalTrapPos.col].radarScanned = true;
+    coop.grid[normalTrapPos.row][normalTrapPos.col].disarmed = false;
+    coop.grid[normalTrapPos.row][normalTrapPos.col].destroyed = false;
+    coop.grid[normalTrapPos.row][normalTrapPos.col].visibility = 'hidden';
+
+    // Strict anti-waste: none of those are valid targets, and attempting use does NOT spend the item
+    const emptyTargets = getCleanseElixirTargets(projectGameStateForPlayer(coop, 'p1'));
+    expect(emptyTargets.has(coordKey(p1Pos))).toBe(false);
+    expect(emptyTargets.has(coordKey(p2Pos))).toBe(false);
+    expect(emptyTargets.has(coordKey(cleanMonPos))).toBe(false);
+    expect(emptyTargets.has(coordKey(normalTrapPos))).toBe(false);
+
+    const blockedAttempt = coopUseInventorySlot(coop, 'p1', 0, undefined, cleanMonPos);
+    expect(blockedAttempt.party[0].inventory.length).toBe(3);
+    expect(blockedAttempt.events[0]).toMatchObject({
+      type: 'consumable_blocked',
+      reason: 'no_cleanse_targets',
+    });
+
+    // Now place 3 valid targets: cursed ally, monster with traits, and revealed DEADLY trap
+    coop = {
+      ...coop,
+      party: coop.party.map((m) => (m.id === 'p2' ? { ...m, isCursed: true } : m)),
+    };
+    coop.grid[traitMonPos.row][traitMonPos.col].category = 'DANGER';
+    coop.grid[traitMonPos.row][traitMonPos.col].dangerSubtype = 'MONSTER';
+    coop.grid[traitMonPos.row][traitMonPos.col].monster = {
+      ...createMonsterInstance(drainDef),
+      abilities: ['MANA_DRAIN', 'CURSED'],
+      revealLevel: 'shadow',
+    };
+    coop.grid[traitMonPos.row][traitMonPos.col].visibility = 'revealed';
+
+    coop.grid[specialTrapPos.row][specialTrapPos.col].category = 'DANGER';
+    coop.grid[specialTrapPos.row][specialTrapPos.col].dangerSubtype = 'TRAP';
+    coop.grid[specialTrapPos.row][specialTrapPos.col].trapVariant = 'DEADLY';
+    coop.grid[specialTrapPos.row][specialTrapPos.col].radarScanned = true;
+    coop.grid[specialTrapPos.row][specialTrapPos.col].disarmed = false;
+    coop.grid[specialTrapPos.row][specialTrapPos.col].destroyed = false;
+    coop.grid[specialTrapPos.row][specialTrapPos.col].visibility = 'hidden';
+
+    const validTargets = getCleanseElixirTargets(projectGameStateForPlayer(coop, 'p1'));
+    expect(validTargets.has(coordKey(p2Pos))).toBe(true);
+    expect(validTargets.has(coordKey(traitMonPos))).toBe(true);
+    expect(validTargets.has(coordKey(specialTrapPos))).toBe(true);
+
+    // 1. Cleanse cursed ally
+    coop = coopUseInventorySlot(coop, 'p1', 0, undefined, p2Pos);
+    expect(coop.party.find((m) => m.id === 'p2')?.isCursed).toBe(false);
+    expect(coop.party.find((m) => m.id === 'p1')?.inventory.length).toBe(2);
+
+    // 2. Strip traits from shadow monster carrying traits
+    coop = coopUseInventorySlot(coop, 'p1', 0, undefined, traitMonPos);
+    expect(coop.grid[traitMonPos.row][traitMonPos.col].monster?.abilities).toEqual([]);
+    expect(coop.party.find((m) => m.id === 'p1')?.inventory.length).toBe(1);
+
+    // 3. Purify DEADLY trap to NORMAL
+    coop = coopUseInventorySlot(coop, 'p1', 0, undefined, specialTrapPos);
+    expect(coop.grid[specialTrapPos.row][specialTrapPos.col].trapVariant).toBe('NORMAL');
+    expect(coop.party.find((m) => m.id === 'p1')?.inventory.length).toBe(0);
+  });
+
+  it('Parche Balance+Ítems: Arcane Shield blocks CURSED & DRAIN on victory only when applicable, and blocks secondary effects on bounce/traps without double charge', () => {
+    let sp = createFloor({ floor: 3, seed: 9502, job: 'WARRIOR' });
+    const { row, col } = sp.hero.position;
+    const adj = { row, col: col + 1 };
+    const cursedDef = MONSTERS_BY_TIER[2][1];
+    const drainDef = MONSTERS_BY_TIER[2][0];
+
+    const placeMon = (
+      stateRef: typeof sp,
+      def: typeof cursedDef,
+      power: number,
+      abilities: ('CURSED' | 'MANA_DRAIN')[],
+    ) => {
+      const tile = stateRef.grid[adj.row][adj.col];
+      tile.category = 'DANGER';
+      tile.dangerSubtype = 'MONSTER';
+      tile.monster = { ...createMonsterInstance(def), power, abilities, revealLevel: 'full' };
+      tile.visibility = 'revealed';
+      tile.sealed = false;
+    };
+
+    // 1. Victory vs CURSED with Shield=1 and NOT cursed -> consumes 1 Shield, blocks Curse!
+    sp = { ...sp, hero: { ...sp.hero, power: 10, hp: 3, maxHp: 3, shield: 1, mana: 3, maxMana: 3, isCursed: false } };
+    placeMon(sp, cursedDef, 3, ['CURSED']);
+    sp = moveHeroByDelta(sp, 0, 1);
+    expect(sp.hero.shield).toBe(0);
+    expect(sp.hero.isCursed).toBe(false);
+    expect(sp.events.some((e) => e.type === 'combat_victory' && e.shieldAbsorbed === 1 && e.shieldBlockedCurse)).toBe(true);
+
+    // 2. Victory vs CURSED with Shield=1 while ALREADY cursed -> does NOT consume Shield!
+    sp = { ...sp, hero: { ...sp.hero, shield: 1, isCursed: true } };
+    placeMon(sp, cursedDef, 3, ['CURSED']);
+    sp = moveHeroByDelta(sp, 0, 1);
+    expect(sp.hero.shield).toBe(1);
+    expect(sp.hero.isCursed).toBe(true);
+    expect(sp.events.some((e) => e.type === 'combat_victory' && !e.shieldAbsorbed)).toBe(true);
+
+    // 3. Victory vs DRAIN with Shield=1 and Mana=3 -> consumes 1 Shield, blocks -1 MP!
+    sp = { ...sp, hero: { ...sp.hero, shield: 1, mana: 3, isCursed: false } };
+    placeMon(sp, drainDef, 3, ['MANA_DRAIN']);
+    sp = moveHeroByDelta(sp, 0, 1);
+    expect(sp.hero.shield).toBe(0);
+    expect(sp.hero.mana).toBe(3);
+    expect(sp.events.some((e) => e.type === 'combat_victory' && e.shieldAbsorbed === 1 && e.shieldBlockedDrain)).toBe(true);
+
+    // 4. Victory vs DRAIN with Shield=1 and Mana=0 -> does NOT consume Shield!
+    sp = { ...sp, hero: { ...sp.hero, shield: 1, mana: 0 } };
+    placeMon(sp, drainDef, 3, ['MANA_DRAIN']);
+    sp = moveHeroByDelta(sp, 0, 1);
+    expect(sp.hero.shield).toBe(1);
+    expect(sp.hero.mana).toBe(0);
+    expect(sp.events.some((e) => e.type === 'combat_victory' && !e.shieldAbsorbed)).toBe(true);
+
+    // 5. Bounce vs DRAIN with Shield=2 and Mana=3 -> consumes ONLY 1 Shield, 0 HP lost, AND blocks -1 MP!
+    sp = { ...sp, hero: { ...sp.hero, power: 2, hp: 3, shield: 2, mana: 3 } };
+    placeMon(sp, drainDef, 6, ['MANA_DRAIN']);
+    sp = moveHeroByDelta(sp, 0, 1);
+    expect(sp.hero.shield).toBe(1);
+    expect(sp.hero.hp).toBe(3);
+    expect(sp.hero.mana).toBe(3);
+    expect(sp.events.some((e) => e.type === 'combat_bounce' && e.shieldAbsorbed === 1 && e.manaDrained === 0 && e.shieldBlockedDrain)).toBe(true);
+
+    // 6. Stepping on CURSED trap & DRAIN trap with Shield -> 1 charge absorbs HP AND blocks secondary effect!
+    const setTrap = (c: { row: number; col: number }, variant: 'CURSED' | 'DRAIN') => {
+      const tile = sp.grid[c.row][c.col];
+      tile.category = 'DANGER';
+      tile.dangerSubtype = 'TRAP';
+      tile.trapVariant = variant;
+      tile.monster = undefined;
+      tile.disarmed = false;
+      tile.destroyed = false;
+      tile.visibility = 'hidden';
+      tile.sealed = false;
+    };
+
+    sp = { ...sp, hero: { ...sp.hero, shield: 2, hp: 3, mana: 3, isCursed: false } };
+    setTrap(adj, 'CURSED');
+    sp = moveHeroByDelta(sp, 0, 1);
+    expect(sp.hero.shield).toBe(1);
+    expect(sp.hero.hp).toBe(3);
+    expect(sp.hero.isCursed).toBe(false);
+    expect(sp.events.some((e) => e.type === 'trap_triggered' && e.shieldAbsorbed === 1 && e.shieldBlockedCurse)).toBe(true);
+
+    const backPos = { row, col };
+    setTrap(backPos, 'DRAIN');
+    sp = moveHeroByDelta(sp, 0, -1);
+    expect(sp.hero.shield).toBe(0);
+    expect(sp.hero.hp).toBe(3);
+    expect(sp.hero.mana).toBe(3);
+    expect(sp.events.some((e) => e.type === 'trap_triggered' && e.shieldAbsorbed === 1 && e.shieldBlockedDrain && !e.manaDrained)).toBe(true);
+  });
+
+  it('Parche Variantes+Tiers 6-7: Rogue Lv 2 Shadow Hands consumes 0 lockpicks and never logs broken lockpick on empty tile or hidden monster (SP & MP)', () => {
+    let sp = createFloor({ floor: 2, seed: 9601, job: 'ROGUE' });
+    sp = { ...sp, hero: { ...sp.hero, level: 2, lockpicks: 3, mana: 4, maxMana: 4 } };
+    const { row, col } = sp.hero.position;
+    const emptyCoord = { row, col: col + 1 };
+    const monCoord = { row: row + 1, col };
+
+    sp.grid[emptyCoord.row][emptyCoord.col].category = 'EMPTY';
+    sp.grid[emptyCoord.row][emptyCoord.col].dangerSubtype = undefined;
+    sp.grid[emptyCoord.row][emptyCoord.col].monster = undefined;
+    sp.grid[emptyCoord.row][emptyCoord.col].visibility = 'hidden';
+    sp.grid[emptyCoord.row][emptyCoord.col].sealed = false;
+
+    sp.grid[monCoord.row][monCoord.col].category = 'DANGER';
+    sp.grid[monCoord.row][monCoord.col].dangerSubtype = 'MONSTER';
+    sp.grid[monCoord.row][monCoord.col].monster = createMonsterInstance(MONSTERS_BY_TIER[2][0]);
+    sp.grid[monCoord.row][monCoord.col].visibility = 'hidden';
+    sp.grid[monCoord.row][monCoord.col].sealed = false;
+
+    // 1. Shadow Hands on empty tile -> 0 lockpicks spent, -1 MP, proper log message (never "ganzúa rota")
+    sp = activateJobAbility(sp, 'shadow_hands', emptyCoord);
+    expect(sp.hero.lockpicks).toBe(3);
+    expect(sp.hero.mana).toBe(3);
+    expect(sp.events.some((e) => e.type === 'lockpick_broken' && e.viaShadowHands === true)).toBe(true);
+    const lastEmptyLog = sp.logs[sp.logs.length - 1]?.message ?? '';
+    expect(lastEmptyLog).toContain('Sin trampa en esta casilla (sin gastar ganzúa)');
+    expect(lastEmptyLog.toLowerCase()).not.toContain('rompió');
+
+    // 2. Shadow Hands on hidden monster -> 0 lockpicks spent, -1 MP, monster revealed, proper log message
+    sp = activateJobAbility(sp, 'shadow_hands', monCoord);
+    expect(sp.hero.lockpicks).toBe(3);
+    expect(sp.hero.mana).toBe(2);
+    expect(sp.grid[monCoord.row][monCoord.col].visibility).toBe('revealed');
+    expect(sp.events.some((e) => e.type === 'disarm_hit_monster' && e.viaShadowHands === true)).toBe(true);
+    const lastMonLog = sp.logs[sp.logs.length - 1]?.message ?? '';
+    expect(lastMonLog).toContain('¡Era un monstruo!');
+    expect(lastMonLog).toContain('sin gastar ganzúa');
+    expect(lastMonLog.toLowerCase()).not.toContain('rota');
+
+    // 3. Same guarantee in Cooperative MP (`coopActivateAbility`)
+    let coop = createCoopFloor(2, [{ id: 'r1', name: 'Nyx', job: 'ROGUE' }], 9602);
+    coop = {
+      ...coop,
+      party: coop.party.map((m) => ({ ...m, level: 2, lockpicks: 3, mana: 3, maxMana: 3 })),
+    };
+    const rPos = coop.party[0].position;
+    const mpEmpty = { row: rPos.row, col: rPos.col + 1 };
+    coop.grid[mpEmpty.row][mpEmpty.col].category = 'EMPTY';
+    coop.grid[mpEmpty.row][mpEmpty.col].dangerSubtype = undefined;
+    coop.grid[mpEmpty.row][mpEmpty.col].monster = undefined;
+    coop.grid[mpEmpty.row][mpEmpty.col].visibility = 'hidden';
+
+    coop = coopActivateAbility(coop, 'r1', 'shadow_hands', mpEmpty);
+    expect(coop.party[0].lockpicks).toBe(3);
+    expect(coop.party[0].mana).toBe(2);
+    expect(coop.events.some((e) => e.type === 'lockpick_broken' && e.viaShadowHands === true)).toBe(true);
+  });
+
+  it('Parche Variantes+Tiers 6-7: procedural monster traits vary per instance of same species, Tier 1 stays common, Floor<=3 caps at 1 trait, and Floor<=5 forbids CURSED+DRAIN combo', () => {
+    const speciesVariants = new Map<string, { common: number; traited: number; distinctTraits: Set<string> }>();
+
+    for (const floor of [2, 4, 7]) {
+      for (let i = 0; i < 20; i += 1) {
+        const state = createFloor({ floor, seed: 9700 + floor * 100 + i * 7, job: 'WARRIOR' });
+        for (const t of state.grid.flat()) {
+          if (t.category === 'DANGER' && t.dangerSubtype === 'MONSTER' && t.monster) {
+            const m = t.monster;
+            // Tier 1 is always 0 traits
+            if (m.tier === 1) {
+              expect(m.abilities.length).toBe(0);
+            }
+            // Early floors (<= 3) cap at max 1 trait
+            if (floor <= 3) {
+              expect(m.abilities.length).toBeLessThanOrEqual(1);
+            }
+            // Anti-unfair combo: floors <= 5 NEVER combine CURSED + MANA_DRAIN
+            if (floor <= 5) {
+              expect(
+                m.abilities.includes('CURSED') && m.abilities.includes('MANA_DRAIN'),
+              ).toBe(false);
+            }
+
+            if (m.tier >= 2) {
+              let entry = speciesVariants.get(m.definitionId);
+              if (!entry) {
+                entry = { common: 0, traited: 0, distinctTraits: new Set() };
+                speciesVariants.set(m.definitionId, entry);
+              }
+              if (m.abilities.length === 0) entry.common += 1;
+              else {
+                entry.traited += 1;
+                for (const ab of m.abilities) entry.distinctTraits.add(ab);
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // Confirm Goblin / Skeleton / Golem etc. appear BOTH common (0 traits) AND with multiple varied traits!
+    const variedSpecies = Array.from(speciesVariants.values()).filter(
+      (s) => s.common > 0 && s.traited > 0 && s.distinctTraits.size >= 3,
+    );
+    expect(variedSpecies.length).toBeGreaterThanOrEqual(3);
   });
 });

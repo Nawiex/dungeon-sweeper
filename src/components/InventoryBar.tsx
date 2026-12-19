@@ -90,6 +90,33 @@ export function ConsumableGlyph({
     );
   }
 
+  if (itemId === 'cleanse_elixir') {
+    return (
+      <svg viewBox="0 0 32 32" width={size} height={size} fill="none" aria-hidden="true">
+        {/* Cyan-gold purifying flask + four-point sparkle */}
+        <rect x="12" y="4" width="8" height="4.5" rx="1.8" fill="#fde047" />
+        <path d="M13 8.5 L19 8.5 L20 11.5 L12 11.5 Z" fill="#38e4ff" />
+        <path
+          d="M12 11.5 L20 11.5 L25 21 C25.6 24.8, 22.8 28, 19 28 L13 28 C9.2 28, 6.4 24.8, 7 21 Z"
+          fill="#0c4a6e"
+          stroke="#38e4ff"
+          strokeWidth="1.8"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M9.6 21.5 L22.4 21.5 L22.8 23.2 C22.4 25.2, 20.8 26.2, 18.8 26.2 L13.2 26.2 C11.2 26.2, 9.6 25.2, 9.2 23.2 Z"
+          fill="#2ceaa3"
+          opacity="0.88"
+        />
+        {/* Crisp four-point gold-cyan sparkle */}
+        <path
+          d="M16 13.5 L17.4 17.6 L21.5 19 L17.4 20.4 L16 24.5 L14.6 20.4 L10.5 19 L14.6 17.6 Z"
+          fill="#fef08a"
+        />
+      </svg>
+    );
+  }
+
   if (itemId === 'phoenix_scroll') {
     return (
       <svg viewBox="0 0 32 32" width={size} height={size} fill="none" aria-hidden="true">

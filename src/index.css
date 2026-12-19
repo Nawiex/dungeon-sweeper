@@ -11857,6 +11857,12 @@ body,
   color: #e9d5ff;
 }
 
+.mt-verdict-banner.is-win-shield {
+  background: rgba(12, 42, 74, 0.94);
+  border: 1.5px solid #38e4ff;
+  color: #bae6fd;
+}
+
 .game-tooltip-box.is-cat-trap {
   border-color: rgba(251, 191, 36, 0.68);
   background: rgba(14, 17, 42, 0.96);

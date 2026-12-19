@@ -739,9 +739,10 @@ export class RoomManager {
     sessionId: string,
     slotIndex: number,
     targetHeroId?: string,
+    targetCoord?: Coord,
   ): boolean {
     return this.mutateGame(roomId, sessionId, (state) =>
-      coopUseInventorySlot(state, sessionId, slotIndex, targetHeroId),
+      coopUseInventorySlot(state, sessionId, slotIndex, targetHeroId, targetCoord),
     );
   }
 

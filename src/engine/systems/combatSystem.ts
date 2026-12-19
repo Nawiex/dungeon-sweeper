@@ -63,10 +63,16 @@ export type CombatOutcome =
       xpGained: number;
       /** Controlled by `COMBAT_BALANCE.advanceOnVictory` (false in Hito 5.2: hero holds original tile). */
       advanceIntoTile: boolean;
-      /** Mana drained on victory when fighting a MANA_DRAIN monster (always active unless dispelled). */
+      /** Mana drained on victory when fighting a MANA_DRAIN monster (always active unless dispelled or blocked by Shield). */
       manaDrained: number;
-      /** True if the defeated monster carried the CURSED trait and afflicts the hero. */
+      /** True if the defeated monster carried the CURSED trait and afflicts the hero (unless blocked by Shield). */
       cursedApplied: boolean;
+      /** 1 when Arcane Shield was consumed on victory to block CURSED and/or MANA_DRAIN. */
+      shieldAbsorbed: number;
+      /** True when Arcane Shield blocked the CURSED affliction on this victory. */
+      shieldBlockedCurse: boolean;
+      /** True when Arcane Shield blocked the MANA_DRAIN affliction on this victory. */
+      shieldBlockedDrain: boolean;
     }
   | {
       victory: false;
@@ -76,11 +82,13 @@ export type CombatOutcome =
       powerLost: number;
       armorBroken: boolean;
       manaDrained: number;
+      shieldBlockedDrain: boolean;
       remainingTraits: TileMonsterInstance['abilities'];
     };
 
 /**
- * 100% deterministic combat resolution with Monster Traits and floor-scoped Power buffs.
+ * 100% deterministic combat resolution with Monster Traits, Arcane Shield status immunity,
+ * and floor-scoped Power buffs.
  * On victory (`effectivePower >= monster.power`), `advanceIntoTile` follows `COMBAT_BALANCE.advanceOnVictory`
  * (false: monster is destroyed & tile freed while hero remains on its original tile).
  */
@@ -90,7 +98,25 @@ export function resolveMonsterCombat(
 ): CombatOutcome {
   if (getEffectivePower(hero) >= monster.power) {
     const hasManaDrain = monster.abilities.includes('MANA_DRAIN');
-    const manaDrained = hasManaDrain
+    const hasCurse = monster.abilities.includes('CURSED');
+    const wouldDrain = hasManaDrain && hero.mana > 0;
+    const wouldCurse = hasCurse && !hero.isCursed;
+
+    // Arcane Shield on victory: consumes 1 shield ONLY if a negative status would actually apply
+    if (hero.shield > 0 && (wouldDrain || wouldCurse)) {
+      return {
+        victory: true,
+        xpGained: monster.xpReward,
+        advanceIntoTile: COMBAT_BALANCE.advanceOnVictory,
+        manaDrained: 0,
+        cursedApplied: false,
+        shieldAbsorbed: 1,
+        shieldBlockedCurse: wouldCurse,
+        shieldBlockedDrain: wouldDrain,
+      };
+    }
+
+    const manaDrained = wouldDrain
       ? Math.min(hero.mana, COMBAT_BALANCE.manaDrainTraitAmount)
       : 0;
     return {
@@ -98,7 +124,10 @@ export function resolveMonsterCombat(
       xpGained: monster.xpReward,
       advanceIntoTile: COMBAT_BALANCE.advanceOnVictory,
       manaDrained,
-      cursedApplied: monster.abilities.includes('CURSED'),
+      cursedApplied: hasCurse,
+      shieldAbsorbed: 0,
+      shieldBlockedCurse: false,
+      shieldBlockedDrain: false,
     };
   }
 
@@ -109,9 +138,13 @@ export function resolveMonsterCombat(
   const rawDamage = isBrutal ? COMBAT_BALANCE.brutalTraitDamage : monster.damage;
   const damage = applyDamageToHero(hero, rawDamage);
 
-  const manaDrained = hasManaDrain
-    ? Math.min(damage.hero.mana, COMBAT_BALANCE.manaDrainTraitAmount)
-    : 0;
+  // If Arcane Shield absorbed damage on bounce, it ALSO blocks MANA_DRAIN from the same hit without spending a 2nd charge!
+  const shieldBlockedDrain =
+    hasManaDrain && damage.shieldAbsorbed > 0 && damage.hero.mana > 0;
+  const manaDrained =
+    hasManaDrain && damage.shieldAbsorbed === 0
+      ? Math.min(damage.hero.mana, COMBAT_BALANCE.manaDrainTraitAmount)
+      : 0;
   if (manaDrained > 0) {
     damage.hero = {
       ...damage.hero,
@@ -144,6 +177,7 @@ export function resolveMonsterCombat(
     powerLost,
     armorBroken,
     manaDrained,
+    shieldBlockedDrain,
     remainingTraits,
   };
 }

@@ -651,6 +651,22 @@ function PowerupIcon2D({
           <circle cx="0" cy="2" r="1.8" fill="#38e4ff" />
         </g>
       )}
+      {payload.kind === 'consumable' && payload.itemId === 'cleanse_elixir' && (
+        <g>
+          <rect x="-3" y="-11" width="6" height="4" rx="1.5" fill="#fde047" />
+          <path
+            d="M-3.5 -7 L3.5 -7 L8.5 3 C9 7, 6.2 10.5, 2.8 10.5 L-2.8 10.5 C-6.2 10.5, -9 7, -8.5 3 Z"
+            fill="#0c4a6e"
+            stroke="#38e4ff"
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M0 -3.5 L1.4 0.4 L5.2 1.8 L1.4 3.2 L0 7 L-1.4 3.2 L-5.2 1.8 L-1.4 0.4 Z"
+            fill="#fef08a"
+          />
+        </g>
+      )}
       {payload.kind === 'consumable' && payload.itemId === 'health_potion' && (
         <g>
           <rect x="-3" y="-10" width="6" height="4" rx="1.5" fill="#e2e8f0" />
@@ -783,6 +799,22 @@ function DroppedItemIcon2D({ itemId }: { itemId: ConsumableItemId }) {
             <rect x="-3" y="-11" width="6" height="4" rx="1.5" fill="#bae6fd" />
             <circle cx="0" cy="2" r="8.5" fill="#0e7490" stroke="#67e8f9" strokeWidth="1.8" />
             <circle cx="0" cy="2" r="2.2" fill="#38e4ff" />
+          </g>
+        )}
+        {itemId === 'cleanse_elixir' && (
+          <g>
+            <rect x="-3" y="-11" width="6" height="4" rx="1.5" fill="#fde047" />
+            <path
+              d="M-3.5 -7 L3.5 -7 L8.5 3 C9 7, 6.2 10.5, 2.8 10.5 L-2.8 10.5 C-6.2 10.5, -9 7, -8.5 3 Z"
+              fill="#0c4a6e"
+              stroke="#38e4ff"
+              strokeWidth="1.8"
+              strokeLinejoin="round"
+            />
+            <path
+              d="M0 -3.5 L1.4 0.4 L5.2 1.8 L1.4 3.2 L0 7 L-1.4 3.2 L-5.2 1.8 L-1.4 0.4 Z"
+              fill="#fef08a"
+            />
           </g>
         )}
         {itemId === 'phoenix_scroll' && (

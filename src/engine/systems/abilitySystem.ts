@@ -2,6 +2,7 @@ import {
   CAMPFIRE_SUPPLY_POOL,
   COMBAT_BALANCE,
   DUNGEON_BALANCE,
+  INVENTORY_BALANCE,
   JOB_BALANCE,
   PHOENIX_CAMPFIRE_SUPPLY,
   PROGRESSION_BALANCE,
@@ -534,6 +535,183 @@ export function executeMageDispel(
 }
 
 /**
+ * Consumable `cleanse_elixir` (Elixir de Purificación, 5x5 radius 2, anti-waste targeting):
+ * Returns ONLY tile IDs that genuinely have something to purify within 5x5 (including self):
+ * 1. Any living cursed hero (self or ally with `isCursed === true`).
+ * 2. Any revealed OR shadow living monster carrying >= 1 active special trait
+ *    (`abilities.length > 0 || hasSpecialTraits` for MP anti-maphack shadow hint).
+ * 3. Any revealed (`radarScanned`) active special trap (`DEADLY`, `DRAIN`, or `CURSED`).
+ */
+export function getCleanseElixirTargetIds(
+  grid: readonly (readonly Tile[])[],
+  heroPosition: Coord,
+  party: readonly HeroState[],
+): Set<string> {
+  const result = new Set<string>();
+  const rows = grid.length;
+  const cols = grid[0]?.length ?? 0;
+  const radius = INVENTORY_BALANCE.CLEANSE_ELIXIR_RANGE;
+
+  const cursedHeroCoords = new Set<string>();
+  for (const member of party) {
+    if (!member.isGhost && member.isCursed) {
+      cursedHeroCoords.add(`${member.position.row}-${member.position.col}`);
+    }
+  }
+
+  for (let dRow = -radius; dRow <= radius; dRow += 1) {
+    for (let dCol = -radius; dCol <= radius; dCol += 1) {
+      const r = heroPosition.row + dRow;
+      const c = heroPosition.col + dCol;
+      if (r < 0 || r >= rows || c < 0 || c >= cols) continue;
+      const tile = grid[r][c];
+      if (tile.category === 'VOID') continue;
+
+      if (cursedHeroCoords.has(tile.id)) {
+        result.add(tile.id);
+        continue;
+      }
+
+      if (tile.visibility === 'revealed' && isTileLivingMonster(tile) && tile.monster) {
+        if (tile.monster.abilities.length > 0 || Boolean(tile.monster.hasSpecialTraits)) {
+          result.add(tile.id);
+          continue;
+        }
+      }
+
+      if (
+        isTileActiveTrap(tile) &&
+        tile.radarScanned &&
+        tile.trapVariant &&
+        tile.trapVariant !== 'NORMAL'
+      ) {
+        result.add(tile.id);
+      }
+    }
+  }
+
+  return result;
+}
+
+/**
+ * Executes `cleanse_elixir` on `target` within 5x5 (strict anti-waste: rejects any target with nothing to purify).
+ * Does NOT consume Mana; caller removes the consumed inventory slot only when `ok === true`.
+ */
+export function executeCleanseElixir(
+  hero: HeroState,
+  party: readonly HeroState[],
+  grid: Tile[][],
+  target: Coord,
+):
+  | { ok: false; detail: string }
+  | {
+      ok: true;
+      party: HeroState[];
+      hero: HeroState;
+      targetKind: 'hero' | 'monster' | 'trap';
+      targetHeroId?: string;
+      targetHeroName?: string;
+      monsterName?: string;
+      detail: string;
+    } {
+  const rows = grid.length;
+  const cols = grid[0]?.length ?? 0;
+
+  if (!isInBounds(target, rows, cols)) {
+    return { ok: false, detail: 'Destino fuera del mapa.' };
+  }
+
+  const dist = Math.max(
+    Math.abs(target.row - hero.position.row),
+    Math.abs(target.col - hero.position.col),
+  );
+  if (dist > INVENTORY_BALANCE.CLEANSE_ELIXIR_RANGE) {
+    return {
+      ok: false,
+      detail: `Fuera del alcance 5×5 (máx. ${INVENTORY_BALANCE.CLEANSE_ELIXIR_RANGE} casillas).`,
+    };
+  }
+
+  const tile = grid[target.row][target.col];
+  if (tile.category === 'VOID') {
+    return { ok: false, detail: 'Objetivo inválido.' };
+  }
+
+  // 1. Living cursed hero (self or ally) on `target`
+  const cursedTarget = party.find(
+    (m) =>
+      !m.isGhost &&
+      m.isCursed &&
+      m.position.row === target.row &&
+      m.position.col === target.col,
+  );
+  if (cursedTarget) {
+    const nextParty = party.map((m) =>
+      !m.isGhost && m.position.row === target.row && m.position.col === target.col
+        ? { ...m, isCursed: false }
+        : m,
+    );
+    const updatedHero = nextParty.find((m) => m.id === hero.id) ?? {
+      ...hero,
+      isCursed: hero.id === cursedTarget.id ? false : hero.isCursed,
+    };
+    return {
+      ok: true,
+      party: nextParty,
+      hero: updatedHero,
+      targetKind: 'hero',
+      targetHeroId: cursedTarget.id,
+      targetHeroName: cursedTarget.name,
+      detail: `Maldición eliminada de ${cursedTarget.name}`,
+    };
+  }
+
+  // 2. Living revealed or shadow monster with >= 1 active special trait (strict anti-waste!)
+  if (tile.visibility === 'revealed' && isTileLivingMonster(tile) && tile.monster) {
+    const mon = tile.monster;
+    if (mon.abilities.length === 0) {
+      return {
+        ok: false,
+        detail: 'Ese monstruo no tiene rasgos especiales que purificar.',
+      };
+    }
+    mon.abilities = [];
+    mon.hasSpecialTraits = false;
+    const displayName = mon.revealLevel === 'full' ? mon.name : 'Monstruo Sombrío';
+    return {
+      ok: true,
+      party: [...party],
+      hero: { ...hero },
+      targetKind: 'monster',
+      monsterName: displayName,
+      detail: `Rasgos eliminados de ${displayName}`,
+    };
+  }
+
+  // 3. Revealed special trap (DEADLY / DRAIN / CURSED) -> converts to NORMAL (1 HP)
+  if (
+    isTileActiveTrap(tile) &&
+    tile.radarScanned &&
+    tile.trapVariant &&
+    tile.trapVariant !== 'NORMAL'
+  ) {
+    tile.trapVariant = 'NORMAL';
+    return {
+      ok: true,
+      party: [...party],
+      hero: { ...hero },
+      targetKind: 'trap',
+      detail: 'Trampa especial purificada a Normal (1 HP)',
+    };
+  }
+
+  return {
+    ok: false,
+    detail: 'No hay maldiciones ni rasgos que purificar en esa casilla.',
+  };
+}
+
+/**
  * Mage Lv 10 Active: Validates whether `target` is a legal Teleport destination
  * inside the 5x5 grid centered on hero (`TELEPORT_RADIUS = 2`).
  */
@@ -847,6 +1025,7 @@ export function applyCampfireSupply(
     case 'give_radar_scroll':
     case 'give_power_elixir':
     case 'give_clarity_elixir':
+    case 'give_cleanse_elixir':
     case 'give_phoenix_scroll': {
       const consumableId =
         supplyId === 'give_health_potion'
@@ -859,7 +1038,9 @@ export function applyCampfireSupply(
                 ? 'power_elixir'
                 : supplyId === 'give_clarity_elixir'
                   ? 'clarity_elixir'
-                  : 'phoenix_scroll';
+                  : supplyId === 'give_cleanse_elixir'
+                    ? 'cleanse_elixir'
+                    : 'phoenix_scroll';
       const res = addConsumableToInventory(hero, consumableId);
       if (res.added) {
         return {

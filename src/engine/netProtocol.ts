@@ -145,6 +145,7 @@ export interface ClientToServerEvents {
     sessionId: string;
     slotIndex: number;
     targetHeroId?: string;
+    targetCoord?: Coord;
   }) => void;
   'game:drop_item': (payload: {
     roomId: string;

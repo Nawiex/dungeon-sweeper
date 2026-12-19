@@ -78,8 +78,8 @@ export const JOB_BALANCE = {
   /** Rogue Lv 7 (Sweep): scan radius (1 => 3x3) and perception bonus. */
   rogueSweepRadius: 1,
   rogueSweepPerceptionBonus: 2,
-  /** Mage starting Mana bonus (+2 MP => starts at 5/5 MP). */
-  MAGE_STARTING_MANA_BONUS: 2,
+  /** Mage starting Mana bonus (+1 MP => starts at 4/4 MP). */
+  MAGE_STARTING_MANA_BONUS: 1,
   /** Mage Lv 2 (Dispel): Chebyshev radius for 5x5 target grid (radius 2 => 5x5). */
   MAGE_DISPEL_RANGE: 2,
   /** Mage Lv 4 Passive (Runa a Distancia / Far Sight): extends Exploration Rune radius to 3 (7x7). */
@@ -100,13 +100,17 @@ export const LEVEL_UP_HP_RECOVER = 2;
 export const LEVEL_UP_MANA_RECOVER = 2;
 
 export const PROGRESSION_BALANCE = {
-  /** Parche 9A.2 smoothed XP curve: 8, 17, 27, 39, 53, 68, 85, 103... */
+  /** Configurable XP curve coefficients: `linear * level + round(quadratic * (level - 1)^2)`. */
+  xpCurveLinearCoeff: 12,
+  xpCurveQuadraticCoeff: 3,
+  /** Rebalanced XP curve: 12, 27, 48, 75, 108, 147, 192... */
   xpForNextLevel: (level: number): number =>
-    8 * level + Math.round(0.8 * Math.pow(level - 1, 2)),
+    PROGRESSION_BALANCE.xpCurveLinearCoeff * level +
+    Math.round(PROGRESSION_BALANCE.xpCurveQuadraticCoeff * Math.pow(level - 1, 2)),
   /** Base XP for disarming a hidden trap; total base = `TRAP_DISARM_BASE_XP + currentFloor`. */
   TRAP_DISARM_BASE_XP: 2,
   /** XP awarded upon reaching EXIT and completing a floor: `currentFloor * FLOOR_CLEAR_XP_MULTIPLIER`. */
-  FLOOR_CLEAR_XP_MULTIPLIER: 3,
+  FLOOR_CLEAR_XP_MULTIPLIER: 2,
   /** Multiplier for monster XP reward: `tier * 3` (T1:3, T2:6, T3:9, T4:12, T5:15). */
   monsterXpPerTier: 3,
   /** Hito 6.2/8F: Base HP recovered once per level-up (living heroes only, capped at maxHp). */
@@ -157,6 +161,21 @@ export const COMBAT_BALANCE = {
     { variant: 'DRAIN' as const, weight: 34 },
     { variant: 'CURSED' as const, weight: 28 },
   ],
+  /** Procedural monster variant probabilities by Tier (species stay traitless; traits roll per instance). */
+  proceduralTraitPool: ['BRUTAL', 'ARMORED', 'MANA_DRAIN', 'CURSED'] as const,
+  proceduralTraitChancesByTier: {
+    1: { oneTrait: 0, twoTraits: 0 },
+    2: { oneTrait: 0.35, twoTraits: 0 },
+    3: { oneTrait: 0.55, twoTraits: 0 },
+    4: { oneTrait: 0.55, twoTraits: 0.15 },
+    5: { oneTrait: 0.55, twoTraits: 0.15 },
+    6: { oneTrait: 0.55, twoTraits: 0.3 },
+    7: { oneTrait: 0.55, twoTraits: 0.3 },
+  } as Record<MonsterTier, { oneTrait: number; twoTraits: number }>,
+  /** Early floors (<= 3) cap monsters at max 1 procedural trait. */
+  maxTraitsEarlyFloorLimit: 3,
+  /** Anti-unfair combo: floors <= 5 forbid CURSED + MANA_DRAIN simultaneously on the same monster. */
+  forbidCurseDrainComboMaxFloor: 5,
 } as const;
 
 export const PERCEPTION_BALANCE = {
@@ -177,6 +196,8 @@ export const INVENTORY_BALANCE = {
   TEMP_POWER_ITEM_BONUS: 1,
   /** Elixir de Claridad: temporary +PERCEPTION for the current floor (+ immediate 3x3 scan). */
   TEMP_PERCEPTION_ITEM_BONUS: 2,
+  /** Elixir de Purificación: Chebyshev radius for 5x5 targeted cleanse (radius 2 => 5x5). */
+  CLEANSE_ELIXIR_RANGE: 2,
 } as const;
 
 /**
@@ -235,9 +256,9 @@ export const PHOENIX_BALANCE = {
  */
 export const MP_XP_MULTIPLIER: Record<number, number> = {
   1: 1.0,
-  2: 1.35,
-  3: 1.7,
-  4: 2.0,
+  2: 1.55,
+  3: 2.0,
+  4: 2.45,
 };
 
 /**
@@ -383,7 +404,7 @@ export const CAMPFIRE_SUPPLY_POOL: readonly CampfireSupplyOption[] = [
     id: 'add_1_shield',
     name: 'Bendición Arcana',
     shortTag: '+1 Escudo',
-    description: `Otorga 1 corazón azul de escudo (máx. ${JOB_BALANCE.MAX_SHIELD}).`,
+    description: `Otorga 1 escudo azul que absorbe daño y bloquea efectos negativos (Maldición/Drenaje, máx. ${JOB_BALANCE.MAX_SHIELD}).`,
   },
   {
     id: 'give_mana_potion',
@@ -409,6 +430,13 @@ export const CAMPFIRE_SUPPLY_POOL: readonly CampfireSupplyOption[] = [
     shortTag: `+${INVENTORY_BALANCE.TEMP_PERCEPTION_ITEM_BONUS} PER Piso`,
     description: `Añade un Elixir de Claridad (+${INVENTORY_BALANCE.TEMP_PERCEPTION_ITEM_BONUS} PER por todo un piso) al inventario.`,
   },
+  {
+    id: 'give_cleanse_elixir',
+    name: 'Elixir de Purificación',
+    shortTag: 'Purificar 5×5',
+    description:
+      'Añade un Elixir de Purificación (5×5: limpia Maldición, quita rasgos de un monstruo o purifica una trampa especial).',
+  },
 ];
 
 /**
@@ -426,7 +454,7 @@ export const STARTING_SUPPLY_POOL: readonly CampfireSupplyOption[] = [
     id: 'add_1_shield',
     name: 'Bendición Arcana',
     shortTag: '+1 Escudo',
-    description: `Empieza con +1 escudo azul temporal (máx. ${JOB_BALANCE.MAX_SHIELD}).`,
+    description: `Empieza con +1 escudo azul que absorbe daño y bloquea efectos negativos (máx. ${JOB_BALANCE.MAX_SHIELD}).`,
   },
   {
     id: 'give_health_potion',
@@ -458,6 +486,13 @@ export const STARTING_SUPPLY_POOL: readonly CampfireSupplyOption[] = [
     shortTag: `+${INVENTORY_BALANCE.TEMP_PERCEPTION_ITEM_BONUS} PER Piso`,
     description: `Añade un Elixir de Claridad (+${INVENTORY_BALANCE.TEMP_PERCEPTION_ITEM_BONUS} PER por todo el piso + escaneo 3×3) a tu inventario inicial.`,
   },
+  {
+    id: 'give_cleanse_elixir',
+    name: 'Elixir de Purificación',
+    shortTag: 'Purificar 5×5',
+    description:
+      'Añade un Elixir de Purificación (5×5: limpia Maldición, quita rasgos de un monstruo o purifica una trampa especial).',
+  },
 ];
 
 export interface TierWeightEntry {
@@ -471,8 +506,17 @@ export const DUNGEON_BALANCE = {
   minRooms: 3,
   maxRooms: 5,
   extraLoopCorridors: 2,
-  /** Maximum monster POWER allowed along the guaranteed BFS critical path to EXIT (Tier 5 max = 10). */
-  maxCriticalPathMonsterPower: (floor: number): number => Math.min(10, floor + 1),
+  /** Maximum monster POWER allowed along the guaranteed BFS critical path to EXIT (supports Tier 1–7). */
+  maxCriticalPathMonsterPower: (floor: number): number => {
+    if (floor <= 1) return 2;
+    if (floor === 2) return 4;
+    if (floor === 3) return 6;
+    if (floor === 4) return 7;
+    if (floor === 5) return 8;
+    if (floor === 6) return 10;
+    if (floor === 7) return 13;
+    return Math.min(22, 13 + (floor - 7) * 3);
+  },
   baseDangerDensity: 0.21,
   dangerDensityPerFloor: 0.016,
   maxDangerDensity: 0.32,
@@ -488,47 +532,55 @@ export const DUNGEON_BALANCE = {
   lockpickBundleMin: 1,
   lockpickBundleMax: 2,
   /**
-   * Parche 9A.2: Mixed-ecosystem progressive Tier distribution table by floor bracket.
-   * Ensures mid/deep floors mix manageable troops, medium threats, and controlled elites.
+   * Progressive Tier distribution table by floor bracket (Tiers 1–7):
+   * - Floor 1: Tier 1 + occasional Tier 2 in optional rooms (BFS critical path strictly <= PWR 2)
+   * - Floor 2: Tier 1–2
+   * - Floor 3: Tier 2–3
+   * - Floors 4–5: Tier 3–4
+   * - Floor 6: Tier 4–5
+   * - Floor 7: Tier 4–5–6
+   * - Floors 8+: Tier 5–6–7
    */
   monsterTierDistribution: {
-    floor1: [{ tier: 1, weight: 100 }] as readonly TierWeightEntry[],
+    floor1: [
+      { tier: 1, weight: 88 },
+      { tier: 2, weight: 12 },
+    ] as readonly TierWeightEntry[],
     floor2: [
-      { tier: 1, weight: 65 },
-      { tier: 2, weight: 35 },
+      { tier: 1, weight: 45 },
+      { tier: 2, weight: 55 },
     ] as readonly TierWeightEntry[],
     floor3: [
-      { tier: 1, weight: 35 },
-      { tier: 2, weight: 50 },
-      { tier: 3, weight: 15 },
+      { tier: 2, weight: 55 },
+      { tier: 3, weight: 45 },
     ] as readonly TierWeightEntry[],
     floors4to5: [
-      { tier: 1, weight: 20 },
-      { tier: 2, weight: 40 },
-      { tier: 3, weight: 30 },
-      { tier: 4, weight: 10 },
+      { tier: 3, weight: 55 },
+      { tier: 4, weight: 45 },
     ] as readonly TierWeightEntry[],
-    floors6to7: [
-      { tier: 1, weight: 10 },
-      { tier: 2, weight: 25 },
-      { tier: 3, weight: 40 },
+    floor6: [
+      { tier: 4, weight: 45 },
+      { tier: 5, weight: 55 },
+    ] as readonly TierWeightEntry[],
+    floor7: [
       { tier: 4, weight: 20 },
-      { tier: 5, weight: 5 },
+      { tier: 5, weight: 55 },
+      { tier: 6, weight: 25 },
     ] as readonly TierWeightEntry[],
     floors8Plus: [
-      { tier: 2, weight: 15 },
-      { tier: 3, weight: 35 },
-      { tier: 4, weight: 35 },
-      { tier: 5, weight: 15 },
+      { tier: 5, weight: 25 },
+      { tier: 6, weight: 45 },
+      { tier: 7, weight: 30 },
     ] as readonly TierWeightEntry[],
   } as const,
-  /** Returns the mixed-ecosystem Tier weight table for the given floor (same for 1P–4P). */
+  /** Returns the progressive Tier weight table for the given floor (same for 1P–4P). */
   getMonsterTierWeights: (floor: number): TierWeightEntry[] => {
     if (floor <= 1) return [...DUNGEON_BALANCE.monsterTierDistribution.floor1];
     if (floor === 2) return [...DUNGEON_BALANCE.monsterTierDistribution.floor2];
     if (floor === 3) return [...DUNGEON_BALANCE.monsterTierDistribution.floor3];
     if (floor <= 5) return [...DUNGEON_BALANCE.monsterTierDistribution.floors4to5];
-    if (floor <= 7) return [...DUNGEON_BALANCE.monsterTierDistribution.floors6to7];
+    if (floor === 6) return [...DUNGEON_BALANCE.monsterTierDistribution.floor6];
+    if (floor === 7) return [...DUNGEON_BALANCE.monsterTierDistribution.floor7];
     return [...DUNGEON_BALANCE.monsterTierDistribution.floors8Plus];
   },
 } as const;

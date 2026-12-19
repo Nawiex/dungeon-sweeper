@@ -405,9 +405,24 @@ io.on('connection', (socket) => {
     const roomId = sanitizeRoomCode(payload?.roomId);
     const sessionId = sanitizeSessionId(payload?.sessionId);
     if (!roomId || !sessionId || !isValidSlotIndex(payload?.slotIndex)) return;
+    const dims = roomManager.getGridDimensions(roomId);
+    if (
+      payload?.targetCoord !== undefined &&
+      (!dims || !isValidCoordPayload(payload.targetCoord, dims.rows, dims.cols))
+    ) {
+      return;
+    }
     const targetHeroId =
       payload?.targetHeroId !== undefined ? sanitizeSessionId(payload.targetHeroId) : undefined;
-    if (roomManager.gameUseItem(roomId, sessionId, payload.slotIndex, targetHeroId)) {
+    if (
+      roomManager.gameUseItem(
+        roomId,
+        sessionId,
+        payload.slotIndex,
+        targetHeroId,
+        payload?.targetCoord,
+      )
+    ) {
       broadcastGameStateToRoom(roomId);
     }
   });

@@ -302,12 +302,15 @@ describe('RoomManager — Hito 6A (LAN Rooms, Lobby, Reconnection & Memory Clean
 
     // (c) revealed Shadow Monster (must NOT leak real power/stealth/traits!)
     const shadowCoord = { row: p1Pos.row + 1, col: p1Pos.col };
-    const brutalMonster = MONSTER_CATALOG.find((m) => m.power >= 4 && m.abilities.length > 0)!;
+    const brutalMonster = MONSTER_CATALOG.find((m) => m.power >= 4)!;
     const shadowTile = coop.grid[shadowCoord.row][shadowCoord.col];
     shadowTile.category = 'DANGER';
     shadowTile.dangerSubtype = 'MONSTER';
     shadowTile.visibility = 'revealed';
-    shadowTile.monster = { ...createMonsterInstance(brutalMonster), revealLevel: 'shadow' };
+    shadowTile.monster = {
+      ...createMonsterInstance(brutalMonster, ['BRUTAL']),
+      revealLevel: 'shadow',
+    };
 
     // (d) fully revealed monster (must keep real power/name/traits)
     const fullCoord = { row: p1Pos.row - 1, col: p1Pos.col };
@@ -315,7 +318,10 @@ describe('RoomManager — Hito 6A (LAN Rooms, Lobby, Reconnection & Memory Clean
     fullTile.category = 'DANGER';
     fullTile.dangerSubtype = 'MONSTER';
     fullTile.visibility = 'revealed';
-    fullTile.monster = { ...createMonsterInstance(brutalMonster), revealLevel: 'full' };
+    fullTile.monster = {
+      ...createMonsterInstance(brutalMonster, ['BRUTAL']),
+      revealLevel: 'full',
+    };
 
     const sanitized = sanitizeStateForPlayer(coop, 'p1');
 

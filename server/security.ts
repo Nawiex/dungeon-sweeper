@@ -57,6 +57,7 @@ const VALID_SUPPLY_IDS: ReadonlySet<string> = new Set<CampfireSupplyId>([
   'give_radar_scroll',
   'give_power_elixir',
   'give_clarity_elixir',
+  'give_cleanse_elixir',
   'give_phoenix_scroll',
 ]);
 
@@ -204,6 +205,7 @@ function sanitizeShadowMonster(source?: TileMonsterInstance): TileMonsterInstanc
     defeated: false,
     isGuardian: Boolean(source?.isGuardian),
     holdsSeal: Boolean(source?.holdsSeal),
+    hasSpecialTraits: Boolean(source && source.abilities.length > 0),
   };
 }
 

@@ -244,9 +244,13 @@ export interface InGameTranslations {
     fullMana: string;
     alreadyActiveFloor: (name: string) => string;
     noFallenAllies: string;
+    noCleanseTargets: string;
     statCapReached: (nextLvl: number) => string;
     curseApplied: string;
     curseCleansed: string;
+    shieldBlockedCurse: string;
+    shieldBlockedDrain: string;
+    shieldBlockedBoth: string;
     wellDrunk: (detail: string) => string;
     wellDrunkMp: (heroName: string, detail: string) => string;
     runeTrap: string;
@@ -266,6 +270,8 @@ export interface InGameTranslations {
     dispelHero: (targetName: string) => string;
     dispelMonster: (name: string) => string;
     dispelTrap: string;
+    shadowHandsNoTrap: string;
+    shadowHandsMonster: string;
     abilityUsed: (name: string, detail: string) => string;
   };
   inventory: {
@@ -302,7 +308,8 @@ export interface InGameTranslations {
       | 'shadow_hands'
       | 'mage_dispel'
       | 'mage_teleport'
-      | 'cleric_heal',
+      | 'cleric_heal'
+      | 'cleanse_elixir',
       string
     >;
     runeFarSightBanner: string;
@@ -320,12 +327,16 @@ export interface InGameTranslations {
     verdictSafeWin: string;
     verdictWinPrefix: string;
     verdictWinCurseTag: string;
+    verdictWinShieldBlocks: (blocked: string) => string;
+    verdictShieldCurseTag: string;
+    verdictShieldDrainTag: string;
     verdictLosePrefix: string;
     verdictWeaken: string;
     verdictBreakArmor: string;
     verdictShieldAbsorb: string;
     damageChip: (dmg: number) => string;
     stealthChip: (stl: number) => string;
+    names: Record<string, string>;
     traits: Record<MonsterTrait, { name: string; desc: string }>;
   };
   trapCard: {
@@ -751,7 +762,7 @@ const IN_GAME_ES: InGameTranslations = {
       `Gana XP venciendo monstruos, desarmando trampas o completando pisos.\nAl subir de nivel mejoras un atributo y recuperas +${hpRec} HP y +${mpRec} MP.`,
     hpTitle: 'Salud y Escudo',
     hpDesc:
-      'Si tu salud llega a 0 termina tu expedición.\nEl escudo azul absorbe golpes antes de dañar tu salud.',
+      'Si tu salud llega a 0 termina tu expedición.\nEl Escudo Arcano absorbe daño y bloquea efectos negativos (Maldición y Drenaje).',
     mpTitle: 'Maná (MP)',
     mpDesc:
       'Energía para lanzar la Runa de Exploración y tus habilidades activas.\nSe recupera con pociones, pozos mágicos o al subir de nivel.',
@@ -794,9 +805,13 @@ const IN_GAME_ES: InGameTranslations = {
     fullMana: 'Tu maná ya está al máximo',
     alreadyActiveFloor: (name) => `${name} ya está activo en este piso`,
     noFallenAllies: 'No hay aliados caídos para revivir',
+    noCleanseTargets: 'No hay maldiciones ni rasgos que purificar cerca',
     statCapReached: (nextLvl) => `Tope alcanzado para tu nivel actual (sube en Nv ${nextLvl})`,
     curseApplied: 'Maldición aplicada (-2 POD este piso)',
     curseCleansed: 'Maldición limpiada',
+    shieldBlockedCurse: 'Escudo absorbió Maldición',
+    shieldBlockedDrain: 'Escudo absorbió Drenaje',
+    shieldBlockedBoth: 'Escudo absorbió Maldición y Drenaje',
     wellDrunk: (detail) => `Pozo Mágico: ${detail}`,
     wellDrunkMp: (heroName, detail) => `${heroName} bebió del Pozo (${detail})`,
     runeTrap: 'Runa: Trampa revelada y sellada',
@@ -816,6 +831,8 @@ const IN_GAME_ES: InGameTranslations = {
     dispelHero: (targetName) => `Disipar: Maldición limpiada de ${targetName}`,
     dispelMonster: (name) => `Disipar: Rasgos eliminados de ${name}`,
     dispelTrap: 'Disipar: Trampa purificada',
+    shadowHandsNoTrap: 'Sin trampa en esta casilla (sin gastar ganzúa)',
+    shadowHandsMonster: '¡Era un monstruo! Revelado sin gastar ganzúa',
     abilityUsed: (name, detail) => `${name}: ${detail}`,
   },
   inventory: {
@@ -829,7 +846,7 @@ const IN_GAME_ES: InGameTranslations = {
       arcane_shield: {
         name: 'Escudo Arcano',
         shortTag: '+1 Escudo',
-        shortDesc: 'Añade +1 escudo azul que absorbe daño.',
+        shortDesc: 'Añade +1 escudo azul que absorbe daño y bloquea Maldición/Drenaje.',
       },
       magic_pouch: {
         name: 'Bolsa Mágica',
@@ -860,6 +877,11 @@ const IN_GAME_ES: InGameTranslations = {
         name: 'Elixir de Claridad',
         shortTag: '+2 PER · 1 piso',
         shortDesc: 'Otorga +2 PER durante este piso y escanea a tu alrededor.',
+      },
+      cleanse_elixir: {
+        name: 'Elixir de Purificación',
+        shortTag: 'Purificar 5×5',
+        shortDesc: 'En 5×5: limpia Maldición, quita rasgos de un monstruo o purifica una trampa especial.',
       },
       phoenix_scroll: {
         name: 'Pergamino de Fénix',
@@ -924,6 +946,8 @@ const IN_GAME_ES: InGameTranslations = {
         'Teletransporte (2 MP) — Clic Izq en una casilla resaltada para saltar (Esc / Clic Der cancelar)',
       cleric_heal:
         'Curar (1 MP, +2 HP) — Clic sobre tu héroe o un aliado adyacente (Esc / Clic Der cancelar)',
+      cleanse_elixir:
+        'Elixir de Purificación (5×5) — Clic Izq en un héroe maldito, monstruo con rasgos o trampa especial revelada (Esc / Clic Der cancelar)',
     },
     runeFarSightBanner:
       'Runa a Distancia 7×7 (1 MP) — Clic Izq en cualquier casilla resaltada hasta a 3 casillas (Esc / Clic Der cancelar)',
@@ -941,12 +965,31 @@ const IN_GAME_ES: InGameTranslations = {
     verdictSafeWin: '✓ Victoria segura · 0 daño',
     verdictWinPrefix: '✓ Victoria',
     verdictWinCurseTag: 'Maldición (-2 POD)',
+    verdictWinShieldBlocks: (blocked) => `✓ Victoria · 🛡 Consume 1 Escudo (bloquea ${blocked})`,
+    verdictShieldCurseTag: 'Maldición',
+    verdictShieldDrainTag: '-1 MP',
     verdictLosePrefix: '⚠ Pierdes',
     verdictWeaken: 'Lo debilitas (-1 POD)',
     verdictBreakArmor: 'Rompes su Armadura',
     verdictShieldAbsorb: 'Escudo absorbe el golpe',
     damageChip: (dmg) => `Daño: ${dmg} HP`,
     stealthChip: (stl) => `SIG ${stl}`,
+    names: {
+      slime_indigo: 'Slime Índigo',
+      shadow_bat: 'Murciélago Sombrío',
+      goblin_stalker: 'Goblin Acechador',
+      runic_skeleton: 'Esqueleto Rúnico',
+      crystal_mimic: 'Mímico de Cristal',
+      abyss_golem: 'Gólem Abisal',
+      void_wraith: 'Espectro del Vacío',
+      crystal_wyrm: 'Dragón de Cristal',
+      astral_lich: 'Liche Astral',
+      eclipse_titan: 'Titán del Eclipse',
+      abyssal_archlich: 'Archiliche Abisal',
+      magma_colossus: 'Coloso de Magma',
+      void_overlord: 'Señor del Vacío',
+      crystal_hydra: 'Hidra Cristalina',
+    },
     traits: {
       BRUTAL: { name: 'Brutal', desc: 'Inflige 2 HP de daño si pierdes el choque.' },
       ARMORED: { name: 'Armadura', desc: 'Bloquea el primer -1 POD al rebotar y se rompe.' },
@@ -1005,6 +1048,7 @@ const IN_GAME_ES: InGameTranslations = {
       give_radar_scroll: { name: 'Pergamino de Radar', shortTag: 'Radar 3×3', destination: 'inventory' },
       give_power_elixir: { name: 'Elixir de Fuerza', shortTag: '+1 POD · 1 piso', destination: 'inventory' },
       give_clarity_elixir: { name: 'Elixir de Claridad', shortTag: '+2 PER · 1 piso', destination: 'inventory' },
+      give_cleanse_elixir: { name: 'Elixir de Purificación', shortTag: 'Purificar 5×5', destination: 'inventory' },
       give_phoenix_scroll: { name: 'Pergamino de Fénix', shortTag: 'Revive', destination: 'inventory' },
     },
   },
@@ -1157,7 +1201,7 @@ const IN_GAME_EN: InGameTranslations = {
       `Earn XP by defeating monsters, disarming traps, or clearing floors.\nLeveling up upgrades a stat and restores +${hpRec} HP and +${mpRec} MP.`,
     hpTitle: 'Health & Shield',
     hpDesc:
-      'If your health reaches 0, your expedition ends.\nBlue Shield points absorb incoming hits before your health.',
+      'If your health reaches 0, your expedition ends.\nArcane Shield absorbs incoming hits and blocks negative effects (Curse & Drain).',
     mpTitle: 'Mana (MP)',
     mpDesc:
       'Used to cast the Exploration Rune and active class powers.\nRestored via Mana Potions, Magic Wells, or leveling up.',
@@ -1200,9 +1244,13 @@ const IN_GAME_EN: InGameTranslations = {
     fullMana: 'Your Mana is already full',
     alreadyActiveFloor: (name) => `${name} is already active on this floor`,
     noFallenAllies: 'No fallen allies to revive',
+    noCleanseTargets: 'No curses or traits to purify nearby',
     statCapReached: (nextLvl) => `Cap reached for your current level (raises at Lv ${nextLvl})`,
     curseApplied: 'Curse applied (-2 PWR this floor)',
     curseCleansed: 'Curse cleansed',
+    shieldBlockedCurse: 'Shield absorbed Curse',
+    shieldBlockedDrain: 'Shield absorbed Drain',
+    shieldBlockedBoth: 'Shield absorbed Curse & Drain',
     wellDrunk: (detail) => `Magic Well: ${detail}`,
     wellDrunkMp: (heroName, detail) => `${heroName} drank from the Well (${detail})`,
     runeTrap: 'Rune: Trap revealed & sealed',
@@ -1221,7 +1269,9 @@ const IN_GAME_EN: InGameTranslations = {
     phoenixAlly: (caster, target) => `${caster} revived ${target} with Phoenix`,
     dispelHero: (targetName) => `Dispel: Curse cleansed from ${targetName}`,
     dispelMonster: (name) => `Dispel: Traits stripped from ${name}`,
-    dispelTrap: 'Dispel: Cursed trap purified',
+    dispelTrap: 'Dispel: Special trap purified',
+    shadowHandsNoTrap: 'No trap here (no lockpick spent)',
+    shadowHandsMonster: 'It was a monster! Revealed without spending a lockpick',
     abilityUsed: (name, detail) => `${name}: ${detail}`,
   },
   inventory: {
@@ -1235,7 +1285,7 @@ const IN_GAME_EN: InGameTranslations = {
       arcane_shield: {
         name: 'Arcane Shield',
         shortTag: '+1 Shield',
-        shortDesc: 'Adds +1 blue shield to absorb damage.',
+        shortDesc: 'Adds +1 blue shield that absorbs damage and blocks Curse/Drain.',
       },
       magic_pouch: {
         name: 'Magic Pouch',
@@ -1266,6 +1316,11 @@ const IN_GAME_EN: InGameTranslations = {
         name: 'Elixir of Clarity',
         shortTag: '+2 PER · 1 floor',
         shortDesc: 'Grants +2 PER for this floor and scans around you.',
+      },
+      cleanse_elixir: {
+        name: 'Cleanse Elixir',
+        shortTag: '5×5 Cleanse',
+        shortDesc: 'In 5×5: cleanses Curse, strips a monster’s traits, or purifies a special trap.',
       },
       phoenix_scroll: {
         name: 'Phoenix Scroll',
@@ -1330,6 +1385,8 @@ const IN_GAME_EN: InGameTranslations = {
         'Teleport (2 MP) — Left-click any highlighted tile to leap (Esc / Right-click cancel)',
       cleric_heal:
         'Heal (1 MP, +2 HP) — Click your hero or an adjacent ally (Esc / Right-click cancel)',
+      cleanse_elixir:
+        'Cleanse Elixir (5×5) — Left-click a cursed hero, monster with traits, or special revealed trap (Esc / Right-click cancel)',
     },
     runeFarSightBanner:
       'Far Sight Rune 7×7 (1 MP) — Left-click any highlighted tile up to 3 tiles away (Esc / Right-click cancel)',
@@ -1347,12 +1404,31 @@ const IN_GAME_EN: InGameTranslations = {
     verdictSafeWin: '✓ Safe victory · 0 damage',
     verdictWinPrefix: '✓ Victory',
     verdictWinCurseTag: 'Curse (-2 PWR)',
+    verdictWinShieldBlocks: (blocked) => `✓ Victory · 🛡 Uses 1 Shield (blocks ${blocked})`,
+    verdictShieldCurseTag: 'Curse',
+    verdictShieldDrainTag: '-1 MP',
     verdictLosePrefix: '⚠ You lose',
     verdictWeaken: 'Weakens it (-1 PWR)',
     verdictBreakArmor: 'Breaks its Armor',
     verdictShieldAbsorb: 'Shield absorbs the hit',
     damageChip: (dmg) => `Damage: ${dmg} HP`,
     stealthChip: (stl) => `STL ${stl}`,
+    names: {
+      slime_indigo: 'Indigo Slime',
+      shadow_bat: 'Shadow Bat',
+      goblin_stalker: 'Goblin Stalker',
+      runic_skeleton: 'Runic Skeleton',
+      crystal_mimic: 'Crystal Mimic',
+      abyss_golem: 'Abyssal Golem',
+      void_wraith: 'Void Wraith',
+      crystal_wyrm: 'Crystal Wyrm',
+      astral_lich: 'Astral Lich',
+      eclipse_titan: 'Eclipse Titan',
+      abyssal_archlich: 'Abyssal Archlich',
+      magma_colossus: 'Magma Colossus',
+      void_overlord: 'Void Overlord',
+      crystal_hydra: 'Crystal Hydra',
+    },
     traits: {
       BRUTAL: { name: 'Brutal', desc: 'Deals 2 HP damage if you lose the clash.' },
       ARMORED: { name: 'Armored', desc: 'Blocks the first -1 PWR weaken and breaks.' },
@@ -1411,6 +1487,7 @@ const IN_GAME_EN: InGameTranslations = {
       give_radar_scroll: { name: 'Radar Scroll', shortTag: '3×3 Radar', destination: 'inventory' },
       give_power_elixir: { name: 'Elixir of Power', shortTag: '+1 PWR · 1 floor', destination: 'inventory' },
       give_clarity_elixir: { name: 'Elixir of Clarity', shortTag: '+2 PER · 1 floor', destination: 'inventory' },
+      give_cleanse_elixir: { name: 'Cleanse Elixir', shortTag: '5×5 Cleanse', destination: 'inventory' },
       give_phoenix_scroll: { name: 'Phoenix Scroll', shortTag: 'Revive', destination: 'inventory' },
     },
   },
@@ -1574,7 +1651,8 @@ const TUTORIAL_ES: TutorialTranslations = {
     title: 'Los 4 Atributos del Héroe',
     subtitle: 'Al subir de nivel mejoras uno de tus 4 atributos y recuperas +2 HP y +2 MP.',
     hpName: 'Vida (HP)',
-    hpDesc: 'Tu aguante vital. Si llega a 0 pierdes la partida; el Escudo Azul absorbe golpes primero.',
+    hpDesc:
+      'Tu aguante vital. Si llega a 0 pierdes la partida; el Escudo Azul absorbe daño y bloquea efectos negativos.',
     mpName: 'Maná (MP)',
     mpDesc: 'Energía para lanzar la Runa de Exploración y tus habilidades activas de clase.',
     powerName: 'Poder (POD)',
@@ -1687,7 +1765,8 @@ const TUTORIAL_EN: TutorialTranslations = {
     title: "The Hero's 4 Attributes",
     subtitle: 'Every level-up upgrades 1 of your 4 attributes and restores +2 HP and +2 MP.',
     hpName: 'Health (HP)',
-    hpDesc: 'Your lifeline. Reaching 0 ends the run; Blue Shield absorbs hits before your HP.',
+    hpDesc:
+      'Your lifeline. Reaching 0 ends the run; Blue Shield absorbs hits and blocks negative effects.',
     mpName: 'Mana (MP)',
     mpDesc: 'Fuel for casting the Exploration Rune and your active class skills.',
     powerName: 'Power (PWR)',
@@ -1829,9 +1908,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       },
       MAGE: {
         name: 'Mago',
-        bonusShort: '+2 MP',
+        bonusShort: '+1 MP',
         roleSummary:
-          'Especialista arcano con +2 MP inicial que elimina rasgos y maldiciones con Disipar (5×5), explora en 7×7 con Runa a Distancia y salta peligros.',
+          'Especialista arcano con +1 MP inicial que elimina rasgos y maldiciones con Disipar (5×5), explora en 7×7 con Runa a Distancia y salta peligros.',
         abilities: ABILITIES_ES,
       },
       CLERIC: {
@@ -1963,9 +2042,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       },
       MAGE: {
         name: 'Mage',
-        bonusShort: '+2 MP',
+        bonusShort: '+1 MP',
         roleSummary:
-          'Arcane specialist with +2 starting MP who strips traits & curses with Dispel (5×5), scouts 7×7 with Far Sight, and bypasses hazards via Teleport.',
+          'Arcane specialist with +1 starting MP who strips traits & curses with Dispel (5×5), scouts 7×7 with Far Sight, and bypasses hazards via Teleport.',
         abilities: ABILITIES_EN,
       },
       CLERIC: {

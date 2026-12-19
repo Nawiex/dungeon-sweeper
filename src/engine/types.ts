@@ -138,7 +138,7 @@ export type DangerSubtype = 'TRAP' | 'MONSTER';
 
 export type TrapVariant = 'NORMAL' | 'DEADLY' | 'DRAIN' | 'CURSED';
 
-export type MonsterTier = 1 | 2 | 3 | 4 | 5;
+export type MonsterTier = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
 export type MonsterRevealLevel = 'hidden' | 'shadow' | 'full';
 
@@ -174,7 +174,11 @@ export type MonsterVisualId =
   | 'wraith'
   | 'dragon'
   | 'lich'
-  | 'titan';
+  | 'titan'
+  | 'archlich'
+  | 'magma_colossus'
+  | 'void_overlord'
+  | 'crystal_hydra';
 
 export type MonsterIdleType = 'slime' | 'spirit' | 'beast';
 
@@ -212,6 +216,8 @@ export interface TileMonsterInstance {
   isGuardian?: boolean;
   /** Parche 9A.1: True while this living Guardian still holds an unbroken portal seal. */
   holdsSeal?: boolean;
+  /** Anti-MapHack MP hint on Shadow Monsters: true if it holds >=1 special trait (without leaking which ones) for Cleanse Elixir anti-waste targeting. */
+  hasSpecialTraits?: boolean;
 }
 
 export type PassiveItemId = 'arcane_shield' | 'magic_pouch';
@@ -228,6 +234,7 @@ export type ConsumableItemId =
   | 'radar_scroll'
   | 'power_elixir'
   | 'clarity_elixir'
+  | 'cleanse_elixir'
   | 'phoenix_scroll'
   | PermanentScrollItemId;
 
@@ -243,6 +250,7 @@ export type ItemEffect =
   | { type: 'radar_scan'; radius: number }
   | { type: 'temp_power_floor'; amount: number }
   | { type: 'temp_perception_floor'; amount: number }
+  | { type: 'cleanse_target'; radius: number }
   | { type: 'phoenix_revive'; reviveHp: number; reviveMana: number }
   | { type: 'permanent_stat'; stat: LevelUpChoice; amount: number };
 
@@ -313,6 +321,7 @@ export type CampfireSupplyId =
   | 'give_radar_scroll'
   | 'give_power_elixir'
   | 'give_clarity_elixir'
+  | 'give_cleanse_elixir'
   | 'give_phoenix_scroll';
 
 export interface CampfireSupplyOption {
@@ -465,6 +474,9 @@ export type GameEvent =
       xpGained: number;
       manaDrained?: number;
       cursedApplied?: boolean;
+      shieldAbsorbed?: number;
+      shieldBlockedCurse?: boolean;
+      shieldBlockedDrain?: boolean;
     }
   | {
       type: 'combat_bounce';
@@ -481,6 +493,8 @@ export type GameEvent =
       damageTaken: number;
       shieldAbsorbed: number;
       hpLost: number;
+      shieldBlockedDrain?: boolean;
+      shieldBlockedCurse?: boolean;
     }
   | {
       type: 'trap_triggered';
@@ -492,6 +506,8 @@ export type GameEvent =
       hpLost: number;
       manaDrained?: number;
       cursedApplied?: boolean;
+      shieldBlockedDrain?: boolean;
+      shieldBlockedCurse?: boolean;
     }
   | {
       type: 'trap_disarmed';
@@ -502,6 +518,7 @@ export type GameEvent =
     }
   | {
       type: 'disarm_hit_monster';
+      heroId?: string;
       at: Coord;
       monsterName: string;
       power: number;
@@ -510,9 +527,11 @@ export type GameEvent =
     }
   | {
       type: 'lockpick_broken';
+      heroId?: string;
       at: Coord;
       remainingLockpicks: number;
       revealedCoords: Coord[];
+      viaShadowHands?: boolean;
     }
   | { type: 'disarm_blocked'; at: Coord; reason: DisarmBlockReason }
   | {
@@ -561,6 +580,9 @@ export type GameEvent =
       itemId: ConsumableItemId;
       itemName: string;
       detail: string;
+      cleanseTarget?: 'hero' | 'monster' | 'trap';
+      targetHeroId?: string;
+      targetHeroName?: string;
     }
   | {
       type: 'consumable_blocked';
@@ -572,6 +594,7 @@ export type GameEvent =
         | 'full_mana'
         | 'already_active'
         | 'no_fallen_allies'
+        | 'no_cleanse_targets'
         | 'stat_cap_reached'
         | 'invalid_target'
         | 'level_up_pending'

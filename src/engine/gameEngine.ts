@@ -23,12 +23,14 @@ import {
   applyCampfireSupply,
   applyWarriorVigorOnFloorClear,
   deltaToFacing,
+  executeCleanseElixir,
   executeClericHeal,
   executeCrushingBlow,
   executeMageDispel,
   executePowerInfusion,
   executeRogueSweep,
   executeWarriorStun,
+  getCleanseElixirTargetIds,
   getClericHealTargetTileIds,
   getCrushingBlowTargetIds,
   getDispelTargetIds,
@@ -520,6 +522,7 @@ function resolveStepOntoTile(
         position: combat.advanceIntoTile ? { ...target } : { ...from },
         facing: nextFacing,
         steps: baseHero.steps + 1,
+        shield: Math.max(0, baseHero.shield - combat.shieldAbsorbed),
         mana: Math.max(0, baseHero.mana - combat.manaDrained),
         isCursed: baseHero.isCursed || combat.cursedApplied,
       };
@@ -538,6 +541,9 @@ function resolveStepOntoTile(
         xpGained: combat.xpGained,
         manaDrained: combat.manaDrained > 0 ? combat.manaDrained : undefined,
         cursedApplied: combat.cursedApplied ? true : undefined,
+        shieldAbsorbed: combat.shieldAbsorbed > 0 ? combat.shieldAbsorbed : undefined,
+        shieldBlockedCurse: combat.shieldBlockedCurse ? true : undefined,
+        shieldBlockedDrain: combat.shieldBlockedDrain ? true : undefined,
       });
 
       for (const unlocked of xpResult.unlockedAbilities) {
@@ -608,6 +614,7 @@ function resolveStepOntoTile(
       damageTaken: combat.damage.damageTaken,
       shieldAbsorbed: combat.damage.shieldAbsorbed,
       hpLost: combat.damage.hpLost,
+      shieldBlockedDrain: combat.shieldBlockedDrain ? true : undefined,
     });
 
     let died = combat.damage.isDead;
@@ -659,11 +666,23 @@ function resolveStepOntoTile(
         ? COMBAT_BALANCE.deadlyTrapDamage
         : COMBAT_BALANCE.trapDetonationDamage;
     const damage = applyDamageToHero(baseHero, rawDamage);
+    // Arcane Shield absorbing trap damage ALSO blocks secondary effects (DRAIN / CURSED) from the same hit!
+    const shieldBlockedDrain =
+      trapVariant === 'DRAIN' &&
+      !damage.isDead &&
+      damage.shieldAbsorbed > 0 &&
+      damage.hero.mana > 0;
+    const shieldBlockedCurse =
+      trapVariant === 'CURSED' &&
+      !damage.isDead &&
+      damage.shieldAbsorbed > 0 &&
+      !damage.hero.isCursed;
     const manaDrained =
-      trapVariant === 'DRAIN' && !damage.isDead
+      trapVariant === 'DRAIN' && !damage.isDead && damage.shieldAbsorbed === 0
         ? Math.min(damage.hero.mana, COMBAT_BALANCE.drainTrapManaLoss)
         : 0;
-    const applyCurse = trapVariant === 'CURSED' && !damage.isDead;
+    const applyCurse =
+      trapVariant === 'CURSED' && !damage.isDead && damage.shieldAbsorbed === 0;
     let nextHero: HeroState = {
       ...damage.hero,
       mana: damage.hero.mana - manaDrained,
@@ -683,6 +702,8 @@ function resolveStepOntoTile(
       hpLost: damage.hpLost,
       manaDrained: manaDrained > 0 ? manaDrained : undefined,
       cursedApplied: applyCurse ? true : undefined,
+      shieldBlockedDrain: shieldBlockedDrain ? true : undefined,
+      shieldBlockedCurse: shieldBlockedCurse ? true : undefined,
     });
 
     let died = damage.isDead;
@@ -1268,6 +1289,7 @@ function executeDisableDeviceInternal(
         ...preEvents,
         {
           type: 'disarm_hit_monster',
+          heroId: baseHero.id,
           at: target,
           monsterName: tile.monster.name,
           power: tile.monster.power,
@@ -1291,16 +1313,17 @@ function executeDisableDeviceInternal(
     revealedCoords = [target];
   }
 
-  const events: GameEvent[] = viaShadowHands
-    ? preEvents
-    : [
-        {
-          type: 'lockpick_broken',
-          at: target,
-          remainingLockpicks,
-          revealedCoords,
-        },
-      ];
+  const events: GameEvent[] = [
+    ...preEvents,
+    {
+      type: 'lockpick_broken',
+      heroId: baseHero.id,
+      at: target,
+      remainingLockpicks,
+      revealedCoords,
+      viaShadowHands,
+    },
+  ];
 
   return withLoggedEvents(
     state,
@@ -2034,7 +2057,11 @@ export function drinkMagicWell(state: GameState, targetCoord?: Coord): GameState
   );
 }
 
-export function useInventorySlot(state: GameState, slotIndex: number): GameState {
+export function useInventorySlot(
+  state: GameState,
+  slotIndex: number,
+  targetCoord?: Coord,
+): GameState {
   if (state.status !== 'playing') {
     return {
       ...state,
@@ -2042,6 +2069,63 @@ export function useInventorySlot(state: GameState, slotIndex: number): GameState
         { type: 'consumable_blocked', at: state.hero.position, reason: 'game_over' },
       ],
     };
+  }
+
+  // Targeted Cleanse Elixir (`cleanse_elixir`, 5x5 anti-waste)
+  if (state.hero.inventory[slotIndex] === 'cleanse_elixir') {
+    if (!targetCoord) {
+      return {
+        ...state,
+        events: [
+          {
+            type: 'consumable_blocked',
+            heroId: state.hero.id,
+            at: state.hero.position,
+            reason: 'no_cleanse_targets',
+            itemName: 'Elixir de Purificación',
+          },
+        ],
+      };
+    }
+
+    const nextGrid = cloneGrid(state.grid);
+    const cleanse = executeCleanseElixir(state.hero, state.party, nextGrid, targetCoord);
+    if (!cleanse.ok) {
+      return {
+        ...state,
+        events: [
+          {
+            type: 'consumable_blocked',
+            heroId: state.hero.id,
+            at: targetCoord,
+            reason: 'no_cleanse_targets',
+            itemName: 'Elixir de Purificación',
+          },
+        ],
+      };
+    }
+
+    const nextInventory = cleanse.hero.inventory.filter((_, idx) => idx !== slotIndex);
+    const updatedHero: HeroState = { ...cleanse.hero, inventory: nextInventory };
+    const updatedParty = cleanse.party.map((m) => (m.id === updatedHero.id ? updatedHero : m));
+
+    return withLoggedEvents(
+      state,
+      { grid: nextGrid, hero: updatedHero, party: updatedParty, turn: state.turn + 1 },
+      [
+        {
+          type: 'consumable_used',
+          heroId: updatedHero.id,
+          at: targetCoord,
+          itemId: 'cleanse_elixir',
+          itemName: 'Elixir de Purificación',
+          detail: cleanse.detail,
+          cleanseTarget: cleanse.targetKind,
+          targetHeroId: cleanse.targetHeroId,
+          targetHeroName: cleanse.targetHeroName,
+        },
+      ],
+    );
   }
 
   const nextGrid = cloneGrid(state.grid);
@@ -2234,6 +2318,13 @@ export function getDispelTargets(state: GameState): Set<string> {
     return new Set<string>();
   }
   return getDispelTargetIds(state.grid, state.hero.position, state.party);
+}
+
+export function getCleanseElixirTargets(state: GameState): Set<string> {
+  if (state.status !== 'playing') {
+    return new Set<string>();
+  }
+  return getCleanseElixirTargetIds(state.grid, state.hero.position, state.party);
 }
 
 export function getRuneSealTargets(state: GameState): Set<string> {

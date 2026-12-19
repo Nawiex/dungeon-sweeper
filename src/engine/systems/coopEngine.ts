@@ -39,6 +39,7 @@ import {
   applyCampfireSupply,
   applyWarriorVigorOnFloorClear,
   deltaToFacing,
+  executeCleanseElixir,
   executeClericHeal,
   executeCrushingBlow,
   executeMageDispel,
@@ -545,6 +546,7 @@ function resolveCoopStepOntoTile(
         position: combat.advanceIntoTile ? { ...target } : { ...from },
         facing: nextFacing,
         steps: actor.steps + 1,
+        shield: Math.max(0, actor.shield - combat.shieldAbsorbed),
         mana: Math.max(0, actor.mana - combat.manaDrained),
         isCursed: actor.isCursed || combat.cursedApplied,
       };
@@ -561,6 +563,9 @@ function resolveCoopStepOntoTile(
         xpGained: combat.xpGained,
         manaDrained: combat.manaDrained > 0 ? combat.manaDrained : undefined,
         cursedApplied: combat.cursedApplied ? true : undefined,
+        shieldAbsorbed: combat.shieldAbsorbed > 0 ? combat.shieldAbsorbed : undefined,
+        shieldBlockedCurse: combat.shieldBlockedCurse ? true : undefined,
+        shieldBlockedDrain: combat.shieldBlockedDrain ? true : undefined,
       });
 
       party = grantSharedPartyXp(party, combat.xpGained, state.playerCount, events);
@@ -622,6 +627,7 @@ function resolveCoopStepOntoTile(
       damageTaken: combat.damage.damageTaken,
       shieldAbsorbed: combat.damage.shieldAbsorbed,
       hpLost: combat.damage.hpLost,
+      shieldBlockedDrain: combat.shieldBlockedDrain ? true : undefined,
     });
 
     if (combat.damage.isDead) {
@@ -682,11 +688,22 @@ function resolveCoopStepOntoTile(
         ? COMBAT_BALANCE.deadlyTrapDamage
         : COMBAT_BALANCE.trapDetonationDamage;
     const damage = applyDamageToHero(actor, rawDamage);
+    const shieldBlockedDrain =
+      trapVariant === 'DRAIN' &&
+      !damage.isDead &&
+      damage.shieldAbsorbed > 0 &&
+      damage.hero.mana > 0;
+    const shieldBlockedCurse =
+      trapVariant === 'CURSED' &&
+      !damage.isDead &&
+      damage.shieldAbsorbed > 0 &&
+      !damage.hero.isCursed;
     const manaDrained =
-      trapVariant === 'DRAIN' && !damage.isDead
+      trapVariant === 'DRAIN' && !damage.isDead && damage.shieldAbsorbed === 0
         ? Math.min(damage.hero.mana, COMBAT_BALANCE.drainTrapManaLoss)
         : 0;
-    const applyCurse = trapVariant === 'CURSED' && !damage.isDead;
+    const applyCurse =
+      trapVariant === 'CURSED' && !damage.isDead && damage.shieldAbsorbed === 0;
     let nextActor: HeroState = {
       ...damage.hero,
       mana: damage.hero.mana - manaDrained,
@@ -706,6 +723,8 @@ function resolveCoopStepOntoTile(
       hpLost: damage.hpLost,
       manaDrained: manaDrained > 0 ? manaDrained : undefined,
       cursedApplied: applyCurse ? true : undefined,
+      shieldBlockedDrain: shieldBlockedDrain ? true : undefined,
+      shieldBlockedCurse: shieldBlockedCurse ? true : undefined,
     });
 
     if (damage.isDead) {
@@ -1471,6 +1490,7 @@ function executeCoopDisableDeviceInternal(
       [
         {
           type: 'disarm_hit_monster',
+          heroId: updatedActor.id,
           at: target,
           monsterName: tile.monster.name,
           power: tile.monster.power,
@@ -1494,9 +1514,11 @@ function executeCoopDisableDeviceInternal(
     [
       {
         type: 'lockpick_broken',
+        heroId: updatedActor.id,
         at: target,
         remainingLockpicks: updatedActor.lockpicks,
         revealedCoords,
+        viaShadowHands,
       },
     ],
   );
@@ -1972,6 +1994,7 @@ export function coopUseInventorySlot(
   playerId: string,
   slotIndex: number,
   targetHeroId?: string,
+  targetCoord?: Coord,
 ): GameState {
   if (state.status !== 'playing') return state;
   const actor = state.party.find((m) => m.id === playerId);
@@ -1979,6 +2002,66 @@ export function coopUseInventorySlot(
 
   const itemId = actor.inventory[slotIndex];
   if (!itemId) return state;
+
+  // Targeted Cleanse Elixir (`cleanse_elixir`, 5x5 anti-waste)
+  if (itemId === 'cleanse_elixir') {
+    if (!targetCoord) {
+      return {
+        ...state,
+        events: [
+          {
+            type: 'consumable_blocked',
+            heroId: actor.id,
+            at: actor.position,
+            reason: 'no_cleanse_targets',
+            itemName: 'Elixir de Purificación',
+          },
+        ],
+      };
+    }
+
+    const nextGrid = cloneGrid(state.grid);
+    const cleanse = executeCleanseElixir(actor, state.party, nextGrid, targetCoord);
+    if (!cleanse.ok) {
+      return {
+        ...state,
+        events: [
+          {
+            type: 'consumable_blocked',
+            heroId: actor.id,
+            at: targetCoord,
+            reason: 'no_cleanse_targets',
+            itemName: 'Elixir de Purificación',
+          },
+        ],
+      };
+    }
+
+    const updatedCaster: HeroState = {
+      ...cleanse.hero,
+      inventory: cleanse.hero.inventory.filter((_, idx) => idx !== slotIndex),
+    };
+    const nextParty = cleanse.party.map((m) => (m.id === updatedCaster.id ? updatedCaster : m));
+
+    return commitCoopState(
+      state,
+      updatedCaster,
+      { grid: nextGrid, party: nextParty, turn: state.turn + 1 },
+      [
+        {
+          type: 'consumable_used',
+          heroId: updatedCaster.id,
+          at: targetCoord,
+          itemId: 'cleanse_elixir',
+          itemName: 'Elixir de Purificación',
+          detail: cleanse.detail,
+          cleanseTarget: cleanse.targetKind,
+          targetHeroId: cleanse.targetHeroId,
+          targetHeroName: cleanse.targetHeroName,
+        },
+      ],
+    );
+  }
 
   // Active Phoenix Scroll ally revival in Multiplayer
   if (itemId === 'phoenix_scroll') {

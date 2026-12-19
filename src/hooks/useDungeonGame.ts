@@ -17,6 +17,7 @@ import {
   disableDevice,
   drinkMagicWell,
   dropInventorySlot,
+  getCleanseElixirTargets,
   getClericHealTargets,
   getCrushingBlowTargets,
   getDisarmableTileIds,
@@ -236,6 +237,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
   const [lastHeroName, setLastHeroName] = useState<string>(() => getOrInitHeroName());
   const [lastJob, setLastJob] = useState<JobId>(INITIAL_PLAYER_STATS.defaultJob);
   const [armedAction, setArmedAction] = useState<ArmedActionId | null>(null);
+  const armedCleanseSlotRef = useRef<number | null>(null);
   const [state, setState] = useState<GameState>(() =>
     createFloor({
       floor: 1,
@@ -605,6 +607,12 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
             );
             if (event.cursedApplied) {
               pushToast('☠', tRef.current.inGame.toasts.curseApplied, 'curse');
+            } else if (event.shieldBlockedCurse && event.shieldBlockedDrain) {
+              pushToast('🛡', tRef.current.inGame.toasts.shieldBlockedBoth, 'power');
+            } else if (event.shieldBlockedCurse) {
+              pushToast('🛡', tRef.current.inGame.toasts.shieldBlockedCurse, 'power');
+            } else if (event.shieldBlockedDrain) {
+              pushToast('🛡', tRef.current.inGame.toasts.shieldBlockedDrain, 'power');
             }
             break;
           }
@@ -617,23 +625,37 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
             break;
 
           case 'disarm_hit_monster':
-            audioSystem.playSfx('disarm_fail');
-            triggerDisarmFx(heroPos, event.at, false);
-            if (!event.viaShadowHands) setLockpickPulse((p) => p + 1);
-            pushFeedback(
-              event.at,
-              event.viaShadowHands
-                ? `✦ ${event.monsterName} (PWR ${event.power})`
-                : `✕ Ganzúa rota · ${event.monsterName} (PWR ${event.power})`,
-              event.viaShadowHands ? 'cyan' : 'warning',
-            );
+            if (event.viaShadowHands) {
+              audioSystem.playSfx('power_cast');
+              triggerDisarmFx(heroPos, event.at, true);
+              const msg = tRef.current.inGame.toasts.shadowHandsMonster;
+              pushFeedback(event.at, `✦ ${event.monsterName} (${event.power})`, 'cyan');
+              pushToast('👁', msg, 'power');
+            } else {
+              audioSystem.playSfx('disarm_fail');
+              triggerDisarmFx(heroPos, event.at, false);
+              setLockpickPulse((p) => p + 1);
+              pushFeedback(
+                event.at,
+                `✕ ${event.monsterName} (${event.power})`,
+                'warning',
+              );
+            }
             break;
 
           case 'lockpick_broken':
-            audioSystem.playSfx('disarm_fail');
-            triggerDisarmFx(heroPos, event.at, false);
-            setLockpickPulse((p) => p + 1);
-            pushFeedback(event.at, '✕ Ganzúa rota', 'warning');
+            if (event.viaShadowHands) {
+              audioSystem.playSfx('power_cast');
+              triggerDisarmFx(heroPos, event.at, true);
+              const msg = tRef.current.inGame.toasts.shadowHandsNoTrap;
+              pushFeedback(event.at, msg, 'info');
+              pushToast('✦', msg, 'power');
+            } else {
+              audioSystem.playSfx('disarm_fail');
+              triggerDisarmFx(heroPos, event.at, false);
+              setLockpickPulse((p) => p + 1);
+              pushFeedback(event.at, '✕ Ganzúa rota', 'warning');
+            }
             break;
 
           case 'disarm_blocked':
@@ -751,6 +773,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
           case 'combat_victory': {
             audioSystem.playSfx('combat_win');
             const winManaDrained = event.manaDrained ?? 0;
+            const winShieldUsed = (event.shieldAbsorbed ?? 0) > 0;
             startCombatSequence(
               {
                 outcome: 'victory',
@@ -758,16 +781,31 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
                 monsterAt: event.at,
                 monsterVisualId: event.visualId,
                 monsterName: event.monsterName,
-                shieldBroken: false,
+                shieldBroken: winShieldUsed,
               },
               () => {
+                if (winShieldUsed) {
+                  setShieldBreakPulse((p) => p + 1);
+                }
                 if (winManaDrained > 0) {
                   setManaPulse((p) => p + 1);
                 }
                 const drainSuffix = winManaDrained > 0 ? ` · -${winManaDrained} MP` : '';
-                pushFeedback(event.from, `+${event.xpGained} XP${drainSuffix}`, 'gold');
+                const shieldSuffix = winShieldUsed ? ' · -1 🛡' : '';
+                pushFeedback(
+                  event.from,
+                  `+${event.xpGained} XP${shieldSuffix}${drainSuffix}`,
+                  'gold',
+                );
+                const tr = tRef.current.inGame.toasts;
                 if (event.cursedApplied) {
-                  pushToast('☠', tRef.current.inGame.toasts.curseApplied, 'curse');
+                  pushToast('☠', tr.curseApplied, 'curse');
+                } else if (event.shieldBlockedCurse && event.shieldBlockedDrain) {
+                  pushToast('🛡', tr.shieldBlockedBoth, 'power');
+                } else if (event.shieldBlockedCurse) {
+                  pushToast('🛡', tr.shieldBlockedCurse, 'power');
+                } else if (event.shieldBlockedDrain) {
+                  pushToast('🛡', tr.shieldBlockedDrain, 'power');
                 }
               },
             );
@@ -797,6 +835,9 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
                 setDamagePulse((p) => p + 1);
                 if (event.shieldAbsorbed > 0) {
                   setShieldBreakPulse((p) => p + 1);
+                }
+                if (event.shieldBlockedDrain) {
+                  pushToast('🛡', tRef.current.inGame.toasts.shieldBlockedDrain, 'power');
                 }
                 pushFeedback(
                   event.from,
@@ -868,6 +909,10 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
               audioSystem.playSfx('power_cast');
               triggerAreaPulse(event.at, 1, '#38e4ff');
             }
+            if (event.itemId === 'cleanse_elixir') {
+              audioSystem.playSfx('power_cast');
+              triggerAreaPulse(event.at, 1, '#4ade80');
+            }
             if (event.itemId === 'radar_scroll') {
               audioSystem.playSfx('power_cast');
               triggerAreaPulse(event.at, 1, '#38e4ff');
@@ -892,6 +937,9 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
             }
             if (event.reason === 'no_fallen_allies') {
               pushToast('🔥', tr.noFallenAllies, 'consume');
+            }
+            if (event.reason === 'no_cleanse_targets') {
+              pushToast('🧪', tr.noCleanseTargets, 'consume');
             }
             if (event.reason === 'stat_cap_reached') {
               pushToast('🔒', tr.statCapReached(event.capLevel ?? 3), 'curse');
@@ -1268,6 +1316,23 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
         return;
       }
 
+      if (armedAction === 'cleanse_elixir') {
+        const slotIdx = armedCleanseSlotRef.current;
+        const key = `${coord.row}-${coord.col}`;
+        if (slotIdx === null || !getCleanseElixirTargets(spStateRef.current).has(key)) {
+          pushFeedback(coord, tRef.current.inGame.toasts.noCleanseTargets, 'warning');
+          return;
+        }
+        armedCleanseSlotRef.current = null;
+        setArmedAction(null);
+        setState((prev) => {
+          const next = useInventorySlot(prev, slotIdx, coord);
+          processEvents(next);
+          return next;
+        });
+        return;
+      }
+
       if (armedAction) {
         const chosenAbility = armedAction;
         const originPos = { ...state.hero.position };
@@ -1323,6 +1388,26 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
   const handleUseInventorySlot = useCallback(
     (slotIndex: number) => {
       if (isGameInputPaused) return;
+      const curr = spStateRef.current;
+      const itemId = curr.hero.inventory[slotIndex];
+      if (itemId === 'cleanse_elixir') {
+        if (armedAction === 'cleanse_elixir' && armedCleanseSlotRef.current === slotIndex) {
+          armedCleanseSlotRef.current = null;
+          setArmedAction(null);
+          return;
+        }
+        const validTargets = getCleanseElixirTargets(curr);
+        if (validTargets.size === 0) {
+          const msg = tRef.current.inGame.toasts.noCleanseTargets;
+          pushToast('🧪', msg, 'consume');
+          pushFeedback(curr.hero.position, msg, 'warning');
+          return;
+        }
+        armedCleanseSlotRef.current = slotIndex;
+        setArmedAction('cleanse_elixir');
+        return;
+      }
+      armedCleanseSlotRef.current = null;
       setArmedAction(null);
       setState((prev) => {
         const next = useInventorySlot(prev, slotIndex);
@@ -1330,8 +1415,10 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
         return next;
       });
     },
-    [isGameInputPaused, processEvents],
+    [armedAction, isGameInputPaused, processEvents, pushFeedback, pushToast],
   );
+  const handleUseInventorySlotRef = useRef(handleUseInventorySlot);
+  handleUseInventorySlotRef.current = handleUseInventorySlot;
 
   const handleDropInventorySlot = useCallback(
     (slotIndex: number) => {
@@ -1692,11 +1779,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
           return;
         }
 
-        setState((prev) => {
-          const next = useInventorySlot(prev, num - 1);
-          processEvents(next);
-          return next;
-        });
+        handleUseInventorySlotRef.current(num - 1);
         return;
       }
 
@@ -1771,7 +1854,12 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
   );
 
   const dispelTargetIds = useMemo(
-    () => (armedAction === 'mage_dispel' ? getDispelTargets(state) : new Set<string>()),
+    () =>
+      armedAction === 'mage_dispel'
+        ? getDispelTargets(state)
+        : armedAction === 'cleanse_elixir'
+          ? getCleanseElixirTargets(state)
+          : new Set<string>(),
     [armedAction, state],
   );
 
