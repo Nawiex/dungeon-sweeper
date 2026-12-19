@@ -545,6 +545,7 @@ function resolveCoopStepOntoTile(
         position: combat.advanceIntoTile ? { ...target } : { ...from },
         facing: nextFacing,
         steps: actor.steps + 1,
+        mana: Math.max(0, actor.mana - combat.manaDrained),
         isCursed: actor.isCursed || combat.cursedApplied,
       };
       party = replaceHeroInParty(party, updatedActor);
@@ -558,6 +559,7 @@ function resolveCoopStepOntoTile(
         visualId: monster.visualId,
         tier: monster.tier,
         xpGained: combat.xpGained,
+        manaDrained: combat.manaDrained > 0 ? combat.manaDrained : undefined,
         cursedApplied: combat.cursedApplied ? true : undefined,
       });
 
@@ -669,16 +671,25 @@ function resolveCoopStepOntoTile(
 
   // 2. Active Trap
   if (isTileActiveTrap(tile)) {
-    const wasCursedTrap = Boolean(tile.cursedTrap);
+    const trapVariant = tile.trapVariant ?? 'NORMAL';
     tile.visibility = 'revealed';
     tile.destroyed = true;
     tile.sealed = false;
     computeRadarSignals(nextGrid);
 
-    const damage = applyDamageToHero(actor, COMBAT_BALANCE.trapDetonationDamage);
-    const applyCurse = wasCursedTrap && !damage.isDead;
+    const rawDamage =
+      trapVariant === 'DEADLY'
+        ? COMBAT_BALANCE.deadlyTrapDamage
+        : COMBAT_BALANCE.trapDetonationDamage;
+    const damage = applyDamageToHero(actor, rawDamage);
+    const manaDrained =
+      trapVariant === 'DRAIN' && !damage.isDead
+        ? Math.min(damage.hero.mana, COMBAT_BALANCE.drainTrapManaLoss)
+        : 0;
+    const applyCurse = trapVariant === 'CURSED' && !damage.isDead;
     let nextActor: HeroState = {
       ...damage.hero,
+      mana: damage.hero.mana - manaDrained,
       position: { ...target },
       facing: nextFacing,
       steps: actor.steps + 1,
@@ -689,9 +700,11 @@ function resolveCoopStepOntoTile(
       type: 'trap_triggered',
       heroId: nextActor.id,
       at: target,
+      trapVariant,
       damageTaken: damage.damageTaken,
       shieldAbsorbed: damage.shieldAbsorbed,
       hpLost: damage.hpLost,
+      manaDrained: manaDrained > 0 ? manaDrained : undefined,
       cursedApplied: applyCurse ? true : undefined,
     });
 
@@ -1749,11 +1762,17 @@ export function coopActivateAbility(
     return executeCoopDisableDeviceInternal(state, actor, target, true);
   }
 
-  // Rogue Lv 10 Ultimate: Sweep (2 Maná)
+  // Rogue Lv 7 Ultimate: Sweep (2 MP — guaranteed total revelation in 3x3)
   if (abilityId === 'rogue_sweep') {
     const nextGrid = cloneGrid(state.grid);
     const res = executeRogueSweep(actor, nextGrid);
     const party = replaceHeroInParty(state.party, res.hero);
+    const summaryParts: string[] = [];
+    if (res.detected.length > 0) summaryParts.push(`${res.detected.length} monstruo(s)`);
+    if (res.trapsRevealed > 0) summaryParts.push(`${res.trapsRevealed} trampa(s)`);
+    if (res.tilesRevealed > 0) summaryParts.push(`${res.tilesRevealed} casilla(s)`);
+    const summaryText =
+      summaryParts.length > 0 ? summaryParts.join(', ') : 'Área 3×3 despejada';
     return commitCoopState(
       state,
       res.hero,
@@ -1761,10 +1780,11 @@ export function coopActivateAbility(
       [
         {
           type: 'ability_used',
+          heroId: actor.id,
           abilityId,
           abilityName: ability.name,
           at: actor.position,
-          detail: `Barrido 3×3 (PER ${res.effectivePerception}): ${res.detected.length} detección${res.detected.length === 1 ? '' : 'es'}`,
+          detail: `Revelación total 3×3: ${summaryText}`,
         },
         ...res.detected.map((d) => ({
           type: 'monster_detected' as const,

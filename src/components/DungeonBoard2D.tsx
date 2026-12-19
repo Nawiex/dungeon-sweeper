@@ -189,9 +189,10 @@ export function DungeonBoard2D({
 }: DungeonBoard2DProps) {
   const { t } = useI18n();
   const mc = t.inGame.monsterCard;
+  const tc = t.inGame.trapCard;
   const dec = t.inGame.decisions;
   const [hoveredTileId, setHoveredTileId] = useState<string | null>(null);
-  const [touchInspectedMonsterTileId, setTouchInspectedMonsterTileId] = useState<string | null>(null);
+  const [touchInspectedTileId, setTouchInspectedTileId] = useState<string | null>(null);
   // Hotfix: 350ms anti-ghost-click guard whenever a step-triggered modal (Portal / Sealed Portal / Magic Well) mounts
   const stepModalOpenedAtRef = useRef<number>(0);
   const isStepModalOpen =
@@ -214,34 +215,43 @@ export function DungeonBoard2D({
     setHoveredTileId((curr) => (curr === tileId ? null : curr));
   }, []);
 
-  // Hito 8F: Close monster inspection card automatically when Bitácora opens, action is armed, or floor changes
+  // Hito 8F: Close monster/trap inspection card automatically when Bitácora opens, action is armed, or floor changes
   useEffect(() => {
     if (isLogOpen || armedAction !== null || state.status !== 'playing') {
-      setTouchInspectedMonsterTileId(null);
+      setTouchInspectedTileId(null);
       setHoveredTileId(null);
     }
   }, [armedAction, isLogOpen, state.floor, state.status]);
 
-  // Hito 8F Neutral Touch Mode: tapping a revealed monster inspects it; tapping anything else dismisses it
+  // Hito 8F Neutral Touch Mode: tapping a revealed monster or revealed scanned trap inspects it; tapping anything else dismisses it
   const handleBoardTileLeftClick = useCallback(
     (coord: Coord) => {
       if (isTouchMode && armedAction === null) {
         const tappedTile = state.grid[coord.row]?.[coord.col];
-        if (
+        const isInspectableMonster =
           tappedTile &&
           tappedTile.visibility === 'revealed' &&
           isTileLivingMonster(tappedTile) &&
-          tappedTile.monster
-        ) {
-          setTouchInspectedMonsterTileId((curr) =>
+          Boolean(tappedTile.monster);
+        const isInspectableTrap =
+          tappedTile &&
+          tappedTile.visibility === 'hidden' &&
+          tappedTile.radarScanned &&
+          tappedTile.category === 'DANGER' &&
+          tappedTile.dangerSubtype === 'TRAP' &&
+          !tappedTile.disarmed &&
+          !tappedTile.destroyed;
+
+        if (isInspectableMonster || isInspectableTrap) {
+          setTouchInspectedTileId((curr) =>
             curr === tappedTile.id ? null : tappedTile.id,
           );
           return;
         }
-        setTouchInspectedMonsterTileId(null);
+        setTouchInspectedTileId(null);
         return;
       }
-      setTouchInspectedMonsterTileId(null);
+      setTouchInspectedTileId(null);
       onTileLeftClick(coord);
     },
     [armedAction, isTouchMode, onTileLeftClick, state.grid],
@@ -268,7 +278,7 @@ export function DungeonBoard2D({
 
   const hoveredMonsterTile = useMemo(() => {
     if (isLogOpen) return null;
-    const activeId = isTouchMode ? touchInspectedMonsterTileId : hoveredTileId;
+    const activeId = isTouchMode ? touchInspectedTileId : hoveredTileId;
     if (!activeId) return null;
     const found = walkableTiles.find((t) => t.id === activeId);
     if (
@@ -280,7 +290,26 @@ export function DungeonBoard2D({
       return found;
     }
     return null;
-  }, [hoveredTileId, isLogOpen, isTouchMode, touchInspectedMonsterTileId, walkableTiles]);
+  }, [hoveredTileId, isLogOpen, isTouchMode, touchInspectedTileId, walkableTiles]);
+
+  const hoveredTrapTile = useMemo(() => {
+    if (isLogOpen || hoveredMonsterTile) return null;
+    const activeId = isTouchMode ? touchInspectedTileId : hoveredTileId;
+    if (!activeId) return null;
+    const found = walkableTiles.find((t) => t.id === activeId);
+    if (
+      found &&
+      found.visibility === 'hidden' &&
+      found.radarScanned &&
+      found.category === 'DANGER' &&
+      found.dangerSubtype === 'TRAP' &&
+      !found.disarmed &&
+      !found.destroyed
+    ) {
+      return found;
+    }
+    return null;
+  }, [hoveredMonsterTile, hoveredTileId, isLogOpen, isTouchMode, touchInspectedTileId, walkableTiles]);
 
   const heroCenterX = visualHeroPosition.col * TILE_PITCH + TILE_SIZE / 2;
   const heroCenterY = visualHeroPosition.row * TILE_PITCH + TILE_SIZE / 2;
@@ -426,6 +455,27 @@ export function DungeonBoard2D({
                 const afterBounce = isArmored ? mc.verdictBreakArmor : mc.verdictWeaken;
                 const hasAnyTraits = mon.abilities.length > 0 || Boolean(mon.isGuardian);
 
+                const winWarnings: string[] = [];
+                if (hasDrain) {
+                  winWarnings.push(`-${COMBAT_BALANCE.manaDrainTraitAmount} MP`);
+                }
+                if (isCursedMon) {
+                  winWarnings.push(mc.verdictWinCurseTag);
+                }
+                const hasWinWarning = winWarnings.length > 0;
+                const verdictClass = !canWin
+                  ? 'is-lose'
+                  : isCursedMon
+                    ? 'is-win-cursed'
+                    : hasDrain
+                      ? 'is-win-drain'
+                      : 'is-win';
+                const verdictText = canWin
+                  ? hasWinWarning
+                    ? `${mc.verdictWinPrefix} · ⚠ ${winWarnings.join(' · ')}`
+                    : mc.verdictSafeWin
+                  : `${mc.verdictLosePrefix} (${losePenalties.join(', ')}) · ${afterBounce}`;
+
                 return (
                   <>
                     {/* Block 1: Header (Name + Tier left | Semantic PWR badge right) */}
@@ -446,18 +496,8 @@ export function DungeonBoard2D({
                       </span>
                     </div>
 
-                    {/* Block 2: Dominant Combat Verdict Banner (integrates CURSED warning cleanly) */}
-                    <div
-                      className={`mt-verdict-banner ${
-                        canWin ? (isCursedMon ? 'is-win-cursed' : 'is-win') : 'is-lose'
-                      }`}
-                    >
-                      {canWin
-                        ? isCursedMon
-                          ? mc.verdictWinCursed
-                          : mc.verdictSafeWin
-                        : `${mc.verdictLosePrefix} (${losePenalties.join(', ')}) · ${afterBounce}`}
-                    </div>
+                    {/* Block 2: Dominant Combat Verdict Banner (integrates DRAIN & CURSED warnings cleanly) */}
+                    <div className={`mt-verdict-banner ${verdictClass}`}>{verdictText}</div>
 
                     {/* Block 3: Metric Chips + Conditional Traits Block (omitted entirely when none!) */}
                     <div className="mt-metrics-row">
@@ -491,6 +531,47 @@ export function DungeonBoard2D({
                 );
               })()
             )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Styled Revealed Trap Inspection Card (PC hover / Mobile Neutral Touch tap) */}
+      <AnimatePresence>
+        {hoveredTrapTile && !combatSequence && (
+          <motion.div
+            className="game-tooltip-box is-cat-trap trap-board-tooltip"
+            initial={{ opacity: 0, y: 8, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.96 }}
+            transition={{ duration: 0.14 }}
+          >
+            {(() => {
+              const variant = hoveredTrapTile.trapVariant ?? 'NORMAL';
+              const variantCopy = tc.variants[variant];
+              const variantClass = `is-${variant.toLowerCase()}`;
+              return (
+                <>
+                  <div className="mt-tactical-head">
+                    <div className="mt-tactical-ident">
+                      <div className="mt-tactical-name">{variantCopy.name}</div>
+                      <div className="mt-tactical-sub-tags">
+                        <span className="mt-tier-tag">{tc.categoryLabel}</span>
+                      </div>
+                    </div>
+                    <span className={`trap-variant-pill ${variantClass}`}>
+                      {variantCopy.badge}
+                    </span>
+                  </div>
+                  <p className="mt-shadow-desc">{variantCopy.desc}</p>
+                  <div className="trap-tooltip-hints">
+                    <div className="trap-tooltip-hint">{tc.disarmHint}</div>
+                    {variant !== 'NORMAL' && (
+                      <div className="trap-tooltip-hint is-dispel">{tc.dispelHint}</div>
+                    )}
+                  </div>
+                </>
+              );
+            })()}
           </motion.div>
         )}
       </AnimatePresence>

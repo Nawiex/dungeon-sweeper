@@ -30,7 +30,7 @@ export const MONSTER_TRAIT_META: Record<MonsterTrait, MonsterTraitMeta> = {
     id: 'MANA_DRAIN',
     name: 'Drenaje',
     shortTag: '-M',
-    description: `Quita ${COMBAT_BALANCE.manaDrainTraitAmount} Maná adicional al rebotar.`,
+    description: `Quita ${COMBAT_BALANCE.manaDrainTraitAmount} MP siempre al combatir (al ganar o rebotar), salvo que se disipe.`,
   },
   CURSED: {
     id: 'CURSED',

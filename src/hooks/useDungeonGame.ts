@@ -589,11 +589,20 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
             if (event.shieldAbsorbed > 0) {
               setShieldBreakPulse((p) => p + 1);
             }
-            const msg =
+            if (event.manaDrained && event.manaDrained > 0) {
+              setManaPulse((p) => p + 1);
+            }
+            const baseMsg =
               event.shieldAbsorbed > 0 && event.hpLost === 0
                 ? `-${event.shieldAbsorbed} 🛡`
                 : `-${event.hpLost} HP`;
-            pushFeedback(event.at, msg, event.hpLost === 0 ? 'cyan' : 'danger');
+            const drainSuffix =
+              event.manaDrained && event.manaDrained > 0 ? ` · -${event.manaDrained} MP` : '';
+            pushFeedback(
+              event.at,
+              `${baseMsg}${drainSuffix}`,
+              event.hpLost === 0 ? 'cyan' : 'danger',
+            );
             if (event.cursedApplied) {
               pushToast('☠', tRef.current.inGame.toasts.curseApplied, 'curse');
             }
@@ -739,8 +748,9 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
             pushFeedback(event.at, event.detail, 'warning');
             break;
 
-          case 'combat_victory':
+          case 'combat_victory': {
             audioSystem.playSfx('combat_win');
+            const winManaDrained = event.manaDrained ?? 0;
             startCombatSequence(
               {
                 outcome: 'victory',
@@ -751,13 +761,18 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
                 shieldBroken: false,
               },
               () => {
-                pushFeedback(event.from, `+${event.xpGained} XP`, 'gold');
+                if (winManaDrained > 0) {
+                  setManaPulse((p) => p + 1);
+                }
+                const drainSuffix = winManaDrained > 0 ? ` · -${winManaDrained} MP` : '';
+                pushFeedback(event.from, `+${event.xpGained} XP${drainSuffix}`, 'gold');
                 if (event.cursedApplied) {
                   pushToast('☠', tRef.current.inGame.toasts.curseApplied, 'curse');
                 }
               },
             );
             break;
+          }
 
           case 'combat_bounce': {
             audioSystem.playSfx('combat_lose');

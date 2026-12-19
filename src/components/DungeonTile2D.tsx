@@ -9,6 +9,7 @@ import type {
   PowerupPayload,
   SpecialFeatureState,
   Tile,
+  TrapVariant,
 } from '../engine';
 import type { ArmedActionId } from './ActionDock';
 import { MonsterSprite } from './MonsterSprite';
@@ -168,15 +169,67 @@ function RuneSeal2D({ pulse, lowPerfMode }: { pulse: boolean; lowPerfMode: boole
   );
 }
 
-/** Pergamino de Radar / Runa overlay on hidden DANGER tile: reveals TRAP vs MONSTER (and CURSED trap variant) without triggering! */
+/** Pergamino de Radar / Runa / Sweep overlay on hidden DANGER tile: reveals TRAP (+ variant) vs MONSTER without triggering! */
 function RadarDangerSignature({
   subtype,
-  cursedTrap = false,
+  trapVariant = 'NORMAL',
 }: {
   subtype: 'TRAP' | 'MONSTER';
-  cursedTrap?: boolean;
+  trapVariant?: TrapVariant;
 }) {
   const isTrap = subtype === 'TRAP';
+  const isDeadly = isTrap && trapVariant === 'DEADLY';
+  const isDrain = isTrap && trapVariant === 'DRAIN';
+  const isCursed = isTrap && trapVariant === 'CURSED';
+
+  const bgFill = !isTrap
+    ? 'rgba(255, 46, 91, 0.16)'
+    : isDeadly
+      ? 'rgba(136, 19, 55, 0.34)'
+      : isDrain
+        ? 'rgba(76, 29, 149, 0.34)'
+        : isCursed
+          ? 'rgba(59, 7, 100, 0.36)'
+          : 'rgba(255, 190, 59, 0.14)';
+
+  const borderStroke = !isTrap
+    ? '#ff4778'
+    : isDeadly
+      ? '#ff3b6b'
+      : isDrain
+        ? '#c084fc'
+        : isCursed
+          ? '#4ade80'
+          : '#fbbf24';
+
+  const spikeFill = isDeadly
+    ? '#ff4d79'
+    : isDrain
+      ? '#c084fc'
+      : isCursed
+        ? '#c084fc'
+        : '#fbbf24';
+
+  const labelFill = !isTrap
+    ? '#ff99b3'
+    : isDeadly
+      ? '#fda4af'
+      : isDrain
+        ? '#e9d5ff'
+        : isCursed
+          ? '#86efac'
+          : '#fde047';
+
+  const labelText = !isTrap
+    ? 'MONSTRUO'
+    : isDeadly
+      ? 'LETAL'
+      : isDrain
+        ? 'DRENAJE'
+        : isCursed
+          ? 'MALDITA'
+          : 'TRAMPA';
+
   return (
     <motion.g
       initial={{ scale: 0.5, opacity: 0 }}
@@ -190,32 +243,32 @@ function RadarDangerSignature({
         width="52"
         height="48"
         rx="8"
-        fill={
-          isTrap
-            ? cursedTrap
-              ? 'rgba(59, 7, 100, 0.34)'
-              : 'rgba(255, 190, 59, 0.14)'
-            : 'rgba(255, 46, 91, 0.16)'
-        }
-        stroke={isTrap ? (cursedTrap ? '#4ade80' : '#fbbf24') : '#ff4778'}
+        fill={bgFill}
+        stroke={borderStroke}
         strokeWidth="1.8"
         strokeDasharray="4 3"
       />
       {isTrap ? (
         <g transform="translate(30, 23)">
-          {cursedTrap && (
+          {(isDeadly || isDrain || isCursed) && (
             <circle
               cx="0"
               cy="0"
               r="12"
-              fill="rgba(46, 16, 101, 0.4)"
-              stroke="#4ade80"
+              fill={
+                isDeadly
+                  ? 'rgba(136, 19, 55, 0.44)'
+                  : isDrain
+                    ? 'rgba(59, 7, 100, 0.44)'
+                    : 'rgba(46, 16, 101, 0.44)'
+              }
+              stroke={borderStroke}
               strokeWidth="1.4"
             />
           )}
           <polygon
             points="0,-10 2.8,-3.5 9.5,-5.5 4.5,0 8.5,6 2.5,3.5 0,10 -2.5,3.5 -8.5,6 -4.5,0 -9.5,-5.5 -2.8,-3.5"
-            fill={cursedTrap ? '#c084fc' : '#fbbf24'}
+            fill={spikeFill}
           />
           <circle cx="0" cy="0" r="3" fill="#1e1b4b" />
         </g>
@@ -228,14 +281,46 @@ function RadarDangerSignature({
           <circle cx="3" cy="0" r="1.7" fill="#1e1b4b" />
         </g>
       )}
-      {/* Bottom-left mini curse rune badge on revealed CURSED traps */}
-      {isTrap && cursedTrap && (
+
+      {/* Bottom-left crisp mini SVG variant badges on special revealed traps */}
+      {isDeadly && (
+        <g transform="translate(4, 37)">
+          <circle cx="7" cy="7" r="6.8" fill="#2a0916" stroke="#ff3b6b" strokeWidth="1.4" />
+          {/* Twin crimson claws */}
+          <path
+            d="M4.2 3.8 Q6.2 6.8 6.4 10.6 M8.1 3.4 Q10 6.5 9.8 10.2"
+            fill="none"
+            stroke="#ff5c82"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+          />
+          <path
+            d="M4.2 3.8 L5.3 5.2 M8.1 3.4 L9.2 4.8"
+            fill="none"
+            stroke="#ffe4e6"
+            strokeWidth="1"
+            strokeLinecap="round"
+          />
+        </g>
+      )}
+      {isDrain && (
+        <g transform="translate(4, 37)">
+          <circle cx="7" cy="7" r="6.8" fill="#1b0e36" stroke="#c084fc" strokeWidth="1.4" />
+          {/* Split violet mana droplet */}
+          <path d="M6.4 2.8 C4.2 5.4, 3.6 7.5, 4.4 9.5 C5 10.6, 6 11, 6.4 10.8 Z" fill="#a855f7" />
+          <path d="M7.8 2.8 C10 5.4, 10.6 7.5, 9.8 9.5 C9.2 10.6, 8.2 11, 7.8 10.8 Z" fill="#e9d5ff" />
+          <path d="M7.1 2.4 L7.1 11.4" stroke="#1b0e36" strokeWidth="1.1" />
+        </g>
+      )}
+      {isCursed && (
         <g transform="translate(4, 37)">
           <circle cx="7" cy="7" r="6.8" fill="#1c1033" stroke="#4ade80" strokeWidth="1.4" />
+          {/* Dark green-violet curse rune */}
           <polygon points="7,2.8 10.8,7 7,11.2 3.2,7" fill="#581c87" stroke="#4ade80" strokeWidth="1" />
           <circle cx="7" cy="7" r="1.6" fill="#c084fc" />
         </g>
       )}
+
       <text
         x="30"
         y="46"
@@ -244,9 +329,9 @@ function RadarDangerSignature({
         fontWeight="800"
         fontSize="7.4"
         letterSpacing="0.04em"
-        fill={isTrap ? (cursedTrap ? '#86efac' : '#fde047') : '#ff99b3'}
+        fill={labelFill}
       >
-        {isTrap ? (cursedTrap ? 'MALDITA' : 'TRAMPA') : 'MONSTRUO'}
+        {labelText}
       </text>
     </motion.g>
   );
@@ -929,7 +1014,7 @@ function DungeonTile2DInner({
         {showRadarSignature && tile.dangerSubtype && (
           <RadarDangerSignature
             subtype={tile.dangerSubtype}
-            cursedTrap={Boolean(tile.cursedTrap)}
+            trapVariant={tile.trapVariant ?? 'NORMAL'}
           />
         )}
 
@@ -1339,7 +1424,7 @@ function areTilePropsEqual(
       a.visibility !== b.visibility ||
       a.category !== b.category ||
       a.dangerSubtype !== b.dangerSubtype ||
-      a.cursedTrap !== b.cursedTrap ||
+      a.trapVariant !== b.trapVariant ||
       a.sealed !== b.sealed ||
       a.disarmed !== b.disarmed ||
       a.destroyed !== b.destroyed ||

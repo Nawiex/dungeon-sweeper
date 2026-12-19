@@ -10,6 +10,7 @@ import {
 import { CONSUMABLE_ITEM_IDS, PASSIVE_ITEM_IDS, getItemDefinition } from '../data/items';
 import { isAbilityUnlocked } from '../data/jobs';
 import {
+  floodFillReveal,
   getNeighbors,
   isInBounds,
   isOctagonallyAdjacent,
@@ -27,9 +28,7 @@ import type {
   MonsterVisualId,
   Tile,
 } from '../types';
-import { getEffectivePerception } from './combatSystem';
 import { addConsumableToInventory, applyPassiveItem } from './inventorySystem';
-import { inspectTileWithPerception } from './perceptionSystem';
 import type { DetectedMonsterEntry } from './perceptionSystem';
 
 export function getFacingDelta(facing: HeroFacing): Coord {
@@ -253,18 +252,26 @@ export function executeWarriorStun(
 }
 
 /**
- * Rogue Lv 10 Ultimate (2 Maná): Sweep (3x3 perception sweep with +2 PER applying 3-level perception).
+ * Rogue Lv 7 Ultimate (2 Maná): Sweep — Guaranteed Total Revelation in 3x3 (independent of Perception/Stealth):
+ * - Monsters: immediately revealed completely (`revealLevel = 'full'`, sprite + exact POWER + ALL traits).
+ * - Traps: immediately revealed without detonating (`radarScanned = true`), exposing exact variant (NORMAL/DEADLY/DRAIN/CURSED).
+ * - Safe / Loot / Wells / Special / Visible EXIT hidden tiles: revealed permanently without collecting or triggering.
  */
 export function executeRogueSweep(
   hero: HeroState,
   grid: Tile[][],
-): { hero: HeroState; detected: DetectedMonsterEntry[]; effectivePerception: number } {
+): {
+  hero: HeroState;
+  detected: DetectedMonsterEntry[];
+  trapsRevealed: number;
+  tilesRevealed: number;
+} {
   const rows = grid.length;
   const cols = grid[0]?.length ?? 0;
   const radius = JOB_BALANCE.rogueSweepRadius;
-  const effectivePerception =
-    getEffectivePerception(hero) + JOB_BALANCE.rogueSweepPerceptionBonus;
   const detected: DetectedMonsterEntry[] = [];
+  let trapsRevealed = 0;
+  let tilesRevealed = 0;
 
   for (let dRow = -radius; dRow <= radius; dRow += 1) {
     for (let dCol = -radius; dCol <= radius; dCol += 1) {
@@ -273,17 +280,51 @@ export function executeRogueSweep(
       const tile = grid[coord.row][coord.col];
       if (tile.category === 'VOID') continue;
 
-      const inspection = inspectTileWithPerception(tile, effectivePerception);
-      if (
-        inspection.upgraded &&
-        (inspection.newLevel === 'shadow' || inspection.newLevel === 'full')
-      ) {
-        detected.push({
-          at: coord,
-          level: inspection.newLevel,
-          monsterName: inspection.monsterName,
-          power: inspection.power,
-        });
+      // 1. Living Monster -> guaranteed FULL reveal (ignores Stealth & Perception!)
+      if (isTileLivingMonster(tile) && tile.monster) {
+        const wasNotFull = tile.monster.revealLevel !== 'full' || tile.visibility !== 'revealed';
+        tile.monster.revealLevel = 'full';
+        tile.visibility = 'revealed';
+        tile.sealed = false;
+        if (wasNotFull) {
+          detected.push({
+            at: coord,
+            level: 'full',
+            monsterName: tile.monster.name,
+            power: tile.monster.power,
+          });
+        }
+        continue;
+      }
+
+      // 2. Active Trap -> reveal safely without detonating, showing exact trapVariant
+      if (isTileActiveTrap(tile)) {
+        if (!tile.radarScanned) {
+          tile.radarScanned = true;
+          trapsRevealed += 1;
+        }
+        continue;
+      }
+
+      // 3. Other hidden tiles (safe floor, POWERUP, MAGIC_WELL, SPECIAL, visible EXIT) -> reveal without collecting/activating
+      if (tile.visibility === 'hidden') {
+        if (
+          tile.category === 'POWERUP' ||
+          tile.category === 'MAGIC_WELL' ||
+          tile.category === 'SPECIAL' ||
+          tile.category === 'EXIT'
+        ) {
+          tile.visibility = 'revealed';
+          tile.sealed = false;
+          tilesRevealed += 1;
+        } else {
+          const rev = floodFillReveal(grid, coord);
+          if (rev.length === 0) {
+            tile.visibility = 'revealed';
+            tile.sealed = false;
+          }
+          tilesRevealed += Math.max(1, rev.length);
+        }
       }
     }
   }
@@ -291,7 +332,8 @@ export function executeRogueSweep(
   return {
     hero: { ...hero, mana: hero.mana - JOB_BALANCE.ULTIMATE_MANA_COST },
     detected,
-    effectivePerception,
+    trapsRevealed,
+    tilesRevealed,
   };
 }
 
@@ -339,7 +381,12 @@ export function getDispelTargetIds(
         }
       }
 
-      if (isTileActiveTrap(tile) && tile.radarScanned && tile.cursedTrap) {
+      if (
+        isTileActiveTrap(tile) &&
+        tile.radarScanned &&
+        tile.trapVariant &&
+        tile.trapVariant !== 'NORMAL'
+      ) {
         result.add(tile.id);
       }
     }
@@ -457,9 +504,14 @@ export function executeMageDispel(
     };
   }
 
-  // 3. Purify a revealed cursed trap
-  if (isTileActiveTrap(tile) && tile.radarScanned && tile.cursedTrap) {
-    tile.cursedTrap = false;
+  // 3. Purify ANY revealed special trap (DEADLY, DRAIN, or CURSED) -> converts to NORMAL (1 HP)
+  if (
+    isTileActiveTrap(tile) &&
+    tile.radarScanned &&
+    tile.trapVariant &&
+    tile.trapVariant !== 'NORMAL'
+  ) {
+    tile.trapVariant = 'NORMAL';
     const nextParty = spendMana(party);
     const updatedHero = nextParty.find((m) => m.id === hero.id) ?? {
       ...hero,
@@ -470,13 +522,14 @@ export function executeMageDispel(
       party: nextParty,
       hero: updatedHero,
       targetKind: 'trap',
-      detail: 'Maldición purificada de la trampa',
+      detail: 'Trampa especial purificada a Normal (1 HP)',
     };
   }
 
   return {
     ok: false,
-    detail: 'Elige un monstruo con rasgos, una trampa maldita revelada o un héroe maldito en 5×5.',
+    detail:
+      'Elige un monstruo con rasgos, una trampa especial revelada o un héroe maldito en 5×5.',
   };
 }
 

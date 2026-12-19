@@ -137,17 +137,26 @@ export const COMBAT_BALANCE = {
   minMonsterPower: 1,
   /** Damage dealt on bounce by monsters carrying the BRUTAL trait. */
   brutalTraitDamage: 2,
-  /** Extra Mana drained on bounce by monsters carrying the MANA_DRAIN trait. */
+  /** Mana drained on EVERY combat (win or bounce) by monsters carrying the MANA_DRAIN trait. */
   manaDrainTraitAmount: 1,
   /** Effective POWER penalty while hero is afflicted by Curse (non-stackable, min 1 effective POWER). */
   CURSE_POWER_PENALTY: 2,
   /** Minimum effective POWER a cursed hero can drop to. */
   minHeroEffectivePower: 1,
-  /** Minimum floor where traps can spawn with the CURSED property. */
-  cursedTrapMinFloor: 3,
-  /** Probability that a spawned trap on mid/high floors is CURSED. */
-  cursedTrapChance: (floor: number): number =>
-    floor < 3 ? 0 : Math.min(0.32, 0.14 + (floor - 3) * 0.05),
+  /** Damage inflicted by DEADLY traps (Shield absorbs first). */
+  deadlyTrapDamage: 2,
+  /** Mana drained when stepping on a DRAIN trap. */
+  drainTrapManaLoss: 1,
+  /** Floor 1 spawns strictly NORMAL traps; Floor 2+ progressively introduces DEADLY, DRAIN & CURSED traps. */
+  specialTrapMinFloor: 2,
+  specialTrapChance: (floor: number): number =>
+    floor < 2 ? 0 : Math.min(0.45, 0.16 + (floor - 2) * 0.06),
+  /** Weighted distribution when rolling a special trap variant on Floor 2+. */
+  specialTrapVariantWeights: [
+    { variant: 'DEADLY' as const, weight: 38 },
+    { variant: 'DRAIN' as const, weight: 34 },
+    { variant: 'CURSED' as const, weight: 28 },
+  ],
 } as const;
 
 export const PERCEPTION_BALANCE = {

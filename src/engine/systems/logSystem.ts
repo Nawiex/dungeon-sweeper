@@ -56,6 +56,8 @@ export function appendEventsToLog(
       }
 
       case 'combat_victory': {
+        const drainPart =
+          event.manaDrained && event.manaDrained > 0 ? ` Drenaje: -${event.manaDrained} MP.` : '';
         const cursePart = event.cursedApplied
           ? ' ☠ ¡Recibes Maldición (-2 POD el resto del piso)!'
           : '';
@@ -64,7 +66,7 @@ export function appendEventsToLog(
             idCounter++,
             ctx,
             'combat',
-            `Derrotaste a ${event.monsterName} (Tier ${event.tier}) y ganaste +${event.xpGained} XP.${cursePart}`,
+            `Derrotaste a ${event.monsterName} (Tier ${event.tier}) y ganaste +${event.xpGained} XP.${drainPart}${cursePart}`,
           ),
         );
         break;
@@ -271,16 +273,28 @@ export function appendEventsToLog(
         const dmgPart =
           event.shieldAbsorbed > 0 && event.hpLost === 0
             ? `Escudo absorbió ${event.shieldAbsorbed} daño`
-            : `-${event.hpLost} HP`;
+            : event.shieldAbsorbed > 0
+              ? `Escudo -${event.shieldAbsorbed}, -${event.hpLost} HP`
+              : `-${event.hpLost} HP`;
+        const drainPart =
+          event.manaDrained && event.manaDrained > 0 ? ` · -${event.manaDrained} MP` : '';
         const cursePart = event.cursedApplied
           ? ' ☠ ¡Trampa Maldita (-2 POD el resto del piso)!'
           : '';
+        const trapLabel =
+          event.trapVariant === 'DEADLY'
+            ? 'una trampa Letal'
+            : event.trapVariant === 'DRAIN'
+              ? 'una trampa de Drenaje'
+              : event.trapVariant === 'CURSED'
+                ? 'una trampa Maldita'
+                : 'una trampa';
         added.push(
           makeEntry(
             idCounter++,
             ctx,
             'trap',
-            `Detonaste una trampa (${dmgPart}).${cursePart} Baldosa despejada.`,
+            `Detonaste ${trapLabel} (${dmgPart}${drainPart}).${cursePart} Baldosa despejada.`,
           ),
         );
         break;

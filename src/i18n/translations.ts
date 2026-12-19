@@ -1,4 +1,11 @@
-import type { AbilityId, CampfireSupplyId, ItemId, JobId, MonsterTrait } from '../engine';
+import type {
+  AbilityId,
+  CampfireSupplyId,
+  ItemId,
+  JobId,
+  MonsterTrait,
+  TrapVariant,
+} from '../engine';
 
 export type Language = 'es' | 'en';
 
@@ -311,7 +318,8 @@ export interface InGameTranslations {
     guardianBadge: string;
     guardianDesc: string;
     verdictSafeWin: string;
-    verdictWinCursed: string;
+    verdictWinPrefix: string;
+    verdictWinCurseTag: string;
     verdictLosePrefix: string;
     verdictWeaken: string;
     verdictBreakArmor: string;
@@ -319,6 +327,12 @@ export interface InGameTranslations {
     damageChip: (dmg: number) => string;
     stealthChip: (stl: number) => string;
     traits: Record<MonsterTrait, { name: string; desc: string }>;
+  };
+  trapCard: {
+    categoryLabel: string;
+    disarmHint: string;
+    dispelHint: string;
+    variants: Record<TrapVariant, { name: string; badge: string; desc: string }>;
   };
   supplies: {
     startingKicker: (jobName: string) => string;
@@ -540,15 +554,15 @@ const ABILITIES_ES: Record<AbilityId, LocalizedAbilityCopy> = {
   },
   rogue_sweep: {
     name: 'Barrido',
-    shortDesc: 'Escanea peligros en 3×3 con +2 PER',
+    shortDesc: 'Revelación total garantizada en 3×3',
     tooltipDesc:
-      'Inspecciona todas las casillas adyacentes a tu alrededor con +2 de Percepción extra.\nRevela emboscadores ocultos antes de dar un paso en falso.',
+      'Revela automáticamente todo en 3×3 sin depender de tu Percepción: monstruos con su POD y rasgos, trampas con su variante exacta y casillas seguras.',
   },
   mage_dispel: {
     name: 'Disipar',
-    shortDesc: 'Quita rasgos o maldición en 5×5',
+    shortDesc: 'Quita rasgos, trampas esp. o maldición (5×5)',
     tooltipDesc:
-      'Elimina permanentemente todos los rasgos de un monstruo o trampa maldita hasta a 2 casillas.\nTambién limpia cualquier Maldición activa sobre ti o un aliado.',
+      'Elimina los rasgos de un monstruo o convierte cualquier trampa especial (Letal, Drenaje o Maldita) en Normal hasta a 2 casillas.\nTambién limpia cualquier Maldición activa sobre ti o un aliado.',
   },
   mage_far_sight: {
     name: 'Runa a Distancia',
@@ -615,15 +629,15 @@ const ABILITIES_EN: Record<AbilityId, LocalizedAbilityCopy> = {
   },
   rogue_sweep: {
     name: 'Sweep',
-    shortDesc: 'Scans 3×3 hazards with +2 PER',
+    shortDesc: 'Guaranteed full 3×3 revelation',
     tooltipDesc:
-      'Scans all adjacent tiles around you with +2 bonus Perception.\nExposes hidden ambushers before you step into danger.',
+      'Automatically reveals everything in 3×3 regardless of Perception: full monsters (PWR & traits), traps (exact variant), and safe tiles.',
   },
   mage_dispel: {
     name: 'Dispel',
-    shortDesc: 'Strips traits or Curse in 5×5',
+    shortDesc: 'Strips traits, special traps, or Curse (5×5)',
     tooltipDesc:
-      'Permanently removes all special traits from a monster or cursed trap up to 2 tiles away.\nAlso cleanses any active Curse from yourself or an ally.',
+      'Removes all traits from a monster or turns any revealed special trap (Deadly, Drain, Cursed) into a Normal trap up to 2 tiles away.\nAlso cleanses any active Curse from yourself or an ally.',
   },
   mage_far_sight: {
     name: 'Far Sight',
@@ -905,7 +919,7 @@ const IN_GAME_ES: InGameTranslations = {
       shadow_hands:
         'Manos de Sombra (1 MP) — Clic Izq en una casilla oculta adyacente sin gastar ganzúa (Esc / Clic Der cancelar)',
       mage_dispel:
-        'Disipar 5×5 (1 MP) — Clic Izq en un monstruo con rasgos, trampa maldita o héroe maldito (Esc / Clic Der cancelar)',
+        'Disipar 5×5 (1 MP) — Clic Izq en un monstruo con rasgos, trampa especial revelada o héroe maldito (Esc / Clic Der cancelar)',
       mage_teleport:
         'Teletransporte (2 MP) — Clic Izq en una casilla resaltada para saltar (Esc / Clic Der cancelar)',
       cleric_heal:
@@ -925,7 +939,8 @@ const IN_GAME_ES: InGameTranslations = {
     guardianBadge: 'GUARDIÁN',
     guardianDesc: 'Derrotarlo rompe 1 sello del portal para todo el equipo.',
     verdictSafeWin: '✓ Victoria segura · 0 daño',
-    verdictWinCursed: '✓ Victoria · ⚠ Aplica Maldición (-2 POD)',
+    verdictWinPrefix: '✓ Victoria',
+    verdictWinCurseTag: 'Maldición (-2 POD)',
     verdictLosePrefix: '⚠ Pierdes',
     verdictWeaken: 'Lo debilitas (-1 POD)',
     verdictBreakArmor: 'Rompes su Armadura',
@@ -935,8 +950,38 @@ const IN_GAME_ES: InGameTranslations = {
     traits: {
       BRUTAL: { name: 'Brutal', desc: 'Inflige 2 HP de daño si pierdes el choque.' },
       ARMORED: { name: 'Armadura', desc: 'Bloquea el primer -1 POD al rebotar y se rompe.' },
-      MANA_DRAIN: { name: 'Drenaje', desc: 'Roba 1 MP adicional si pierdes el choque.' },
+      MANA_DRAIN: {
+        name: 'Drenaje',
+        desc: 'Roba 1 MP siempre al combatir (al ganar o rebotar), salvo que se disipe.',
+      },
       CURSED: { name: 'Maldito', desc: 'Al vencerlo aplica Maldición (-2 POD el resto del piso).' },
+    },
+  },
+  trapCard: {
+    categoryLabel: 'TRAMPA',
+    disarmHint: 'Desármala con Ganzúa (0 daño y ganas XP).',
+    dispelHint: 'Disipar del Mago la convierte en Trampa Normal.',
+    variants: {
+      NORMAL: {
+        name: 'Trampa Normal',
+        badge: '1 HP',
+        desc: 'Inflige 1 HP de daño al pisarla (el Escudo absorbe primero).',
+      },
+      DEADLY: {
+        name: 'Trampa Letal',
+        badge: '2 HP',
+        desc: 'Inflige 2 HP de daño al pisarla (el Escudo absorbe primero).',
+      },
+      DRAIN: {
+        name: 'Trampa de Drenaje',
+        badge: '1 HP · -1 MP',
+        desc: 'Inflige 1 HP de daño y drena -1 MP al pisarla.',
+      },
+      CURSED: {
+        name: 'Trampa Maldita',
+        badge: '1 HP · Maldición',
+        desc: 'Inflige 1 HP de daño y aplica Maldición (-2 POD el resto del piso).',
+      },
     },
   },
   supplies: {
@@ -1280,7 +1325,7 @@ const IN_GAME_EN: InGameTranslations = {
       shadow_hands:
         'Shadow Hands (1 MP) — Left-click an adjacent hidden tile without spending lockpicks (Esc / Right-click cancel)',
       mage_dispel:
-        'Dispel 5×5 (1 MP) — Left-click a monster with traits, cursed trap, or cursed hero (Esc / Right-click cancel)',
+        'Dispel 5×5 (1 MP) — Left-click a monster with traits, special revealed trap, or cursed hero (Esc / Right-click cancel)',
       mage_teleport:
         'Teleport (2 MP) — Left-click any highlighted tile to leap (Esc / Right-click cancel)',
       cleric_heal:
@@ -1300,7 +1345,8 @@ const IN_GAME_EN: InGameTranslations = {
     guardianBadge: 'GUARDIAN',
     guardianDesc: 'Defeating it breaks 1 portal seal for the entire party.',
     verdictSafeWin: '✓ Safe victory · 0 damage',
-    verdictWinCursed: '✓ Victory · ⚠ Applies Curse (-2 PWR)',
+    verdictWinPrefix: '✓ Victory',
+    verdictWinCurseTag: 'Curse (-2 PWR)',
     verdictLosePrefix: '⚠ You lose',
     verdictWeaken: 'Weakens it (-1 PWR)',
     verdictBreakArmor: 'Breaks its Armor',
@@ -1310,8 +1356,38 @@ const IN_GAME_EN: InGameTranslations = {
     traits: {
       BRUTAL: { name: 'Brutal', desc: 'Deals 2 HP damage if you lose the clash.' },
       ARMORED: { name: 'Armored', desc: 'Blocks the first -1 PWR weaken and breaks.' },
-      MANA_DRAIN: { name: 'Mana Drain', desc: 'Drains 1 extra MP if you lose the clash.' },
+      MANA_DRAIN: {
+        name: 'Mana Drain',
+        desc: 'Drains 1 MP on every combat (win or bounce) unless dispelled.',
+      },
       CURSED: { name: 'Cursed', desc: 'Defeating it inflicts Curse (-2 PWR for the rest of the floor).' },
+    },
+  },
+  trapCard: {
+    categoryLabel: 'TRAP',
+    disarmHint: 'Disarm with a Lockpick (0 damage + XP).',
+    dispelHint: 'Mage Dispel converts it into a Normal Trap.',
+    variants: {
+      NORMAL: {
+        name: 'Normal Trap',
+        badge: '1 HP',
+        desc: 'Deals 1 HP damage if stepped on (Shield absorbs first).',
+      },
+      DEADLY: {
+        name: 'Deadly Trap',
+        badge: '2 HP',
+        desc: 'Deals 2 HP damage if stepped on (Shield absorbs first).',
+      },
+      DRAIN: {
+        name: 'Drain Trap',
+        badge: '1 HP · -1 MP',
+        desc: 'Deals 1 HP damage and drains -1 MP if stepped on.',
+      },
+      CURSED: {
+        name: 'Cursed Trap',
+        badge: '1 HP · Curse',
+        desc: 'Deals 1 HP damage and applies Curse (-2 PWR for the rest of the floor).',
+      },
     },
   },
   supplies: {

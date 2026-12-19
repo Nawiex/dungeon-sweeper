@@ -63,6 +63,8 @@ export type CombatOutcome =
       xpGained: number;
       /** Controlled by `COMBAT_BALANCE.advanceOnVictory` (false in Hito 5.2: hero holds original tile). */
       advanceIntoTile: boolean;
+      /** Mana drained on victory when fighting a MANA_DRAIN monster (always active unless dispelled). */
+      manaDrained: number;
       /** True if the defeated monster carried the CURSED trait and afflicts the hero. */
       cursedApplied: boolean;
     }
@@ -87,10 +89,15 @@ export function resolveMonsterCombat(
   monster: TileMonsterInstance,
 ): CombatOutcome {
   if (getEffectivePower(hero) >= monster.power) {
+    const hasManaDrain = monster.abilities.includes('MANA_DRAIN');
+    const manaDrained = hasManaDrain
+      ? Math.min(hero.mana, COMBAT_BALANCE.manaDrainTraitAmount)
+      : 0;
     return {
       victory: true,
       xpGained: monster.xpReward,
       advanceIntoTile: COMBAT_BALANCE.advanceOnVictory,
+      manaDrained,
       cursedApplied: monster.abilities.includes('CURSED'),
     };
   }

@@ -248,7 +248,7 @@ export function sanitizeStateForPlayer(gameState: GameState, playerId: string): 
 
       // 1. Hidden tiles
       if (tile.visibility === 'hidden') {
-        // 1a. Scanned by Runa de Exploración / Radar Scroll (shows TRAP or MONSTER badge; exposes cursedTrap only when scanned)
+        // 1a. Scanned by Runa de Exploración / Radar Scroll / Sweep (exposes trapVariant ONLY when scanned)
         if (tile.radarScanned && tile.category === 'DANGER' && tile.dangerSubtype) {
           return {
             id: tile.id,
@@ -256,7 +256,8 @@ export function sanitizeStateForPlayer(gameState: GameState, playerId: string): 
             col: tile.col,
             category: 'DANGER',
             dangerSubtype: tile.dangerSubtype,
-            cursedTrap: tile.dangerSubtype === 'TRAP' && tile.cursedTrap ? true : undefined,
+            trapVariant:
+              tile.dangerSubtype === 'TRAP' ? (tile.trapVariant ?? 'NORMAL') : undefined,
             visibility: 'hidden',
             sealed: tile.sealed,
             disarmed: false,

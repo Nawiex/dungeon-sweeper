@@ -316,7 +316,7 @@ export function openSecretGroupInGrid(
       const annex = tile.secretAnnex;
       tile.category = annex.hiddenCategory;
       tile.dangerSubtype = annex.hiddenDangerSubtype;
-      tile.cursedTrap = annex.hiddenCursedTrap ? true : undefined;
+      tile.trapVariant = annex.hiddenTrapVariant;
       tile.monster = annex.hiddenMonster
         ? { ...annex.hiddenMonster, abilities: [...annex.hiddenMonster.abilities] }
         : undefined;

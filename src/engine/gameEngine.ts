@@ -520,6 +520,7 @@ function resolveStepOntoTile(
         position: combat.advanceIntoTile ? { ...target } : { ...from },
         facing: nextFacing,
         steps: baseHero.steps + 1,
+        mana: Math.max(0, baseHero.mana - combat.manaDrained),
         isCursed: baseHero.isCursed || combat.cursedApplied,
       };
 
@@ -535,6 +536,7 @@ function resolveStepOntoTile(
         visualId: monster.visualId,
         tier: monster.tier,
         xpGained: combat.xpGained,
+        manaDrained: combat.manaDrained > 0 ? combat.manaDrained : undefined,
         cursedApplied: combat.cursedApplied ? true : undefined,
       });
 
@@ -646,16 +648,25 @@ function resolveStepOntoTile(
 
   // 2. Active Trap: detonates (shield first), destroyed & walkable (Phoenix Scroll auto-revives on lethal hit!)
   if (isTileActiveTrap(tile)) {
-    const wasCursedTrap = Boolean(tile.cursedTrap);
+    const trapVariant = tile.trapVariant ?? 'NORMAL';
     tile.visibility = 'revealed';
     tile.destroyed = true;
     tile.sealed = false;
     computeRadarSignals(nextGrid);
 
-    const damage = applyDamageToHero(baseHero, COMBAT_BALANCE.trapDetonationDamage);
-    const applyCurse = wasCursedTrap && !damage.isDead;
+    const rawDamage =
+      trapVariant === 'DEADLY'
+        ? COMBAT_BALANCE.deadlyTrapDamage
+        : COMBAT_BALANCE.trapDetonationDamage;
+    const damage = applyDamageToHero(baseHero, rawDamage);
+    const manaDrained =
+      trapVariant === 'DRAIN' && !damage.isDead
+        ? Math.min(damage.hero.mana, COMBAT_BALANCE.drainTrapManaLoss)
+        : 0;
+    const applyCurse = trapVariant === 'CURSED' && !damage.isDead;
     let nextHero: HeroState = {
       ...damage.hero,
+      mana: damage.hero.mana - manaDrained,
       position: { ...target },
       facing: nextFacing,
       steps: baseHero.steps + 1,
@@ -666,9 +677,11 @@ function resolveStepOntoTile(
       type: 'trap_triggered',
       heroId: nextHero.id,
       at: target,
+      trapVariant,
       damageTaken: damage.damageTaken,
       shieldAbsorbed: damage.shieldAbsorbed,
       hpLost: damage.hpLost,
+      manaDrained: manaDrained > 0 ? manaDrained : undefined,
       cursedApplied: applyCurse ? true : undefined,
     });
 
@@ -1577,17 +1590,24 @@ export function activateJobAbility(
     return executeDisableDeviceInternal(state, target, true);
   }
 
-  // 4. Rogue Lv 10: Sweep (3x3 perception sweep with +2 PER)
+  // 4. Rogue Lv 7 Ultimate: Sweep (2 MP — guaranteed total revelation in 3x3)
   if (abilityId === 'rogue_sweep') {
     const nextGrid = cloneGrid(state.grid);
     const res = executeRogueSweep(state.hero, nextGrid);
+    const summaryParts: string[] = [];
+    if (res.detected.length > 0) summaryParts.push(`${res.detected.length} monstruo(s)`);
+    if (res.trapsRevealed > 0) summaryParts.push(`${res.trapsRevealed} trampa(s)`);
+    if (res.tilesRevealed > 0) summaryParts.push(`${res.tilesRevealed} casilla(s)`);
+    const summaryText =
+      summaryParts.length > 0 ? summaryParts.join(', ') : 'Área 3×3 despejada';
     const events: GameEvent[] = [
       {
         type: 'ability_used',
+        heroId: state.hero.id,
         abilityId,
         abilityName: ability.name,
         at: state.hero.position,
-        detail: `Barrido 3×3 (PER ${res.effectivePerception}): ${res.detected.length} detección${res.detected.length === 1 ? '' : 'es'}`,
+        detail: `Revelación total 3×3: ${summaryText}`,
       },
       ...res.detected.map((d) => ({
         type: 'monster_detected' as const,

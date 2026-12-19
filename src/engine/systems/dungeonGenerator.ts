@@ -16,6 +16,7 @@ import type {
   ResolvedDungeonConfig,
   RoomRect,
   Tile,
+  TrapVariant,
 } from '../types';
 import {
   createSealGuardianInstance,
@@ -141,6 +142,20 @@ function pickWeightedTier(floor: number, rng: SeededRNG): MonsterTier {
     if (roll <= 0) return entry.tier;
   }
   return weights[0].tier;
+}
+
+function rollTrapVariant(floor: number, rng: SeededRNG): TrapVariant {
+  if (floor < COMBAT_BALANCE.specialTrapMinFloor) return 'NORMAL';
+  if (rng.next() >= COMBAT_BALANCE.specialTrapChance(floor)) return 'NORMAL';
+
+  const weights = COMBAT_BALANCE.specialTrapVariantWeights;
+  const totalWeight = weights.reduce((acc, w) => acc + w.weight, 0);
+  let roll = rng.next() * totalWeight;
+  for (const entry of weights) {
+    roll -= entry.weight;
+    if (roll <= 0) return entry.variant;
+  }
+  return weights[0].variant;
 }
 
 function rollConsumableId(rng: SeededRNG) {
@@ -1104,9 +1119,7 @@ export function generateOrganicDungeon(
       monstersPlaced += 1;
     } else {
       tile.dangerSubtype = 'TRAP';
-      if (rng.next() < COMBAT_BALANCE.cursedTrapChance(config.floor)) {
-        tile.cursedTrap = true;
-      }
+      tile.trapVariant = rollTrapVariant(config.floor, rng);
     }
   }
 
@@ -1119,9 +1132,7 @@ export function generateOrganicDungeon(
       monstersPlaced += 1;
     } else {
       tile.dangerSubtype = 'TRAP';
-      if (rng.next() < COMBAT_BALANCE.cursedTrapChance(config.floor)) {
-        tile.cursedTrap = true;
-      }
+      tile.trapVariant = rollTrapVariant(config.floor, rng);
     }
   }
 

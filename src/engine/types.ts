@@ -128,13 +128,15 @@ export interface SecretAnnexCell {
   isDoor: boolean;
   hiddenCategory: 'EMPTY' | 'POWERUP' | 'DANGER' | 'SPECIAL';
   hiddenDangerSubtype?: DangerSubtype;
-  hiddenCursedTrap?: boolean;
+  hiddenTrapVariant?: TrapVariant;
   hiddenMonster?: TileMonsterInstance;
   hiddenPowerup?: PowerupPayload;
   hiddenSpecialFeature?: SpecialFeatureState;
 }
 
 export type DangerSubtype = 'TRAP' | 'MONSTER';
+
+export type TrapVariant = 'NORMAL' | 'DEADLY' | 'DRAIN' | 'CURSED';
 
 export type MonsterTier = 1 | 2 | 3 | 4 | 5;
 
@@ -264,8 +266,8 @@ export interface Tile {
   col: number;
   category: TileCategory;
   dangerSubtype?: DangerSubtype;
-  /** True on a DANGER/TRAP tile that inflicts Curse (-2 effective POWER for the floor) if detonated. */
-  cursedTrap?: boolean;
+  /** Trap variant on DANGER/TRAP tiles: NORMAL (1 HP), DEADLY (2 HP), DRAIN (1 HP + -1 MP), CURSED (1 HP + Curse). */
+  trapVariant?: TrapVariant;
   monster?: TileMonsterInstance;
   powerup?: PowerupPayload;
   /** Hito 9A: Rare Magic Well recovery tile (emits YELLOW radar signal while unused). */
@@ -461,6 +463,7 @@ export type GameEvent =
       visualId: MonsterVisualId;
       tier: MonsterTier;
       xpGained: number;
+      manaDrained?: number;
       cursedApplied?: boolean;
     }
   | {
@@ -483,9 +486,11 @@ export type GameEvent =
       type: 'trap_triggered';
       heroId?: string;
       at: Coord;
+      trapVariant?: TrapVariant;
       damageTaken: number;
       shieldAbsorbed: number;
       hpLost: number;
+      manaDrained?: number;
       cursedApplied?: boolean;
     }
   | {

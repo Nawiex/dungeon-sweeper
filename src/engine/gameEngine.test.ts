@@ -2024,7 +2024,7 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     if (trapPos.col < sp.grid[0].length) {
       sp.grid[trapPos.row][trapPos.col].category = 'DANGER';
       sp.grid[trapPos.row][trapPos.col].dangerSubtype = 'TRAP';
-      sp.grid[trapPos.row][trapPos.col].cursedTrap = true;
+      sp.grid[trapPos.row][trapPos.col].trapVariant = 'CURSED';
       sp.grid[trapPos.row][trapPos.col].monster = undefined;
       sp.grid[trapPos.row][trapPos.col].disarmed = false;
       sp.grid[trapPos.row][trapPos.col].destroyed = false;
@@ -2068,7 +2068,7 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
 
     coop.grid[cursedTrapPos.row][cursedTrapPos.col].category = 'DANGER';
     coop.grid[cursedTrapPos.row][cursedTrapPos.col].dangerSubtype = 'TRAP';
-    coop.grid[cursedTrapPos.row][cursedTrapPos.col].cursedTrap = true;
+    coop.grid[cursedTrapPos.row][cursedTrapPos.col].trapVariant = 'CURSED';
     coop.grid[cursedTrapPos.row][cursedTrapPos.col].radarScanned = true;
     coop.grid[cursedTrapPos.row][cursedTrapPos.col].disarmed = false;
     coop.grid[cursedTrapPos.row][cursedTrapPos.col].destroyed = false;
@@ -2091,7 +2091,220 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
 
     // 4c. Dispel purifies revealed cursed trap into normal trap
     coop = coopActivateAbility(coop, 'mage1', 'mage_dispel', cursedTrapPos);
-    expect(coop.grid[cursedTrapPos.row][cursedTrapPos.col].cursedTrap).toBe(false);
+    expect(coop.grid[cursedTrapPos.row][cursedTrapPos.col].trapVariant).toBe('NORMAL');
     expect(coop.party.find((m) => m.id === 'mage1')?.mana).toBe(2);
+  });
+
+  it('Incremento 9A.3+: DRAIN drains -1 MP even on victory (unless dispelled), while ARMORED/BRUTAL stay lossless on victory', () => {
+    let sp = createFloor({ floor: 3, seed: 9401, job: 'MAGE' });
+    const { row, col } = sp.hero.position;
+    const adj = { row, col: col + 1 };
+
+    const drainDef = MONSTER_CATALOG.find((m) => m.abilities.includes('MANA_DRAIN'))!;
+    const brutalDef = MONSTER_CATALOG.find((m) => m.abilities.includes('BRUTAL'))!;
+    const armoredDef = MONSTER_CATALOG.find((m) => m.abilities.includes('ARMORED'))!;
+    expect(drainDef).toBeDefined();
+    expect(brutalDef).toBeDefined();
+    expect(armoredDef).toBeDefined();
+
+    // 1. Defeating a DRAIN monster ALWAYS drains -1 MP
+    sp = { ...sp, hero: { ...sp.hero, level: 5, power: 10, hp: 4, maxHp: 4, mana: 5, maxMana: 5 } };
+    sp.grid[adj.row][adj.col].category = 'DANGER';
+    sp.grid[adj.row][adj.col].dangerSubtype = 'MONSTER';
+    sp.grid[adj.row][adj.col].monster = {
+      ...createMonsterInstance(drainDef),
+      power: 3,
+      abilities: ['MANA_DRAIN'],
+      revealLevel: 'full',
+    };
+    sp.grid[adj.row][adj.col].visibility = 'revealed';
+
+    sp = moveHeroByDelta(sp, 0, 1);
+    expect(sp.hero.mana).toBe(4);
+    expect(sp.hero.hp).toBe(4);
+    expect(sp.events.some((e) => e.type === 'combat_victory' && e.manaDrained === 1)).toBe(true);
+
+    // 2. If Mage casts DISPEL first, defeating the former DRAIN monster drains 0 MP
+    sp.grid[adj.row][adj.col].category = 'DANGER';
+    sp.grid[adj.row][adj.col].dangerSubtype = 'MONSTER';
+    sp.grid[adj.row][adj.col].monster = {
+      ...createMonsterInstance(drainDef),
+      power: 3,
+      abilities: ['MANA_DRAIN'],
+      revealLevel: 'full',
+    };
+    sp.grid[adj.row][adj.col].visibility = 'revealed';
+    sp = activateJobAbility(sp, 'mage_dispel', adj);
+    expect(sp.hero.mana).toBe(3); // 1 MP spent on Dispel
+    expect(sp.grid[adj.row][adj.col].monster?.abilities).toEqual([]);
+
+    sp = moveHeroByDelta(sp, 0, 1);
+    expect(sp.hero.mana).toBe(3); // 0 MP drained on victory!
+    expect(sp.events.some((e) => e.type === 'combat_victory' && !e.manaDrained)).toBe(true);
+
+    // 3. ARMORED & BRUTAL still deal 0 HP / 0 MP penalty on victory
+    for (const def of [brutalDef, armoredDef]) {
+      sp.grid[adj.row][adj.col].category = 'DANGER';
+      sp.grid[adj.row][adj.col].dangerSubtype = 'MONSTER';
+      sp.grid[adj.row][adj.col].monster = {
+        ...createMonsterInstance(def),
+        power: 3,
+        abilities: [def === brutalDef ? 'BRUTAL' : 'ARMORED'],
+        revealLevel: 'full',
+      };
+      sp.grid[adj.row][adj.col].visibility = 'revealed';
+      const hpBefore = sp.hero.hp;
+      const manaBefore = sp.hero.mana;
+      sp = moveHeroByDelta(sp, 0, 1);
+      expect(sp.hero.hp).toBe(hpBefore);
+      expect(sp.hero.mana).toBe(manaBefore);
+    }
+  });
+
+  it('Incremento 9A.3+: 4 Trap Variants (NORMAL, DEADLY 2 HP, DRAIN 1 HP/-1 MP, CURSED), clean Disarm & expanded Mage DISPEL', () => {
+    // 1. Floor 1 traps are strictly NORMAL
+    const f1 = createFloor({ floor: 1, seed: 9402, job: 'ROGUE' });
+    const f1Traps = f1.grid.flat().filter((t) => t.category === 'DANGER' && t.dangerSubtype === 'TRAP');
+    expect(f1Traps.length).toBeGreaterThan(0);
+    for (const t of f1Traps) {
+      expect(t.trapVariant ?? 'NORMAL').toBe('NORMAL');
+    }
+
+    // 2. Floor 5 spawns special variants (DEADLY / DRAIN / CURSED) across seeds
+    const seenVariants = new Set<string>();
+    for (let s = 9410; s < 9430; s++) {
+      const f5 = createFloor({ floor: 5, seed: s, job: 'MAGE' });
+      for (const t of f5.grid.flat()) {
+        if (t.category === 'DANGER' && t.dangerSubtype === 'TRAP') {
+          seenVariants.add(t.trapVariant ?? 'NORMAL');
+        }
+      }
+    }
+    expect(seenVariants.has('NORMAL')).toBe(true);
+    expect(seenVariants.has('DEADLY')).toBe(true);
+    expect(seenVariants.has('DRAIN')).toBe(true);
+    expect(seenVariants.has('CURSED')).toBe(true);
+
+    // 3. Stepping on DEADLY deals 2 HP (Shield absorbs 1 first); DRAIN deals 1 HP + -1 MP
+    let sp = createFloor({ floor: 3, seed: 9403, job: 'MAGE' });
+    sp = { ...sp, hero: { ...sp.hero, level: 4, hp: 5, maxHp: 5, shield: 1, mana: 5, maxMana: 5, lockpicks: 5 } };
+    const origin = sp.hero.position;
+    const tDeadly = { row: origin.row, col: origin.col + 1 };
+    const tDrain = { row: origin.row, col: origin.col + 2 };
+
+    const setTrap = (stateRef: typeof sp, c: { row: number; col: number }, variant: 'NORMAL' | 'DEADLY' | 'DRAIN' | 'CURSED', scanned = false) => {
+      const tile = stateRef.grid[c.row][c.col];
+      tile.category = 'DANGER';
+      tile.dangerSubtype = 'TRAP';
+      tile.trapVariant = variant;
+      tile.monster = undefined;
+      tile.disarmed = false;
+      tile.destroyed = false;
+      tile.visibility = 'hidden';
+      tile.sealed = false;
+      tile.radarScanned = scanned;
+    };
+
+    setTrap(sp, tDeadly, 'DEADLY', false);
+    sp = moveHeroByDelta(sp, 0, 1);
+    expect(sp.hero.shield).toBe(0);
+    expect(sp.hero.hp).toBe(4); // 2 dmg - 1 shield = 1 HP lost
+    expect(sp.events.some((e) => e.type === 'trap_triggered' && e.trapVariant === 'DEADLY' && e.hpLost === 1 && e.shieldAbsorbed === 1)).toBe(true);
+
+    setTrap(sp, tDrain, 'DRAIN', false);
+    sp = moveHeroByDelta(sp, 0, 1);
+    expect(sp.hero.hp).toBe(3); // 1 HP lost
+    expect(sp.hero.mana).toBe(4); // -1 MP drained
+    expect(sp.events.some((e) => e.type === 'trap_triggered' && e.trapVariant === 'DRAIN' && e.manaDrained === 1)).toBe(true);
+
+    // 4. Disarming DEADLY / DRAIN / CURSED with Lockpicks neutralizes cleanly (0 HP, 0 MP, 0 Curse)
+    const disarmCoord = { row: sp.hero.position.row, col: sp.hero.position.col - 1 };
+    for (const v of ['DEADLY', 'DRAIN', 'CURSED'] as const) {
+      setTrap(sp, disarmCoord, v, true);
+      const hpBefore = sp.hero.hp;
+      const manaBefore = sp.hero.mana;
+      sp = disableDevice(sp, disarmCoord);
+      expect(sp.hero.hp).toBe(hpBefore);
+      expect(sp.hero.mana).toBe(manaBefore);
+      expect(sp.hero.isCursed).toBe(false);
+      expect(sp.grid[disarmCoord.row][disarmCoord.col].disarmed).toBe(true);
+    }
+
+    // 5. Mage DISPEL purifies DEADLY, DRAIN, and CURSED revealed traps into NORMAL (and ignores NORMAL)
+    for (const v of ['DEADLY', 'DRAIN', 'CURSED'] as const) {
+      setTrap(sp, disarmCoord, v, true);
+      expect(getDispelTargets(sp).has(coordKey(disarmCoord))).toBe(true);
+      sp = activateJobAbility(sp, 'mage_dispel', disarmCoord);
+      expect(sp.grid[disarmCoord.row][disarmCoord.col].trapVariant).toBe('NORMAL');
+    }
+    // Now that it is NORMAL, DISPEL no longer targets it
+    expect(getDispelTargets(sp).has(coordKey(disarmCoord))).toBe(false);
+  });
+
+  it('Incremento 9A.3+: Rogue Lv 7 Ultimate Sweep guarantees total 3x3 revelation regardless of Stealth without triggering traps or collecting loot', () => {
+    let sp = createFloor({ floor: 5, seed: 9404, job: 'ROGUE' });
+    sp = { ...sp, hero: { ...sp.hero, level: 7, perception: 1, mana: 4, maxMana: 4, hp: 3, maxHp: 3 } };
+    const { row, col } = sp.hero.position;
+
+    // Pick 3 distinct valid walkable tiles inside 3x3 around hero
+    const neighbors: Array<{ row: number; col: number }> = [];
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        if (dr === 0 && dc === 0) continue;
+        const t = sp.grid[row + dr]?.[col + dc];
+        if (t && t.category !== 'VOID') neighbors.push({ row: row + dr, col: col + dc });
+      }
+    }
+    expect(neighbors.length).toBeGreaterThanOrEqual(3);
+    const [monCoord, trapCoord, lootCoord] = neighbors;
+
+    const highStealthDef = MONSTER_CATALOG.find((m) => m.tier === 5)!;
+    sp.grid[monCoord.row][monCoord.col].category = 'DANGER';
+    sp.grid[monCoord.row][monCoord.col].dangerSubtype = 'MONSTER';
+    sp.grid[monCoord.row][monCoord.col].monster = {
+      ...createMonsterInstance(highStealthDef),
+      stealth: 10,
+      abilities: ['BRUTAL', 'CURSED'],
+      revealLevel: 'hidden',
+    };
+    sp.grid[monCoord.row][monCoord.col].visibility = 'hidden';
+
+    sp.grid[trapCoord.row][trapCoord.col].category = 'DANGER';
+    sp.grid[trapCoord.row][trapCoord.col].dangerSubtype = 'TRAP';
+    sp.grid[trapCoord.row][trapCoord.col].trapVariant = 'DEADLY';
+    sp.grid[trapCoord.row][trapCoord.col].monster = undefined;
+    sp.grid[trapCoord.row][trapCoord.col].disarmed = false;
+    sp.grid[trapCoord.row][trapCoord.col].destroyed = false;
+    sp.grid[trapCoord.row][trapCoord.col].radarScanned = false;
+    sp.grid[trapCoord.row][trapCoord.col].visibility = 'hidden';
+
+    sp.grid[lootCoord.row][lootCoord.col].category = 'POWERUP';
+    sp.grid[lootCoord.row][lootCoord.col].dangerSubtype = undefined;
+    sp.grid[lootCoord.row][lootCoord.col].monster = undefined;
+    sp.grid[lootCoord.row][lootCoord.col].powerup = { kind: 'consumable', itemId: 'health_potion' };
+    sp.grid[lootCoord.row][lootCoord.col].collected = false;
+    sp.grid[lootCoord.row][lootCoord.col].visibility = 'hidden';
+
+    const invBefore = [...sp.hero.inventory];
+    sp = activateJobAbility(sp, 'rogue_sweep');
+
+    // Costs 2 MP
+    expect(sp.hero.mana).toBe(2);
+    // 1. Stealth 10 monster revealed COMPLETELY (sprite + power + traits) even with Rogue PER 1!
+    expect(sp.grid[monCoord.row][monCoord.col].visibility).toBe('revealed');
+    expect(sp.grid[monCoord.row][monCoord.col].monster?.revealLevel).toBe('full');
+    expect(sp.grid[monCoord.row][monCoord.col].monster?.abilities).toEqual(['BRUTAL', 'CURSED']);
+
+    // 2. Hidden DEADLY trap scanned cleanly WITHOUT detonating or hurting Rogue
+    expect(sp.grid[trapCoord.row][trapCoord.col].visibility).toBe('hidden');
+    expect(sp.grid[trapCoord.row][trapCoord.col].radarScanned).toBe(true);
+    expect(sp.grid[trapCoord.row][trapCoord.col].trapVariant).toBe('DEADLY');
+    expect(sp.grid[trapCoord.row][trapCoord.col].destroyed).toBe(false);
+    expect(sp.hero.hp).toBe(3);
+
+    // 3. Hidden loot tile revealed cleanly WITHOUT auto-collecting
+    expect(sp.grid[lootCoord.row][lootCoord.col].visibility).toBe('revealed');
+    expect(sp.grid[lootCoord.row][lootCoord.col].collected).toBe(false);
+    expect(sp.hero.inventory).toEqual(invBefore);
   });
 });

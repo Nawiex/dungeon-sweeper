@@ -77,13 +77,14 @@ export const JOB_CATALOG: Record<JobId, JobDefinition> = {
       },
       {
         id: 'rogue_sweep',
-        name: 'Sweep',
+        name: 'Barrido',
         kind: 'active',
         unlockLevel: tier3,
         manaCost: ULTIMATE_COST,
         targeting: 'none',
-        shortDesc: 'Barrido 3×3 (+2 PER)',
-        description: `Inspecciona el área 3×3 alrededor del héroe con +${JOB_BALANCE.rogueSweepPerceptionBonus} PER aplicando los 3 niveles de percepción.`,
+        shortDesc: 'Revelación total 3×3',
+        description:
+          'Revela automáticamente todo en 3×3 sin depender de Percepción: monstruos completos (POD y rasgos), trampas (con su variante exacta) y casillas seguras.',
       },
     ],
   },
@@ -104,8 +105,8 @@ export const JOB_CATALOG: Record<JobId, JobDefinition> = {
         unlockLevel: tier1,
         manaCost: ACTIVE_COST,
         targeting: 'dispel_5x5',
-        shortDesc: 'Quita rasgos o maldición (5×5)',
-        description: `En 5×5 (radio ${JOB_BALANCE.MAGE_DISPEL_RANGE}): quita permanentemente los rasgos de un monstruo, purifica una trampa maldita o limpia la Maldición de un héroe.`,
+        shortDesc: 'Quita rasgos, trampas esp. o maldición (5×5)',
+        description: `En 5×5 (radio ${JOB_BALANCE.MAGE_DISPEL_RANGE}): quita permanentemente los rasgos de un monstruo, convierte una trampa especial (Letal/Drenaje/Maldita) en Normal o limpia la Maldición de un héroe.`,
       },
       {
         id: 'mage_far_sight',

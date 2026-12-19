@@ -758,10 +758,12 @@ export function useCoopGameBridge({
           audioSystem.playSfx('combat_lose');
           // Hito 8F: Isolate damage shake/flash strictly to the player who took damage
           const isLocalVictim = !event.heroId || event.heroId === hero.id;
+          const trapManaDrained = event.manaDrained ?? 0;
           if (isLocalVictim) {
             setDamagePulse((p) => p + 1);
             setClashShakePulse((p) => p + 1);
             if (event.shieldAbsorbed > 0) setShieldBreakPulse((p) => p + 1);
+            if (trapManaDrained > 0) setManaPulse((p) => p + 1);
             if (event.cursedApplied) {
               pushToast('☠', tRef.current.inGame.toasts.curseApplied, 'curse');
             }
@@ -772,9 +774,12 @@ export function useCoopGameBridge({
               [victimId]: (prevMap[victimId] ?? 0) + 1,
             }));
           }
+          const baseMsg =
+            event.hpLost > 0 ? `-${event.hpLost} HP` : `-${event.shieldAbsorbed} 🛡`;
+          const drainSuffix = trapManaDrained > 0 ? ` · -${trapManaDrained} MP` : '';
           pushFeedback(
             event.at,
-            event.hpLost > 0 ? `-${event.hpLost} HP` : `-${event.shieldAbsorbed} 🛡`,
+            `${baseMsg}${drainSuffix}`,
             event.hpLost > 0 ? 'danger' : 'cyan',
           );
           break;
@@ -970,6 +975,7 @@ export function useCoopGameBridge({
           const isLocalCombat = event.heroId
             ? event.heroId === hero.id
             : event.from.row === heroPos.row && event.from.col === heroPos.col;
+          const winManaDrained = event.manaDrained ?? 0;
           if (isLocalCombat) {
             startCombatSequence({
               outcome: 'victory',
@@ -979,13 +985,17 @@ export function useCoopGameBridge({
               monsterName: event.monsterName,
               shieldBroken: false,
             });
+            if (winManaDrained > 0) {
+              setManaPulse((p) => p + 1);
+            }
             if (event.cursedApplied) {
               pushToast('☠', tRef.current.inGame.toasts.curseApplied, 'curse');
             }
           } else {
             setClashShakePulse((p) => p + 1);
           }
-          pushFeedback(event.from, `+${event.xpGained} XP`, 'gold');
+          const drainSuffix = winManaDrained > 0 ? ` · -${winManaDrained} MP` : '';
+          pushFeedback(event.from, `+${event.xpGained} XP${drainSuffix}`, 'gold');
           break;
         }
 

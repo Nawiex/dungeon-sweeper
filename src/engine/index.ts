@@ -250,4 +250,5 @@ export type {
   TileMonsterInstance,
   TileSignals,
   TileVisibility,
+  TrapVariant,
 } from './types';
