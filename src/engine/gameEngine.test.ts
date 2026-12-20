@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BOSS_BALANCE,
+  CAMPFIRE_SUPPLY_POOL,
   CONSUMABLE_ITEM_IDS,
   DUNGEON_BALANCE,
+  EXPEDITION_LENGTH_CONFIG,
   INVENTORY_BALANCE,
   ITEM_LOOT_WEIGHTS,
   JOB_BALANCE,
@@ -27,10 +30,13 @@ import {
   computeFloorAverageStealth,
   computeScaledDungeonParams,
   confirmExitPortal,
+  continueEndlessMode,
   coopActivateAbility,
+  coopCastRuneSeal,
   coopChooseCampfireSupply,
   coopChooseLevelUp,
   coopConfirmExitPortal,
+  coopContinueEndlessMode,
   coopDrinkMagicWell,
   coopDropInventorySlot,
   coopMovePlayer,
@@ -57,7 +63,6 @@ import {
   getPermanentStatCap,
   getRuneSealRange,
   getRuneSealTargets,
-  getTeleportTargets,
   getUsedInventorySlots,
   getVenomVialTargets,
   getWarriorStunTargets,
@@ -201,15 +206,15 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     rogue = activateJobAbility(rogue, 'shadow_hands', diagTrap);
     expect(rogue.grid[diagTrap.row][diagTrap.col].disarmed).toBe(true);
     expect(rogue.hero.lockpicks).toBe(0);
-    expect(rogue.hero.xp).toBe(8); // (2 + floor 3) + Rogue Lv7 bonus 3 = 8 XP!
+    expect(rogue.hero.xp).toBe(5); // (2 + floor 3) = 5 XP (Rogue Lv 5 reworked to Manos Ágiles +1 Lockpick)
   });
 
-  it('enforces Mage Rework: +1 MP start (4/4), Lv 3 Dispel (5x5), Lv 5 Far Sight (7x7 Rune) & Lv 7 Teleport (5x5)', () => {
+  it('enforces Mage Rework: +1 MP start (4/4), Lv 3 Dispel (5x5), Lv 5 Arcane Rune (7x7) & Lv 7 Antimagic Shield', () => {
     const mageDef = getJobDefinition('MAGE');
     expect(mageDef.abilities.map((a) => `${a.unlockLevel}:${a.id}`)).toEqual([
       '3:mage_dispel',
       '5:mage_far_sight',
-      '7:mage_teleport',
+      '7:mage_antimagic_shield',
     ]);
 
     let state = createFloor({ floor: 1, seed: 314, job: 'MAGE' });
@@ -238,7 +243,7 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
 
     const lv7 = grantXp(lv5.hero, 108 + 147); // Lv 5 -> 7
     expect(lv7.hero.level).toBe(7);
-    expect(lv7.unlockedAbilities.map((a) => a.id)).toEqual(['mage_teleport']);
+    expect(lv7.unlockedAbilities.map((a) => a.id)).toEqual(['mage_antimagic_shield']);
 
     // Verify multi-level queue shifts exact levels & applies +2 HP / +2 MP (+1 stat bonus on HP/MP) once per claimed level
     let multi = { ...state, hero: lv3.hero };
@@ -269,9 +274,10 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
       expect(state.grid[remoteSafe.row][remoteSafe.col].visibility).toBe('revealed');
     }
 
-    // Teleport 5x5 still works cleanly at Lv 7
-    const tpTargets = getTeleportTargets(state);
-    expect(tpTargets.size).toBeGreaterThan(0);
+    // Antimagic Shield works cleanly at Lv 7 (grants binary shield=1 for 2 MP)
+    const afterShield = activateJobAbility(state, 'mage_antimagic_shield');
+    expect(afterShield.hero.shield).toBe(1);
+    expect(afterShield.hero.mana).toBe(state.hero.mana - JOB_BALANCE.ULTIMATE_MANA_COST);
   });
 
   it('enforces Cleric Job: +1 HP start, Lv 3 Heal (+2 HP, party signature), Lv 7 Blessing of Luck (25%), Lv 10 Power Infusion (floor buff)', () => {
@@ -1711,8 +1717,9 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     let sawTwoSeals = false;
     let sawCompleteSecretRoom = false;
 
+    const nonBossFloors = [4, 6, 7];
     for (let i = 0; i < 20; i += 1) {
-      const floor = 4 + (i % 3);
+      const floor = nonBossFloors[i % nonBossFloors.length];
       const state = createFloor({
         floor,
         seed: 9700 + i * 37,
@@ -1857,7 +1864,7 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     for (let i = 0; i < 20; i += 1) {
       const f5 = createFloor({ floor: 5, seed: 9800 + i * 19, job: 'ROGUE' });
       for (const t of f5.grid.flat()) {
-        if (t.category === 'DANGER' && t.dangerSubtype === 'MONSTER' && t.monster) {
+        if (t.category === 'DANGER' && t.dangerSubtype === 'MONSTER' && t.monster && !t.monster.isBoss) {
           counts5.set(t.monster.tier, (counts5.get(t.monster.tier) ?? 0) + 1);
         }
       }
@@ -3003,7 +3010,7 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     expect(sp.hero.xp).toBe(13);
     expect(sp.events.some((e) => e.type === 'combat_victory' && e.xpGained === 13)).toBe(true);
 
-    // 4. Special trap disarm grants +2 bonus XP: (2 + floor 4) + 2 special + 3 Rogue passive = 11 XP
+    // 4. Special trap disarm grants +2 bonus XP: (2 + floor 4) + 2 special = 8 XP
     sp.grid[trapPos.row][trapPos.col].category = 'DANGER';
     sp.grid[trapPos.row][trapPos.col].dangerSubtype = 'TRAP';
     sp.grid[trapPos.row][trapPos.col].trapVariant = 'DEADLY';
@@ -3013,8 +3020,8 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     sp.grid[trapPos.row][trapPos.col].visibility = 'hidden';
 
     sp = disableDevice(sp, trapPos);
-    expect(sp.hero.xp).toBe(13 + 11);
-    expect(sp.events.some((e) => e.type === 'trap_disarmed' && e.xpGained === 11)).toBe(true);
+    expect(sp.hero.xp).toBe(13 + 8);
+    expect(sp.events.some((e) => e.type === 'trap_disarmed' && e.xpGained === 8)).toBe(true);
 
     // 5. Scroll of Arcane Blessing grants +1 Shield from inventory and blocks at max_shield (3)
     sp = useInventorySlot(sp, 0);
@@ -3069,5 +3076,427 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     expect(coop.grid[shadowMonPos.row][shadowMonPos.col].monster?.power).toBe(1); // clamped to min 1
     coop = coopDropInventorySlot(coop, 'p1', 0);
     expect(coop.grid[p1Pos.row][p1Pos.col].droppedItem).toBe('arcane_blessing_scroll');
+  });
+
+  it('Hito 9B: Milestone Bosses (Floors 5, 10, 15 & Endless 20), Ritual Altars (Blue Channel), Stun immunity, Portal lock, and BFS Altar reachability', () => {
+    expect(EXPEDITION_LENGTH_CONFIG.SHORT.totalFloors).toBe(5);
+    expect(EXPEDITION_LENGTH_CONFIG.MEDIUM.totalFloors).toBe(10);
+    expect(EXPEDITION_LENGTH_CONFIG.LONG.totalFloors).toBe(15);
+    expect(BOSS_BALANCE.isBossFloor(5)).toBe(true);
+    expect(BOSS_BALANCE.isBossFloor(10)).toBe(true);
+    expect(BOSS_BALANCE.isBossFloor(15)).toBe(true);
+    expect(BOSS_BALANCE.isBossFloor(20)).toBe(true);
+    expect(BOSS_BALANCE.isBossFloor(6)).toBe(false);
+
+    // 1. Floor 5 — Señor del Ritual: Base 8 + 2 Strength Altars (+3 each) = 14 -> 11 -> 8
+    let f5 = createFloor({ floor: 5, seed: 5501, job: 'WARRIOR', expeditionLength: 'SHORT' });
+    expect(f5.floorMechanics.isBossFloor).toBe(true);
+    expect(f5.floorMechanics.bossDefeated).toBe(false);
+    expect(f5.floorMechanics.portalSealed).toBe(true);
+    expect(f5.floorMechanics.ritualAltarsTotal).toBe(2);
+    expect(f5.floorMechanics.ritualAltarsRemaining).toBe(2);
+
+    const boss5Tile = f5.grid.flat().find((t) => t.monster?.isBoss)!;
+    const altars5 = f5.grid
+      .flat()
+      .filter((t) => t.category === 'SPECIAL' && t.specialFeature?.kind === 'ritual_altar');
+    expect(boss5Tile).toBeDefined();
+    expect(altars5.length).toBe(2);
+    expect(boss5Tile.monster!.definitionId).toBe('boss_ritual_lord');
+    expect(boss5Tile.monster!.bossBasePower).toBe(8);
+    expect(boss5Tile.monster!.bossAltarPowerBonus).toBe(6);
+    expect(boss5Tile.monster!.power).toBe(14);
+
+    // BFS solvability ensures ALL Ritual Altars are reachable without crossing Boss tile
+    const report5 = validateFloorSolvability(
+      f5.grid,
+      f5.hero.position,
+      f5.exitCoord,
+      DUNGEON_BALANCE.maxCriticalPathMonsterPower(5),
+    );
+    expect(report5.solvable).toBe(true);
+
+    // Warrior Stun MUST NOT target or expel a Boss
+    f5 = {
+      ...f5,
+      hero: {
+        ...f5.hero,
+        level: 7,
+        mana: 5,
+        power: 20,
+        position: { row: boss5Tile.row, col: Math.max(0, boss5Tile.col - 1) },
+      },
+    };
+    boss5Tile.visibility = 'revealed';
+    boss5Tile.monster!.revealLevel = 'full';
+    expect(getWarriorStunTargets(f5).has(boss5Tile.id)).toBe(false);
+
+    // Stepping on both Strength Altars drops Boss POWER 14 -> 11 -> 8 and stops Blue signal
+    for (const altar of altars5) {
+      const adjRow = altar.row;
+      const adjCol = altar.col > 0 && f5.grid[altar.row][altar.col - 1].category !== 'VOID'
+        ? altar.col - 1
+        : altar.col + 1;
+      const dCol = altar.col - adjCol;
+      f5 = { ...f5, hero: { ...f5.hero, position: { row: adjRow, col: adjCol } } };
+      f5 = moveHeroByDelta(f5, 0, dCol);
+    }
+    const boss5AfterAltars = f5.grid[boss5Tile.row][boss5Tile.col].monster!;
+    expect(boss5AfterAltars.power).toBe(8);
+    expect(boss5AfterAltars.bossAltarPowerBonus).toBe(0);
+    expect(f5.floorMechanics.ritualAltarsRemaining).toBe(0);
+
+    // Portal stays sealed until Boss is defeated
+    expect(f5.floorMechanics.portalSealed).toBe(true);
+
+    // Defeating Boss unlocks EXIT portal, then confirming EXIT triggers `expedition_victory` on SHORT (Floor 5)
+    const fightCol = boss5Tile.col > 0 && f5.grid[boss5Tile.row][boss5Tile.col - 1].category !== 'VOID'
+      ? boss5Tile.col - 1
+      : boss5Tile.col + 1;
+    f5 = {
+      ...f5,
+      hero: { ...f5.hero, power: 10, position: { row: boss5Tile.row, col: fightCol } },
+    };
+    f5 = moveHeroByDelta(f5, 0, boss5Tile.col - fightCol);
+    expect(f5.floorMechanics.bossDefeated).toBe(true);
+    expect(f5.floorMechanics.portalSealed).toBe(false);
+    expect(f5.events.some((e) => e.type === 'boss_defeated' && e.portalUnlocked)).toBe(true);
+
+    // Step onto EXIT and confirm -> SHORT expedition finishes with `expedition_victory`!
+    f5.grid[f5.exitCoord.row][f5.exitCoord.col].visibility = 'revealed';
+    f5 = { ...f5, hero: { ...f5.hero, position: { ...f5.exitCoord } } };
+    f5 = confirmExitPortal(f5);
+    expect(f5.status).toBe('expedition_victory');
+    expect(f5.infiniteMode).toBe(false);
+    expect(f5.events.some((e) => e.type === 'expedition_completed' && e.expeditionLength === 'SHORT')).toBe(true);
+
+    // Choosing Endless Mode sets `infiniteMode = true` and opens normal `floor_cleared` supply choice!
+    const endless = continueEndlessMode(f5);
+    expect(endless.infiniteMode).toBe(true);
+    expect(endless.status).toBe('floor_cleared');
+
+    // 2. Floor 10 — Acechador de las Sombras: 3 Veil Altars (+3 Stealth each: 13 -> 10 -> 7 -> 4)
+    let f10 = createFloor({ floor: 10, seed: 5510, job: 'ROGUE', expeditionLength: 'MEDIUM' });
+    const boss10Tile = f10.grid.flat().find((t) => t.monster?.isBoss)!;
+    const altars10 = f10.grid
+      .flat()
+      .filter((t) => t.category === 'SPECIAL' && t.specialFeature?.kind === 'ritual_altar');
+    expect(boss10Tile.monster!.definitionId).toBe('boss_shadow_stalker');
+    expect(altars10.length).toBe(3);
+    expect(boss10Tile.monster!.stealth).toBe(13);
+    expect(boss10Tile.monster!.bossAltarStealthBonus).toBe(9);
+
+    for (const altar of altars10) {
+      const adjCol = altar.col > 0 && f10.grid[altar.row][altar.col - 1].category !== 'VOID'
+        ? altar.col - 1
+        : altar.col + 1;
+      f10 = { ...f10, hero: { ...f10.hero, position: { row: altar.row, col: adjCol } } };
+      f10 = moveHeroByDelta(f10, 0, altar.col - adjCol);
+    }
+    expect(f10.grid[boss10Tile.row][boss10Tile.col].monster!.stealth).toBe(4);
+    expect(f10.grid[boss10Tile.row][boss10Tile.col].monster!.bossAltarStealthBonus).toBe(0);
+
+    // 3. Floor 15 — Soberano del Abismo: 1 Strength Altar (+3 PWR) + 2 Trait Altars (ARMORED, CURSED)
+    let f15 = createFloor({ floor: 15, seed: 5515, job: 'MAGE', expeditionLength: 'LONG' });
+    const boss15Tile = f15.grid.flat().find((t) => t.monster?.isBoss)!;
+    const altars15 = f15.grid
+      .flat()
+      .filter((t) => t.category === 'SPECIAL' && t.specialFeature?.kind === 'ritual_altar');
+    expect(boss15Tile.monster!.definitionId).toBe('boss_abyss_sovereign');
+    expect(altars15.length).toBe(3);
+    expect(boss15Tile.monster!.abilities).toContain('ARMORED');
+    expect(boss15Tile.monster!.abilities).toContain('CURSED');
+    expect(boss15Tile.monster!.bossAltarPowerBonus).toBe(3);
+
+    for (const altar of altars15) {
+      const adjCol = altar.col > 0 && f15.grid[altar.row][altar.col - 1].category !== 'VOID'
+        ? altar.col - 1
+        : altar.col + 1;
+      f15 = { ...f15, hero: { ...f15.hero, position: { row: altar.row, col: adjCol } } };
+      f15 = moveHeroByDelta(f15, 0, altar.col - adjCol);
+    }
+    const weakened15 = f15.grid[boss15Tile.row][boss15Tile.col].monster!;
+    expect(weakened15.abilities).toEqual([]);
+    expect(weakened15.bossAltarPowerBonus).toBe(0);
+
+    // 4. Endless Floor 20 Boss cycles archetype with +4 base power scaling!
+    const f20 = createFloor({ floor: 20, seed: 5520, job: 'WARRIOR', infiniteMode: true });
+    const boss20 = f20.grid.flat().find((t) => t.monster?.isBoss)!.monster!;
+    expect(boss20.definitionId).toBe('boss_ritual_lord');
+    expect(boss20.bossBasePower).toBe(8 + BOSS_BALANCE.endlessCyclePowerStep);
+  });
+
+  it('Hito 9B: Reworked Lv 5 Personal Passives for all 4 Jobs (Warrior heal, Rogue lockpicks, Mage 7x7 full reveal, Cleric personal Fortuna)', () => {
+    // 1. Mage Lv 5 Runa Arcana (7x7): reveals hidden monster COMPLETELY in 1 single cast (skipping Shadow)
+    let mageSp = createFloor({ floor: 3, seed: 5601, job: 'MAGE' });
+    mageSp = {
+      ...mageSp,
+      hero: { ...mageSp.hero, level: 5, mana: 4, maxMana: 4, perception: 1 },
+    };
+    const mTarget = { row: mageSp.hero.position.row, col: mageSp.hero.position.col + 2 };
+    const tDef = MONSTERS_BY_TIER[3][0];
+    mageSp.grid[mTarget.row][mTarget.col].category = 'DANGER';
+    mageSp.grid[mTarget.row][mTarget.col].dangerSubtype = 'MONSTER';
+    mageSp.grid[mTarget.row][mTarget.col].monster = {
+      ...createMonsterInstance(tDef, []),
+      stealth: 9, // Way above perception 1
+      revealLevel: 'hidden',
+    };
+    mageSp.grid[mTarget.row][mTarget.col].visibility = 'hidden';
+    mageSp.grid[mTarget.row][mTarget.col].sealed = false;
+
+    expect(getRuneSealRange(mageSp.hero)).toBe(3);
+    mageSp = castRuneSeal(mageSp, mTarget);
+    expect(mageSp.grid[mTarget.row][mTarget.col].visibility).toBe('revealed');
+    expect(mageSp.grid[mTarget.row][mTarget.col].monster?.revealLevel).toBe('full');
+    expect(
+      mageSp.events.some(
+        (e) => e.type === 'rune_seal_cast' && e.mode === 'inspect_hidden' && e.outcome === 'full',
+      ),
+    ).toBe(true);
+
+    // 2. Coop MP: Warrior Lv 5 (+1 HP) & Rogue Lv 5 (+1 Lockpick) trigger on Ritual Altar destruction AND floor clear,
+    //    while Mage Lv 5 full-reveals in MP too, and Cleric Lv 5 Fortuna triggers personally on ANY teammate's loot!
+    let coop = createCoopFloor(
+      5,
+      [
+        { id: 'w1', name: 'Kaelen', job: 'WARRIOR' },
+        { id: 'r1', name: 'Nyx', job: 'ROGUE' },
+        { id: 'm1', name: 'Lyra', job: 'MAGE' },
+        { id: 'c1', name: 'Aurelia', job: 'CLERIC' },
+      ],
+      5602,
+      undefined,
+      undefined,
+      'SHORT',
+      false,
+    );
+
+    // Elevate all 4 heroes to Lv 5; hurt Warrior to 2/4 HP; give Rogue 1 lockpick; fill Cleric inventory to test floor drop
+    coop = {
+      ...coop,
+      party: coop.party.map((h) => {
+        if (h.id === 'w1') return { ...h, level: 5, hp: 2, maxHp: 4, power: 20 };
+        if (h.id === 'r1') return { ...h, level: 5, lockpicks: 1 };
+        if (h.id === 'm1') return { ...h, level: 5, mana: 4, maxMana: 4 };
+        return {
+          ...h,
+          level: 5,
+          inventorySlots: 4,
+          inventory: ['health_potion', 'health_potion', 'health_potion', 'health_potion'],
+        };
+      }),
+    };
+
+    // Destroy 1 Ritual Altar -> Warrior heals 2 -> 3 HP and Rogue gains 1 -> 2 lockpicks!
+    const altar = coop.grid
+      .flat()
+      .find((t) => t.category === 'SPECIAL' && t.specialFeature?.kind === 'ritual_altar')!;
+    const adjCol = altar.col > 0 && coop.grid[altar.row][altar.col - 1].category !== 'VOID'
+      ? altar.col - 1
+      : altar.col + 1;
+    coop = {
+      ...coop,
+      party: coop.party.map((h) =>
+        h.id === 'w1' ? { ...h, position: { row: altar.row, col: adjCol } } : h,
+      ),
+    };
+    coop = coopMovePlayer(coop, 'w1', 0, altar.col - adjCol);
+    expect(coop.party.find((h) => h.id === 'w1')!.hp).toBe(3);
+    expect(coop.party.find((h) => h.id === 'r1')!.lockpicks).toBe(2);
+
+    // Mage Lv 5 in MP reveals hidden monster completely in 1 cast
+    const mHero = coop.party.find((h) => h.id === 'm1')!;
+    const mpTarget = { row: mHero.position.row, col: mHero.position.col + 2 };
+    coop.grid[mpTarget.row][mpTarget.col].category = 'DANGER';
+    coop.grid[mpTarget.row][mpTarget.col].dangerSubtype = 'MONSTER';
+    coop.grid[mpTarget.row][mpTarget.col].monster = {
+      ...createMonsterInstance(tDef, []),
+      stealth: 10,
+      revealLevel: 'hidden',
+    };
+    coop.grid[mpTarget.row][mpTarget.col].visibility = 'hidden';
+    coop.grid[mpTarget.row][mpTarget.col].sealed = false;
+    coop = coopCastRuneSeal(coop, 'm1', mpTarget);
+    expect(coop.grid[mpTarget.row][mpTarget.col].monster?.revealLevel).toBe('full');
+
+    // Cleric Lv 5 Fortuna: when Cleric inventory is full, bonus drops onto Cleric's tile!
+    const clericHero = coop.party.find((h) => h.id === 'c1')!;
+    let droppedViaFortuna = false;
+    for (let s = 1; s <= 40; s += 1) {
+      const testGrid = coop.grid.map((row) => row.map((t) => ({ ...t })));
+      testGrid[clericHero.position.row][clericHero.position.col].category = 'EMPTY';
+      testGrid[clericHero.position.row][clericHero.position.col].visibility = 'revealed';
+      testGrid[clericHero.position.row][clericHero.position.col].droppedItem = undefined;
+      const res = rollClericBlessingOfLuck(clericHero, createSeededRNG(s * 97), 5, testGrid);
+      if (res.triggered && res.droppedAt) {
+        expect(testGrid[res.droppedAt.row][res.droppedAt.col].droppedItem).toBeDefined();
+        droppedViaFortuna = true;
+        break;
+      }
+    }
+    expect(droppedViaFortuna).toBe(true);
+
+    // Defeat Boss & all 4 confirm EXIT on SHORT -> `expedition_victory` -> `coopContinueEndlessMode` -> `floor_cleared`!
+    const mpBoss = coop.grid.flat().find((t) => t.monster?.isBoss)!;
+    const bAdjCol = mpBoss.col > 0 && coop.grid[mpBoss.row][mpBoss.col - 1].category !== 'VOID'
+      ? mpBoss.col - 1
+      : mpBoss.col + 1;
+    coop = {
+      ...coop,
+      party: coop.party.map((h) =>
+        h.id === 'w1' ? { ...h, power: 25, position: { row: mpBoss.row, col: bAdjCol } } : h,
+      ),
+    };
+    coop = coopMovePlayer(coop, 'w1', 0, mpBoss.col - bAdjCol);
+    expect(coop.floorMechanics.bossDefeated).toBe(true);
+    expect(coop.floorMechanics.portalSealed).toBe(false);
+
+    coop.grid[coop.exitCoord.row][coop.exitCoord.col].visibility = 'revealed';
+    coop = {
+      ...coop,
+      party: coop.party.map((h) => ({ ...h, position: { ...coop.exitCoord } })),
+    };
+    for (const id of ['w1', 'r1', 'm1', 'c1']) {
+      coop = coopConfirmExitPortal(coop, id);
+    }
+    expect(coop.status).toBe('expedition_victory');
+    // Rogue Lv 5 also gained +1 lockpick on floor clear (1 -> 2 on altar -> 3 on boss -> 4 on floor clear)
+    expect(coop.party.find((h) => h.id === 'r1')!.lockpicks).toBe(4);
+
+    const mpEndless = coopContinueEndlessMode(coop);
+    expect(mpEndless.infiniteMode).toBe(true);
+    expect(mpEndless.status).toBe('floor_cleared');
+  });
+
+  it('Parche Ultimates & Escudo: MAX_SHIELD = 1 binary cap, Mage Lv 7 Antimagic Shield (SP & MP anti-waste), and Rogue Lv 7 Sweep 5x5', () => {
+    // 1. Global MAX_SHIELD = 1 & supplies use give_arcane_blessing_scroll instead of immediate add_1_shield
+    expect(JOB_BALANCE.MAX_SHIELD).toBe(1);
+    expect(JOB_BALANCE.SWEEP_RADIUS).toBe(2);
+    expect(CAMPFIRE_SUPPLY_POOL.some((s) => s.id === 'give_arcane_blessing_scroll')).toBe(true);
+    expect(STARTING_SUPPLY_POOL.some((s) => s.id === 'give_arcane_blessing_scroll')).toBe(true);
+    expect(CAMPFIRE_SUPPLY_POOL.some((s) => (s.id as string) === 'add_1_shield')).toBe(false);
+    expect(STARTING_SUPPLY_POOL.some((s) => (s.id as string) === 'add_1_shield')).toBe(false);
+
+    // Arcane Blessing Scroll grants shield=1 when shield=0 and BLOCKS (without consuming) when shield=1
+    let sp = createFloor({ floor: 2, seed: 8801, job: 'WARRIOR' });
+    sp = {
+      ...sp,
+      hero: {
+        ...sp.hero,
+        shield: 0,
+        inventory: ['arcane_blessing_scroll', 'arcane_blessing_scroll'],
+      },
+    };
+    sp = useInventorySlot(sp, 0);
+    expect(sp.hero.shield).toBe(1);
+    expect(sp.hero.inventory).toEqual(['arcane_blessing_scroll']);
+
+    const blockedScroll = useInventorySlot(sp, 0);
+    expect(blockedScroll.hero.shield).toBe(1);
+    expect(blockedScroll.hero.inventory).toEqual(['arcane_blessing_scroll']);
+    expect(blockedScroll.events[0]).toMatchObject({
+      type: 'consumable_blocked',
+      reason: 'max_shield',
+    });
+
+    // 2. Mage Lv 7 Ultimate: Escudo Antimágico (2 MP) shields ALL living allies (skipping ghosts) & blocks when all living already shielded
+    let coop = createCoopFloor(
+      4,
+      [
+        { id: 'm1', name: 'Lyra', job: 'MAGE' },
+        { id: 'w1', name: 'Kaelen', job: 'WARRIOR' },
+        { id: 'r1', name: 'Nyx', job: 'ROGUE' },
+      ],
+      8802,
+    );
+    coop = {
+      ...coop,
+      party: coop.party.map((h) => {
+        if (h.id === 'm1') return { ...h, level: 7, mana: 5, maxMana: 5, shield: 1 };
+        if (h.id === 'w1') return { ...h, shield: 0 };
+        return { ...h, isGhost: true, hp: 0, shield: 0 };
+      }),
+    };
+
+    // Even though Mage already has shield=1, Warrior has shield=0 -> allowed!
+    coop = coopActivateAbility(coop, 'm1', 'mage_antimagic_shield');
+    expect(coop.party.find((h) => h.id === 'm1')!.mana).toBe(3); // spent 2 MP
+    expect(coop.party.find((h) => h.id === 'm1')!.shield).toBe(1);
+    expect(coop.party.find((h) => h.id === 'w1')!.shield).toBe(1);
+    expect(coop.party.find((h) => h.id === 'r1')!.shield).toBe(0); // ghost unchanged
+    expect(
+      coop.events.some(
+        (e) => e.type === 'ability_used' && e.abilityId === 'mage_antimagic_shield',
+      ),
+    ).toBe(true);
+
+    // Now ALL living members have shield=1 -> blocked without spending Mana!
+    const blockedCast = coopActivateAbility(coop, 'm1', 'mage_antimagic_shield');
+    expect(blockedCast.party.find((h) => h.id === 'm1')!.mana).toBe(3);
+    expect(
+      blockedCast.events.some(
+        (e) =>
+          e.type === 'ability_blocked' &&
+          e.abilityId === 'mage_antimagic_shield' &&
+          e.reason === 'max_shield',
+      ),
+    ).toBe(true);
+
+    // 3. Rogue Lv 7 Ultimate: Sweep 5x5 (radius 2 -> reveals monsters full & traps exact variant at distance 2 without disarming, leaving distance 3 untouched)
+    let rogue = createFloor({ floor: 4, seed: 8803, job: 'ROGUE' });
+    const center = { row: 6, col: 6 };
+    rogue.grid[center.row][center.col].category = 'EMPTY';
+    rogue.grid[center.row][center.col].visibility = 'revealed';
+    rogue = {
+      ...rogue,
+      hero: { ...rogue.hero, level: 7, mana: 4, maxMana: 4, perception: 1, position: center },
+    };
+
+    const dist2Monster = { row: center.row - 2, col: center.col + 2 }; // Chebyshev dist 2 (5x5 corner!)
+    const dist2Trap = { row: center.row + 2, col: center.col - 1 }; // Chebyshev dist 2
+    const dist3Monster = { row: center.row, col: center.col + 3 }; // Chebyshev dist 3 (outside 5x5!)
+    const t3Def = MONSTERS_BY_TIER[3][0];
+
+    rogue.grid[dist2Monster.row][dist2Monster.col].category = 'DANGER';
+    rogue.grid[dist2Monster.row][dist2Monster.col].dangerSubtype = 'MONSTER';
+    rogue.grid[dist2Monster.row][dist2Monster.col].monster = {
+      ...createMonsterInstance(t3Def, ['CURSED']),
+      stealth: 12,
+      revealLevel: 'hidden',
+    };
+    rogue.grid[dist2Monster.row][dist2Monster.col].visibility = 'hidden';
+
+    rogue.grid[dist2Trap.row][dist2Trap.col].category = 'DANGER';
+    rogue.grid[dist2Trap.row][dist2Trap.col].dangerSubtype = 'TRAP';
+    rogue.grid[dist2Trap.row][dist2Trap.col].trapVariant = 'DEADLY';
+    rogue.grid[dist2Trap.row][dist2Trap.col].monster = undefined;
+    rogue.grid[dist2Trap.row][dist2Trap.col].disarmed = false;
+    rogue.grid[dist2Trap.row][dist2Trap.col].destroyed = false;
+    rogue.grid[dist2Trap.row][dist2Trap.col].radarScanned = false;
+    rogue.grid[dist2Trap.row][dist2Trap.col].visibility = 'hidden';
+
+    rogue.grid[dist3Monster.row][dist3Monster.col].category = 'DANGER';
+    rogue.grid[dist3Monster.row][dist3Monster.col].dangerSubtype = 'MONSTER';
+    rogue.grid[dist3Monster.row][dist3Monster.col].monster = {
+      ...createMonsterInstance(t3Def, []),
+      stealth: 12,
+      revealLevel: 'hidden',
+    };
+    rogue.grid[dist3Monster.row][dist3Monster.col].visibility = 'hidden';
+
+    rogue = activateJobAbility(rogue, 'rogue_sweep');
+    expect(rogue.hero.mana).toBe(2);
+    // Distance 2 corner monster fully revealed with traits!
+    expect(rogue.grid[dist2Monster.row][dist2Monster.col].visibility).toBe('revealed');
+    expect(rogue.grid[dist2Monster.row][dist2Monster.col].monster?.revealLevel).toBe('full');
+    expect(rogue.grid[dist2Monster.row][dist2Monster.col].monster?.abilities).toContain('CURSED');
+    // Distance 2 trap revealed (radarScanned) with exact variant, NOT auto-disarmed!
+    expect(rogue.grid[dist2Trap.row][dist2Trap.col].radarScanned).toBe(true);
+    expect(rogue.grid[dist2Trap.row][dist2Trap.col].trapVariant).toBe('DEADLY');
+    expect(rogue.grid[dist2Trap.row][dist2Trap.col].disarmed).toBe(false);
+    // Distance 3 remains untouched!
+    expect(rogue.grid[dist3Monster.row][dist3Monster.col].visibility).toBe('hidden');
+    expect(rogue.grid[dist3Monster.row][dist3Monster.col].monster?.revealLevel).toBe('hidden');
   });
 });

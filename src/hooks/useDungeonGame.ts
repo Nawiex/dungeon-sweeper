@@ -3,6 +3,7 @@ import { useI18n } from '../i18n/I18nProvider';
 import { getOrInitHeroName, saveHeroName } from '../utils/playerNameStorage';
 import {
   COMBAT_BALANCE,
+  DEFAULT_EXPEDITION_LENGTH,
   INITIAL_PLAYER_STATS,
   JOB_BALANCE,
   MOVEMENT_BALANCE,
@@ -13,6 +14,7 @@ import {
   chooseLevelUpUpgrade,
   chooseStartingSupply,
   confirmExitPortal,
+  continueEndlessMode,
   createFloor,
   disableDevice,
   drinkMagicWell,
@@ -25,7 +27,6 @@ import {
   getJobAbility,
   getJobDefinition,
   getRuneSealTargets,
-  getTeleportTargets,
   getVenomVialTargets,
   getWarriorStunTargets,
   isInBounds,
@@ -39,6 +40,7 @@ import type {
   AbilityId,
   CampfireSupplyId,
   Coord,
+  ExpeditionLength,
   GameState,
   HeroFacing,
   JobId,
@@ -153,6 +155,7 @@ export interface UseDungeonGameResult {
   isCombatAnimating: boolean;
   lastHeroName: string;
   lastJob: JobId;
+  lastExpeditionLength: ExpeditionLength;
   armedAction: ArmedActionId | null;
   hero3x3TileIds: Set<string>;
   disarmableTileIds: Set<string>;
@@ -174,7 +177,6 @@ export interface UseDungeonGameResult {
   stunExpelFx: StunExpelFx | null;
   disarmFx: DisarmFx | null;
   areaPulse: AreaPulseFx | null;
-  teleportPulse: { id: number; from: Coord; to: Coord } | null;
   lockpickPulse: number;
   manaPulse: number;
   sealedBlockedTileId: string | null;
@@ -195,7 +197,8 @@ export interface UseDungeonGameResult {
   closeLevelUpModal: () => void;
   minimizeDeathOverlay: () => void;
   restoreDeathOverlay: () => void;
-  startExpedition: (heroName: string, job: JobId) => void;
+  startExpedition: (heroName: string, job: JobId, expeditionLength?: ExpeditionLength) => void;
+  handleContinueEndless: () => void;
   openNewRunModal: () => void;
   handleTileLeftClick: (coord: Coord) => void;
   handleTileRightClick: (coord: Coord) => void;
@@ -241,6 +244,9 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
   const [ghostSpectatePos, setGhostSpectatePos] = useState<Coord | null>(null);
   const [lastHeroName, setLastHeroName] = useState<string>(() => getOrInitHeroName());
   const [lastJob, setLastJob] = useState<JobId>(INITIAL_PLAYER_STATS.defaultJob);
+  const [lastExpeditionLength, setLastExpeditionLength] = useState<ExpeditionLength>(
+    DEFAULT_EXPEDITION_LENGTH,
+  );
   const [armedAction, setArmedAction] = useState<ArmedActionId | null>(null);
   const armedVenomSlotRef = useRef<number | null>(null);
   const [state, setState] = useState<GameState>(() =>
@@ -265,7 +271,6 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
   const [stunExpelFx, setStunExpelFx] = useState<StunExpelFx | null>(null);
   const [disarmFx, setDisarmFx] = useState<DisarmFx | null>(null);
   const [areaPulse, setAreaPulse] = useState<AreaPulseFx | null>(null);
-  const [teleportPulse, setTeleportPulse] = useState<{ id: number; from: Coord; to: Coord } | null>(null);
   const [sealedBlockedTileId, setSealedBlockedTileId] = useState<string | null>(null);
   const [feedbacks, setFeedbacks] = useState<FloatingFeedback[]>([]);
   const [toasts, setToasts] = useState<EphemeralToast[]>([]);
@@ -700,6 +705,10 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
               if (event.outcome === 'trap_revealed') {
                 pushFeedback(event.at, `⚠ ${tr.runeTrap}`, 'warning');
                 pushToast('✦', tr.runeTrap, 'power');
+              } else if (event.outcome === 'full') {
+                const label = tr.mageArcaneRuneReveal(event.monsterName ?? '', event.power ?? 1);
+                pushFeedback(event.at, `✦ ${label}`, 'cyan');
+                pushToast('✦', label, 'power');
               } else if (event.outcome === 'shadow') {
                 pushFeedback(event.at, `✦ ${tr.runeShadow}`, 'info');
                 pushToast('✦', tr.runeShadow, 'power');
@@ -754,11 +763,11 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
               setClashShakePulse((p) => p + 1);
               triggerStunExpelFx(event.at, event.expelledVisualId);
             } else if (event.abilityId === 'rogue_sweep') {
-              triggerAreaPulse(event.at, JOB_BALANCE.rogueSweepRadius, jobColor);
+              triggerAreaPulse(event.at, JOB_BALANCE.SWEEP_RADIUS, jobColor);
             } else if (event.abilityId === 'mage_dispel') {
               triggerAreaPulse(event.at, 1, '#4ade80');
-            } else if (event.abilityId === 'mage_teleport') {
-              triggerAreaPulse(event.at, JOB_BALANCE.TELEPORT_RADIUS, jobColor);
+            } else if (event.abilityId === 'mage_antimagic_shield') {
+              triggerAreaPulse(event.at, 1.5, '#38e4ff');
             } else if (event.abilityId === 'cleric_heal' || event.abilityId === 'power_infusion') {
               triggerAreaPulse(event.at, 1, jobColor);
             }
@@ -766,7 +775,9 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
               event.at,
               event.abilityId === 'warrior_stun'
                 ? `★ ${locAbilityName}`
-                : `⚡ ${locAbilityName}`,
+                : event.abilityId === 'mage_antimagic_shield'
+                  ? `🛡 ${locAbilityName}`
+                  : `⚡ ${locAbilityName}`,
               event.abilityId === 'warrior_stun' ? 'gold' : 'cyan',
             );
             if (event.abilityId === 'mage_dispel') {
@@ -777,6 +788,8 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
                     ? tr.dispelTrap
                     : tr.dispelMonster(event.detail);
               pushToast('✦', dispelText, 'power');
+            } else if (event.abilityId === 'mage_antimagic_shield') {
+              pushToast('🛡', tr.antimagicShieldCast, 'power');
             } else {
               pushToast('⚡', tr.abilityUsed(locAbilityName, event.detail), 'power');
             }
@@ -784,7 +797,13 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
           }
 
           case 'ability_blocked':
-            pushFeedback(event.at, event.detail, 'warning');
+            if (event.reason === 'max_shield') {
+              const msg = tRef.current.inGame.toasts.partyAlreadyShielded;
+              pushFeedback(event.at, msg, 'warning');
+              pushToast('🛡', msg, 'power');
+            } else {
+              pushFeedback(event.at, event.detail, 'warning');
+            }
             break;
 
           case 'combat_victory': {
@@ -884,6 +903,50 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
             );
             break;
           }
+
+          case 'ritual_altar_destroyed': {
+            audioSystem.playSfx('floor_complete');
+            triggerAreaPulse(event.at, 1, '#38e4ff');
+            const tr = tRef.current.inGame.toasts;
+            const detail = tr.ritualAltarDestroyed(
+              event.altarName,
+              event.altarsRemaining,
+              event.isMinor,
+            );
+            showFloorBanner('⚡', tr.ritualAltarBanner(event.isMinor), detail, 'seal');
+            pushToast('⚡', detail, 'power');
+            break;
+          }
+
+          case 'boss_defeated': {
+            audioSystem.playSfx('floor_complete');
+            triggerAreaPulse(event.at, 2, '#fde047');
+            const tr = tRef.current.inGame.toasts;
+            const locBoss =
+              tRef.current.inGame.monsterCard.names[
+                next.grid[event.at.row]?.[event.at.col]?.monster?.definitionId ?? ''
+              ] ?? event.bossName;
+            showFloorBanner('☠', tr.bossDefeatedBanner(locBoss), tr.bossDefeated(locBoss), 'portal');
+            pushToast('☠', tr.bossDefeated(locBoss), 'loot');
+            break;
+          }
+
+          case 'passive_objective_proc': {
+            const tr = tRef.current.inGame.toasts;
+            if (event.job === 'WARRIOR') {
+              pushFeedback(event.at, '+1 HP', 'success');
+              pushToast('♥', tr.passiveObjectiveHeal(event.heroName, 1), 'power');
+            } else {
+              setLockpickPulse((p) => p + 1);
+              pushFeedback(event.at, '+1 🗝️', 'gold');
+              pushToast('🗝️', tr.passiveObjectiveLockpick(event.heroName, 1), 'loot');
+            }
+            break;
+          }
+
+          case 'expedition_completed':
+            audioSystem.playSfx('floor_complete');
+            break;
 
           case 'floor_completed':
             audioSystem.playSfx('floor_complete');
@@ -1155,7 +1218,11 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
   // Hito 6.2: Strict modal priority — entering FLOOR_REWARD / STARTING_SUPPLY always closes
   // LevelUpModal and clears any residual combat animation lock so floor reward cards are never blocked.
   useEffect(() => {
-    if (state.status === 'floor_cleared' || state.status === 'starting_supply') {
+    if (
+      state.status === 'floor_cleared' ||
+      state.status === 'starting_supply' ||
+      state.status === 'expedition_victory'
+    ) {
       setIsLevelUpModalOpen(false);
       setIsExitConfirmOpen(false);
       setIsPortalSealedModalOpen(false);
@@ -1170,7 +1237,11 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
   }, [clearCombatLock, state.status]);
 
   const openLevelUpModal = useCallback(() => {
-    if (state.status === 'floor_cleared' || state.status === 'starting_supply') {
+    if (
+      state.status === 'floor_cleared' ||
+      state.status === 'starting_supply' ||
+      state.status === 'expedition_victory'
+    ) {
       pushFeedback(state.hero.position, 'Elige primero tu recompensa de piso', 'info');
       return;
     }
@@ -1192,18 +1263,20 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
   }, []);
 
   const startExpedition = useCallback(
-    (heroName: string, job: JobId) => {
+    (heroName: string, job: JobId, expeditionLength: ExpeditionLength = DEFAULT_EXPEDITION_LENGTH) => {
       audioSystem.unlockFromUserGesture();
       audioSystem.playMusic('bgm_exploration');
       clearCombatLock();
       const cleanName = saveHeroName(heroName) || getOrInitHeroName();
       setLastHeroName(cleanName);
       setLastJob(job);
+      setLastExpeditionLength(expeditionLength);
       setState(
         createFloor({
           floor: 1,
           heroName: cleanName,
           job,
+          expeditionLength,
           withStartingSupply: true,
         }),
       );
@@ -1224,6 +1297,10 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
     },
     [clearCombatLock],
   );
+
+  const handleContinueEndless = useCallback(() => {
+    setState((prev) => continueEndlessMode(prev));
+  }, []);
 
   // Hito 8F: Cleanly clear Game Over summary, Ghost state, and pending modals before showing Hero Setup
   const openNewRunModal = useCallback(() => {
@@ -1422,19 +1499,11 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
 
       if (armed) {
         const chosenAbility = armed;
-        const originPos = { ...spStateRef.current.hero.position };
         setState((prev) => {
           const next = activateJobAbility(prev, chosenAbility, coord);
           const wasBlocked = next.events.some((e) => e.type === 'ability_blocked');
           if (!wasBlocked) {
             setArmedAction(null);
-            if (chosenAbility === 'mage_teleport') {
-              const tpId = ++feedbackIdRef.current;
-              setTeleportPulse({ id: tpId, from: originPos, to: coord });
-              window.setTimeout(() => {
-                setTeleportPulse((curr) => (curr?.id === tpId ? null : curr));
-              }, 520);
-            }
           }
           processEvents(next);
           return next;
@@ -1956,11 +2025,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
     [armedAction, state],
   );
 
-  const teleportTargetIds = useMemo(
-    () =>
-      armedAction === 'mage_teleport' ? getTeleportTargets(state) : EMPTY_TILE_SET,
-    [armedAction, state],
-  );
+  const teleportTargetIds = EMPTY_TILE_SET;
 
   const dispelTargetIds = useMemo(
     () => (armedAction === 'mage_dispel' ? getDispelTargets(state) : EMPTY_TILE_SET),
@@ -1994,6 +2059,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
     isCombatAnimating,
     lastHeroName,
     lastJob,
+    lastExpeditionLength,
     armedAction,
     hero3x3TileIds,
     disarmableTileIds,
@@ -2015,7 +2081,6 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
     stunExpelFx,
     disarmFx,
     areaPulse,
-    teleportPulse,
     lockpickPulse,
     manaPulse,
     sealedBlockedTileId,
@@ -2037,6 +2102,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
     minimizeDeathOverlay,
     restoreDeathOverlay,
     startExpedition,
+    handleContinueEndless,
     openNewRunModal,
     handleTileLeftClick,
     handleTileRightClick,

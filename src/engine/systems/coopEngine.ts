@@ -1,6 +1,8 @@
 import {
   COMBAT_BALANCE,
+  DEFAULT_EXPEDITION_LENGTH,
   DUNGEON_BALANCE,
+  EXPEDITION_LENGTH_CONFIG,
   INVENTORY_BALANCE,
   JOB_BALANCE,
   MANA_BALANCE,
@@ -25,6 +27,7 @@ import type {
   AbilityId,
   CampfireSupplyId,
   Coord,
+  ExpeditionLength,
   FloorConfig,
   GameEvent,
   GameState,
@@ -39,10 +42,13 @@ import type {
 } from '../types';
 import {
   applyCampfireSupply,
+  applyMajorObjectivePassives,
+  applyRogueNimbleHandsOnFloorClear,
   applyWarriorVigorOnFloorClear,
   deltaToFacing,
   executeClericHeal,
   executeCrushingBlow,
+  executeMageAntimagicShield,
   executeMageDispel,
   executePowerInfusion,
   executeRogueSweep,
@@ -50,7 +56,7 @@ import {
   executeWarriorStun,
   getRuneSealRange,
   getTrapDisarmXp,
-  isValidTeleportTarget,
+  hasMageArcaneRune,
   rollCampfireChoices,
   rollClericBlessingOfLuck,
 } from './abilitySystem';
@@ -61,6 +67,7 @@ import {
 } from './combatSystem';
 import { generateOrganicDungeon } from './dungeonGenerator';
 import {
+  destroyRitualAltarInGrid,
   drinkFromMagicWell,
   openSecretGroupInGrid,
 } from './floorMechanicsSystem';
@@ -108,6 +115,8 @@ function resolveCoopConfig(
   primary: CoopPlayerInit,
   seed?: number,
   floorConfig?: FloorConfig,
+  expeditionLength: ExpeditionLength = DEFAULT_EXPEDITION_LENGTH,
+  infiniteMode = false,
 ): ResolvedDungeonConfig {
   const safeFloor = Math.max(1, Math.floor(floor));
   const safePlayers = clamp(Math.floor(playerCount), 1, 4);
@@ -126,6 +135,8 @@ function resolveCoopConfig(
     job: primary.job,
     seed: rng.seed,
     floorConfig,
+    expeditionLength,
+    infiniteMode,
   };
 }
 
@@ -233,16 +244,6 @@ function grantSharedPartyXp(
 }
 
 /**
- * Global Cleric Lv 7 Blessing of Luck aura: active for ANY party member as long as
- * at least one living Cleric Lv 7+ exists in `party`.
- */
-function hasGlobalClericLuckAura(party: readonly HeroState[]): HeroState | undefined {
-  return party.find(
-    (m) => !m.isGhost && isAbilityUnlocked(m.job, 'blessing_of_luck', m.level),
-  );
-}
-
-/**
  * Hito 6.1: Checks if ALL living party members have entered the EXIT portal (`atExitPortal === true`).
  * Once a living player enters EXIT they are locked inside (no return). Floor completes as soon as
  * every living player is inside the portal.
@@ -252,7 +253,7 @@ function evaluateCoordinatedExit(
   grid: Tile[][],
   party: HeroState[],
   events: GameEvent[],
-): { party: HeroState[]; floorCleared: boolean; floorClearXp: number } {
+): { party: HeroState[]; floorCleared: boolean; expeditionVictory: boolean; floorClearXp: number } {
   const exitTile = grid[state.exitCoord.row]?.[state.exitCoord.col];
   const exitRevealed = Boolean(exitTile && exitTile.visibility === 'revealed');
 
@@ -271,7 +272,7 @@ function evaluateCoordinatedExit(
     livingSynced.every((m) => m.atExitPortal);
 
   if (!allLivingInsidePortal) {
-    return { party: syncedParty, floorCleared: false, floorClearXp: 0 };
+    return { party: syncedParty, floorCleared: false, expeditionVictory: false, floorClearXp: 0 };
   }
 
   // Floor completed cooperatively!
@@ -279,6 +280,7 @@ function evaluateCoordinatedExit(
   let afterXp = grantSharedPartyXp(syncedParty, floorClearXp, state.playerCount, events);
 
   let totalVigor = 0;
+  let totalRogueLockpicks = 0;
   const hasDeadAlly = afterXp.some((m) => m.isGhost);
   const baseSeed = state.config.seed ^ ((state.turn + 1) * 2654435761);
 
@@ -288,6 +290,10 @@ function evaluateCoordinatedExit(
       const vigor = applyWarriorVigorOnFloorClear(next);
       totalVigor += vigor.healed;
       next = vigor.hero;
+
+      const nimble = applyRogueNimbleHandsOnFloorClear(next);
+      totalRogueLockpicks += nimble.gained;
+      next = nimble.hero;
     }
 
     const rng = createSeededRNG(baseSeed + idx * 7919);
@@ -306,9 +312,21 @@ function evaluateCoordinatedExit(
     xpGained: floorClearXp,
     warriorVigorHealed: totalVigor,
     mageSiphonMana: 0,
+    rogueLockpicksGained: totalRogueLockpicks > 0 ? totalRogueLockpicks : undefined,
   });
 
-  return { party: afterXp, floorCleared: true, floorClearXp };
+  const totalFloors = EXPEDITION_LENGTH_CONFIG[state.expeditionLength].totalFloors;
+  const expeditionVictory = !state.infiniteMode && state.floor >= totalFloors;
+  if (expeditionVictory) {
+    events.push({
+      type: 'expedition_completed',
+      floor: state.floor,
+      expeditionLength: state.expeditionLength,
+      xpGained: floorClearXp,
+    });
+  }
+
+  return { party: afterXp, floorCleared: true, expeditionVictory, floorClearXp };
 }
 
 /**
@@ -321,13 +339,23 @@ export function createCoopFloor(
   seed?: number,
   carryOver?: CoopCarryOverData,
   floorConfig?: FloorConfig,
+  expeditionLength: ExpeditionLength = DEFAULT_EXPEDITION_LENGTH,
+  infiniteMode = false,
 ): GameState {
   const safePlayers: readonly CoopPlayerInit[] =
     players.length > 0
       ? players.slice(0, 4)
       : [{ id: 'player-1', name: 'Aventurero', job: 'WARRIOR' }];
 
-  const baseConfig = resolveCoopConfig(floor, safePlayers.length, safePlayers[0], seed, floorConfig);
+  const baseConfig = resolveCoopConfig(
+    floor,
+    safePlayers.length,
+    safePlayers[0],
+    seed,
+    floorConfig,
+    expeditionLength,
+    infiniteMode,
+  );
   const livingCarryOver = carryOver ? carryOver.party.filter((m) => !m.isGhost) : [];
   const excludeMagicPouch =
     livingCarryOver.length > 0 &&
@@ -450,6 +478,8 @@ export function createCoopFloor(
   return {
     config,
     floor: config.floor,
+    expeditionLength,
+    infiniteMode,
     grid,
     rooms,
     exitCoord,
@@ -513,6 +543,7 @@ function resolveCoopStepOntoTile(
 
     if (combat.victory) {
       const heldSeal = Boolean(monster.holdsSeal);
+      const wasBoss = Boolean(monster.isBoss);
       monster.defeated = true;
       monster.holdsSeal = false;
       monster.revealLevel = 'full';
@@ -523,7 +554,23 @@ function resolveCoopStepOntoTile(
       nextRunStats.monstersDefeated += 1;
 
       let nextMechanics = state.floorMechanics;
-      if (heldSeal) {
+      if (wasBoss) {
+        nextMechanics = {
+          ...state.floorMechanics,
+          bossDefeated: true,
+          portalSealed: false,
+          portalKeyCollected: true,
+        };
+        events.push({
+          type: 'boss_defeated',
+          at: target,
+          heroId: actor.id,
+          heroName: actor.name,
+          bossName: monster.name,
+          bossDefinitionId: monster.definitionId,
+          portalUnlocked: true,
+        });
+      } else if (heldSeal) {
         const nextBroken = Math.min(
           state.floorMechanics.portalSealsTotal,
           state.floorMechanics.portalSealsBroken + 1,
@@ -582,6 +629,20 @@ function resolveCoopStepOntoTile(
 
       party = grantSharedPartyXp(party, combat.xpGained, state.playerCount, events);
 
+      if (wasBoss) {
+        const objRes = applyMajorObjectivePassives(party, 'boss');
+        party = objRes.party;
+        for (const proc of objRes.procs) {
+          events.push({ type: 'passive_objective_proc', ...proc });
+        }
+      } else if (heldSeal) {
+        const objRes = applyMajorObjectivePassives(party, 'guardian');
+        party = objRes.party;
+        for (const proc of objRes.procs) {
+          events.push({ type: 'passive_objective_proc', ...proc });
+        }
+      }
+
       const finalActor = party.find((m) => m.id === actor.id) ?? updatedActor;
       const detected = runPerceptionDetection(
         nextGrid,
@@ -617,6 +678,9 @@ function resolveCoopStepOntoTile(
     tile.sealed = false;
     monster.revealLevel = 'full';
     monster.power = combat.newMonsterPower;
+    if (combat.powerLost > 0 && monster.bossBasePower !== undefined) {
+      monster.bossBasePower = Math.max(1, monster.bossBasePower - combat.powerLost);
+    }
     monster.abilities = combat.remainingTraits;
 
     let damagedActor: HeroState = {
@@ -817,7 +881,11 @@ function resolveCoopStepOntoTile(
         party: exitCheck.party,
         runStats: nextRunStats,
         lastFloorClearXp: exitCheck.floorCleared ? exitCheck.floorClearXp : state.lastFloorClearXp,
-        status: exitCheck.floorCleared ? 'floor_cleared' : 'playing',
+        status: exitCheck.expeditionVictory
+          ? 'expedition_victory'
+          : exitCheck.floorCleared
+            ? 'floor_cleared'
+            : 'playing',
         turn: state.turn + 1,
       },
       events,
@@ -1002,6 +1070,31 @@ function resolveCoopStepOntoTile(
         heroName: steppedActor.name,
         obeliskName: tile.specialFeature.name,
       });
+    } else if (tile.specialFeature.kind === 'ritual_altar' && !tile.specialFeature.activated) {
+      const res = destroyRitualAltarInGrid(nextGrid, tile, nextMechanics);
+      if (res.destroyed) {
+        tile.collected = true;
+        nextMechanics = res.nextFloorMechanics;
+        computeRadarSignals(nextGrid);
+        events.push({
+          type: 'ritual_altar_destroyed',
+          at: target,
+          heroId: steppedActor.id,
+          heroName: steppedActor.name,
+          altarKind: res.altarKind,
+          altarName: res.altarName,
+          isMinor: res.isMinor,
+          altarsRemaining: nextMechanics.ritualAltarsRemaining,
+          altarsTotal: nextMechanics.ritualAltarsTotal,
+          bossWeakenedDetail: res.bossWeakenedDetail,
+        });
+        party = replaceHeroInParty(party, steppedActor);
+        const altarRes = applyMajorObjectivePassives(party, 'ritual_altar');
+        party = altarRes.party;
+        for (const proc of altarRes.procs) {
+          events.push({ type: 'passive_objective_proc', ...proc });
+        }
+      }
     } else if (tile.specialFeature.kind === 'secret_switch' && !tile.specialFeature.activated) {
       const groupId = tile.specialFeature.groupId;
       tile.specialFeature = { ...tile.specialFeature, activated: true };
@@ -1025,13 +1118,20 @@ function resolveCoopStepOntoTile(
           revealedCoords: opened.revealedCoords,
         });
       }
+      party = replaceHeroInParty(party, steppedActor);
+      const swRes = applyMajorObjectivePassives(party, 'secret_switch');
+      party = swRes.party;
+      for (const proc of swRes.procs) {
+        events.push({ type: 'passive_objective_proc', ...proc });
+      }
     }
 
-    party = replaceHeroInParty(party, steppedActor);
+    const updatedSteppedActor = party.find((m) => m.id === steppedActor.id) ?? steppedActor;
+    party = replaceHeroInParty(party, updatedSteppedActor);
     const detected = runPerceptionDetection(
       nextGrid,
-      steppedActor.position,
-      getEffectivePerception(steppedActor),
+      updatedSteppedActor.position,
+      getEffectivePerception(updatedSteppedActor),
     );
     for (const d of detected) {
       events.push({
@@ -1045,7 +1145,7 @@ function resolveCoopStepOntoTile(
 
     return commitCoopState(
       state,
-      steppedActor,
+      updatedSteppedActor,
       {
         grid: nextGrid,
         party,
@@ -1159,31 +1259,36 @@ function resolveCoopStepOntoTile(
       }
     }
 
-    // Global Cleric Lv 7 Blessing of Luck aura works for ANY party member opening a POWERUP!
-    const luckCleric = hasGlobalClericLuckAura(party);
-    if (pickedUp && luckCleric) {
-      const luckRng = createSeededRNG(
-        state.config.seed ^ ((state.turn + 1) * 1103515245) ^ (target.row * 31 + target.col),
-      );
-      // Roll using a proxy carrying the Cleric's job/level so the 25% aura applies to `nextActor`
-      const luckProxy: HeroState = {
-        ...nextActor,
-        job: luckCleric.job,
-        level: luckCleric.level,
-      };
-      const luckResult = rollClericBlessingOfLuck(luckProxy, luckRng, state.floor);
-      if (luckResult.triggered) {
-        nextActor = {
-          ...luckResult.hero,
-          job: nextActor.job,
-          level: nextActor.level,
-        };
-        events.push({
-          type: 'cleric_luck_triggered',
-          at: target,
-          bonusDetail: `${nextActor.name}: ${luckResult.bonusDetail}`,
-        });
-      }
+    party = replaceHeroInParty(party, nextActor);
+
+    // Cleric Lv 5 Personal Passive (Fortuna): whenever ANY party member collects yellow loot,
+    // each living Lv 5+ Cleric rolls an independent 25% chance for a personal bonus item
+    // (placed in that Cleric's own inventory or dropped on their tile if full).
+    if (pickedUp) {
+      party = party.map((member, idx) => {
+        if (member.isGhost || !isAbilityUnlocked(member.job, 'blessing_of_luck', member.level)) {
+          return member;
+        }
+        const luckRng = createSeededRNG(
+          state.config.seed ^
+            ((state.turn + 1) * 1103515245) ^
+            (target.row * 31 + target.col) ^
+            ((idx + 1) * 7919),
+        );
+        const luckResult = rollClericBlessingOfLuck(member, luckRng, state.floor, nextGrid);
+        if (luckResult.triggered) {
+          events.push({
+            type: 'cleric_luck_triggered',
+            at: luckResult.droppedAt ?? member.position,
+            heroId: member.id,
+            heroName: member.name,
+            bonusDetail: `${member.name}: ${luckResult.bonusDetail}`,
+          });
+          return luckResult.hero;
+        }
+        return member;
+      });
+      nextActor = party.find((m) => m.id === nextActor.id) ?? nextActor;
     }
 
     const detected = runPerceptionDetection(
@@ -1201,7 +1306,6 @@ function resolveCoopStepOntoTile(
       });
     }
 
-    party = replaceHeroInParty(party, nextActor);
     const exitCheck = evaluateCoordinatedExit(state, nextGrid, party, events);
     return commitCoopState(
       state,
@@ -1210,7 +1314,11 @@ function resolveCoopStepOntoTile(
         grid: nextGrid,
         party: exitCheck.party,
         lastFloorClearXp: exitCheck.floorCleared ? exitCheck.floorClearXp : state.lastFloorClearXp,
-        status: exitCheck.floorCleared ? 'floor_cleared' : 'playing',
+        status: exitCheck.expeditionVictory
+          ? 'expedition_victory'
+          : exitCheck.floorCleared
+            ? 'floor_cleared'
+            : 'playing',
         turn: state.turn + 1,
       },
       events,
@@ -1272,7 +1380,11 @@ function resolveCoopStepOntoTile(
       grid: nextGrid,
       party: exitCheck.party,
       lastFloorClearXp: exitCheck.floorCleared ? exitCheck.floorClearXp : state.lastFloorClearXp,
-      status: exitCheck.floorCleared ? 'floor_cleared' : 'playing',
+      status: exitCheck.expeditionVictory
+        ? 'expedition_victory'
+        : exitCheck.floorCleared
+          ? 'floor_cleared'
+          : 'playing',
       turn: state.turn + 1,
     },
     events,
@@ -1420,7 +1532,11 @@ export function coopConfirmExitPortal(state: GameState, playerId: string): GameS
     {
       party: exitCheck.party,
       lastFloorClearXp: exitCheck.floorCleared ? exitCheck.floorClearXp : state.lastFloorClearXp,
-      status: exitCheck.floorCleared ? 'floor_cleared' : 'playing',
+      status: exitCheck.expeditionVictory
+        ? 'expedition_victory'
+        : exitCheck.floorCleared
+          ? 'floor_cleared'
+          : 'playing',
       turn: state.turn + 1,
     },
     events,
@@ -1675,7 +1791,11 @@ export function coopCastRuneSeal(
   const party = replaceHeroInParty(state.party, updatedActor);
 
   if (isUnsealedHidden) {
-    const result = inspectHiddenTileWithRuneSeal(nextGrid, target);
+    const result = inspectHiddenTileWithRuneSeal(
+      nextGrid,
+      target,
+      hasMageArcaneRune(updatedActor),
+    );
     return commitCoopState(
       state,
       updatedActor,
@@ -1690,6 +1810,8 @@ export function coopCastRuneSeal(
           outcome: result.outcome,
           revealedCategory: result.revealedCategory,
           revealedCoords: result.revealedCoords,
+          monsterName: result.monsterName,
+          power: result.power,
         },
       ],
     );
@@ -1773,7 +1895,7 @@ export function coopActivateAbility(
         { type: 'ability_blocked', abilityId, at: target, reason: 'invalid_target', detail: res.detail },
       ]);
     }
-    const party = replaceHeroInParty(state.party, res.hero);
+    let party = replaceHeroInParty(state.party, res.hero);
     const expelledTile = nextGrid[target.row]?.[target.col];
       const expelledHeldSeal = Boolean(expelledTile?.monster?.holdsSeal);
       if (expelledTile?.monster) {
@@ -1816,6 +1938,11 @@ export function coopActivateAbility(
           sealsTotal: state.floorMechanics.portalSealsTotal,
           portalUnlocked: unlocked,
         });
+        const stunPassive = applyMajorObjectivePassives(party, 'guardian');
+        party = stunPassive.party;
+        for (const proc of stunPassive.procs) {
+          stunEvents.push({ type: 'passive_objective_proc', ...proc });
+        }
       }
       computeRadarSignals(nextGrid);
       return commitCoopState(
@@ -1849,7 +1976,7 @@ export function coopActivateAbility(
     return executeCoopDisableDeviceInternal(state, actor, target, true);
   }
 
-  // Rogue Lv 7 Ultimate: Sweep (2 MP — guaranteed total revelation in 3x3)
+  // Rogue Lv 7 Ultimate: Sweep (2 MP — guaranteed total revelation in 5x5)
   if (abilityId === 'rogue_sweep') {
     const nextGrid = cloneGrid(state.grid);
     const res = executeRogueSweep(actor, nextGrid);
@@ -1859,7 +1986,7 @@ export function coopActivateAbility(
     if (res.trapsRevealed > 0) summaryParts.push(`${res.trapsRevealed} trampa(s)`);
     if (res.tilesRevealed > 0) summaryParts.push(`${res.tilesRevealed} casilla(s)`);
     const summaryText =
-      summaryParts.length > 0 ? summaryParts.join(', ') : 'Área 3×3 despejada';
+      summaryParts.length > 0 ? summaryParts.join(', ') : 'Área 5×5 despejada';
     return commitCoopState(
       state,
       res.hero,
@@ -1871,7 +1998,7 @@ export function coopActivateAbility(
           abilityId,
           abilityName: ability.name,
           at: actor.position,
-          detail: `Revelación total 3×3: ${summaryText}`,
+          detail: `Revelación total 5×5: ${summaryText}`,
         },
         ...res.detected.map((d) => ({
           type: 'monster_detected' as const,
@@ -1920,51 +2047,36 @@ export function coopActivateAbility(
     );
   }
 
-  // Mage Lv 10 Ultimate: Teleport 5x5 (2 Maná, blocks occupied ally tiles)
-  if (abilityId === 'mage_teleport' && target) {
-    const validation = isValidTeleportTarget(actor, state.grid, target);
-    if (!validation.valid) {
-      return commitCoopState(state, actor, {}, [
-        { type: 'ability_blocked', abilityId, at: target, reason: 'blocked_destination', detail: validation.detail },
-      ]);
-    }
-    const occupiedKeys = getLivingOccupiedKeys(state.party, actor.id);
-    if (occupiedKeys.has(coordKey(target))) {
+  // Mage Lv 7 Ultimate: Escudo Antimágico (2 MP — shields ALL living party members to MAX_SHIELD = 1)
+  if (abilityId === 'mage_antimagic_shield') {
+    const res = executeMageAntimagicShield(actor, state.party);
+    if (!res.ok) {
       return commitCoopState(state, actor, {}, [
         {
           type: 'ability_blocked',
+          heroId: actor.id,
           abilityId,
-          at: target,
-          reason: 'blocked_destination',
-          detail: 'Casilla ocupada por un aliado.',
+          at: actor.position,
+          reason: res.reason,
+          detail: res.detail,
         },
       ]);
     }
-
-    const dRow = target.row - actor.position.row;
-    const dCol = target.col - actor.position.col;
-    const nextFacing: HeroFacing =
-      Math.abs(dCol) >= Math.abs(dRow)
-        ? dCol < 0
-          ? 'LEFT'
-          : 'RIGHT'
-        : dRow < 0
-          ? 'UP'
-          : 'DOWN';
-
-    const nextGrid = cloneGrid(state.grid);
-    const heroAfterMana: HeroState = { ...actor, mana: actor.mana - ability.manaCost };
-    const preEvents: GameEvent[] = [
-      {
-        type: 'ability_used',
-        heroId: actor.id,
-        abilityId,
-        abilityName: ability.name,
-        at: target,
-        detail: `Salto arcano a (${target.row + 1}, ${target.col + 1}) (-${ability.manaCost} Maná)`,
-      },
-    ];
-    return resolveCoopStepOntoTile(state, nextGrid, heroAfterMana, target, nextFacing, preEvents);
+    return commitCoopState(
+      state,
+      res.hero,
+      { party: res.party, turn: state.turn + 1 },
+      [
+        {
+          type: 'ability_used',
+          heroId: actor.id,
+          abilityId,
+          abilityName: ability.name,
+          at: actor.position,
+          detail: `Escudo Arcano otorgado a todo el equipo (${res.shieldedCount} protegido${res.shieldedCount === 1 ? '' : 's'})`,
+        },
+      ],
+    );
   }
 
   // Cleric Lv 3: Cooperative Heal (+2 HP to self or any living ally in 3x3!)
@@ -2435,7 +2547,24 @@ export function coopChooseCampfireSupply(
       nextLogId: logged.nextLogId,
       turn: logged.turn,
     },
+    undefined,
+    logged.expeditionLength,
+    logged.infiniteMode,
   );
+}
+
+/**
+ * Transitions a victorious cooperative expedition (`expedition_victory`) into Endless Mode,
+ * opening the normal between-floor campfire supply choice for all players.
+ */
+export function coopContinueEndlessMode(state: GameState): GameState {
+  if (state.status !== 'expedition_victory') return state;
+  return {
+    ...state,
+    infiniteMode: true,
+    status: 'floor_cleared',
+    events: [],
+  };
 }
 
 /**
@@ -2521,7 +2650,11 @@ export function coopRemovePlayer(
         lastFloorClearXp: exitCheck.floorCleared
           ? exitCheck.floorClearXp
           : state.lastFloorClearXp,
-        status: exitCheck.floorCleared ? 'floor_cleared' : 'playing',
+        status: exitCheck.expeditionVictory
+          ? 'expedition_victory'
+          : exitCheck.floorCleared
+            ? 'floor_cleared'
+            : 'playing',
       },
       events,
     );
@@ -2552,6 +2685,9 @@ export function coopRemovePlayer(
           nextLogId: logged.nextLogId,
           turn: logged.turn,
         },
+        undefined,
+        logged.expeditionLength,
+        logged.infiniteMode,
       );
     }
 

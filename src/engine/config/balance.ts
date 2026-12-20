@@ -2,9 +2,11 @@ import type {
   CampfireSupplyId,
   CampfireSupplyOption,
   ConsumableItemId,
+  ExpeditionLength,
   ItemRarity,
   JobId,
   MonsterTier,
+  MonsterTrait,
   PassiveItemId,
 } from '../types';
 
@@ -73,31 +75,34 @@ export const JOB_BALANCE = {
   },
   /** Mana cost for Lv 2 basic active Job powers. */
   activeAbilityManaCost: 1,
-  /** Mana cost for Lv 7 Ultimate Job powers (Stun, Sweep, Teleport, Power Infusion). */
+  /** Mana cost for Lv 7 Ultimate Job powers (Stun, Sweep, Antimagic Shield, Power Infusion). */
   ULTIMATE_MANA_COST: 2,
-  /** Hard cap for blue temporary Shield hearts (Escudo Rúnico, Escudo Arcano, Hoguera). */
-  MAX_SHIELD: 3,
+  /** Hard global binary cap for Arcane Shield (0 or 1 across the entire game). */
+  MAX_SHIELD: 1,
   /** Warrior Lv 2 (Golpe Demoledor): permanent POWER reduction in 3x3 (rebalanced to -1). */
   crushingBlowPowerReduction: 1,
-  /** Warrior Lv 4 (Vigor del Guerrero): automatic HP healed upon clearing a floor. */
+  /** Warrior Lv 5 (Regeneración de Combate): personal +1 HP on floor clear & major floor objectives (Altar / Guardian / Boss). */
   warriorVigorFloorHeal: 1,
-  /** Rogue Lv 4 (Maestro Trampero): extra bonus XP added to base trap disarm XP ((2 + floor) + 3). */
-  ROGUE_TRAP_BONUS_XP: 3,
-  /** Rogue Lv 7 (Sweep): scan radius (1 => 3x3) and perception bonus. */
-  rogueSweepRadius: 1,
+  warriorObjectiveHeal: 1,
+  /** Rogue Lv 5 (Manos Ágiles): personal +1 Lockpick on floor clear & major floor objectives (Altar / Secret Switch / Guardian / Boss). */
+  rogueFloorLockpicks: 1,
+  rogueObjectiveLockpicks: 1,
+  /** Legacy trap bonus XP removed by Lv 5 personal passive rework (kept at 0 for backward compatibility). */
+  ROGUE_TRAP_BONUS_XP: 0,
+  /** Rogue Lv 7 Ultimate (Sweep): scan radius (2 => 5x5, 25 tiles) and perception bonus. */
+  SWEEP_RADIUS: 2,
+  rogueSweepRadius: 2,
   rogueSweepPerceptionBonus: 2,
   /** Mage starting Mana bonus (+1 MP => starts at 4/4 MP). */
   MAGE_STARTING_MANA_BONUS: 1,
-  /** Mage Lv 2 (Dispel): Chebyshev radius for 5x5 target grid (radius 2 => 5x5). */
+  /** Mage Lv 3 (Dispel): Chebyshev radius for 5x5 target grid (radius 2 => 5x5). */
   MAGE_DISPEL_RANGE: 2,
-  /** Mage Lv 4 Passive (Runa a Distancia / Far Sight): extends Exploration Rune radius to 3 (7x7). */
+  /** Mage Lv 5 Passive (Runa Arcana 7x7): extends Exploration Rune to 7x7 AND reveals hidden monsters completely in 1 cast. */
   MAGE_FAR_SIGHT_RUNE_RANGE: 3,
-  /** Mage Lv 7 (Teleport): Chebyshev radius for 5x5 target grid (radius 2 => 5x5). */
-  TELEPORT_RADIUS: 2,
-  /** Cleric Lv 2 (Heal): HP restored to an ally (or self) within 3x3. */
+  /** Cleric Lv 3 (Heal): HP restored to an ally (or self) within 3x3. */
   clericHealAmount: 2,
   clericHealRadius: 1,
-  /** Cleric Lv 4 (Blessing of Luck): 25% chance for bonus loot on POWERUP pickup. */
+  /** Cleric Lv 5 (Fortuna): independent 25% roll per living Lv 5+ Cleric on any team loot pickup; bonus goes to Cleric. */
   CLERIC_LUCK_CHANCE: 0.25,
   /** Cleric Lv 7 (Power Infusion): temporary +1 POWER for all party members for the current floor. */
   powerInfusionBonus: 1,
@@ -280,7 +285,6 @@ export const SUPPLY_RARITY_WEIGHTS: Record<CampfireSupplyId, { weight: number; m
   add_2_lockpicks: { weight: 20 },
   give_health_potion: { weight: 20 },
   give_mana_potion: { weight: 20 },
-  add_1_shield: { weight: 11 },
   give_arcane_blessing_scroll: { weight: 11 },
   give_radar_scroll: { weight: 11 },
   give_clarity_elixir: { weight: 10 },
@@ -594,6 +598,42 @@ export interface TierWeightEntry {
   tier: MonsterTier;
   weight: number;
 }
+
+export const DEFAULT_EXPEDITION_LENGTH: ExpeditionLength = 'MEDIUM';
+
+export interface ExpeditionLengthMeta {
+  id: ExpeditionLength;
+  totalFloors: number;
+  bossFloors: readonly number[];
+}
+
+export const EXPEDITION_LENGTH_CONFIG: Record<ExpeditionLength, ExpeditionLengthMeta> = {
+  SHORT: { id: 'SHORT', totalFloors: 5, bossFloors: [5] },
+  MEDIUM: { id: 'MEDIUM', totalFloors: 10, bossFloors: [5, 10] },
+  LONG: { id: 'LONG', totalFloors: 15, bossFloors: [5, 10, 15] },
+} as const;
+
+export const BOSS_BALANCE = {
+  /** Bosses appear every 5 floors (5, 10, 15, and 20, 25, 30... in Endless Mode). */
+  bossFloorInterval: 5,
+  isBossFloor: (floor: number): boolean => floor >= 5 && floor % 5 === 0,
+  /** Strength Ritual Altar: +3 POWER to the floor Boss while standing. */
+  strengthAltarBossPowerBonus: 3,
+  /** Veil Ritual Altar (Floor 10): +3 Stealth to the Shadow Stalker Boss while standing. */
+  veilAltarBossStealthBonus: 3,
+  /** Trait Ritual Altar (Floor 15): pool of traits bestowed upon the Abyss Sovereign while standing. */
+  traitAltarPool: ['ARMORED', 'CURSED', 'BLINDING'] as readonly MonsterTrait[],
+  /** Endless mode bonus base power added to Bosses per full 15-floor cycle (Floors 20+). */
+  endlessCyclePowerStep: 4,
+  /** Advanced non-boss floors (6+) can occasionally spawn 1 Minor Ritual Altar empowering regular floor monsters. */
+  minorAltarMinFloor: 6,
+  minorAltarChance: (floor: number): number =>
+    floor < 6 || (floor >= 5 && floor % 5 === 0)
+      ? 0
+      : Math.min(0.38, 0.24 + (floor - 6) * 0.03),
+  minorAltarPowerBonus: 1,
+  minorAltarTraitPool: ['ARMORED', 'CURSED', 'BLINDING'] as readonly MonsterTrait[],
+} as const;
 
 export const DUNGEON_BALANCE = {
   baseGridSize: 16,

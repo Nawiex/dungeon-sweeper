@@ -16,7 +16,7 @@ export type AbilityId =
   | 'rogue_sweep'
   | 'mage_dispel'
   | 'mage_far_sight'
-  | 'mage_teleport'
+  | 'mage_antimagic_shield'
   | 'cleric_heal'
   | 'blessing_of_luck'
   | 'power_infusion';
@@ -27,7 +27,6 @@ export type AbilityTargeting =
   | 'none'
   | 'adjacent_monster'
   | 'adjacent_hidden'
-  | 'teleport_5x5'
   | 'dispel_5x5'
   | 'ally_3x3';
 
@@ -69,6 +68,10 @@ export type TileCategory =
 
 export type BiomeId = 'standard' | 'haunted_castle' | 'swamp' | 'fairy_forest';
 
+export type ExpeditionLength = 'SHORT' | 'MEDIUM' | 'LONG';
+
+export type RitualAltarKind = 'strength' | 'veil' | 'trait';
+
 export interface FloorModifiers {
   /** Legacy shorthand: `true` sets `portalSeals = 1` when `portalSeals` is omitted. */
   sealedPortal?: boolean;
@@ -86,11 +89,14 @@ export interface FloorModifiers {
   magicWell?: boolean;
   /** Optional explicit HP/MP values for Magic Well (useful for custom biomes or deterministic tests). */
   magicWellHeal?: { hp: number; mana: number };
+  /** Forces or suppresses a minor Ritual Altar on non-boss floors (floor 6+). */
+  minorRitualAltar?: boolean;
 }
 
 export interface FloorConfig {
   biomeId?: BiomeId;
   expeditionId?: string;
+  expeditionLength?: ExpeditionLength;
   totalFloors?: number;
   modifiers?: FloorModifiers;
 }
@@ -110,6 +116,16 @@ export interface FloorMechanicsState {
   secretPassageOpened: boolean;
   secretSwitchCount: number;
   secretPassagesOpened: number;
+  /** Milestone Boss Floor fields (Floors 5, 10, 15, and every 5 floors in Endless Mode). */
+  isBossFloor: boolean;
+  bossName?: string;
+  bossDefinitionId?: string;
+  bossDefeated: boolean;
+  ritualAltarsTotal: number;
+  ritualAltarsRemaining: number;
+  /** Minor Ritual Altar on advanced non-boss floors (6+). */
+  hasMinorRitualAltar: boolean;
+  minorRitualAltarActive: boolean;
 }
 
 export interface MagicWellState {
@@ -121,7 +137,18 @@ export interface MagicWellState {
 export type SpecialFeatureState =
   | { kind: 'portal_seal_altar'; name: string; activated: boolean }
   | { kind: 'portal_obelisk'; name: string; activated: boolean }
-  | { kind: 'secret_switch'; name: string; groupId: string; activated: boolean };
+  | { kind: 'secret_switch'; name: string; groupId: string; activated: boolean }
+  | {
+      kind: 'ritual_altar';
+      altarKind: RitualAltarKind;
+      name: string;
+      powerBonus?: number;
+      minionPowerBonus?: number;
+      stealthBonus?: number;
+      grantedTrait?: MonsterTrait;
+      isMinor?: boolean;
+      activated: boolean;
+    };
 
 export interface SecretAnnexCell {
   groupId: string;
@@ -178,7 +205,10 @@ export type MonsterVisualId =
   | 'archlich'
   | 'magma_colossus'
   | 'void_overlord'
-  | 'crystal_hydra';
+  | 'crystal_hydra'
+  | 'boss_ritual_lord'
+  | 'boss_shadow_stalker'
+  | 'boss_abyss_sovereign';
 
 export type MonsterIdleType = 'slime' | 'spirit' | 'beast';
 
@@ -218,6 +248,24 @@ export interface TileMonsterInstance {
   holdsSeal?: boolean;
   /** Anti-MapHack MP hint on Shadow Monsters: true if it holds >=1 special trait (without leaking which ones) for Cleanse Elixir anti-waste targeting. */
   hasSpecialTraits?: boolean;
+  /** True if this monster is a Milestone Floor Boss (Floors 5, 10, 15, ...). */
+  isBoss?: boolean;
+  /** Base POWER of a Boss before active Ritual Altar Strength bonuses (updated when permanently weakened). */
+  bossBasePower?: number;
+  /** Current POWER bonus actively granted by standing Strength Ritual Altars. */
+  bossAltarPowerBonus?: number;
+  /** Count of standing Strength Ritual Altars currently buffing this Boss's POWER. */
+  bossAltarPowerCount?: number;
+  /** Base Stealth of a Boss before active Veil Ritual Altar bonuses. */
+  bossBaseStealth?: number;
+  /** Current Stealth bonus actively granted by standing Veil Ritual Altars. */
+  bossAltarStealthBonus?: number;
+  /** Traits currently sustained by standing Trait Ritual Altars on this floor. */
+  bossAltarTraits?: MonsterTrait[];
+  /** Bonus POWER currently applied to a regular floor monster by active Strength/Minor Ritual Altars. */
+  altarMinionPowerBonus?: number;
+  /** Trait currently applied to a regular floor monster by an active Minor Trait Ritual Altar. */
+  altarMinionTrait?: MonsterTrait;
 }
 
 export type PassiveItemId = 'arcane_shield' | 'magic_pouch';
@@ -321,7 +369,6 @@ export type LevelUpChoice = 'power' | 'perception' | 'vitality' | 'mana';
 export type CampfireSupplyId =
   | 'heal_2_hp'
   | 'add_2_lockpicks'
-  | 'add_1_shield'
   | 'give_arcane_blessing_scroll'
   | 'give_health_potion'
   | 'give_mana_potion'
@@ -404,7 +451,12 @@ export interface HeroState {
   campfirePicked: boolean;
 }
 
-export type GameStatus = 'starting_supply' | 'playing' | 'floor_cleared' | 'lost';
+export type GameStatus =
+  | 'starting_supply'
+  | 'playing'
+  | 'floor_cleared'
+  | 'expedition_victory'
+  | 'lost';
 
 export interface DungeonConfig {
   floor: number;
@@ -424,6 +476,10 @@ export interface DungeonConfig {
   floorConfig?: FloorConfig;
   /** When true (all living heroes already at MAX_INVENTORY_SLOTS = 8), excludes Magic Pouch from yellow floor loot. */
   excludeMagicPouch?: boolean;
+  /** Selected expedition duration ('SHORT' = 5, 'MEDIUM' = 10, 'LONG' = 15). Defaults to 'MEDIUM'. */
+  expeditionLength?: ExpeditionLength;
+  /** True once the player(s) beat the final milestone floor and chose to continue in Endless Mode. */
+  infiniteMode?: boolean;
 }
 
 export interface ResolvedDungeonConfig extends Omit<DungeonConfig, 'heroName' | 'job'> {
@@ -431,6 +487,8 @@ export interface ResolvedDungeonConfig extends Omit<DungeonConfig, 'heroName' | 
   job: JobId;
   seed: number;
   playerCount: number;
+  expeditionLength: ExpeditionLength;
+  infiniteMode: boolean;
   floorConfig?: FloorConfig;
 }
 
@@ -756,6 +814,41 @@ export type GameEvent =
       curseCleansed?: boolean;
       blindCleansed?: boolean;
     }
+  | {
+      type: 'ritual_altar_destroyed';
+      at: Coord;
+      heroId: string;
+      heroName: string;
+      altarKind: RitualAltarKind;
+      altarName: string;
+      isMinor: boolean;
+      altarsRemaining: number;
+      altarsTotal: number;
+      bossWeakenedDetail: string;
+    }
+  | {
+      type: 'boss_defeated';
+      at: Coord;
+      heroId: string;
+      heroName: string;
+      bossName: string;
+      bossDefinitionId: string;
+      portalUnlocked: boolean;
+    }
+  | {
+      type: 'passive_objective_proc';
+      heroId: string;
+      heroName: string;
+      job: JobId;
+      at: Coord;
+      detail: string;
+    }
+  | {
+      type: 'expedition_completed';
+      floor: number;
+      expeditionLength: ExpeditionLength;
+      xpGained: number;
+    }
   | { type: 'move_blocked'; at: Coord; reason: MoveBlockReason }
   | {
       type: 'floor_completed';
@@ -763,6 +856,7 @@ export type GameEvent =
       at: Coord;
       xpGained: number;
       warriorVigorHealed: number;
+      rogueLockpicksGained?: number;
       mageSiphonMana: number;
     }
   | { type: 'game_lost'; deathCause: string };
@@ -770,6 +864,8 @@ export type GameEvent =
 export interface GameState {
   config: ResolvedDungeonConfig;
   floor: number;
+  expeditionLength: ExpeditionLength;
+  infiniteMode: boolean;
   grid: Tile[][];
   rooms: RoomRect[];
   exitCoord: Coord;

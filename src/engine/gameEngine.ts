@@ -1,6 +1,8 @@
 import {
   COMBAT_BALANCE,
+  DEFAULT_EXPEDITION_LENGTH,
   DUNGEON_BALANCE,
+  EXPEDITION_LENGTH_CONFIG,
   INITIAL_PLAYER_STATS,
   INVENTORY_BALANCE,
   JOB_BALANCE,
@@ -23,10 +25,13 @@ import {
 import { createSeededRNG } from './rng';
 import {
   applyCampfireSupply,
+  applyMajorObjectivePassives,
+  applyRogueNimbleHandsOnFloorClear,
   applyWarriorVigorOnFloorClear,
   deltaToFacing,
   executeClericHeal,
   executeCrushingBlow,
+  executeMageAntimagicShield,
   executeMageDispel,
   executePowerInfusion,
   executeRogueSweep,
@@ -37,10 +42,9 @@ import {
   getDispelTargetIds,
   getRuneSealRange,
   getRuneSealTargetTileIds,
-  getTeleportTargetIds,
   getTrapDisarmXp,
   getVenomVialTargetIds,
-  isValidTeleportTarget,
+  hasMageArcaneRune,
   rollCampfireChoices,
   rollClericBlessingOfLuck,
   rollStartingSupplyChoices,
@@ -52,6 +56,7 @@ import {
 } from './systems/combatSystem';
 import { generateOrganicDungeon } from './systems/dungeonGenerator';
 import {
+  destroyRitualAltarInGrid,
   drinkFromMagicWell,
   openSecretGroupInGrid,
 } from './systems/floorMechanicsSystem';
@@ -139,6 +144,11 @@ function resolveDungeonConfig(partial?: Partial<DungeonConfig>): ResolvedDungeon
     heroName: normalizeHeroName(partial?.heroName),
     job: partial?.job ?? INITIAL_PLAYER_STATS.defaultJob,
     seed: rng.seed,
+    expeditionLength:
+      partial?.expeditionLength ??
+      partial?.floorConfig?.expeditionLength ??
+      DEFAULT_EXPEDITION_LENGTH,
+    infiniteMode: Boolean(partial?.infiniteMode),
     floorConfig: partial?.floorConfig,
     excludeMagicPouch: partial?.excludeMagicPouch,
   };
@@ -358,6 +368,8 @@ export function createFloor(
   return {
     config,
     floor: config.floor,
+    expeditionLength: config.expeditionLength,
+    infiniteMode: config.infiniteMode,
     grid,
     rooms,
     exitCoord,
@@ -423,6 +435,8 @@ export function advanceToNextFloor(state: GameState, seed?: number): GameState {
       heroName: state.hero.name,
       job: state.hero.job,
       seed,
+      expeditionLength: state.expeditionLength,
+      infiniteMode: state.infiniteMode,
       excludeMagicPouch: state.hero.inventorySlots >= MAX_INVENTORY_SLOTS,
     },
     {
@@ -433,6 +447,21 @@ export function advanceToNextFloor(state: GameState, seed?: number): GameState {
       turn: state.turn,
     },
   );
+}
+
+/**
+ * Transitions a completed expedition (`expedition_victory`) into Endless Mode (`infiniteMode = true`),
+ * opening the between-floor supply selection to descend into Floor N+1 with recurring bosses every 5 floors.
+ */
+export function continueEndlessMode(state: GameState): GameState {
+  if (state.status !== 'expedition_victory') return state;
+  return {
+    ...state,
+    infiniteMode: true,
+    config: { ...state.config, infiniteMode: true },
+    status: 'floor_cleared',
+    events: [],
+  };
 }
 
 export function chooseCampfireSupply(
@@ -486,6 +515,7 @@ function resolveStepOntoTile(
 
     if (combat.victory) {
       const heldSeal = Boolean(monster.holdsSeal);
+      const wasBoss = Boolean(monster.isBoss);
       monster.defeated = true;
       monster.holdsSeal = false;
       monster.revealLevel = 'full';
@@ -496,7 +526,23 @@ function resolveStepOntoTile(
       nextRunStats.monstersDefeated += 1;
 
       let nextMechanics = state.floorMechanics;
-      if (heldSeal) {
+      if (wasBoss) {
+        nextMechanics = {
+          ...state.floorMechanics,
+          bossDefeated: true,
+          portalSealed: false,
+          portalKeyCollected: true,
+        };
+        events.push({
+          type: 'boss_defeated',
+          at: target,
+          heroId: baseHero.id,
+          heroName: baseHero.name,
+          bossName: monster.name,
+          bossDefinitionId: monster.definitionId,
+          portalUnlocked: true,
+        });
+      } else if (heldSeal) {
         const nextBroken = Math.min(
           state.floorMechanics.portalSealsTotal,
           state.floorMechanics.portalSealsBroken + 1,
@@ -537,6 +583,14 @@ function resolveStepOntoTile(
 
       const xpResult = grantXp(nextHero, combat.xpGained);
       nextHero = xpResult.hero;
+
+      if (wasBoss || heldSeal) {
+        const passiveRes = applyMajorObjectivePassives([nextHero], wasBoss ? 'boss' : 'guardian');
+        nextHero = passiveRes.party[0];
+        for (const proc of passiveRes.procs) {
+          events.push({ type: 'passive_objective_proc', ...proc });
+        }
+      }
 
       events.push({
         type: 'combat_victory',
@@ -602,6 +656,12 @@ function resolveStepOntoTile(
     tile.sealed = false;
     monster.revealLevel = 'full';
     monster.power = combat.newMonsterPower;
+    if (monster.isBoss && monster.bossBasePower !== undefined && combat.powerLost > 0) {
+      monster.bossBasePower = Math.max(
+        COMBAT_BALANCE.minMonsterPower,
+        monster.bossBasePower - combat.powerLost,
+      );
+    }
     monster.abilities = combat.remainingTraits;
 
     let damagedHero: HeroState = {
@@ -977,6 +1037,39 @@ function resolveStepOntoTile(
           revealedCoords: opened.revealedCoords,
         });
       }
+      const swPassive = applyMajorObjectivePassives([steppedHero], 'secret_switch');
+      if (swPassive.procs.length > 0) {
+        Object.assign(steppedHero, swPassive.party[0]);
+        for (const proc of swPassive.procs) {
+          events.push({ type: 'passive_objective_proc', ...proc });
+        }
+      }
+    } else if (tile.specialFeature.kind === 'ritual_altar' && !tile.specialFeature.activated) {
+      const res = destroyRitualAltarInGrid(nextGrid, tile, nextMechanics);
+      if (res.destroyed) {
+        tile.collected = true;
+        nextMechanics = res.nextFloorMechanics;
+        computeRadarSignals(nextGrid);
+        events.push({
+          type: 'ritual_altar_destroyed',
+          at: target,
+          heroId: steppedHero.id,
+          heroName: steppedHero.name,
+          altarKind: res.altarKind,
+          altarName: res.altarName,
+          isMinor: res.isMinor,
+          altarsRemaining: nextMechanics.ritualAltarsRemaining,
+          altarsTotal: nextMechanics.ritualAltarsTotal,
+          bossWeakenedDetail: res.bossWeakenedDetail,
+        });
+        const altarPassive = applyMajorObjectivePassives([steppedHero], 'ritual_altar');
+        if (altarPassive.procs.length > 0) {
+          Object.assign(steppedHero, altarPassive.party[0]);
+          for (const proc of altarPassive.procs) {
+            events.push({ type: 'passive_objective_proc', ...proc });
+          }
+        }
+      }
     }
 
     const detected = runPerceptionDetection(
@@ -1104,12 +1197,14 @@ function resolveStepOntoTile(
       const luckRng = createSeededRNG(
         state.config.seed ^ ((state.turn + 1) * 2246822519) ^ (target.row * 31 + target.col),
       );
-      const luck = rollClericBlessingOfLuck(nextHero, luckRng, state.floor);
+      const luck = rollClericBlessingOfLuck(nextHero, luckRng, state.floor, nextGrid);
       if (luck.triggered) {
         nextHero = luck.hero;
         events.push({
           type: 'cleric_luck_triggered',
-          at: target,
+          heroId: nextHero.id,
+          heroName: nextHero.name,
+          at: luck.droppedAt ?? target,
           bonusDetail: luck.bonusDetail,
         });
       }
@@ -1672,7 +1767,7 @@ export function activateJobAbility(
     if (res.trapsRevealed > 0) summaryParts.push(`${res.trapsRevealed} trampa(s)`);
     if (res.tilesRevealed > 0) summaryParts.push(`${res.tilesRevealed} casilla(s)`);
     const summaryText =
-      summaryParts.length > 0 ? summaryParts.join(', ') : 'Área 3×3 despejada';
+      summaryParts.length > 0 ? summaryParts.join(', ') : 'Área 5×5 despejada';
     const events: GameEvent[] = [
       {
         type: 'ability_used',
@@ -1680,7 +1775,7 @@ export function activateJobAbility(
         abilityId,
         abilityName: ability.name,
         at: state.hero.position,
-        detail: `Revelación total 3×3: ${summaryText}`,
+        detail: `Revelación total 5×5: ${summaryText}`,
       },
       ...res.detected.map((d) => ({
         type: 'monster_detected' as const,
@@ -1745,66 +1840,35 @@ export function activateJobAbility(
     );
   }
 
-  // 6. Mage Lv 10: Teleport (targeted 5x5 grid leap)
-  if (abilityId === 'mage_teleport') {
-    if (!target) {
+  // 6. Mage Lv 7 Ultimate: Escudo Antimágico (2 MP — shields all living party members to MAX_SHIELD = 1)
+  if (abilityId === 'mage_antimagic_shield') {
+    const res = executeMageAntimagicShield(state.hero, state.party);
+    if (!res.ok) {
       return withLoggedEvents(state, {}, [
         {
           type: 'ability_blocked',
+          heroId: state.hero.id,
           abilityId,
           at: state.hero.position,
-          reason: 'invalid_target',
-          detail: 'Selecciona una casilla destino válida en 5×5.',
+          reason: res.reason,
+          detail: res.detail,
         },
       ]);
     }
-
-    const validation = isValidTeleportTarget(state.hero, state.grid, target);
-    if (!validation.valid) {
-      return withLoggedEvents(state, {}, [
-        {
-          type: 'ability_blocked',
-          abilityId,
-          at: target,
-          reason: 'blocked_destination',
-          detail: validation.detail,
-        },
-      ]);
-    }
-
-    const dRow = target.row - state.hero.position.row;
-    const dCol = target.col - state.hero.position.col;
-    const nextFacing: HeroFacing =
-      Math.abs(dCol) >= Math.abs(dRow)
-        ? dCol < 0
-          ? 'LEFT'
-          : 'RIGHT'
-        : dRow < 0
-          ? 'UP'
-          : 'DOWN';
-
-    const nextGrid = cloneGrid(state.grid);
-    const heroAfterMana: HeroState = {
-      ...state.hero,
-      mana: state.hero.mana - ability.manaCost,
-    };
-    const preEvents: GameEvent[] = [
+    const events: GameEvent[] = [
       {
         type: 'ability_used',
+        heroId: state.hero.id,
         abilityId,
         abilityName: ability.name,
-        at: target,
-        detail: `Salto arcano a (${target.row + 1}, ${target.col + 1}) (-${ability.manaCost} Maná)`,
+        at: state.hero.position,
+        detail: `Escudo Arcano otorgado (${res.shieldedCount} protegido${res.shieldedCount === 1 ? '' : 's'})`,
       },
     ];
-
-    return resolveStepOntoTile(
+    return withLoggedEvents(
       state,
-      nextGrid,
-      heroAfterMana,
-      target,
-      nextFacing,
-      preEvents,
+      { hero: res.hero, party: res.party, turn: state.turn + 1 },
+      events,
     );
   }
 
@@ -1965,19 +2029,22 @@ export function castRuneSeal(state: GameState, target: Coord): GameState {
   };
 
   if (isUnsealedHidden) {
-    const result = inspectHiddenTileWithRuneSeal(nextGrid, target);
+    const result = inspectHiddenTileWithRuneSeal(nextGrid, target, hasMageArcaneRune(state.hero));
     return withLoggedEvents(
       state,
       { grid: nextGrid, hero: nextHero, turn: state.turn + 1 },
       [
         {
           type: 'rune_seal_cast',
+          heroId: nextHero.id,
           at: target,
           mode: 'inspect_hidden',
           manaSpent: manaCost,
           outcome: result.outcome,
           revealedCategory: result.revealedCategory,
           revealedCoords: result.revealedCoords,
+          monsterName: result.monsterName,
+          power: result.power,
         },
       ],
     );
@@ -2018,6 +2085,8 @@ export function confirmExitPortal(state: GameState): GameState {
   const xpGained = getFloorClearXp(state.floor);
   const xpResult = grantXp(state.hero, xpGained);
   const vigor = applyWarriorVigorOnFloorClear(xpResult.hero);
+  const nimble = applyRogueNimbleHandsOnFloorClear(vigor.hero);
+  const finalHero = nimble.hero;
   const campfireRng = createSeededRNG(state.config.seed ^ (state.turn * 2654435761));
   const campfireChoices = rollCampfireChoices(campfireRng, false, state.floor + 1);
 
@@ -2027,13 +2096,25 @@ export function confirmExitPortal(state: GameState): GameState {
     at: pos,
     xpGained,
     warriorVigorHealed: vigor.healed,
+    rogueLockpicksGained: nimble.gained > 0 ? nimble.gained : undefined,
     mageSiphonMana: 0,
   });
+
+  const targetFinalFloor = EXPEDITION_LENGTH_CONFIG[state.expeditionLength].totalFloors;
+  const reachedExpeditionVictory = !state.infiniteMode && state.floor === targetFinalFloor;
+  if (reachedExpeditionVictory) {
+    events.push({
+      type: 'expedition_completed',
+      floor: state.floor,
+      expeditionLength: state.expeditionLength,
+      xpGained,
+    });
+  }
 
   for (const unlocked of xpResult.unlockedAbilities) {
     events.push({
       type: 'ability_unlocked',
-      heroId: vigor.hero.id,
+      heroId: finalHero.id,
       abilityId: unlocked.id,
       abilityName: unlocked.name,
       unlockLevel: unlocked.unlockLevel,
@@ -2043,8 +2124,8 @@ export function confirmExitPortal(state: GameState): GameState {
   if (xpResult.leveledUp) {
     events.push({
       type: 'level_up_ready',
-      newLevel: vigor.hero.level,
-      pendingCount: vigor.hero.pendingLevelUps,
+      newLevel: finalHero.level,
+      pendingCount: finalHero.pendingLevelUps,
       manaRefilled: xpResult.manaRefilled,
     });
   }
@@ -2052,10 +2133,10 @@ export function confirmExitPortal(state: GameState): GameState {
   return withLoggedEvents(
     state,
     {
-      hero: vigor.hero,
+      hero: finalHero,
       campfireChoices,
       lastFloorClearXp: xpGained,
-      status: 'floor_cleared',
+      status: reachedExpeditionVictory ? 'expedition_victory' : 'floor_cleared',
       turn: state.turn + 1,
     },
     events,
@@ -2355,14 +2436,16 @@ export function getWarriorStunTargets(state: GameState): Set<string> {
   if (state.status !== 'playing') {
     return new Set<string>();
   }
-  return getCrushingBlowTargetIds(state.grid, state.hero.position);
-}
-
-export function getTeleportTargets(state: GameState): Set<string> {
-  if (state.status !== 'playing') {
-    return new Set<string>();
+  const raw = getCrushingBlowTargetIds(state.grid, state.hero.position);
+  const filtered = new Set<string>();
+  for (const tileId of raw) {
+    const [rStr, cStr] = tileId.split('-');
+    const tile = state.grid[Number(rStr)]?.[Number(cStr)];
+    if (tile?.monster && !tile.monster.isBoss) {
+      filtered.add(tileId);
+    }
   }
-  return getTeleportTargetIds(state.grid, state.hero.position);
+  return filtered;
 }
 
 export function getDispelTargets(state: GameState): Set<string> {

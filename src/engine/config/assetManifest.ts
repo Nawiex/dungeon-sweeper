@@ -65,6 +65,9 @@ export const MONSTER_SPRITE_MANIFEST: Record<MonsterVisualId, string> = {
   magma_colossus: '/assets/sprites/monsters/magma_colossus.svg',
   void_overlord: '/assets/sprites/monsters/void_overlord.svg',
   crystal_hydra: '/assets/sprites/monsters/crystal_hydra.svg',
+  boss_ritual_lord: '/assets/sprites/monsters/boss_ritual_lord.svg',
+  boss_shadow_stalker: '/assets/sprites/monsters/boss_shadow_stalker.svg',
+  boss_abyss_sovereign: '/assets/sprites/monsters/boss_abyss_sovereign.svg',
 };
 
 /**

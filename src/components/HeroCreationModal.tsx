@@ -1,22 +1,31 @@
 import { motion } from 'framer-motion';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { FALLBACK_SPRITE_DATA_URI, JOB_LIST, getHeroPortraitPath } from '../engine';
-import type { JobId } from '../engine';
+import {
+  DEFAULT_EXPEDITION_LENGTH,
+  FALLBACK_SPRITE_DATA_URI,
+  JOB_LIST,
+  getHeroPortraitPath,
+} from '../engine';
+import type { ExpeditionLength, JobId } from '../engine';
 import { useI18n } from '../i18n/I18nProvider';
 import { getOrInitHeroName, rollRandomHeroName, saveHeroName } from '../utils/playerNameStorage';
 
 interface HeroCreationModalProps {
   initialName: string;
   initialJob: JobId;
+  initialExpeditionLength?: ExpeditionLength;
   isTouchMode?: boolean;
-  onStart: (heroName: string, job: JobId) => void;
+  onStart: (heroName: string, job: JobId, expeditionLength: ExpeditionLength) => void;
   onBack?: () => void;
 }
+
+const EXPEDITION_LENGTH_OPTIONS: readonly ExpeditionLength[] = ['SHORT', 'MEDIUM', 'LONG'];
 
 export function HeroCreationModal({
   initialName,
   initialJob,
+  initialExpeditionLength = DEFAULT_EXPEDITION_LENGTH,
   isTouchMode = false,
   onStart,
   onBack,
@@ -27,6 +36,9 @@ export function HeroCreationModal({
     return clean.length > 0 && clean.toLowerCase() !== 'kaelen' ? clean : getOrInitHeroName();
   });
   const [selectedJob, setSelectedJob] = useState<JobId>(initialJob);
+  const [expeditionLength, setExpeditionLength] = useState<ExpeditionLength>(
+    initialExpeditionLength,
+  );
 
   const handleNameChange = (next: string) => {
     setName(next);
@@ -44,7 +56,7 @@ export function HeroCreationModal({
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const finalName = saveHeroName(name) || getOrInitHeroName();
-    onStart(finalName, selectedJob);
+    onStart(finalName, selectedJob, expeditionLength);
   };
 
   const selectedJobDef = JOB_LIST.find((j) => j.id === selectedJob) ?? JOB_LIST[0];
@@ -157,7 +169,7 @@ export function HeroCreationModal({
           </div>
         </div>
 
-        {/* Clean 3-Column Selected Class Ability Breakdown (1 column per skill: Lv 2, Lv 4, Lv 7) */}
+        {/* Clean 3-Column Selected Class Ability Breakdown (1 column per skill: Lv 3, Lv 5, Lv 7) */}
         <div className={`job-summary-grid is-${selectedJob.toLowerCase()}`}>
           {selectedJobDef.abilities.map((ab) => {
             const copy = selectedCopy.abilities[ab.id];
@@ -173,6 +185,32 @@ export function HeroCreationModal({
               </div>
             );
           })}
+        </div>
+
+        {/* Compact Horizontal 3-Pill Expedition Length Selector (SHORT / MEDIUM / LONG) */}
+        <div className="creation-field">
+          <span className="creation-label">{t.setup.expeditionLengthLabel}</span>
+          <div className="expedition-length-grid" role="radiogroup" aria-label={t.setup.expeditionLengthLabel}>
+            {EXPEDITION_LENGTH_OPTIONS.map((len) => {
+              const isSelected = expeditionLength === len;
+              const copy = t.setup.expeditionLengths[len];
+              return (
+                <button
+                  key={len}
+                  type="button"
+                  role="radio"
+                  aria-checked={isSelected}
+                  className={`expedition-length-pill is-${len.toLowerCase()} ${
+                    isSelected ? 'is-selected' : ''
+                  }`}
+                  onClick={() => setExpeditionLength(len)}
+                >
+                  <strong>{copy.name}</strong>
+                  <span>{copy.sub}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* Clean Solid Cyan CTA (no outer glow; subtle desktop-only Enter keycap badge) */}

@@ -599,6 +599,64 @@ function SpecialFeature2D({
     );
   }
 
+  if (feature.kind === 'ritual_altar') {
+    const active = !feature.activated;
+    const isStrength = feature.altarKind === 'strength';
+    const isVeil = feature.altarKind === 'veil';
+    const accent = isStrength ? '#ff4d79' : isVeil ? '#c084fc' : '#4ade80';
+    const coreFill = isStrength ? '#9f1239' : isVeil ? '#581c87' : '#14532d';
+
+    return (
+      <g transform="translate(30, 29)" opacity={active ? 1 : 0.42} pointerEvents="none">
+        {/* Outer Blue-channel Ritual Ring */}
+        <circle
+          cx="0"
+          cy="0"
+          r="19"
+          fill={active ? 'rgba(14, 165, 233, 0.24)' : 'rgba(30, 41, 59, 0.38)'}
+          stroke={active ? '#38e4ff' : '#64748b'}
+          strokeWidth={active ? '2.1' : '1.4'}
+          strokeDasharray={active ? '6 3' : undefined}
+        />
+        {/* Stone Pedestal */}
+        <rect
+          x="-12"
+          y="4"
+          width="24"
+          height="9"
+          rx="3"
+          fill={active ? '#162447' : '#1e293b'}
+          stroke={active ? '#7dd3fc' : '#475569'}
+          strokeWidth="1.6"
+        />
+        {/* Ritual Crystal Obelisk */}
+        <polygon
+          points="0,-15 9,-2 6,5 -6,5 -9,-2"
+          fill={active ? coreFill : '#334155'}
+          stroke={active ? accent : '#64748b'}
+          strokeWidth="1.9"
+          strokeLinejoin="round"
+        />
+        {/* Kind-specific geometric emblem */}
+        {active && isStrength && (
+          <polygon points="0,-10 3.5,-2 0,2 -3.5,-2" fill="#fde047" />
+        )}
+        {active && isVeil && (
+          <>
+            <path d="M-5 -2 Q0 -6.5 5 -2 Q0 2.5 -5 -2 Z" fill="#1e1b4b" stroke="#e9d5ff" strokeWidth="1" />
+            <circle cx="0" cy="-2" r="1.6" fill="#38e4ff" />
+          </>
+        )}
+        {active && !isStrength && !isVeil && (
+          <circle cx="0" cy="-3" r="3" fill="#4ade80" stroke="#ecfdf5" strokeWidth="1" />
+        )}
+        {!active && (
+          <path d="M-5 -6 L5 4 M5 -6 L-5 4" stroke="#94a3b8" strokeWidth="1.6" strokeLinecap="round" />
+        )}
+      </g>
+    );
+  }
+
   // secret_switch
   const active = !feature.activated;
   return (
@@ -1495,6 +1553,9 @@ function areMagicWellsEqual(a?: MagicWellState, b?: MagicWellState): boolean {
 function areSpecialFeaturesEqual(a?: SpecialFeatureState, b?: SpecialFeatureState): boolean {
   if (a === b) return true;
   if (!a || !b || a.kind !== b.kind) return false;
+  if (a.kind === 'ritual_altar' && b.kind === 'ritual_altar') {
+    return a.activated === b.activated && a.altarKind === b.altarKind;
+  }
   return a.activated === b.activated;
 }
 
@@ -1568,10 +1629,16 @@ function areTilePropsEqual(
         ma.definitionId !== mb.definitionId ||
         ma.revealLevel !== mb.revealLevel ||
         ma.power !== mb.power ||
+        ma.stealth !== mb.stealth ||
         ma.defeated !== mb.defeated ||
         ma.visualId !== mb.visualId ||
         ma.isGuardian !== mb.isGuardian ||
         ma.holdsSeal !== mb.holdsSeal ||
+        ma.isBoss !== mb.isBoss ||
+        ma.bossBasePower !== mb.bossBasePower ||
+        ma.bossAltarPowerBonus !== mb.bossAltarPowerBonus ||
+        ma.bossAltarPowerCount !== mb.bossAltarPowerCount ||
+        ma.bossAltarStealthBonus !== mb.bossAltarStealthBonus ||
         ma.abilities.length !== mb.abilities.length
       ) {
         return false;

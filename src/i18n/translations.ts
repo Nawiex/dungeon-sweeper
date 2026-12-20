@@ -1,6 +1,7 @@
 import type {
   AbilityId,
   CampfireSupplyId,
+  ExpeditionLength,
   ItemId,
   JobId,
   MonsterTrait,
@@ -148,7 +149,11 @@ export interface InGameTranslations {
   };
   hud: {
     floorWord: string;
+    endlessSuffix: string;
     sealsLabel: (broken: number, total: number) => string;
+    bossAltarsLabel: (active: number, total: number) => string;
+    bossVulnerable: string;
+    minorAltarActive: string;
     portalOpen: string;
     portalHidden: string;
     portalRevealed: string;
@@ -249,6 +254,8 @@ export interface InGameTranslations {
     alreadyActiveFloor: (name: string) => string;
     noFallenAllies: string;
     maxShield: string;
+    partyAlreadyShielded: string;
+    antimagicShieldCast: string;
     noStatusAilments: string;
     noVenomTargets: string;
     venomApplied: (name: string, loss: number, newPower: number) => string;
@@ -284,6 +291,13 @@ export interface InGameTranslations {
     dispelTrap: string;
     shadowHandsNoTrap: string;
     shadowHandsMonster: string;
+    ritualAltarDestroyed: (altarName: string, remaining: number, isMinor: boolean) => string;
+    ritualAltarBanner: (isMinor: boolean) => string;
+    bossDefeated: (bossName: string) => string;
+    bossDefeatedBanner: (bossName: string) => string;
+    passiveObjectiveHeal: (heroName: string, amount: number) => string;
+    passiveObjectiveLockpick: (heroName: string, amount: number) => string;
+    mageArcaneRuneReveal: (name: string, power: number) => string;
     abilityUsed: (name: string, detail: string) => string;
   };
   inventory: {
@@ -319,7 +333,6 @@ export interface InGameTranslations {
       | 'warrior_stun'
       | 'shadow_hands'
       | 'mage_dispel'
-      | 'mage_teleport'
       | 'cleric_heal'
       | 'venom_vial',
       string
@@ -336,11 +349,19 @@ export interface InGameTranslations {
     shadowBadge: string;
     shadowTitle: string;
     shadowGuardianTitle: string;
+    shadowBossTitle: string;
     shadowDesc: string;
     shadowGuardianDesc: string;
+    shadowBossDesc: string;
     shadowHint: string;
     guardianBadge: string;
     guardianDesc: string;
+    bossBadge: string;
+    bossPowerBreakdown: (base: number, bonus: number, count: number) => string;
+    bossStealthBreakdown: (base: number, bonus: number) => string;
+    bossHintActiveAltars: (remaining: number) => string;
+    bossHintVulnerable: string;
+    bossNoStunNote: string;
     verdictSafeWin: string;
     verdictWinPrefix: string;
     verdictWinCurseTag: string;
@@ -386,6 +407,8 @@ export interface InGameTranslations {
     descend: string;
     sealedTitle: string;
     sealedEffect: (broken: number, total: number) => string;
+    sealedByBossTitle: string;
+    sealedByBossEffect: (bossName: string, remainingAltars: number) => string;
     wellTitle: string;
     wellFullWarning: string;
     wellFullButCursed: string;
@@ -430,6 +453,17 @@ export interface InGameTranslations {
     ghostBarMp: string;
     viewSummary: string;
   };
+  victory: {
+    kicker: (lengthName: string, floor: number) => string;
+    title: string;
+    subtitleSp: (heroName: string, floor: number) => string;
+    subtitleMp: (count: number, floor: number) => string;
+    finishNewBtn: string;
+    returnLobbyBtn: string;
+    continueEndlessBtn: string;
+    endlessNote: string;
+    waitingHostVictory: string;
+  };
 }
 
 export interface LocalizedJobCopy {
@@ -462,6 +496,8 @@ export interface Translations {
     randomBtn: string;
     randomBtnTitle: string;
     chooseClassLabel: string;
+    expeditionLengthLabel: string;
+    expeditionLengths: Record<ExpeditionLength, { name: string; sub: string; badge: string }>;
     startExpedition: string;
     enterHint: string;
   };
@@ -520,6 +556,7 @@ export interface Translations {
     reconnectingBadge: string;
     waitingForPlayer: string;
     chooseClassLabel: string;
+    hostControlsLength: string;
     markReadyBtn: string;
     markedReadyBtn: string;
     closeRoomBtn: string;
@@ -561,16 +598,16 @@ const ABILITIES_ES: Record<AbilityId, LocalizedAbilityCopy> = {
       'Golpea a un monstruo en casillas adyacentes para reducir su poder en -1 de forma permanente.\nIdeal para volver vencibles a los enemigos más fuertes.',
   },
   warrior_vigor: {
-    name: 'Vigor del Guerrero',
-    shortDesc: 'Cura +1 HP al completar cada piso',
+    name: 'Regeneración de Combate',
+    shortDesc: '+1 HP al bajar piso o cumplir objetivo mayor',
     tooltipDesc:
-      'Recuperas +1 HP automáticamente cada vez que cruzas el portal al siguiente piso.\nTe mantiene en pie sin depender tanto de pociones.',
+      'Recuperas +1 HP al completar cada piso y cuando el equipo destruye un Altar de Ritual o vence a un Guardián o Boss.\nTe mantiene en pie sin depender tanto de pociones.',
   },
   warrior_stun: {
     name: 'Aturdir',
     shortDesc: 'Expulsa a un monstruo en 3×3 (0 XP)',
     tooltipDesc:
-      'Expulsa del tablero a un monstruo en casillas adyacentes sin recibir daño.\nDespeja el paso al instante, pero no otorga experiencia.',
+      'Expulsa del tablero a un monstruo común en casillas adyacentes sin recibir daño (no afecta a Bosses).\nDespeja el paso al instante, pero no otorga experiencia.',
   },
   shadow_hands: {
     name: 'Manos de Sombra',
@@ -579,16 +616,16 @@ const ABILITIES_ES: Record<AbilityId, LocalizedAbilityCopy> = {
       'Desarma una trampa en casillas adyacentes sin gastar ni romper tus ganzúas.\nSi había un monstruo oculto, lo revela sin herirte.',
   },
   trap_master: {
-    name: 'Maestro Trampero',
-    shortDesc: 'Otorga +3 XP extra por trampa desarmada',
+    name: 'Manos Ágiles',
+    shortDesc: '+1 Ganzúa al bajar piso o cumplir objetivo mayor',
     tooltipDesc:
-      'Ganas +3 XP adicionales cada vez que desarmas una trampa con éxito.\nAcelera tus subidas de nivel limpiando peligros del camino.',
+      'Ganas +1 Ganzúa al completar cada piso y cuando el equipo destruye un Altar de Ritual, activa un interruptor secreto o vence a un Guardián o Boss.\nNunca te quedarás sin herramientas.',
   },
   rogue_sweep: {
     name: 'Barrido',
-    shortDesc: 'Revelación total garantizada en 3×3',
+    shortDesc: 'Revelación total garantizada en 5×5',
     tooltipDesc:
-      'Revela automáticamente todo en 3×3 sin depender de tu Percepción: monstruos con su POD y rasgos, trampas con su variante exacta y casillas seguras.',
+      'Revela automáticamente todo en 5×5 (25 casillas) sin depender de tu Percepción: monstruos completos (POD y rasgos), trampas con su variante exacta (sin desarmarlas) y casillas seguras.',
   },
   mage_dispel: {
     name: 'Disipar',
@@ -597,16 +634,16 @@ const ABILITIES_ES: Record<AbilityId, LocalizedAbilityCopy> = {
       'Elimina los rasgos de un monstruo o convierte cualquier trampa especial (Letal, Drenaje o Maldita) en Normal hasta a 2 casillas.\nTambién limpia cualquier Maldición activa sobre ti o un aliado.',
   },
   mage_far_sight: {
-    name: 'Runa a Distancia',
-    shortDesc: 'Extiende la Runa a 7×7',
+    name: 'Runa Arcana (7×7)',
+    shortDesc: 'Runa en 7×7 y revela monstruos por completo',
     tooltipDesc:
-      'Extiende el alcance de tu Runa de Exploración (1 MP) hasta a 3 casillas de distancia (grilla 7×7).\nExplora salas enteras sin acercarte al peligro.',
+      'Extiende tu Runa de Exploración (1 MP) hasta a 3 casillas (7×7) y revela monstruos ocultos por completo en 1 solo lanzamiento, saltando la fase de Sombra (?).',
   },
-  mage_teleport: {
-    name: 'Teletransporte',
-    shortDesc: 'Salta a una casilla libre en 5×5',
+  mage_antimagic_shield: {
+    name: 'Escudo Antimágico',
+    shortDesc: 'Escudo Arcano a todo el equipo vivo',
     tooltipDesc:
-      'Salta directamente a cualquier baldosa transitable hasta a 2 casillas de distancia.\nTe permite cruzar muros, huecos o rodear peligros.',
+      'Envuelve al instante a todos los miembros vivos del equipo en un Escudo Arcano (1 carga) que absorbe daño y bloquea efectos negativos.\nNo se puede lanzar si todo el equipo ya tiene escudo.',
   },
   cleric_heal: {
     name: 'Curar',
@@ -615,10 +652,10 @@ const ABILITIES_ES: Record<AbilityId, LocalizedAbilityCopy> = {
       'Restaura +2 HP al instante sobre ti mismo o un aliado en casillas adyacentes.\nMantiene vivo al equipo tras combates difíciles.',
   },
   blessing_of_luck: {
-    name: 'Bendición de Suerte',
-    shortDesc: '25% de botín extra para el equipo',
+    name: 'Fortuna',
+    shortDesc: '25% de ítem extra para ti con cada botín del equipo',
     tooltipDesc:
-      'Cada vez que recoges botín tienes un 25% de probabilidad de recibir un recurso extra.\nEn cooperativo, tu aura beneficia a todo el equipo.',
+      'Cuando cualquier miembro del equipo recoge botín amarillo, tienes un 25% de probabilidad de recibir un ítem extra en tu inventario (o en tu casilla si está lleno).',
   },
   power_infusion: {
     name: 'Infusión de Poder',
@@ -636,16 +673,16 @@ const ABILITIES_EN: Record<AbilityId, LocalizedAbilityCopy> = {
       'Strikes a monster on adjacent tiles to permanently reduce its power by 1.\nTurns tougher enemies into safe wins.',
   },
   warrior_vigor: {
-    name: "Warrior's Vigor",
-    shortDesc: 'Heals +1 HP upon clearing each floor',
+    name: 'Combat Regeneration',
+    shortDesc: '+1 HP on floor clear or major objective',
     tooltipDesc:
-      'Automatically restores +1 HP every time you descend through the portal.\nKeeps you healthy without relying solely on potions.',
+      'Automatically restores +1 HP on floor clear and whenever the party destroys a Ritual Altar or defeats a Guardian or Boss.\nKeeps you healthy without relying solely on potions.',
   },
   warrior_stun: {
     name: 'Stun',
     shortDesc: 'Expels a monster in 3×3 (0 XP)',
     tooltipDesc:
-      'Expels a monster on adjacent tiles off the board without taking damage.\nClears blocked paths instantly, granting 0 XP.',
+      'Expels a non-Boss monster on adjacent tiles off the board without taking damage.\nClears blocked paths instantly, granting 0 XP.',
   },
   shadow_hands: {
     name: 'Shadow Hands',
@@ -654,16 +691,16 @@ const ABILITIES_EN: Record<AbilityId, LocalizedAbilityCopy> = {
       'Disarms a hidden trap on adjacent tiles without spending a lockpick.\nIf a monster hides there, reveals it safely without damage.',
   },
   trap_master: {
-    name: 'Trap Master',
-    shortDesc: '+3 bonus XP per disarmed trap',
+    name: 'Nimble Hands',
+    shortDesc: '+1 Lockpick on floor clear or major objective',
     tooltipDesc:
-      'Grants +3 bonus XP every time you successfully disarm a trap.\nSpeeds up level-ups while clearing hazards.',
+      'Gains +1 Lockpick on floor clear and whenever the party destroys a Ritual Altar, activates a secret switch, or defeats a Guardian or Boss.\nKeeps your toolkit stocked all run.',
   },
   rogue_sweep: {
     name: 'Sweep',
-    shortDesc: 'Guaranteed full 3×3 revelation',
+    shortDesc: 'Guaranteed full 5×5 revelation',
     tooltipDesc:
-      'Automatically reveals everything in 3×3 regardless of Perception: full monsters (PWR & traits), traps (exact variant), and safe tiles.',
+      'Automatically reveals everything in 5×5 (25 tiles) regardless of Perception: full monsters (PWR & traits), traps with exact variant (without auto-disarming), and safe tiles.',
   },
   mage_dispel: {
     name: 'Dispel',
@@ -672,16 +709,16 @@ const ABILITIES_EN: Record<AbilityId, LocalizedAbilityCopy> = {
       'Removes all traits from a monster or turns any revealed special trap (Deadly, Drain, Cursed) into a Normal trap up to 2 tiles away.\nAlso cleanses any active Curse from yourself or an ally.',
   },
   mage_far_sight: {
-    name: 'Far Sight',
-    shortDesc: 'Extends Exploration Rune to 7×7',
+    name: 'Arcane Rune (7×7)',
+    shortDesc: '7×7 Rune that fully reveals monsters in 1 cast',
     tooltipDesc:
-      'Extends your Exploration Rune (1 MP) reach up to 3 tiles away (7×7 grid).\nScout distant rooms safely without stepping into danger.',
+      'Extends your Exploration Rune (1 MP) reach up to 3 tiles (7×7 grid) and fully reveals hidden monsters in 1 single cast, skipping the Shadow (?) phase.',
   },
-  mage_teleport: {
-    name: 'Teleport',
-    shortDesc: 'Blinks to any open tile in 5×5',
+  mage_antimagic_shield: {
+    name: 'Antimagic Shield',
+    shortDesc: 'Arcane Shield for the entire living party',
     tooltipDesc:
-      'Leaps directly to any walkable tile up to 2 tiles away.\nLets you cross gaps, walls, or bypass tight corridors.',
+      'Instantly grants Arcane Shield (1 charge) to every living party member, absorbing hits and blocking negative effects.\nCannot be cast if the entire party is already shielded.',
   },
   cleric_heal: {
     name: 'Heal',
@@ -690,10 +727,10 @@ const ABILITIES_EN: Record<AbilityId, LocalizedAbilityCopy> = {
       'Instantly restores +2 HP to yourself or an ally on adjacent tiles.\nKeeps the party standing through tough fights.',
   },
   blessing_of_luck: {
-    name: 'Blessing of Luck',
-    shortDesc: '25% chance for bonus party loot',
+    name: 'Fortune',
+    shortDesc: '25% personal bonus item on any party loot',
     tooltipDesc:
-      'Gives a 25% chance to earn an extra reward whenever loot is picked up.\nIn multiplayer, your luck aura benefits the entire party.',
+      'Whenever any party member collects yellow loot, you have a 25% chance to receive an extra item in your inventory (or dropped on your tile if full).',
   },
   power_infusion: {
     name: 'Power Infusion',
@@ -716,7 +753,11 @@ const IN_GAME_ES: InGameTranslations = {
   },
   hud: {
     floorWord: 'PISO',
+    endlessSuffix: '∞',
     sealsLabel: (broken, total) => `Sellos ${broken}/${total}`,
+    bossAltarsLabel: (active, total) => `Boss · ${active}/${total} Altares`,
+    bossVulnerable: 'Boss vulnerable',
+    minorAltarActive: 'Altar menor activo',
     portalOpen: 'Portal abierto',
     portalHidden: 'Portal oculto',
     portalRevealed: 'Portal revelado',
@@ -831,7 +872,9 @@ const IN_GAME_ES: InGameTranslations = {
     fullMana: 'Tu maná ya está al máximo',
     alreadyActiveFloor: (name) => `${name} ya está activo en este piso`,
     noFallenAllies: 'No hay aliados caídos para revivir',
-    maxShield: 'Tu Escudo Arcano ya está al máximo',
+    maxShield: 'Tu Escudo Arcano ya está al máximo (1)',
+    partyAlreadyShielded: 'Todo el equipo ya tiene Escudo Arcano',
+    antimagicShieldCast: 'Escudo Antimágico: todo el equipo protegido',
     noStatusAilments: 'No tienes Maldición ni Ceguera activa',
     noVenomTargets: 'No hay monstruos debilitables cerca (POD > 1 o Sombríos)',
     venomApplied: (name, loss, newPower) => `Vial de Veneno: ${name} -${loss} POD (ahora ${newPower})`,
@@ -868,6 +911,23 @@ const IN_GAME_ES: InGameTranslations = {
     dispelTrap: 'Disipar: Trampa purificada',
     shadowHandsNoTrap: 'Sin trampa en esta casilla (sin gastar ganzúa)',
     shadowHandsMonster: '¡Era un monstruo! Revelado sin gastar ganzúa',
+    ritualAltarDestroyed: (altarName, remaining, isMinor) =>
+      isMinor
+        ? `${altarName} destruido · Monstruos debilitados (-1 POD)`
+        : remaining > 0
+          ? `${altarName} destruido · Quedan ${remaining} Altares`
+          : `${altarName} destruido · ¡Boss vulnerable!`,
+    ritualAltarBanner: (isMinor) =>
+      isMinor
+        ? '⚡ Altar de Ritual Menor destruido · Enemigos debilitados'
+        : '⚡ Altar de Ritual destruido · Boss debilitado',
+    bossDefeated: (bossName) => `¡${bossName} derrotado! Portal del piso abierto`,
+    bossDefeatedBanner: (bossName) => `☠ ¡${bossName} derrotado! · Portal abierto`,
+    passiveObjectiveHeal: (heroName, amount) =>
+      `Regeneración de Combate (${heroName}): +${amount} HP`,
+    passiveObjectiveLockpick: (heroName, amount) =>
+      `Manos Ágiles (${heroName}): +${amount} Ganzúa`,
+    mageArcaneRuneReveal: (name, power) => `Runa Arcana reveló a ${name} (POD ${power})`,
     abilityUsed: (name, detail) => `${name}: ${detail}`,
   },
   inventory: {
@@ -987,8 +1047,6 @@ const IN_GAME_ES: InGameTranslations = {
         'Manos de Sombra (1 MP) — Clic Izq en una casilla oculta adyacente sin gastar ganzúa (Esc / Clic Der cancelar)',
       mage_dispel:
         'Disipar 5×5 (1 MP) — Clic Izq en un monstruo con rasgos, trampa especial revelada o héroe maldito (Esc / Clic Der cancelar)',
-      mage_teleport:
-        'Teletransporte (2 MP) — Clic Izq en una casilla resaltada para saltar (Esc / Clic Der cancelar)',
       cleric_heal:
         'Curar (1 MP, +2 HP) — Clic sobre tu héroe o un aliado adyacente (Esc / Clic Der cancelar)',
       venom_vial:
@@ -1007,11 +1065,21 @@ const IN_GAME_ES: InGameTranslations = {
     shadowBadge: 'SOMBRA',
     shadowTitle: 'Monstruo en las Sombras',
     shadowGuardianTitle: 'Guardián en las Sombras',
+    shadowBossTitle: 'Jefe en las Sombras',
     shadowDesc: 'Has detectado un enemigo oculto, pero aún no conoces su poder real.',
     shadowGuardianDesc: 'Su aura azul revela que custodia un sello del portal de este piso.',
+    shadowBossDesc: 'El Boss de este piso se oculta bajo un velo. Destruye los Altares del Velo (azules) para exponerlo.',
     shadowHint: 'Usa la Runa (1 MP) sobre esta casilla para revelar su poder real.',
     guardianBadge: 'GUARDIÁN',
     guardianDesc: 'Derrotarlo rompe 1 sello del portal para todo el equipo.',
+    bossBadge: 'BOSS',
+    bossPowerBreakdown: (base, bonus, count) =>
+      `Base ${base} + ${bonus} por ${count} ${count === 1 ? 'Altar' : 'Altares'}`,
+    bossStealthBreakdown: (base, bonus) => `SIG Base ${base} + ${bonus} por Altares del Velo`,
+    bossHintActiveAltars: (remaining) =>
+      `Destruye ${remaining === 1 ? 'el Altar de Ritual restante' : `los ${remaining} Altares de Ritual`} (señal azul) para debilitarlo antes de atacar.`,
+    bossHintVulnerable: 'Todos los Altares destruidos · Derrota al Boss para abrir el Portal.',
+    bossNoStunNote: 'Inmune a Aturdir',
     verdictSafeWin: '✓ Victoria segura · 0 daño',
     verdictWinPrefix: '✓ Victoria',
     verdictWinCurseTag: 'Maldición (-2 POD)',
@@ -1041,6 +1109,9 @@ const IN_GAME_ES: InGameTranslations = {
       magma_colossus: 'Coloso de Magma',
       void_overlord: 'Señor del Vacío',
       crystal_hydra: 'Hidra Cristalina',
+      boss_ritual_lord: 'Señor del Ritual',
+      boss_shadow_stalker: 'Acechador de las Sombras',
+      boss_abyss_sovereign: 'Soberano del Abismo',
     },
     traits: {
       BRUTAL: { name: 'Brutal', desc: 'Inflige 2 HP de daño si pierdes el choque.' },
@@ -1100,7 +1171,6 @@ const IN_GAME_ES: InGameTranslations = {
     items: {
       heal_2_hp: { name: 'Descanso Reparador', shortTag: '+2 HP · +2 MP', destination: 'instant' },
       add_2_lockpicks: { name: 'Estuche de Ganzúas', shortTag: '+2 Ganzúas', destination: 'instant' },
-      add_1_shield: { name: 'Bendición Arcana', shortTag: '+1 Escudo', destination: 'instant' },
       give_arcane_blessing_scroll: {
         name: 'Pergamino de Bendición Arcana',
         shortTag: '+1 Escudo',
@@ -1127,6 +1197,11 @@ const IN_GAME_ES: InGameTranslations = {
     sealedTitle: 'Portal Sellado',
     sealedEffect: (broken, total) =>
       `Sellos rotos: ${broken}/${total} · Busca Altares azules o Guardianes con aura azul.`,
+    sealedByBossTitle: 'Portal Sellado por el Boss',
+    sealedByBossEffect: (bossName, remainingAltars) =>
+      remainingAltars > 0
+        ? `Derrota a ${bossName} para abrir el portal · Destruye ${remainingAltars} ${remainingAltars === 1 ? 'Altar azul' : 'Altares azules'} para debilitarlo.`
+        : `Todos los Altares fueron destruidos · Derrota a ${bossName} para desbloquear el portal.`,
     wellTitle: 'Pozo Mágico',
     wellFullWarning: 'Tu salud y maná ya están al máximo. Puedes dejarlo para después.',
     wellFullButCursed: 'Tu salud y maná están llenos, pero beber limpiará tu estado negativo activo.',
@@ -1185,6 +1260,19 @@ const IN_GAME_ES: InGameTranslations = {
     ghostBarMp: 'Modo Fantasma · Esperando resurrección con Fénix',
     viewSummary: 'Ver Resumen',
   },
+  victory: {
+    kicker: (lengthName, floor) => `EXPEDICIÓN ${lengthName.toUpperCase()} · PISO ${String(floor).padStart(2, '0')}`,
+    title: '¡EXPEDICIÓN COMPLETADA!',
+    subtitleSp: (heroName, floor) =>
+      `${heroName} venció al Boss final y conquistó los ${floor} pisos de la mazmorra.`,
+    subtitleMp: (count, floor) =>
+      `El equipo (${count}P) venció al Boss final y conquistó los ${floor} pisos de la mazmorra.`,
+    finishNewBtn: 'Finalizar / Nueva Expedición',
+    returnLobbyBtn: 'Finalizar / Volver al Lobby',
+    continueEndlessBtn: 'Continuar en Modo Infinito',
+    endlessNote: 'Bosses recurrentes cada 5 pisos · Sigue descendiendo sin límite',
+    waitingHostVictory: 'Esperando a que el anfitrión decida continuar en Modo Infinito o volver al Lobby...',
+  },
 };
 
 const IN_GAME_EN: InGameTranslations = {
@@ -1200,7 +1288,11 @@ const IN_GAME_EN: InGameTranslations = {
   },
   hud: {
     floorWord: 'FLOOR',
+    endlessSuffix: '∞',
     sealsLabel: (broken, total) => `Seals ${broken}/${total}`,
+    bossAltarsLabel: (active, total) => `Boss · ${active}/${total} Altars`,
+    bossVulnerable: 'Boss vulnerable',
+    minorAltarActive: 'Minor Altar active',
     portalOpen: 'Portal open',
     portalHidden: 'Portal hidden',
     portalRevealed: 'Portal revealed',
@@ -1315,7 +1407,9 @@ const IN_GAME_EN: InGameTranslations = {
     fullMana: 'Your Mana is already full',
     alreadyActiveFloor: (name) => `${name} is already active on this floor`,
     noFallenAllies: 'No fallen allies to revive',
-    maxShield: 'Your Arcane Shield is already full',
+    maxShield: 'Your Arcane Shield is already full (1)',
+    partyAlreadyShielded: 'Party already shielded',
+    antimagicShieldCast: 'Antimagic Shield: party shielded',
     noStatusAilments: 'You have no active Curse or Blindness',
     noVenomTargets: 'No monsters to weaken nearby (PWR > 1 or Shadow)',
     venomApplied: (name, loss, newPower) => `Venom Vial: ${name} -${loss} PWR (now ${newPower})`,
@@ -1352,6 +1446,23 @@ const IN_GAME_EN: InGameTranslations = {
     dispelTrap: 'Dispel: Special trap purified',
     shadowHandsNoTrap: 'No trap here (no lockpick spent)',
     shadowHandsMonster: 'It was a monster! Revealed without spending a lockpick',
+    ritualAltarDestroyed: (altarName, remaining, isMinor) =>
+      isMinor
+        ? `${altarName} destroyed · Monsters weakened (-1 PWR)`
+        : remaining > 0
+          ? `${altarName} destroyed · ${remaining} ${remaining === 1 ? 'Altar' : 'Altars'} left`
+          : `${altarName} destroyed · Boss vulnerable!`,
+    ritualAltarBanner: (isMinor) =>
+      isMinor
+        ? '⚡ Minor Ritual Altar destroyed · Enemies weakened'
+        : '⚡ Ritual Altar destroyed · Boss weakened',
+    bossDefeated: (bossName) => `${bossName} defeated! Floor portal unlocked`,
+    bossDefeatedBanner: (bossName) => `☠ ${bossName} defeated! · Portal unlocked`,
+    passiveObjectiveHeal: (heroName, amount) =>
+      `Combat Regeneration (${heroName}): +${amount} HP`,
+    passiveObjectiveLockpick: (heroName, amount) =>
+      `Nimble Hands (${heroName}): +${amount} Lockpick`,
+    mageArcaneRuneReveal: (name, power) => `Arcane Rune revealed ${name} (PWR ${power})`,
     abilityUsed: (name, detail) => `${name}: ${detail}`,
   },
   inventory: {
@@ -1471,8 +1582,6 @@ const IN_GAME_EN: InGameTranslations = {
         'Shadow Hands (1 MP) — Left-click an adjacent hidden tile without spending lockpicks (Esc / Right-click cancel)',
       mage_dispel:
         'Dispel 5×5 (1 MP) — Left-click a monster with traits, special revealed trap, or cursed hero (Esc / Right-click cancel)',
-      mage_teleport:
-        'Teleport (2 MP) — Left-click any highlighted tile to leap (Esc / Right-click cancel)',
       cleric_heal:
         'Heal (1 MP, +2 HP) — Click your hero or an adjacent ally (Esc / Right-click cancel)',
       venom_vial:
@@ -1491,11 +1600,21 @@ const IN_GAME_EN: InGameTranslations = {
     shadowBadge: 'SHADOW',
     shadowTitle: 'Monster in Shadows',
     shadowGuardianTitle: 'Shadow Guardian',
+    shadowBossTitle: 'Boss in Shadows',
     shadowDesc: 'You spotted a lurking enemy, but its exact strength is still unknown.',
     shadowGuardianDesc: 'Its blue aura shows it guards one of this floor’s portal seals.',
+    shadowBossDesc: 'This floor’s Boss lurks behind a veil. Destroy Blue Veil Altars to expose it.',
     shadowHint: 'Cast the Rune (1 MP) on this tile to reveal its true stats.',
     guardianBadge: 'GUARDIAN',
     guardianDesc: 'Defeating it breaks 1 portal seal for the entire party.',
+    bossBadge: 'BOSS',
+    bossPowerBreakdown: (base, bonus, count) =>
+      `Base ${base} + ${bonus} from ${count} ${count === 1 ? 'Altar' : 'Altars'}`,
+    bossStealthBreakdown: (base, bonus) => `Base STL ${base} + ${bonus} from Veil Altars`,
+    bossHintActiveAltars: (remaining) =>
+      `Destroy the ${remaining} remaining Ritual ${remaining === 1 ? 'Altar' : 'Altars'} (blue signal) to weaken it before engaging.`,
+    bossHintVulnerable: 'All Altars destroyed · Defeat the Boss to unlock the Portal.',
+    bossNoStunNote: 'Immune to Stun',
     verdictSafeWin: '✓ Safe victory · 0 damage',
     verdictWinPrefix: '✓ Victory',
     verdictWinCurseTag: 'Curse (-2 PWR)',
@@ -1525,6 +1644,9 @@ const IN_GAME_EN: InGameTranslations = {
       magma_colossus: 'Magma Colossus',
       void_overlord: 'Void Overlord',
       crystal_hydra: 'Crystal Hydra',
+      boss_ritual_lord: 'Ritual Lord',
+      boss_shadow_stalker: 'Shadow Stalker',
+      boss_abyss_sovereign: 'Abyss Sovereign',
     },
     traits: {
       BRUTAL: { name: 'Brutal', desc: 'Deals 2 HP damage if you lose the clash.' },
@@ -1584,7 +1706,6 @@ const IN_GAME_EN: InGameTranslations = {
     items: {
       heal_2_hp: { name: 'Restorative Rest', shortTag: '+2 HP · +2 MP', destination: 'instant' },
       add_2_lockpicks: { name: 'Lockpick Kit', shortTag: '+2 Lockpicks', destination: 'instant' },
-      add_1_shield: { name: 'Arcane Blessing', shortTag: '+1 Shield', destination: 'instant' },
       give_arcane_blessing_scroll: {
         name: 'Scroll of Arcane Blessing',
         shortTag: '+1 Shield',
@@ -1611,6 +1732,11 @@ const IN_GAME_EN: InGameTranslations = {
     sealedTitle: 'Sealed Portal',
     sealedEffect: (broken, total) =>
       `Seals broken: ${broken}/${total} · Find Blue Altars or Guardians with a blue aura.`,
+    sealedByBossTitle: 'Portal Sealed by Boss',
+    sealedByBossEffect: (bossName, remainingAltars) =>
+      remainingAltars > 0
+        ? `Defeat ${bossName} to unlock the portal · Destroy ${remainingAltars} Blue ${remainingAltars === 1 ? 'Altar' : 'Altars'} to weaken it.`
+        : `All Altars destroyed · Defeat ${bossName} to unlock the portal.`,
     wellTitle: 'Magic Well',
     wellFullWarning: 'Your Health and Mana are already full. You can save it for later.',
     wellFullButCursed: 'Your Health and Mana are full, but drinking will cleanse your active debuff.',
@@ -1668,6 +1794,19 @@ const IN_GAME_EN: InGameTranslations = {
     ghostBarSp: 'Ghost Mode · Explore the dungeon freely',
     ghostBarMp: 'Ghost Mode · Waiting for a Phoenix revival',
     viewSummary: 'View Summary',
+  },
+  victory: {
+    kicker: (lengthName, floor) => `${lengthName.toUpperCase()} EXPEDITION · FLOOR ${String(floor).padStart(2, '0')}`,
+    title: 'EXPEDITION COMPLETE!',
+    subtitleSp: (heroName, floor) =>
+      `${heroName} defeated the final Boss and conquered all ${floor} floors of the dungeon.`,
+    subtitleMp: (count, floor) =>
+      `The party (${count}P) defeated the final Boss and conquered all ${floor} floors of the dungeon.`,
+    finishNewBtn: 'Finish / New Expedition',
+    returnLobbyBtn: 'Finish / Return to Lobby',
+    continueEndlessBtn: 'Continue in Endless Mode',
+    endlessNote: 'Recurring Bosses every 5 floors · Keep descending endlessly',
+    waitingHostVictory: 'Waiting for host to continue Endless Mode or return to Lobby...',
   },
 };
 
@@ -1921,6 +2060,12 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       randomBtn: 'Aleatorio',
       randomBtnTitle: 'Generar nombre aleatorio',
       chooseClassLabel: 'Elige tu Clase',
+      expeditionLengthLabel: 'Duración de Expedición',
+      expeditionLengths: {
+        SHORT: { name: 'Corta', sub: '5 Pisos · 1 Boss', badge: '5P' },
+        MEDIUM: { name: 'Media', sub: '10 Pisos · 2 Bosses', badge: '10P' },
+        LONG: { name: 'Larga', sub: '15 Pisos · 3 Bosses', badge: '15P' },
+      },
       startExpedition: 'Iniciar Expedición',
       enterHint: 'Enter',
     },
@@ -1975,6 +2120,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       reconnectingBadge: 'Reconectando...',
       waitingForPlayer: 'Esperando jugador...',
       chooseClassLabel: 'Elige tu Clase',
+      hostControlsLength: 'Solo el anfitrión elige la duración',
       markReadyBtn: '¡Estoy Listo!',
       markedReadyBtn: '✓ Listo',
       closeRoomBtn: 'Cerrar Sala',
@@ -2021,7 +2167,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         name: 'Mago',
         bonusShort: '+1 MP',
         roleSummary:
-          'Especialista arcano con +1 MP inicial que elimina rasgos y maldiciones con Disipar (5×5), explora en 7×7 con Runa a Distancia y salta peligros.',
+          'Especialista arcano con +1 MP inicial que elimina rasgos con Disipar (5×5), explora con Runa Arcana (7×7) y protege al equipo con Escudo Antimágico.',
         abilities: ABILITIES_ES,
       },
       CLERIC: {
@@ -2056,6 +2202,12 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       randomBtn: 'Random',
       randomBtnTitle: 'Roll random name',
       chooseClassLabel: 'Choose Your Class',
+      expeditionLengthLabel: 'Expedition Length',
+      expeditionLengths: {
+        SHORT: { name: 'Short', sub: '5 Floors · 1 Boss', badge: '5F' },
+        MEDIUM: { name: 'Medium', sub: '10 Floors · 2 Bosses', badge: '10F' },
+        LONG: { name: 'Long', sub: '15 Floors · 3 Bosses', badge: '15F' },
+      },
       startExpedition: 'Start Expedition',
       enterHint: 'Enter',
     },
@@ -2110,6 +2262,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       reconnectingBadge: 'Reconnecting...',
       waitingForPlayer: 'Waiting for player...',
       chooseClassLabel: 'Choose Your Class',
+      hostControlsLength: 'Host chooses expedition length',
       markReadyBtn: "I'm Ready!",
       markedReadyBtn: '✓ Ready',
       closeRoomBtn: 'Close Room',
@@ -2155,7 +2308,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         name: 'Mage',
         bonusShort: '+1 MP',
         roleSummary:
-          'Arcane specialist with +1 starting MP who strips traits & curses with Dispel (5×5), scouts 7×7 with Far Sight, and bypasses hazards via Teleport.',
+          'Arcane specialist with +1 starting MP who strips traits & curses with Dispel (5×5), scouts with Arcane Rune (7×7), and protects the party with Antimagic Shield.',
         abilities: ABILITIES_EN,
       },
       CLERIC: {

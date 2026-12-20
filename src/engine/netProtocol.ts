@@ -3,6 +3,7 @@ import type {
   CampfireSupplyId,
   CampfireSupplyOption,
   Coord,
+  ExpeditionLength,
   FloorMechanicsState,
   GameEvent,
   GameState,
@@ -29,6 +30,8 @@ export interface GameStateMetaDelta {
   status?: GameStatus;
   turn?: number;
   playerCount?: number;
+  expeditionLength?: ExpeditionLength;
+  infiniteMode?: boolean;
   exitCoord?: Coord;
   floorMechanics?: FloorMechanicsState;
   runStats?: RunStats;
@@ -88,6 +91,8 @@ export interface RoomState {
   status: RoomStatus;
   /** Hito 7A: Private rooms are hidden from public listings and joined via 5-char room code. */
   isPrivate: boolean;
+  /** Selected expedition duration (`SHORT` = 5, `MEDIUM` = 10, `LONG` = 15 floors). */
+  expeditionLength: ExpeditionLength;
   maxPlayers: number;
   players: LobbyPlayer[];
   createdAt: number;
@@ -101,6 +106,7 @@ export interface RoomSummary {
   connectedCount: number;
   maxPlayers: number;
   status: RoomStatus;
+  expeditionLength: ExpeditionLength;
   /** True when the requesting player already holds a seat in this room and can reconnect. */
   canReconnect: boolean;
   /** If canReconnect is true and player is disconnected in-game, deadline timestamp (ms). */
@@ -134,6 +140,10 @@ export interface ClientToServerEvents {
   ) => void;
   'room:set_ready': (
     payload: { roomId: string; sessionId: string; ready: boolean },
+    ack: (res: AckResult<RoomState>) => void,
+  ) => void;
+  'room:set_expedition_length': (
+    payload: { roomId: string; sessionId: string; expeditionLength: ExpeditionLength },
     ack: (res: AckResult<RoomState>) => void,
   ) => void;
   'room:start': (
@@ -219,6 +229,11 @@ export interface ClientToServerEvents {
     roomId: string;
     sessionId: string;
     coord: Coord;
+  }) => void;
+  /** Host transitions a victorious expedition into Endless Mode (`infiniteMode = true`). */
+  'game:continue_endless': (payload: {
+    roomId: string;
+    sessionId: string;
   }) => void;
   /** Delta Sync MP: Requests a full sanitized `game:state` snapshot when client detects a version gap. */
   'game:request_sync': (payload: { roomId: string; sessionId: string }) => void;

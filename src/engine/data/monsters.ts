@@ -1,9 +1,10 @@
-import { COMBAT_BALANCE, PROGRESSION_BALANCE } from '../config/balance';
+import { BOSS_BALANCE, COMBAT_BALANCE, PROGRESSION_BALANCE } from '../config/balance';
 import type { SeededRNG } from '../rng';
 import type {
   MonsterDefinition,
   MonsterTier,
   MonsterTrait,
+  RitualAltarKind,
   TileMonsterInstance,
 } from '../types';
 
@@ -338,5 +339,182 @@ export function createMonsterInstance(
     abilities: proceduralTraits ? [...proceduralTraits] : [...definition.abilities],
     revealLevel: 'hidden',
     defeated: false,
+  };
+}
+
+export interface BossAltarSpec {
+  altarKind: RitualAltarKind;
+  name: string;
+  powerBonus?: number;
+  stealthBonus?: number;
+  grantedTrait?: MonsterTrait;
+}
+
+export interface BossArchetype {
+  definition: MonsterDefinition;
+  altars: readonly BossAltarSpec[];
+}
+
+export const BOSS_CATALOG: Record<
+  'boss_ritual_lord' | 'boss_shadow_stalker' | 'boss_abyss_sovereign',
+  MonsterDefinition
+> = {
+  boss_ritual_lord: {
+    id: 'boss_ritual_lord',
+    name: 'Señor del Ritual',
+    tier: 5,
+    power: 8,
+    stealth: 2,
+    damage: 2,
+    xpReward: 25,
+    visualId: 'boss_ritual_lord',
+    idleAnimation: 'beast',
+    animationType: 'breathe',
+    abilities: [],
+  },
+  boss_shadow_stalker: {
+    id: 'boss_shadow_stalker',
+    name: 'Acechador de las Sombras',
+    tier: 6,
+    power: 11,
+    stealth: 4,
+    damage: 2,
+    xpReward: 35,
+    visualId: 'boss_shadow_stalker',
+    idleAnimation: 'spirit',
+    animationType: 'float',
+    abilities: [],
+  },
+  boss_abyss_sovereign: {
+    id: 'boss_abyss_sovereign',
+    name: 'Soberano del Abismo',
+    tier: 7,
+    power: 14,
+    stealth: 5,
+    damage: 2,
+    xpReward: 50,
+    visualId: 'boss_abyss_sovereign',
+    idleAnimation: 'beast',
+    animationType: 'breathe',
+    abilities: [],
+  },
+};
+
+/**
+ * Returns the Milestone Boss archetype and its Ritual Altars for any Boss Floor (5, 10, 15, 20...).
+ */
+export function getBossArchetypeForFloor(floor: number): BossArchetype {
+  const cycleIdx = Math.floor(Math.max(0, floor - 1) / 15);
+  const endlessPowerBoost = cycleIdx * BOSS_BALANCE.endlessCyclePowerStep;
+  const mod = floor % 15;
+
+  if (mod === 5) {
+    const def = BOSS_CATALOG.boss_ritual_lord;
+    return {
+      definition: { ...def, power: def.power + endlessPowerBoost },
+      altars: [
+        {
+          altarKind: 'strength',
+          name: 'Altar de Fuerza',
+          powerBonus: BOSS_BALANCE.strengthAltarBossPowerBonus,
+        },
+        {
+          altarKind: 'strength',
+          name: 'Altar de Fuerza',
+          powerBonus: BOSS_BALANCE.strengthAltarBossPowerBonus,
+        },
+      ],
+    };
+  }
+
+  if (mod === 10) {
+    const def = BOSS_CATALOG.boss_shadow_stalker;
+    return {
+      definition: { ...def, power: def.power + endlessPowerBoost },
+      altars: [
+        {
+          altarKind: 'veil',
+          name: 'Altar de Velo',
+          stealthBonus: BOSS_BALANCE.veilAltarBossStealthBonus,
+        },
+        {
+          altarKind: 'veil',
+          name: 'Altar de Velo',
+          stealthBonus: BOSS_BALANCE.veilAltarBossStealthBonus,
+        },
+        {
+          altarKind: 'veil',
+          name: 'Altar de Velo',
+          stealthBonus: BOSS_BALANCE.veilAltarBossStealthBonus,
+        },
+      ],
+    };
+  }
+
+  // Floor 15, 30, ... — Final Boss: Abyss Sovereign (Strength + Trait Altars)
+  const def = BOSS_CATALOG.boss_abyss_sovereign;
+  return {
+    definition: { ...def, power: def.power + endlessPowerBoost },
+    altars: [
+      {
+        altarKind: 'strength',
+        name: 'Altar de Fuerza',
+        powerBonus: BOSS_BALANCE.strengthAltarBossPowerBonus,
+      },
+      {
+        altarKind: 'trait',
+        name: 'Altar de Armadura',
+        grantedTrait: 'ARMORED',
+      },
+      {
+        altarKind: 'trait',
+        name: 'Altar de Maldición',
+        grantedTrait: 'CURSED',
+      },
+    ],
+  };
+}
+
+export function createBossInstance(archetype: BossArchetype): TileMonsterInstance {
+  const def = archetype.definition;
+  let altarPowerBonus = 0;
+  let altarPowerCount = 0;
+  let altarStealthBonus = 0;
+  const altarTraits: MonsterTrait[] = [];
+
+  for (const altar of archetype.altars) {
+    if (altar.altarKind === 'strength' && altar.powerBonus) {
+      altarPowerBonus += altar.powerBonus;
+      altarPowerCount += 1;
+    } else if (altar.altarKind === 'veil' && altar.stealthBonus) {
+      altarStealthBonus += altar.stealthBonus;
+    } else if (altar.altarKind === 'trait' && altar.grantedTrait) {
+      if (!altarTraits.includes(altar.grantedTrait)) {
+        altarTraits.push(altar.grantedTrait);
+      }
+    }
+  }
+
+  return {
+    definitionId: def.id,
+    name: def.name,
+    tier: def.tier,
+    power: def.power + altarPowerBonus,
+    stealth: def.stealth + altarStealthBonus,
+    damage: def.damage,
+    xpReward: def.xpReward,
+    visualId: def.visualId,
+    idleAnimation: def.idleAnimation,
+    animationType: def.animationType,
+    abilities: [...altarTraits],
+    revealLevel: 'hidden',
+    defeated: false,
+    isBoss: true,
+    bossBasePower: def.power,
+    bossAltarPowerBonus: altarPowerBonus,
+    bossAltarPowerCount: altarPowerCount,
+    bossBaseStealth: def.stealth,
+    bossAltarStealthBonus: altarStealthBonus,
+    bossAltarTraits: [...altarTraits],
   };
 }

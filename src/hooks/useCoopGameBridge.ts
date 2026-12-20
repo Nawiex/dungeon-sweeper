@@ -13,7 +13,6 @@ import {
   getJobAbility,
   getJobDefinition,
   getRuneSealTargets,
-  getTeleportTargets,
   getVenomVialTargets,
   getWarriorStunTargets,
   isInBounds,
@@ -181,7 +180,6 @@ export interface UseCoopGameBridgeResult {
   stunExpelFx: StunExpelFx | null;
   disarmFx: DisarmFx | null;
   areaPulse: AreaPulseFx | null;
-  teleportPulse: { id: number; from: Coord; to: Coord } | null;
   lockpickPulse: number;
   manaPulse: number;
   sealedBlockedTileId: string | null;
@@ -265,7 +263,6 @@ export function useCoopGameBridge({
   const [stunExpelFx, setStunExpelFx] = useState<StunExpelFx | null>(null);
   const [disarmFx, setDisarmFx] = useState<DisarmFx | null>(null);
   const [areaPulse, setAreaPulse] = useState<AreaPulseFx | null>(null);
-  const [teleportPulse, setTeleportPulse] = useState<{ id: number; from: Coord; to: Coord } | null>(null);
   const [sealedBlockedTileId, setSealedBlockedTileId] = useState<string | null>(null);
   const [feedbacks, setFeedbacks] = useState<FloatingFeedback[]>([]);
   const [toasts, setToasts] = useState<EphemeralToast[]>([]);
@@ -883,6 +880,10 @@ export function useCoopGameBridge({
             if (event.outcome === 'trap_revealed') {
               pushFeedback(event.at, `⚠ ${tr.runeTrap}`, 'warning');
               if (isLocalCaster) pushToast('✦', tr.runeTrap, 'power');
+            } else if (event.outcome === 'full') {
+              const label = tr.mageArcaneRuneReveal(event.monsterName ?? '', event.power ?? 1);
+              pushFeedback(event.at, `✦ ${label}`, 'cyan');
+              if (isLocalCaster) pushToast('✦', label, 'power');
             } else if (event.outcome === 'shadow') {
               pushFeedback(event.at, `✦ ${tr.runeShadow}`, 'info');
               if (isLocalCaster) pushToast('✦', tr.runeShadow, 'power');
@@ -917,7 +918,9 @@ export function useCoopGameBridge({
           break;
 
         case 'cleric_luck_triggered':
-          // Global team toast for Cleric Blessing of Luck
+          if (!event.heroId || event.heroId === hero.id) {
+            pushFeedback(event.at, `🍀 ${tRef.current.inGame.toasts.clericLuck(event.bonusDetail)}`, 'gold');
+          }
           pushToast('🍀', tRef.current.inGame.toasts.clericLuck(event.bonusDetail), 'loot');
           break;
 
@@ -963,11 +966,15 @@ export function useCoopGameBridge({
             event.at,
             event.abilityId === 'warrior_stun'
               ? `★ ${locAbilityName}`
-              : `⚡ ${locAbilityName}`,
+              : event.abilityId === 'mage_antimagic_shield'
+                ? `🛡 ${locAbilityName}`
+                : `⚡ ${locAbilityName}`,
             event.abilityId === 'warrior_stun' ? 'gold' : 'cyan',
           );
           if (event.abilityId === 'power_infusion') {
             pushToast('⚡', tr.abilityUsed(locAbilityName, `+1 ${tRef.current.inGame.powerShort}`), 'power');
+          } else if (event.abilityId === 'mage_antimagic_shield') {
+            pushToast('🛡', tr.antimagicShieldCast, 'power');
           } else if (event.abilityId === 'mage_dispel') {
             if (isLocalCaster || isLocalTarget) {
               const dispelText =
@@ -986,28 +993,31 @@ export function useCoopGameBridge({
             triggerStunExpelFx(event.at, event.expelledVisualId);
             setClashShakePulse((p) => p + 1);
           } else if (event.abilityId === 'rogue_sweep') {
-            triggerAreaPulse(event.at, JOB_BALANCE.rogueSweepRadius, jobColor);
+            triggerAreaPulse(event.at, JOB_BALANCE.SWEEP_RADIUS, jobColor);
           } else if (event.abilityId === 'mage_dispel') {
             triggerAreaPulse(event.at, 1, '#4ade80');
+          } else if (event.abilityId === 'mage_antimagic_shield') {
+            triggerAreaPulse(heroPos, 1.5, '#38e4ff');
+            if (!isLocalCaster) {
+              triggerPowerWave('MAGE');
+            }
           } else if (event.abilityId === 'cleric_heal') {
             triggerAreaPulse(event.at, 1, '#2ceaa3');
           } else if (event.abilityId === 'power_infusion') {
             triggerAreaPulse(event.at, 1, jobColor);
-          } else if (event.abilityId === 'mage_teleport') {
-            triggerAreaPulse(event.at, JOB_BALANCE.TELEPORT_RADIUS, jobColor);
-            const fromPos = prev?.hero.position ?? heroPos;
-            const id = ++fxIdRef.current;
-            setTeleportPulse({ id, from: fromPos, to: event.at });
-            window.setTimeout(() => {
-              setTeleportPulse((curr) => (curr?.id === id ? null : curr));
-            }, 640);
           }
           break;
         }
 
         case 'ability_blocked':
           if (!event.heroId || event.heroId === hero.id) {
-            pushFeedback(event.at, event.detail, 'warning');
+            if (event.reason === 'max_shield') {
+              const msg = tRef.current.inGame.toasts.partyAlreadyShielded;
+              pushFeedback(event.at, msg, 'warning');
+              pushToast('🛡', msg, 'power');
+            } else {
+              pushFeedback(event.at, event.detail, 'warning');
+            }
           }
           break;
 
@@ -1332,6 +1342,52 @@ export function useCoopGameBridge({
           }
           break;
 
+        case 'ritual_altar_destroyed': {
+          audioSystem.playSfx('floor_complete');
+          triggerAreaPulse(event.at, 1, '#38e4ff');
+          const tr = tRef.current.inGame.toasts;
+          const detail = tr.ritualAltarDestroyed(
+            event.altarName,
+            event.altarsRemaining,
+            event.isMinor,
+          );
+          showFloorBanner('⚡', tr.ritualAltarBanner(event.isMinor), detail, 'seal');
+          pushToast('⚡', detail, 'power');
+          break;
+        }
+
+        case 'boss_defeated': {
+          audioSystem.playSfx('floor_complete');
+          triggerAreaPulse(event.at, 2, '#fde047');
+          const tr = tRef.current.inGame.toasts;
+          const locBoss =
+            tRef.current.inGame.monsterCard.names[
+              state.grid[event.at.row]?.[event.at.col]?.monster?.definitionId ?? ''
+            ] ?? event.bossName;
+          showFloorBanner('☠', tr.bossDefeatedBanner(locBoss), tr.bossDefeated(locBoss), 'portal');
+          pushToast('☠', tr.bossDefeated(locBoss), 'loot');
+          break;
+        }
+
+        case 'passive_objective_proc': {
+          const tr = tRef.current.inGame.toasts;
+          if (event.heroId === hero.id) {
+            if (event.job === 'WARRIOR') {
+              pushFeedback(event.at, '+1 HP', 'success');
+              pushToast('♥', tr.passiveObjectiveHeal(event.heroName, 1), 'power');
+            } else {
+              setLockpickPulse((p) => p + 1);
+              pushFeedback(event.at, '+1 🗝️', 'gold');
+              pushToast('🗝️', tr.passiveObjectiveLockpick(event.heroName, 1), 'loot');
+            }
+          }
+          break;
+        }
+
+        case 'expedition_completed':
+          audioSystem.playSfx('floor_complete');
+          break;
+
         case 'floor_completed':
           audioSystem.playSfx('floor_complete');
           pushFeedback(heroPos, `✦ ¡Piso ${event.floor} completado! +${event.xpGained} XP`, 'cyan');
@@ -1398,13 +1454,7 @@ export function useCoopGameBridge({
     [armedAction, state],
   );
 
-  const teleportTargetIds = useMemo(
-    () =>
-      state && armedAction === 'mage_teleport'
-        ? getTeleportTargets(state)
-        : EMPTY_TILE_SET,
-    [armedAction, state],
-  );
+  const teleportTargetIds = EMPTY_TILE_SET;
 
   const dispelTargetIds = useMemo(
     () =>
@@ -1812,7 +1862,6 @@ export function useCoopGameBridge({
         abilityId === 'warrior_stun' ||
         abilityId === 'shadow_hands' ||
         abilityId === 'mage_dispel' ||
-        abilityId === 'mage_teleport' ||
         abilityId === 'cleric_heal'
       ) {
         if (abilityId === 'crushing_blow' && getCrushingBlowTargets(state).size === 0) {
@@ -1831,15 +1880,11 @@ export function useCoopGameBridge({
           pushFeedback(state.hero.position, 'Sin objetivos para Disipar en 5×5', 'warning');
           return;
         }
-        if (abilityId === 'mage_teleport' && getTeleportTargets(state).size === 0) {
-          pushFeedback(state.hero.position, 'Sin destinos en 5×5', 'warning');
-          return;
-        }
         setArmedAction(abilityId);
         return;
       }
 
-      // Immediate abilities: rogue_sweep, cleric_power_infusion
+      // Immediate abilities: rogue_sweep, mage_antimagic_shield, cleric_power_infusion
       mp.sendAbility(abilityId);
     },
     [armedAction, isCombatAnimating, isExitConfirmOpen, mp, pushFeedback, state],
@@ -2008,16 +2053,6 @@ export function useCoopGameBridge({
         }
         armedVenomSlotRef.current = null;
         net.sendUseItem(slotIdx, undefined, coord);
-        setArmedAction(null);
-        return;
-      }
-
-      if (armed === 'mage_teleport') {
-        if (!teleportTargetIdsRef.current.has(key)) {
-          pushFeedback(coord, 'Destino inválido o sellado', 'warning');
-          return;
-        }
-        net.sendAbility('mage_teleport', coord);
         setArmedAction(null);
         return;
       }
@@ -2446,7 +2481,6 @@ export function useCoopGameBridge({
     stunExpelFx,
     disarmFx,
     areaPulse,
-    teleportPulse,
     lockpickPulse,
     manaPulse,
     sealedBlockedTileId,

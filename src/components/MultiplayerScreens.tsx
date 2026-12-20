@@ -6,6 +6,7 @@ import {
   JOB_LIST,
   getHeroPortraitPath,
 } from '../engine';
+import type { ExpeditionLength } from '../engine';
 import type { ConnectionStatus, MultiplayerNotice, UseMultiplayerLobbyResult } from '../hooks/useMultiplayerLobby';
 import { useI18n } from '../i18n/I18nProvider';
 import { getOrInitHeroName, rollRandomHeroName, saveHeroName } from '../utils/playerNameStorage';
@@ -415,6 +416,9 @@ function JoinRoomScreen({ mp }: MultiplayerScreensProps) {
                   </div>
 
                   <div className="mp-room-meta">
+                    <span className="mp-length-badge">
+                      {t.setup.expeditionLengths[room.expeditionLength ?? 'MEDIUM'].badge}
+                    </span>
                     <span className={`mp-status-pill is-${room.status.toLowerCase()}`}>
                       {statusText}
                     </span>
@@ -560,6 +564,44 @@ function LobbyScreen({ mp }: MultiplayerScreensProps) {
             <span className="mp-empty-slot-label">{t.mp.waitingForPlayer}</span>
           </div>
         ))}
+      </div>
+
+      {/* Expedition Length Selector (Host interactive; Guests read-only live synced) */}
+      <div className="mp-length-config">
+        <div className="mp-length-head">
+          <span className="creation-label">{t.setup.expeditionLengthLabel}</span>
+          {!mp.isHost && (
+            <span className="mp-length-readonly-hint">{t.mp.hostControlsLength}</span>
+          )}
+        </div>
+        <div
+          className="expedition-length-grid is-lobby-compact"
+          role="radiogroup"
+          aria-label={t.setup.expeditionLengthLabel}
+        >
+          {(['SHORT', 'MEDIUM', 'LONG'] as readonly ExpeditionLength[]).map((len) => {
+            const active = (room.expeditionLength ?? 'MEDIUM') === len;
+            const copy = t.setup.expeditionLengths[len];
+            return (
+              <button
+                key={len}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                disabled={!mp.isHost}
+                className={`expedition-length-pill is-${len.toLowerCase()} ${
+                  active ? 'is-selected' : ''
+                } ${!mp.isHost ? 'is-readonly' : ''}`}
+                onClick={() => {
+                  if (mp.isHost) mp.setExpeditionLength(len);
+                }}
+              >
+                <strong>{copy.name}</strong>
+                <span>{copy.sub}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* Class Picker + Prominent Ready Toggle */}

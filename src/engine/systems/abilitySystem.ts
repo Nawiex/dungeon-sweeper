@@ -26,9 +26,11 @@ import type { SeededRNG } from '../rng';
 import type {
   CampfireSupplyId,
   CampfireSupplyOption,
+  ConsumableItemId,
   Coord,
   HeroFacing,
   HeroState,
+  JobId,
   MonsterVisualId,
   Tile,
   TrapVariant,
@@ -79,12 +81,20 @@ export function getTrapDisarmXp(
 }
 
 /**
+ * True when Mage has unlocked Lv 5 Passive (`mage_far_sight` / Runa Arcana 7x7):
+ * extends Exploration Rune to 7x7 AND reveals hidden monsters completely in 1 single cast.
+ */
+export function hasMageArcaneRune(hero: HeroState): boolean {
+  return isAbilityUnlocked(hero.job, 'mage_far_sight', hero.level);
+}
+
+/**
  * Returns Chebyshev radius for the hero's Exploration Rune (1 MP):
  * - Standard heroes: radius 1 (3x3)
- * - Mage Lv 4+ Passive (`mage_far_sight` / Runa a Distancia): radius 3 (7x7)
+ * - Mage Lv 5+ Passive (`mage_far_sight` / Runa Arcana 7x7): radius 3 (7x7)
  */
 export function getRuneSealRange(hero: HeroState): number {
-  if (isAbilityUnlocked(hero.job, 'mage_far_sight', hero.level)) {
+  if (hasMageArcaneRune(hero)) {
     return JOB_BALANCE.MAGE_FAR_SIGHT_RUNE_RANGE;
   }
   return 1;
@@ -125,13 +135,13 @@ export function getRuneSealTargetTileIds(
 }
 
 /**
- * Passive Lv 7 Warrior (Vigor del Guerrero): heals +1 HP on floor clear.
+ * Passive Lv 5 Warrior (Regeneración de Combate): heals +1 HP on floor clear (living only).
  */
 export function applyWarriorVigorOnFloorClear(hero: HeroState): {
   hero: HeroState;
   healed: number;
 } {
-  if (!isAbilityUnlocked(hero.job, 'warrior_vigor', hero.level)) {
+  if (hero.isGhost || !isAbilityUnlocked(hero.job, 'warrior_vigor', hero.level)) {
     return { hero, healed: 0 };
   }
   const nextHp = Math.min(hero.maxHp, hero.hp + JOB_BALANCE.warriorVigorFloorHeal);
@@ -140,6 +150,88 @@ export function applyWarriorVigorOnFloorClear(hero: HeroState): {
     hero: { ...hero, hp: nextHp },
     healed,
   };
+}
+
+/**
+ * Passive Lv 5 Rogue (Manos Ágiles): gains +1 personal Lockpick on floor clear (living only).
+ */
+export function applyRogueNimbleHandsOnFloorClear(hero: HeroState): {
+  hero: HeroState;
+  gained: number;
+} {
+  if (hero.isGhost || !isAbilityUnlocked(hero.job, 'trap_master', hero.level)) {
+    return { hero, gained: 0 };
+  }
+  const gained = JOB_BALANCE.rogueFloorLockpicks;
+  return {
+    hero: { ...hero, lockpicks: hero.lockpicks + gained },
+    gained,
+  };
+}
+
+export type MajorFloorObjectiveKind = 'ritual_altar' | 'secret_switch' | 'guardian' | 'boss';
+
+export interface ObjectivePassiveProc {
+  heroId: string;
+  heroName: string;
+  job: JobId;
+  at: Coord;
+  detail: string;
+}
+
+/**
+ * Applies Lv 5 Personal Passives for EVERY living party member upon completing a major floor objective:
+ * - Warrior (`warrior_vigor` / Regeneración de Combate): +1 HP on Ritual Altar, Guardian, or Boss.
+ * - Rogue (`trap_master` / Manos Ágiles): +1 Lockpick on Ritual Altar, Secret Switch, Guardian, or Boss.
+ */
+export function applyMajorObjectivePassives(
+  party: readonly HeroState[],
+  objective: MajorFloorObjectiveKind,
+): { party: HeroState[]; procs: ObjectivePassiveProc[] } {
+  const procs: ObjectivePassiveProc[] = [];
+  const triggersWarrior =
+    objective === 'ritual_altar' || objective === 'guardian' || objective === 'boss';
+  const triggersRogue =
+    objective === 'ritual_altar' ||
+    objective === 'secret_switch' ||
+    objective === 'guardian' ||
+    objective === 'boss';
+
+  const nextParty = party.map((member) => {
+    if (member.isGhost) return member;
+
+    if (triggersWarrior && isAbilityUnlocked(member.job, 'warrior_vigor', member.level)) {
+      const nextHp = Math.min(member.maxHp, member.hp + JOB_BALANCE.warriorObjectiveHeal);
+      const healed = nextHp - member.hp;
+      if (healed > 0) {
+        procs.push({
+          heroId: member.id,
+          heroName: member.name,
+          job: member.job,
+          at: { ...member.position },
+          detail: `+${healed} HP`,
+        });
+        return { ...member, hp: nextHp };
+      }
+      return member;
+    }
+
+    if (triggersRogue && isAbilityUnlocked(member.job, 'trap_master', member.level)) {
+      const gained = JOB_BALANCE.rogueObjectiveLockpicks;
+      procs.push({
+        heroId: member.id,
+        heroName: member.name,
+        job: member.job,
+        at: { ...member.position },
+        detail: `+${gained} Ganzúa`,
+      });
+      return { ...member, lockpicks: member.lockpicks + gained };
+    }
+
+    return member;
+  });
+
+  return { party: nextParty, procs };
 }
 
 /**
@@ -204,7 +296,14 @@ export function executeCrushingBlow(
     COMBAT_BALANCE.minMonsterPower,
     previousPower - JOB_BALANCE.crushingBlowPowerReduction,
   );
+  const lost = previousPower - newPower;
   tile.monster.power = newPower;
+  if (tile.monster.isBoss && tile.monster.bossBasePower !== undefined && lost > 0) {
+    tile.monster.bossBasePower = Math.max(
+      COMBAT_BALANCE.minMonsterPower,
+      tile.monster.bossBasePower - lost,
+    );
+  }
 
   return {
     ok: true,
@@ -248,6 +347,10 @@ export function executeWarriorStun(
     return { ok: false, detail: 'No hay ningún monstruo objetivo en esa casilla.' };
   }
 
+  if (tile.monster.isBoss) {
+    return { ok: false, detail: 'No puedes expulsar a un Boss con Aturdir.' };
+  }
+
   const monsterName =
     tile.monster.revealLevel === 'full' ? tile.monster.name : 'Monstruo Sombrío';
   const monsterVisualId = tile.monster.visualId;
@@ -266,9 +369,9 @@ export function executeWarriorStun(
 }
 
 /**
- * Rogue Lv 7 Ultimate (2 Maná): Sweep — Guaranteed Total Revelation in 3x3 (independent of Perception/Stealth):
+ * Rogue Lv 7 Ultimate (2 Maná): Sweep — Guaranteed Total Revelation in 5x5 (`SWEEP_RADIUS = 2`, 25 tiles, independent of Perception/Stealth):
  * - Monsters: immediately revealed completely (`revealLevel = 'full'`, sprite + exact POWER + ALL traits).
- * - Traps: immediately revealed without detonating (`radarScanned = true`), exposing exact variant (NORMAL/DEADLY/DRAIN/CURSED).
+ * - Traps: immediately revealed without detonating or auto-disarming (`radarScanned = true`), exposing exact variant.
  * - Safe / Loot / Wells / Special / Visible EXIT hidden tiles: revealed permanently without collecting or triggering.
  */
 export function executeRogueSweep(
@@ -282,7 +385,7 @@ export function executeRogueSweep(
 } {
   const rows = grid.length;
   const cols = grid[0]?.length ?? 0;
-  const radius = JOB_BALANCE.rogueSweepRadius;
+  const radius = JOB_BALANCE.SWEEP_RADIUS;
   const detected: DetectedMonsterEntry[] = [];
   let trapsRevealed = 0;
   let tilesRevealed = 0;
@@ -641,6 +744,9 @@ export function executeVenomVial(
   );
   const powerLost = previousPower - newPower;
   mon.power = newPower;
+  if (mon.isBoss && mon.bossBasePower !== undefined && powerLost > 0) {
+    mon.bossBasePower = Math.max(COMBAT_BALANCE.minMonsterPower, mon.bossBasePower - powerLost);
+  }
 
   const displayName = mon.revealLevel === 'full' ? mon.name : 'Monstruo Sombrío';
   return {
@@ -657,74 +763,59 @@ export function executeVenomVial(
 }
 
 /**
- * Mage Lv 10 Active: Validates whether `target` is a legal Teleport destination
- * inside the 5x5 grid centered on hero (`TELEPORT_RADIUS = 2`).
+ * Mage Lv 7 Ultimate (2 MP): Escudo Antimágico (Antimagic Shield) —
+ * Grants Arcane Shield (`shield = MAX_SHIELD = 1`) to ALL living party members simultaneously.
+ * Anti-waste guard: if EVERY living party member already has `shield >= MAX_SHIELD`,
+ * blocks casting without spending Mana (`reason: 'max_shield'`).
  */
-export function isValidTeleportTarget(
-  hero: HeroState,
-  grid: readonly (readonly Tile[])[],
-  target: Coord,
-): { valid: false; detail: string } | { valid: true } {
-  const rows = grid.length;
-  const cols = grid[0]?.length ?? 0;
-
-  if (!isInBounds(target, rows, cols)) {
-    return { valid: false, detail: 'Destino fuera del mapa. Maná conservado.' };
-  }
-
-  if (target.row === hero.position.row && target.col === hero.position.col) {
-    return { valid: false, detail: 'No puedes teletransportarte a tu propia casilla.' };
-  }
-
-  const chebyshevDist = Math.max(
-    Math.abs(target.row - hero.position.row),
-    Math.abs(target.col - hero.position.col),
-  );
-  if (chebyshevDist > JOB_BALANCE.TELEPORT_RADIUS) {
+export function executeMageAntimagicShield(
+  caster: HeroState,
+  party: readonly HeroState[],
+):
+  | { ok: false; reason: 'max_shield'; detail: string }
+  | { ok: true; party: HeroState[]; hero: HeroState; shieldedCount: number } {
+  const living = party.filter((m) => !m.isGhost);
+  const needsShield = living.some((m) => m.shield < JOB_BALANCE.MAX_SHIELD);
+  if (!needsShield) {
     return {
-      valid: false,
-      detail: `Fuera de alcance (máx. ${JOB_BALANCE.TELEPORT_RADIUS} casillas).`,
+      ok: false,
+      reason: 'max_shield',
+      detail: 'Todo el equipo ya tiene Escudo Arcano.',
     };
   }
 
-  const tile = grid[target.row][target.col];
-  if (tile.category === 'VOID') {
-    return { valid: false, detail: 'Destino en el abismo (VOID). Maná conservado.' };
-  }
-
-  if (tile.visibility === 'hidden' && tile.sealed) {
-    return { valid: false, detail: 'Casilla protegida por Sello Rúnico.' };
-  }
-
-  return { valid: true };
-}
-
-/**
- * Returns tile IDs of all valid Teleport targets within the 5x5 grid centered on `heroPosition`.
- */
-export function getTeleportTargetIds(
-  grid: readonly (readonly Tile[])[],
-  heroPosition: Coord,
-): Set<string> {
-  const result = new Set<string>();
-  const rows = grid.length;
-  const cols = grid[0]?.length ?? 0;
-  const radius = JOB_BALANCE.TELEPORT_RADIUS;
-
-  for (let dRow = -radius; dRow <= radius; dRow += 1) {
-    for (let dCol = -radius; dCol <= radius; dCol += 1) {
-      if (dRow === 0 && dCol === 0) continue;
-      const r = heroPosition.row + dRow;
-      const c = heroPosition.col + dCol;
-      if (r < 0 || r >= rows || c < 0 || c >= cols) continue;
-      const tile = grid[r][c];
-      if (tile.category === 'VOID') continue;
-      if (tile.visibility === 'hidden' && tile.sealed) continue;
-      result.add(tile.id);
+  let shieldedCount = 0;
+  const updatedParty = party.map((member) => {
+    const nextMana =
+      member.id === caster.id
+        ? member.mana - JOB_BALANCE.ULTIMATE_MANA_COST
+        : member.mana;
+    if (member.isGhost) {
+      return { ...member, mana: nextMana };
     }
-  }
+    const nextShield = Math.min(JOB_BALANCE.MAX_SHIELD, Math.max(member.shield, 1));
+    if (nextShield > member.shield) {
+      shieldedCount += 1;
+    }
+    return {
+      ...member,
+      mana: nextMana,
+      shield: nextShield,
+    };
+  });
 
-  return result;
+  const updatedCaster = updatedParty.find((m) => m.id === caster.id) ?? {
+    ...caster,
+    mana: caster.mana - JOB_BALANCE.ULTIMATE_MANA_COST,
+    shield: Math.min(JOB_BALANCE.MAX_SHIELD, Math.max(caster.shield, 1)),
+  };
+
+  return {
+    ok: true,
+    party: updatedParty,
+    hero: updatedCaster,
+    shieldedCount,
+  };
 }
 
 /**
@@ -805,15 +896,25 @@ export function executeClericHeal(
 }
 
 /**
- * Cleric Lv 4 Passive: Blessing of Luck (25% chance to award 1 weighted extra loot on POWERUP pickup).
- * Uses `ITEM_LOOT_WEIGHTS` (respecting `minFloor` & excluding `magic_pouch` if at 8/8 cap; never rolls secret scrolls).
+ * Cleric Lv 5 Passive: Fortuna (25% independent roll per living Lv 5+ Cleric whenever ANY party member
+ * picks up yellow loot). The bonus reward goes directly to THAT Cleric's inventory (or drops onto the
+ * Cleric's floor tile if their inventory is full).
  */
 export function rollClericBlessingOfLuck(
   hero: HeroState,
   rng: SeededRNG,
   floor = 2,
-): { triggered: false; hero: HeroState } | { triggered: true; hero: HeroState; bonusDetail: string } {
-  if (!isAbilityUnlocked(hero.job, 'blessing_of_luck', hero.level)) {
+  grid?: Tile[][],
+):
+  | { triggered: false; hero: HeroState }
+  | {
+      triggered: true;
+      hero: HeroState;
+      bonusDetail: string;
+      droppedAt?: Coord;
+      droppedItemId?: ConsumableItemId;
+    } {
+  if (hero.isGhost || !isAbilityUnlocked(hero.job, 'blessing_of_luck', hero.level)) {
     return { triggered: false, hero };
   }
 
@@ -871,7 +972,32 @@ export function rollClericBlessingOfLuck(
     };
   }
 
-  // Fallback to +1 lockpick if inventory is full so Blessing of Luck is never wasted
+  // Inventory is full -> drop the bonus item directly onto the Cleric's standing tile (or nearest open tile)
+  if (grid) {
+    const rows = grid.length;
+    const cols = grid[0]?.length ?? 0;
+    const candidates: Coord[] = [
+      hero.position,
+      ...getNeighbors(hero.position, rows, cols, 'orthogonal'),
+    ];
+    for (const c of candidates) {
+      const tile = grid[c.row]?.[c.col];
+      if (!tile || tile.category === 'VOID' || tile.category === 'EXIT') continue;
+      if (tile.droppedItem) continue;
+      if (isTileLivingMonster(tile) || isTileActiveTrap(tile)) continue;
+      tile.droppedItem = consumableId;
+      tile.visibility = 'revealed';
+      return {
+        triggered: true,
+        hero,
+        bonusDetail: `${def.name} (al suelo)`,
+        droppedAt: { ...c },
+        droppedItemId: consumableId,
+      };
+    }
+  }
+
+  // Last-resort fallback if every surrounding tile already has a dropped item
   return {
     triggered: true,
     hero: { ...hero, lockpicks: hero.lockpicks + 1 },
@@ -1009,18 +1135,6 @@ export function applyCampfireSupply(
         supplyName: option.name,
         detail: '+2 Ganzúas',
       };
-    case 'add_1_shield': {
-      const nextShield = Math.min(JOB_BALANCE.MAX_SHIELD, hero.shield + 1);
-      const gained = nextShield - hero.shield;
-      return {
-        hero: { ...hero, shield: nextShield },
-        supplyName: option.name,
-        detail:
-          gained > 0
-            ? '+1 Escudo temporal'
-            : `Escudo ya al máximo (${JOB_BALANCE.MAX_SHIELD})`,
-      };
-    }
     case 'give_health_potion':
     case 'give_mana_potion':
     case 'give_radar_scroll':

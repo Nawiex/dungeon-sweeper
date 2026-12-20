@@ -12,6 +12,7 @@ interface FloorOverlayProps {
   isHost?: boolean;
   onChooseStartingSupply: (supplyId: CampfireSupplyId) => void;
   onChooseCampfire: (supplyId: CampfireSupplyId) => void;
+  onContinueEndless?: () => void;
   onMinimizeDeath?: () => void;
   onRestartRun: () => void;
 }
@@ -39,19 +40,6 @@ function SupplyCardSvg({ id }: { id: CampfireSupplyId }) {
       return <ConsumableGlyph itemId="phoenix_scroll" size={38} />;
     case 'add_2_lockpicks':
       return <LockpickDockIcon size={36} />;
-    case 'add_1_shield':
-      return (
-        <svg viewBox="0 0 36 36" width="38" height="38" fill="none" aria-hidden="true">
-          <path
-            d="M18 4 L30 9 L28.5 21 C27.4 27 22.8 31 18 33 C13.2 31 8.6 27 7.5 21 L6 9 Z"
-            fill="rgba(56, 189, 248, 0.28)"
-            stroke="#38e4ff"
-            strokeWidth="2.2"
-            strokeLinejoin="round"
-          />
-          <path d="M18 11 L18 25 M12 18 L24 18" stroke="#e0f2fe" strokeWidth="2.4" strokeLinecap="round" />
-        </svg>
-      );
     case 'heal_2_hp':
     default:
       return (
@@ -143,14 +131,17 @@ export function FloorOverlay({
   isHost = true,
   onChooseStartingSupply,
   onChooseCampfire,
+  onContinueEndless,
   onMinimizeDeath,
   onRestartRun,
 }: FloorOverlayProps) {
   const { t } = useI18n();
   const sup = t.inGame.supplies;
   const dth = t.inGame.death;
+  const vic = t.inGame.victory;
   const isStartingSupply = state.status === 'starting_supply';
   const isCleared = state.status === 'floor_cleared';
+  const isExpeditionVictory = state.status === 'expedition_victory';
   const jobCopy = t.jobs[state.hero.job];
 
   const [selectedSupplyId, setSelectedSupplyId] = useState<CampfireSupplyId | null>(null);
@@ -283,6 +274,102 @@ export function FloorOverlay({
                 </button>
               </div>
             </>
+          )}
+        </motion.div>
+      </motion.div>
+    );
+  }
+
+  // --- A2. Expedition Victory Screen (Milestone Final Boss Conquered) ---
+  if (isExpeditionVictory) {
+    const lengthCopy = t.setup.expeditionLengths[state.expeditionLength ?? 'MEDIUM'];
+    return (
+      <motion.div
+        className="overlay-backdrop"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        transition={{ duration: 0.18 }}
+      >
+        <motion.div
+          className="overlay-card is-victory is-summary"
+          initial={{ scale: 0.94, y: 12, opacity: 0 }}
+          animate={{ scale: 1, y: 0, opacity: 1 }}
+          exit={{ scale: 0.96, opacity: 0 }}
+          transition={{ duration: 0.2, ease: 'easeOut' }}
+          role="dialog"
+          aria-modal="true"
+          aria-label={vic.title}
+        >
+          <div className="victory-header">
+            <span className="victory-kicker">
+              {vic.kicker(lengthCopy.name, state.floor)}
+            </span>
+            <h2 className="overlay-title victory-title">{vic.title}</h2>
+            <p className="victory-subtitle">
+              {isMultiplayer
+                ? vic.subtitleMp(state.party.length, state.floor)
+                : vic.subtitleSp(state.hero.name, state.floor)}
+            </p>
+          </div>
+
+          <div className="summary-stats-grid victory-stats-grid">
+            <div className="overlay-stat-box">
+              <span className="death-stat-icon is-cyan">
+                <DeathStatIcon kind="floor" />
+              </span>
+              <strong>{String(state.floor).padStart(2, '0')}</strong>
+              <span>{dth.floorStat}</span>
+            </div>
+            <div className="overlay-stat-box">
+              <span className="death-stat-icon is-gold">
+                <DeathStatIcon kind="level" />
+              </span>
+              <strong>
+                {t.levelPrefix} {state.hero.level}
+              </strong>
+              <span>{dth.levelStat}</span>
+            </div>
+            <div className="overlay-stat-box">
+              <span className="death-stat-icon is-red">
+                <DeathStatIcon kind="monsters" />
+              </span>
+              <strong>{state.runStats.monstersDefeated}</strong>
+              <span>{dth.monstersStat}</span>
+            </div>
+            <div className="overlay-stat-box">
+              <span className="death-stat-icon is-violet">
+                <DeathStatIcon kind="traps" />
+              </span>
+              <strong>{state.runStats.trapsDisarmed}</strong>
+              <span>{dth.trapsStat}</span>
+            </div>
+          </div>
+
+          {!isMultiplayer || isHost ? (
+            <div className="victory-actions-col">
+              {onContinueEndless && (
+                <button
+                  type="button"
+                  className="flat-cta is-gold victory-endless-btn"
+                  onClick={onContinueEndless}
+                >
+                  <span>∞ {vic.continueEndlessBtn}</span>
+                </button>
+              )}
+              <span className="victory-endless-note">{vic.endlessNote}</span>
+              <button
+                type="button"
+                className="menu-secondary-btn victory-finish-btn"
+                onClick={onRestartRun}
+              >
+                {isMultiplayer ? vic.returnLobbyBtn : vic.finishNewBtn}
+              </button>
+            </div>
+          ) : (
+            <p className="mp-subtitle" style={{ textAlign: 'center', marginTop: 12 }}>
+              {vic.waitingHostVictory}
+            </p>
           )}
         </motion.div>
       </motion.div>

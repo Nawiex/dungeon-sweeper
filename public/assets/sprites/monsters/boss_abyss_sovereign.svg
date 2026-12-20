@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <!-- Boss 3: Abyss Sovereign (Obsidian/Gold/Violet Final Boss - Flat Kurzgesagt) -->
+  <!-- Imperial triple crown -->
+  <polygon points="32,2 37,13 49,6 45,17 57,15 48,24 16,24 7,15 19,17 15,6 27,13" fill="#fde047" stroke="#f97316" stroke-width="1.6" stroke-linejoin="round"/>
+  <!-- Sovereign armored chassis -->
+  <polygon points="32,16 52,26 55,46 42,57 22,57 9,46 12,26" fill="#130d2e" stroke="#fde047" stroke-width="2.2" stroke-linejoin="round"/>
+  <!-- Inner royal plates -->
+  <polygon points="32,21 46,29 44,49 32,54 20,49 18,29" fill="#3b0764" stroke="#c084fc" stroke-width="1.6" stroke-linejoin="round"/>
+  <!-- Glowing abyssal core -->
+  <polygon points="32,36 40,44 32,51 24,44" fill="#ff3b6b" stroke="#fde047" stroke-width="1.6" stroke-linejoin="round"/>
+  <circle cx="32" cy="43.5" r="2.8" fill="#ffffff"/>
+  <!-- Crowned mask & dual eyes -->
+  <rect x="20" y="25" width="24" height="10" rx="4" fill="#09071a" stroke="#fde047" stroke-width="1.5"/>
+  <polygon points="24,29 30,30.5 25,32.5" fill="#38e4ff"/>
+  <polygon points="40,29 34,30.5 39,32.5" fill="#38e4ff"/>
+  <circle cx="32" cy="11" r="2.8" fill="#38e4ff" stroke="#ffffff" stroke-width="1.2"/>
+</svg>

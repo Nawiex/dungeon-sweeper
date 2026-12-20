@@ -40,7 +40,6 @@ interface HeroAvatarProps {
   shieldBreakPulse: number;
   powerCastPulse: PowerCastPulse | null;
   combatSequence: ActiveCombatSequence | null;
-  teleportPulseId?: number;
   isDefeated: boolean;
   /** Hito 6B: Spectral Ghost Mode visual (semi-transparent violet aura). */
   isGhost?: boolean;
@@ -101,7 +100,6 @@ function HeroAvatarInner({
   shieldBreakPulse,
   powerCastPulse,
   combatSequence,
-  teleportPulseId = 0,
   isDefeated,
   isGhost = false,
   nameTag,
@@ -384,29 +382,22 @@ function HeroAvatarInner({
         opacity={isGhost ? 0.52 : 1}
       >
         <motion.g
-          key={`tp-pop-${teleportPulseId}`}
-          initial={teleportPulseId > 0 ? { scale: 0.32, opacity: 0.35 } : false}
-          animate={{ scale: 1, opacity: 1 }}
-          transition={{ duration: 0.34, ease: 'easeOut' }}
+          animate={{ scaleX: spriteScaleX }}
+          transition={{ type: 'spring', stiffness: 420, damping: 26 }}
         >
-          <motion.g
-            animate={{ scaleX: spriteScaleX }}
-            transition={{ type: 'spring', stiffness: 420, damping: 26 }}
-          >
-            <image
-              href={spriteHref}
-              x="-27"
-              y="-30"
-              width="54"
-              height="54"
-              preserveAspectRatio="xMidYMid meet"
-              onError={() => {
-                if (spriteHref !== FALLBACK_SPRITE_DATA_URI) {
-                  setSpriteHref(FALLBACK_SPRITE_DATA_URI);
-                }
-              }}
-            />
-          </motion.g>
+          <image
+            href={spriteHref}
+            x="-27"
+            y="-30"
+            width="54"
+            height="54"
+            preserveAspectRatio="xMidYMid meet"
+            onError={() => {
+              if (spriteHref !== FALLBACK_SPRITE_DATA_URI) {
+                setSpriteHref(FALLBACK_SPRITE_DATA_URI);
+              }
+            }}
+          />
 
           {/* Red Damage Flash Overlay */}
           {isHurtAnim && (

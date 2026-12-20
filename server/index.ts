@@ -13,6 +13,7 @@ import {
   SocketRateLimiter,
   isValidAbilityId,
   isValidCoordPayload,
+  isValidExpeditionLength,
   isValidFacing,
   isValidJobId,
   isValidLevelUpChoice,
@@ -309,6 +310,24 @@ io.on('connection', (socket) => {
     ack?.(result);
   });
 
+  socket.on('room:set_expedition_length', (payload, ack) => {
+    if (!checkRateLimit(ack)) return;
+    const roomId = sanitizeRoomCode(payload?.roomId);
+    const sessionId = sanitizeSessionId(payload?.sessionId);
+    if (!roomId || !sessionId || !isValidExpeditionLength(payload?.expeditionLength)) {
+      ack?.({ ok: false, error: 'Duración de expedición inválida.' });
+      return;
+    }
+    const result = roomManager.setExpeditionLength(roomId, sessionId, payload.expeditionLength);
+    if (!result.ok) {
+      ack?.(result);
+      return;
+    }
+    io.to(roomId).emit('room:state', result.data);
+    broadcastRoomListToAll();
+    ack?.(result);
+  });
+
   socket.on('room:start', (payload, ack) => {
     if (!checkRateLimit(ack)) return;
     const roomId = sanitizeRoomCode(payload?.roomId);
@@ -518,6 +537,16 @@ io.on('connection', (socket) => {
     const dims = roomManager.getGridDimensions(roomId);
     if (!dims || !isValidCoordPayload(payload?.coord, dims.rows, dims.cols)) return;
     if (roomManager.gameDrinkMagicWell(roomId, sessionId, payload.coord)) {
+      broadcastGameStateToRoom(roomId);
+    }
+  });
+
+  socket.on('game:continue_endless', (payload) => {
+    if (!checkRateLimit()) return;
+    const roomId = sanitizeRoomCode(payload?.roomId);
+    const sessionId = sanitizeSessionId(payload?.sessionId);
+    if (!roomId || !sessionId) return;
+    if (roomManager.gameContinueEndless(roomId, sessionId)) {
       broadcastGameStateToRoom(roomId);
     }
   });

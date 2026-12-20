@@ -3,6 +3,8 @@ import {
   MAX_CLIENT_LOG_ENTRIES,
   MONSTER_CATALOG,
   applyStateDelta,
+  coopActivateAbility,
+  coopMovePlayer,
   createCoopFloor,
   createMonsterInstance,
 } from '../src/engine/index';
@@ -741,6 +743,134 @@ describe('RoomManager — Hito 6A (LAN Rooms, Lobby, Reconnection & Memory Clean
     // 7. Party wipe (`playing -> lost`) returns `null` (forces full post-mortem snapshot)
     const lostState = { ...nextRaw, status: 'lost' as const };
     expect(computeGameStateDelta(nextRaw, lostState, sanGridCache, 3)).toBeNull();
+
+    manager.disposeAll();
+  });
+
+  it('Hito 9B: Host-only expeditionLength sync in Lobby + Anti-MapHack & state_delta for Milestone Bosses and Ritual Altars', () => {
+    const manager = new RoomManager();
+    const created = manager.createRoom('host-1', 'sock-h', 'HostHero', 'Boss Squad');
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const roomId = created.data.room.id;
+    expect(created.data.room.expeditionLength).toBe('MEDIUM');
+
+    const joined = manager.joinRoom(roomId, 'guest-1', 'sock-g', 'GuestHero');
+    expect(joined.ok).toBe(true);
+
+    // Guest CANNOT change expeditionLength
+    const guestAttempt = manager.setExpeditionLength(roomId, 'guest-1', 'LONG');
+    expect(guestAttempt.ok).toBe(false);
+
+    // Host CAN change expeditionLength to SHORT -> reflected in RoomState & RoomSummary
+    const hostChange = manager.setExpeditionLength(roomId, 'host-1', 'SHORT');
+    expect(hostChange.ok).toBe(true);
+    if (hostChange.ok) {
+      expect(hostChange.data.expeditionLength).toBe('SHORT');
+    }
+    const summary = manager.listRooms('guest-1').find((r) => r.id === roomId);
+    expect(summary?.expeditionLength).toBe('SHORT');
+
+    // Start match -> GameState inherits expeditionLength = 'SHORT'
+    manager.setPlayerReady(roomId, 'host-1', true);
+    manager.setPlayerReady(roomId, 'guest-1', true);
+    const started = manager.startMatch(roomId, 'host-1');
+    expect(started.ok).toBe(true);
+    if (started.ok) {
+      const hChoice = started.data.players[0].startingSupplyChoices[0].id;
+      const gChoice = started.data.players[1].startingSupplyChoices[0].id;
+      manager.selectStartingSupply(roomId, 'host-1', hChoice);
+      manager.selectStartingSupply(roomId, 'guest-1', gChoice);
+    }
+    const initialSnap = manager.getSanitizedGameState(roomId, 'host-1');
+    expect(initialSnap?.expeditionLength).toBe('SHORT');
+    expect(initialSnap?.infiniteMode).toBe(false);
+
+    // Anti-MapHack & state_delta verification on a Boss Floor (Floor 5):
+    // Shadow Boss MUST hide true power/stealth/bossAltarPowerBonus; destroying a Ritual Altar MUST emit a delta updating the Boss!
+    const rawBossFloor = createCoopFloor(
+      5,
+      [{ id: 'p1', name: 'Hero', job: 'WARRIOR' }],
+      7755,
+      undefined,
+      undefined,
+      'SHORT',
+      false,
+    );
+    const bossTile = rawBossFloor.grid.flat().find((t) => t.monster?.isBoss)!;
+    const altarTile = rawBossFloor.grid
+      .flat()
+      .find((t) => t.category === 'SPECIAL' && t.specialFeature?.kind === 'ritual_altar')!;
+
+    // Place boss as Shadow and verify sanitizer strips stats while keeping `isBoss: true`
+    bossTile.visibility = 'revealed';
+    bossTile.monster!.revealLevel = 'shadow';
+    const sanShadow = sanitizeStateForPlayer(rawBossFloor, 'p1');
+    const sanShadowBoss = sanShadow.grid[bossTile.row][bossTile.col].monster!;
+    expect(sanShadowBoss.revealLevel).toBe('shadow');
+    expect(sanShadowBoss.isBoss).toBe(true);
+    expect(sanShadowBoss.power).toBe(0);
+    expect(sanShadowBoss.bossAltarPowerBonus).toBeUndefined();
+
+    // Unrevealed Ritual Altar MUST remain stripped as plain hidden EMPTY tile
+    altarTile.visibility = 'hidden';
+    const sanHiddenAltar = sanShadow.grid[altarTile.row][altarTile.col];
+    expect(sanHiddenAltar.category).toBe('EMPTY');
+    expect(sanHiddenAltar.specialFeature).toBeUndefined();
+
+    // Now reveal Boss fully and step onto Ritual Altar -> computeGameStateDelta MUST include BOTH the altar AND weakened Boss!
+    bossTile.monster!.revealLevel = 'full';
+    const sanGridCache = sanitizeGridForClient(rawBossFloor.grid);
+    const clientBase = sanitizeStateForPlayer(rawBossFloor, 'p1', sanGridCache.map((r) => r.slice()));
+    const adjCol = altarTile.col > 0 && rawBossFloor.grid[altarTile.row][altarTile.col - 1].category !== 'VOID'
+      ? altarTile.col - 1
+      : altarTile.col + 1;
+    const positioned = {
+      ...rawBossFloor,
+      party: rawBossFloor.party.map((h) => ({ ...h, position: { row: altarTile.row, col: adjCol } })),
+    };
+    const afterAltar = coopMovePlayer(positioned, 'p1', 0, altarTile.col - adjCol);
+    const delta = computeGameStateDelta(positioned, afterAltar, sanGridCache, 2);
+    expect(delta).not.toBeNull();
+    expect(delta!.metaDelta.floorMechanics?.ritualAltarsRemaining).toBe(1);
+
+    const bossDelta = delta!.tilesDelta.find((e) => e.y === bossTile.row && e.x === bossTile.col);
+    expect(bossDelta).toBeDefined();
+    expect(bossDelta!.tile.monster?.power).toBe(11); // 14 -> 11!
+
+    const merged = applyStateDelta(clientBase, delta!, 'p1');
+    expect(merged.grid[bossTile.row][bossTile.col].monster?.power).toBe(11);
+    expect(merged.floorMechanics.ritualAltarsRemaining).toBe(1);
+
+    // Antimagic Shield propagates party shield=1 + ability_used event cleanly via state_delta
+    const twoPlayerFloor = createCoopFloor(
+      3,
+      [
+        { id: 'm1', name: 'Mage', job: 'MAGE' },
+        { id: 'w1', name: 'Warrior', job: 'WARRIOR' },
+      ],
+      7766,
+    );
+    const boosted = {
+      ...twoPlayerFloor,
+      party: twoPlayerFloor.party.map((h) =>
+        h.id === 'm1' ? { ...h, level: 7, mana: 4, maxMana: 4, shield: 0 } : { ...h, shield: 0 },
+      ),
+    };
+    const cache2 = sanitizeGridForClient(boosted.grid);
+    const client2 = sanitizeStateForPlayer(boosted, 'w1', cache2.map((r) => r.slice()));
+    const afterAntimagic = coopActivateAbility(boosted, 'm1', 'mage_antimagic_shield');
+    const shieldDelta = computeGameStateDelta(boosted, afterAntimagic, cache2, 2);
+    expect(shieldDelta).not.toBeNull();
+    expect(shieldDelta!.playersDelta.length).toBe(2);
+    expect(
+      shieldDelta!.metaDelta.events.some(
+        (e) => e.type === 'ability_used' && e.abilityId === 'mage_antimagic_shield',
+      ),
+    ).toBe(true);
+    const syncedClient2 = applyStateDelta(client2, shieldDelta!, 'w1');
+    expect(syncedClient2.hero.shield).toBe(1);
+    expect(syncedClient2.party.every((h) => h.shield === 1)).toBe(true);
 
     manager.disposeAll();
   });

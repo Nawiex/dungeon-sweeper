@@ -79,20 +79,25 @@ export function inspectTileWithPerception(
 }
 
 export interface RuneSealHiddenResult {
-  outcome: 'safe_revealed' | 'trap_revealed' | 'shadow';
+  outcome: 'safe_revealed' | 'trap_revealed' | 'shadow' | 'full';
   revealedCategory?: 'EMPTY' | 'POWERUP' | 'EXIT' | 'MAGIC_WELL' | 'SPECIAL';
   revealedCoords?: Coord[];
+  monsterName?: string;
+  power?: number;
 }
 
 /**
  * Hito 8E Deterministic Layered Runa de Exploración (1 MP) on an unsealed hidden tile:
  * 1. Safe tile (EMPTY, POWERUP, or EXIT): permanently revealed immediately (flood-fills empty 0-signal areas).
  * 2. Hidden active TRAP: permanently revealed as a trap (`radarScanned = true`) + safety sealed (`sealed = true`).
- * 3. Hidden living MONSTER: guaranteed reveal as Shadow Monster ('?'), never failing or wasting Mana.
+ * 3. Hidden living MONSTER:
+ *    - Standard hero: guaranteed reveal as Shadow Monster ('?'), never failing or wasting Mana.
+ *    - Mage Lv 5+ Passive (`instantFullRevealMonster = true`): skips Shadow ('?') and reveals COMPLETELY in 1 cast!
  */
 export function inspectHiddenTileWithRuneSeal(
   grid: Tile[][],
   target: Coord,
+  instantFullRevealMonster = false,
 ): RuneSealHiddenResult {
   const tile = grid[target.row][target.col];
 
@@ -105,8 +110,18 @@ export function inspectHiddenTileWithRuneSeal(
     };
   }
 
-  // Layer 3: Hidden Monster -> guaranteed Shadow Monster ('?')
+  // Layer 3: Hidden Monster -> guaranteed Shadow ('?'), or instant FULL reveal for Mage Lv 5+ Passive!
   if (isTileLivingMonster(tile) && tile.monster) {
+    if (instantFullRevealMonster) {
+      tile.monster.revealLevel = 'full';
+      tile.visibility = 'revealed';
+      tile.sealed = false;
+      return {
+        outcome: 'full',
+        monsterName: tile.monster.name,
+        power: tile.monster.power,
+      };
+    }
     tile.monster.revealLevel = 'shadow';
     tile.visibility = 'revealed';
     tile.sealed = false;

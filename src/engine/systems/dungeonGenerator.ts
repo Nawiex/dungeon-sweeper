@@ -1,4 +1,5 @@
 import {
+  BOSS_BALANCE,
   COMBAT_BALANCE,
   DUNGEON_BALANCE,
   ITEM_LOOT_WEIGHTS,
@@ -7,7 +8,9 @@ import {
 import {
   MONSTERS_BY_TIER,
   MONSTER_CATALOG,
+  createBossInstance,
   createMonsterInstance,
+  getBossArchetypeForFloor,
   rollProceduralMonsterTraits,
 } from '../data/monsters';
 import { coordKey, getNeighbors, isTileLivingMonster } from '../grid';
@@ -279,6 +282,7 @@ function findShortestWalkablePath(
   grid: readonly (readonly Tile[])[],
   start: Coord,
   exit: Coord,
+  avoidBoss = false,
 ): Coord[] {
   const rows = grid.length;
   const cols = grid[0]?.length ?? 0;
@@ -290,7 +294,9 @@ function findShortestWalkablePath(
     if (current.row === exit.row && current.col === exit.col) break;
 
     for (const neighbor of getNeighbors(current, rows, cols, 'orthogonal')) {
-      if (grid[neighbor.row][neighbor.col].category === 'VOID') continue;
+      const tile = grid[neighbor.row][neighbor.col];
+      if (tile.category === 'VOID') continue;
+      if (avoidBoss && isTileLivingMonster(tile) && tile.monster?.isBoss) continue;
       const key = coordKey(neighbor);
       if (!parent.has(key)) {
         parent.set(key, current);
@@ -561,6 +567,15 @@ export function generateOrganicDungeon(
   let sealedRoomRect: RoomRect | null = null;
   let secretSwitchACoord: Coord | null = null;
 
+  // Boss Floor tracking
+  let bossCoord: Coord | null = null;
+  let bossName: string | undefined;
+  let bossDefinitionId: string | undefined;
+  let ritualAltarsTotal = 0;
+  let minorAltarSpec:
+    | { coord: Coord; altarKind: 'strength' | 'trait'; powerBonus?: number; grantedTrait?: ReturnType<typeof rollProceduralMonsterTraits>[number] }
+    | null = null;
+
   // Helper: check if sealing a candidate room + its entry barrier doors keeps EXIT & >= 70% of dungeon connected in Zone 0
   const findSealableSecretRoom = (): { room: RoomRect; doors: Coord[]; interior: Coord[] } | null => {
     const candidateRooms = rng.shuffle(
@@ -620,7 +635,11 @@ export function generateOrganicDungeon(
         }
       }
 
-      if (vis.has(coordKey(exitCoord)) && vis.size >= Math.floor(totalWalkableBefore * 0.62)) {
+      if (
+        vis.has(coordKey(exitCoord)) &&
+        vis.size === totalWalkableBefore - blockedSet.size &&
+        vis.size >= Math.floor(totalWalkableBefore * 0.62)
+      ) {
         return { room, doors, interior };
       }
     }
@@ -1086,6 +1105,144 @@ export function generateOrganicDungeon(
     };
   }
 
+  // F. Milestone Boss Floors (Floors 5, 10, 15, ...): Place Boss in farthestRoom & 2–3 Ritual Altars reachable WITHOUT crossing Boss!
+  if (resolvedMods.isBossFloor) {
+    const archetype = getBossArchetypeForFloor(config.floor);
+    const bossInstance = createBossInstance(archetype);
+
+    // Choose a tile in farthestRoom (excluding exitCoord & protectedKeys) that does not cut off other rooms
+    const farthestCandidates: Coord[] = [];
+    for (let r = farthestRoom.row; r < farthestRoom.row + farthestRoom.height; r += 1) {
+      for (let c = farthestRoom.col; c < farthestRoom.col + farthestRoom.width; c += 1) {
+        const key = coordKey({ row: r, col: c });
+        if (
+          grid[r][c].category === 'EMPTY' &&
+          !protectedKeys.has(key) &&
+          !usedSpecialKeys.has(key)
+        ) {
+          farthestCandidates.push({ row: r, col: c });
+        }
+      }
+    }
+
+    const computeReachableWithout = (blockedKey: string): Set<string> => {
+      const q: Coord[] = [startCoord];
+      const vis = new Set<string>([coordKey(startCoord)]);
+      while (q.length > 0) {
+        const curr = q.shift()!;
+        for (const n of getNeighbors(curr, size, size, 'orthogonal')) {
+          const nk = coordKey(n);
+          if (vis.has(nk) || nk === blockedKey) continue;
+          if (grid[n.row][n.col].category === 'VOID') continue;
+          vis.add(nk);
+          q.push(n);
+        }
+      }
+      return vis;
+    };
+
+    const shuffledFarthest = rng.shuffle(farthestCandidates);
+    let chosenBossCoord: Coord | null = null;
+    let reachableWithoutBoss = new Set<string>();
+
+    for (const cand of shuffledFarthest) {
+      const vis = computeReachableWithout(coordKey(cand));
+      if (vis.size >= Math.floor(zone0Distances.size * 0.72)) {
+        chosenBossCoord = cand;
+        reachableWithoutBoss = vis;
+        break;
+      }
+    }
+    if (!chosenBossCoord) {
+      chosenBossCoord = shuffledFarthest[0] ?? pickZone0Coord(false, true);
+      if (chosenBossCoord) {
+        reachableWithoutBoss = computeReachableWithout(coordKey(chosenBossCoord));
+      }
+    }
+
+    if (chosenBossCoord) {
+      bossCoord = chosenBossCoord;
+      usedSpecialKeys.add(coordKey(chosenBossCoord));
+      bossName = bossInstance.name;
+      bossDefinitionId = bossInstance.definitionId;
+
+      const bossTile = grid[chosenBossCoord.row][chosenBossCoord.col];
+      bossTile.category = 'DANGER';
+      bossTile.dangerSubtype = 'MONSTER';
+      bossTile.monster = bossInstance;
+      // Floor 5 & 15 Bosses start visible once discovered, Floor 10 Shadow Stalker stays hidden at extreme stealth!
+      bossTile.visibility = 'hidden';
+
+      // Place each Ritual Altar in reachableWithoutBoss (strictly avoiding Boss tile & protected start!)
+      const altarCandidates = shuffled.filter(
+        (c) =>
+          !usedSpecialKeys.has(coordKey(c)) &&
+          reachableWithoutBoss.has(coordKey(c)) &&
+          isCoordInsideAnyRoom(c, rooms) &&
+          !(
+            c.row >= rooms[0].row &&
+            c.row < rooms[0].row + rooms[0].height &&
+            c.col >= rooms[0].col &&
+            c.col < rooms[0].col + rooms[0].width
+          ),
+      );
+      const fallbackAltarCandidates = shuffled.filter(
+        (c) => !usedSpecialKeys.has(coordKey(c)) && reachableWithoutBoss.has(coordKey(c)),
+      );
+      const altarPool = altarCandidates.length >= archetype.altars.length
+        ? altarCandidates
+        : [...altarCandidates, ...fallbackAltarCandidates];
+
+      let placedCount = 0;
+      for (const spec of archetype.altars) {
+        const coord = altarPool.find((c) => !usedSpecialKeys.has(coordKey(c)));
+        if (!coord) break;
+        usedSpecialKeys.add(coordKey(coord));
+        const aTile = grid[coord.row][coord.col];
+        aTile.category = 'SPECIAL';
+        aTile.specialFeature = {
+          kind: 'ritual_altar',
+          altarKind: spec.altarKind,
+          name: spec.name,
+          powerBonus: spec.powerBonus,
+          stealthBonus: spec.stealthBonus,
+          grantedTrait: spec.grantedTrait,
+          isMinor: false,
+          activated: false,
+        };
+        criticalObjectiveCoords.push(coord);
+        placedCount += 1;
+      }
+      ritualAltarsTotal = placedCount;
+    }
+  } else if (resolvedMods.minorRitualAltar) {
+    // Minor Ritual Altar on advanced non-boss floors (6+): empowers regular floor monsters until destroyed!
+    const minorCoord = pickZone0Coord(true);
+    if (minorCoord) {
+      const isStrength = rng.next() < 0.55;
+      const traitPool = BOSS_BALANCE.minorAltarTraitPool;
+      const chosenTrait = isStrength ? undefined : traitPool[rng.nextInt(traitPool.length)];
+      const mTile = grid[minorCoord.row][minorCoord.col];
+      mTile.category = 'SPECIAL';
+      mTile.specialFeature = {
+        kind: 'ritual_altar',
+        altarKind: isStrength ? 'strength' : 'trait',
+        name: isStrength ? 'Altar Menor de Fuerza' : 'Altar Menor de Rasgo',
+        powerBonus: isStrength ? BOSS_BALANCE.minorAltarPowerBonus : undefined,
+        grantedTrait: chosenTrait,
+        isMinor: true,
+        activated: false,
+      };
+      minorAltarSpec = {
+        coord: minorCoord,
+        altarKind: isStrength ? 'strength' : 'trait',
+        powerBonus: isStrength ? BOSS_BALANCE.minorAltarPowerBonus : undefined,
+        grantedTrait: chosenTrait,
+      };
+      criticalObjectiveCoords.push(minorCoord);
+    }
+  }
+
   // Mark switch A as used for danger/powerup filtering
   void secretSwitchACoord;
   const remainingCandidates = shuffled.filter((c) => !usedSpecialKeys.has(coordKey(c)));
@@ -1165,10 +1322,19 @@ export function generateOrganicDungeon(
 
   for (const objectiveCoord of criticalObjectiveCoords) {
     if (!hasSafeCriticalPath(grid, startCoord, objectiveCoord, maxCriticalPower)) {
-      const fallbackPath = findShortestWalkablePath(grid, startCoord, objectiveCoord);
+      const fallbackPath = findShortestWalkablePath(
+        grid,
+        startCoord,
+        objectiveCoord,
+        Boolean(bossCoord),
+      );
       for (const coord of fallbackPath) {
         const tile = grid[coord.row][coord.col];
         if (isTileLivingMonster(tile) && tile.monster && tile.monster.power > maxCriticalPower) {
+          if (tile.monster.isBoss) {
+            // Never downgrade or replace the floor's Milestone Boss
+            continue;
+          }
           if (tile.monster.isGuardian) {
             tile.monster.power = maxCriticalPower;
           } else {
@@ -1199,10 +1365,38 @@ export function generateOrganicDungeon(
     }
   }
 
+  // Apply Minor Ritual Altar buff (if present on Floor 6+) to living non-boss room monsters
+  // (never pushes narrow-corridor monsters above PWR 1 and never gives traits to Tier 1 monsters)
+  if (minorAltarSpec) {
+    for (let r = 0; r < size; r += 1) {
+      for (let c = 0; c < size; c += 1) {
+        const t = grid[r][c];
+        if (!isTileLivingMonster(t) || !t.monster || t.monster.isBoss) continue;
+        const isNarrow =
+          !isCoordInsideAnyRoom({ row: r, col: c }, rooms) || isNarrowCorridorTile(grid, { row: r, col: c });
+        if (minorAltarSpec.altarKind === 'strength' && minorAltarSpec.powerBonus) {
+          if (isNarrow) continue;
+          t.monster.power += minorAltarSpec.powerBonus;
+          t.monster.altarMinionPowerBonus =
+            (t.monster.altarMinionPowerBonus ?? 0) + minorAltarSpec.powerBonus;
+        } else if (
+          minorAltarSpec.altarKind === 'trait' &&
+          minorAltarSpec.grantedTrait &&
+          t.monster.tier >= 2 &&
+          !t.monster.abilities.includes(minorAltarSpec.grantedTrait)
+        ) {
+          t.monster.abilities.push(minorAltarSpec.grantedTrait);
+          t.monster.altarMinionTrait = minorAltarSpec.grantedTrait;
+        }
+      }
+    }
+  }
+
   // 9. Compute radar signals across all non-VOID tiles
   computeRadarSignals(grid);
 
-  const portalSealed = portalSealsTotal > 0;
+  const isBossFloorActive = Boolean(resolvedMods.isBossFloor && bossCoord);
+  const portalSealed = isBossFloorActive || portalSealsTotal > 0;
   const floorMechanics: FloorMechanicsState = {
     biomeId: resolvedMods.biomeId,
     portalSealed,
@@ -1215,6 +1409,14 @@ export function generateOrganicDungeon(
     secretPassageOpened: false,
     secretSwitchCount,
     secretPassagesOpened: 0,
+    isBossFloor: isBossFloorActive,
+    bossName,
+    bossDefinitionId,
+    bossDefeated: !isBossFloorActive,
+    ritualAltarsTotal,
+    ritualAltarsRemaining: ritualAltarsTotal,
+    hasMinorRitualAltar: Boolean(minorAltarSpec),
+    minorRitualAltarActive: Boolean(minorAltarSpec),
   };
 
   return {

@@ -98,7 +98,13 @@ export function cloneGrid(grid: readonly (readonly Tile[])[]): Tile[][] {
       ...tile,
       signals: { ...tile.signals },
       monster: tile.monster
-        ? { ...tile.monster, abilities: [...tile.monster.abilities] }
+        ? {
+            ...tile.monster,
+            abilities: [...tile.monster.abilities],
+            bossAltarTraits: tile.monster.bossAltarTraits
+              ? [...tile.monster.bossAltarTraits]
+              : undefined,
+          }
         : undefined,
       powerup: tile.powerup ? { ...tile.powerup } : undefined,
       magicWell: tile.magicWell ? { ...tile.magicWell } : undefined,
@@ -135,8 +141,8 @@ export function isTileActiveBlueFeature(tile: Tile): boolean {
   if (tile.category === 'SPECIAL' && tile.specialFeature) {
     return !tile.specialFeature.activated;
   }
-  // Parche 9A.1: Living Seal Guardian emits Blue alongside Red -> naturally Purple!
-  if (isTileLivingMonster(tile) && tile.monster?.holdsSeal) {
+  // Parche 9A.1 + Bosses: Living Seal Guardian or Milestone Boss emits Blue alongside Red -> naturally Purple!
+  if (isTileLivingMonster(tile) && (tile.monster?.holdsSeal || tile.monster?.isBoss)) {
     return true;
   }
   return false;

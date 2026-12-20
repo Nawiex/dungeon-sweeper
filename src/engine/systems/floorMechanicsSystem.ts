@@ -1,4 +1,10 @@
-import { DUNGEON_BALANCE, FLOOR_MECHANICS_BALANCE, MULTIPLAYER_SCALING } from '../config/balance';
+import {
+  BOSS_BALANCE,
+  COMBAT_BALANCE,
+  DUNGEON_BALANCE,
+  FLOOR_MECHANICS_BALANCE,
+  MULTIPLAYER_SCALING,
+} from '../config/balance';
 import { PERMANENT_SCROLL_ITEM_IDS } from '../data/items';
 import {
   MONSTERS_BY_TIER,
@@ -11,16 +17,19 @@ import type {
   BiomeId,
   Coord,
   FloorConfig,
+  FloorMechanicsState,
   FloorModifiers,
   HeroState,
   MonsterDefinition,
   PowerupPayload,
+  RitualAltarKind,
   Tile,
   TileMonsterInstance,
 } from '../types';
 
 export interface ResolvedFloorModifiers {
   biomeId: BiomeId;
+  isBossFloor: boolean;
   portalSeals: 0 | 1 | 2;
   guardianSeal: boolean;
   hiddenPortal: boolean;
@@ -29,6 +38,7 @@ export interface ResolvedFloorModifiers {
   magicWell: boolean;
   magicWellCount: number;
   magicWellHeal?: { hp: number; mana: number };
+  minorRitualAltar: boolean;
 }
 
 /**
@@ -48,6 +58,7 @@ export function resolveFloorModifiers(
 ): ResolvedFloorModifiers {
   const mods: FloorModifiers = floorConfig?.modifiers ?? {};
   const biomeId: BiomeId = floorConfig?.biomeId ?? 'standard';
+  const isBossFloor = BOSS_BALANCE.isBossFloor(floor);
   const safePlayers = Math.max(1, Math.min(4, Math.floor(playerCount)));
   const entityScale = MULTIPLAYER_SCALING.entityScale[safePlayers] ?? 1.0;
 
@@ -82,7 +93,11 @@ export function resolveFloorModifiers(
     typeof mods.sealedPortal === 'boolean' ||
     typeof mods.hiddenPortal === 'boolean';
 
-  if (hasExplicitPortalMod) {
+  if (isBossFloor) {
+    // Milestone Boss floors seal the portal via the Boss & Ritual Altars (no conflicting generic seals/hidden portal)
+    portalSeals = 0;
+    hiddenPortal = false;
+  } else if (hasExplicitPortalMod) {
     if (typeof mods.portalSeals === 'number') {
       portalSeals = Math.max(0, Math.min(2, Math.round(mods.portalSeals))) as 0 | 1 | 2;
     } else if (mods.sealedPortal) {
@@ -135,16 +150,24 @@ export function resolveFloorModifiers(
     }
   }
 
+  const minorRitualAltar = isBossFloor
+    ? false
+    : typeof mods.minorRitualAltar === 'boolean'
+      ? mods.minorRitualAltar
+      : rng.next() < BOSS_BALANCE.minorAltarChance(floor);
+
   return {
     biomeId,
+    isBossFloor,
     portalSeals,
     guardianSeal,
     hiddenPortal,
     secretSwitch,
-    secretRoomType,
+    secretRoomType: isBossFloor && secretRoomType === 'chained' ? 'small' : secretRoomType,
     magicWell,
     magicWellCount,
     magicWellHeal: mods.magicWellHeal,
+    minorRitualAltar,
   };
 }
 
@@ -485,8 +508,54 @@ export function validateFloorSolvability(
   }
 
   const exitReachable = visited.has(coordKey(exitCoord));
+
+  // Verify every Boss Ritual Altar is reachable WITHOUT ever stepping onto the Boss tile!
+  let bossTileCoord: Coord | null = null;
+  const ritualAltarCoords: Coord[] = [];
+  for (let r = 0; r < rows; r += 1) {
+    for (let c = 0; c < cols; c += 1) {
+      const t = simGrid[r][c];
+      if (isTileLivingMonster(t) && t.monster?.isBoss) {
+        bossTileCoord = { row: r, col: c };
+      } else if (
+        t.category === 'SPECIAL' &&
+        t.specialFeature?.kind === 'ritual_altar' &&
+        !t.specialFeature.isMinor
+      ) {
+        ritualAltarCoords.push({ row: r, col: c });
+      }
+    }
+  }
+
+  let altarsReachableWithoutBoss = true;
+  if (bossTileCoord && ritualAltarCoords.length > 0) {
+    const bossKey = coordKey(bossTileCoord);
+    const q2: Coord[] = [startCoord];
+    const vis2 = new Set<string>([coordKey(startCoord)]);
+    while (q2.length > 0) {
+      const curr = q2.shift()!;
+      for (const n of getNeighbors(curr, rows, cols, 'orthogonal')) {
+        const nk = coordKey(n);
+        if (vis2.has(nk) || nk === bossKey) continue;
+        const nt = simGrid[n.row][n.col];
+        if (nt.category === 'VOID') continue;
+        if (
+          isTileLivingMonster(nt) &&
+          nt.monster &&
+          nt.monster.power > maxAllowedPower
+        ) {
+          continue;
+        }
+        vis2.add(nk);
+        q2.push(n);
+      }
+    }
+    altarsReachableWithoutBoss = ritualAltarCoords.every((a) => vis2.has(coordKey(a)));
+  }
+
   const solvable =
     exitReachable &&
+    altarsReachableWithoutBoss &&
     reachableSwitches === totalSwitches &&
     reachableSeals === totalSeals &&
     (!hasObelisk || obeliskReachable);
@@ -499,5 +568,136 @@ export function validateFloorSolvability(
     totalSeals,
     obeliskReachable: !hasObelisk || obeliskReachable,
     exitReachable,
+  };
+}
+
+/**
+ * Destroys/deactivates a Ritual Altar (`ritual_altar`) on `tile`:
+ * - Boss Altar: strips its exact Strength (+3 POD), Veil (+3 Stealth), or Trait buff from the living Boss.
+ * - Minor Altar (Floor 6+): strips its +1 POD or Trait buff from all living regular monsters on the floor.
+ * Caller MUST recompute radar signals right after!
+ */
+export function destroyRitualAltarInGrid(
+  grid: Tile[][],
+  tile: Tile,
+  floorMechanics: FloorMechanicsState,
+): {
+  destroyed: boolean;
+  altarKind: RitualAltarKind;
+  altarName: string;
+  isMinor: boolean;
+  bossWeakenedDetail: string;
+  nextFloorMechanics: FloorMechanicsState;
+} {
+  if (
+    tile.category !== 'SPECIAL' ||
+    !tile.specialFeature ||
+    tile.specialFeature.kind !== 'ritual_altar' ||
+    tile.specialFeature.activated
+  ) {
+    return {
+      destroyed: false,
+      altarKind: 'strength',
+      altarName: '',
+      isMinor: false,
+      bossWeakenedDetail: '',
+      nextFloorMechanics: floorMechanics,
+    };
+  }
+
+  const altar = tile.specialFeature;
+  tile.specialFeature = { ...altar, activated: true };
+  const isMinor = Boolean(altar.isMinor);
+  let detail = '';
+
+  if (isMinor) {
+    let affected = 0;
+    for (const row of grid) {
+      for (const cell of row) {
+        if (!isTileLivingMonster(cell) || !cell.monster || cell.monster.isBoss) continue;
+        const mon = cell.monster;
+        if (altar.altarKind === 'strength' && altar.powerBonus && (mon.altarMinionPowerBonus ?? 0) > 0) {
+          const drop = Math.min(altar.powerBonus, mon.altarMinionPowerBonus ?? 0);
+          mon.power = Math.max(COMBAT_BALANCE.minMonsterPower, mon.power - drop);
+          mon.altarMinionPowerBonus = Math.max(0, (mon.altarMinionPowerBonus ?? 0) - drop);
+          affected += 1;
+        } else if (
+          altar.altarKind === 'trait' &&
+          altar.grantedTrait &&
+          mon.altarMinionTrait === altar.grantedTrait
+        ) {
+          mon.abilities = mon.abilities.filter((ab) => ab !== altar.grantedTrait);
+          mon.altarMinionTrait = undefined;
+          affected += 1;
+        }
+      }
+    }
+    detail =
+      altar.altarKind === 'strength'
+        ? `-${altar.powerBonus ?? 1} POD a ${affected} monstruos`
+        : `Rasgo retirado de ${affected} monstruos`;
+    return {
+      destroyed: true,
+      altarKind: altar.altarKind,
+      altarName: altar.name,
+      isMinor: true,
+      bossWeakenedDetail: detail,
+      nextFloorMechanics: {
+        ...floorMechanics,
+        minorRitualAltarActive: false,
+      },
+    };
+  }
+
+  // Boss Ritual Altar
+  let bossTile: Tile | null = null;
+  for (const row of grid) {
+    for (const cell of row) {
+      if (isTileLivingMonster(cell) && cell.monster?.isBoss) {
+        bossTile = cell;
+        break;
+      }
+    }
+    if (bossTile) break;
+  }
+
+  if (bossTile && bossTile.monster) {
+    const boss = bossTile.monster;
+    if (altar.altarKind === 'strength' && altar.powerBonus) {
+      const drop = Math.min(altar.powerBonus, boss.bossAltarPowerBonus ?? altar.powerBonus);
+      boss.bossAltarPowerBonus = Math.max(0, (boss.bossAltarPowerBonus ?? 0) - drop);
+      boss.bossAltarPowerCount = Math.max(0, (boss.bossAltarPowerCount ?? 1) - 1);
+      boss.power = Math.max(
+        COMBAT_BALANCE.minMonsterPower,
+        (boss.bossBasePower ?? Math.max(1, boss.power - drop)) + boss.bossAltarPowerBonus,
+      );
+      detail = `Boss -${drop} POD (ahora ${boss.power})`;
+    } else if (altar.altarKind === 'veil' && altar.stealthBonus) {
+      const drop = Math.min(altar.stealthBonus, boss.bossAltarStealthBonus ?? altar.stealthBonus);
+      boss.bossAltarStealthBonus = Math.max(0, (boss.bossAltarStealthBonus ?? 0) - drop);
+      boss.stealth = Math.max(
+        0,
+        (boss.bossBaseStealth ?? Math.max(0, boss.stealth - drop)) + boss.bossAltarStealthBonus,
+      );
+      detail = `Sigilo del Boss -${drop} (ahora ${boss.stealth})`;
+    } else if (altar.altarKind === 'trait' && altar.grantedTrait) {
+      boss.bossAltarTraits = (boss.bossAltarTraits ?? []).filter((t) => t !== altar.grantedTrait);
+      boss.abilities = boss.abilities.filter((t) => t !== altar.grantedTrait);
+      detail = `Boss perdió ${altar.grantedTrait}`;
+    }
+  } else {
+    detail = 'Altar de Ritual desactivado';
+  }
+
+  return {
+    destroyed: true,
+    altarKind: altar.altarKind,
+    altarName: altar.name,
+    isMinor: false,
+    bossWeakenedDetail: detail,
+    nextFloorMechanics: {
+      ...floorMechanics,
+      ritualAltarsRemaining: Math.max(0, floorMechanics.ritualAltarsRemaining - 1),
+    },
   };
 }

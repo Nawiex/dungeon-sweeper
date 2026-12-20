@@ -3,6 +3,7 @@ import type {
   AbilityId,
   CampfireSupplyId,
   Coord,
+  ExpeditionLength,
   GameState,
   HeroFacing,
   HeroState,
@@ -48,7 +49,7 @@ const VALID_ABILITY_IDS: ReadonlySet<string> = new Set<AbilityId>([
   'rogue_sweep',
   'mage_dispel',
   'mage_far_sight',
-  'mage_teleport',
+  'mage_antimagic_shield',
   'cleric_heal',
   'blessing_of_luck',
   'power_infusion',
@@ -57,7 +58,6 @@ const VALID_ABILITY_IDS: ReadonlySet<string> = new Set<AbilityId>([
 const VALID_SUPPLY_IDS: ReadonlySet<string> = new Set<CampfireSupplyId>([
   'heal_2_hp',
   'add_2_lockpicks',
-  'add_1_shield',
   'give_arcane_blessing_scroll',
   'give_health_potion',
   'give_mana_potion',
@@ -67,6 +67,12 @@ const VALID_SUPPLY_IDS: ReadonlySet<string> = new Set<CampfireSupplyId>([
   'give_clarity_elixir',
   'give_cleanse_elixir',
   'give_phoenix_scroll',
+]);
+
+const VALID_EXPEDITION_LENGTHS: ReadonlySet<string> = new Set<ExpeditionLength>([
+  'SHORT',
+  'MEDIUM',
+  'LONG',
 ]);
 
 const EMPTY_SIGNAL = {
@@ -192,6 +198,10 @@ export function isValidSupplyId(value: unknown): value is CampfireSupplyId {
   return typeof value === 'string' && VALID_SUPPLY_IDS.has(value);
 }
 
+export function isValidExpeditionLength(value: unknown): value is ExpeditionLength {
+  return typeof value === 'string' && VALID_EXPEDITION_LENGTHS.has(value);
+}
+
 /**
  * Creates a sanitized placeholder for a Shadow Monster (`revealLevel === 'shadow'`)
  * so WebSocket traffic NEVER exposes real `power`, `stealth`, `tier`, `name`, or `abilities`.
@@ -199,7 +209,11 @@ export function isValidSupplyId(value: unknown): value is CampfireSupplyId {
 function sanitizeShadowMonster(source?: TileMonsterInstance): TileMonsterInstance {
   return {
     definitionId: 'shadow_unknown',
-    name: source?.isGuardian ? 'Guardián Sombrío' : 'Monstruo Sombrío',
+    name: source?.isBoss
+      ? 'Jefe Sombrío'
+      : source?.isGuardian
+        ? 'Guardián Sombrío'
+        : 'Monstruo Sombrío',
     tier: 1,
     power: 0,
     stealth: 0,
@@ -213,6 +227,7 @@ function sanitizeShadowMonster(source?: TileMonsterInstance): TileMonsterInstanc
     defeated: false,
     isGuardian: Boolean(source?.isGuardian),
     holdsSeal: Boolean(source?.holdsSeal),
+    isBoss: Boolean(source?.isBoss),
     hasSpecialTraits: Boolean(source && source.abilities.length > 0),
   };
 }
@@ -317,7 +332,15 @@ export function sanitizeTileForClient(tile: Tile): Tile {
   return {
     ...tile,
     secretAnnex: undefined,
-    monster: tile.monster ? { ...tile.monster, abilities: [...tile.monster.abilities] } : undefined,
+    monster: tile.monster
+      ? {
+          ...tile.monster,
+          abilities: [...tile.monster.abilities],
+          bossAltarTraits: tile.monster.bossAltarTraits
+            ? [...tile.monster.bossAltarTraits]
+            : undefined,
+        }
+      : undefined,
     powerup: tile.powerup ? { ...tile.powerup } : undefined,
     magicWell: tile.magicWell ? { ...tile.magicWell } : undefined,
     specialFeature: tile.specialFeature ? { ...tile.specialFeature } : undefined,
@@ -395,11 +418,18 @@ function areTilesFieldEqual(a: Tile, b: Tile): boolean {
       ma.definitionId !== mb.definitionId ||
       ma.revealLevel !== mb.revealLevel ||
       ma.power !== mb.power ||
+      ma.stealth !== mb.stealth ||
       ma.defeated !== mb.defeated ||
       ma.isGuardian !== mb.isGuardian ||
       ma.holdsSeal !== mb.holdsSeal ||
+      ma.isBoss !== mb.isBoss ||
+      ma.bossBasePower !== mb.bossBasePower ||
+      ma.bossAltarPowerBonus !== mb.bossAltarPowerBonus ||
+      ma.bossAltarPowerCount !== mb.bossAltarPowerCount ||
+      ma.bossAltarStealthBonus !== mb.bossAltarStealthBonus ||
       ma.hasSpecialTraits !== mb.hasSpecialTraits ||
-      !areStringArraysEqual(ma.abilities, mb.abilities)
+      !areStringArraysEqual(ma.abilities, mb.abilities) ||
+      !areStringArraysEqual(ma.bossAltarTraits ?? [], mb.bossAltarTraits ?? [])
     ) {
       return false;
     }
@@ -423,7 +453,12 @@ function areTilesFieldEqual(a: Tile, b: Tile): boolean {
   const sa = a.specialFeature;
   const sb = b.specialFeature;
   if (sa !== sb) {
-    if (!sa || !sb || sa.kind !== sb.kind || sa.activated !== sb.activated) return false;
+    if (!sa || !sb || sa.kind !== sb.kind || sa.activated !== sb.activated) {
+      return false;
+    }
+    if (sa.kind === 'ritual_altar' && sb.kind === 'ritual_altar' && sa.altarKind !== sb.altarKind) {
+      return false;
+    }
   }
 
   return true;
@@ -557,6 +592,12 @@ export function computeGameStateDelta(
   if (nextState.playerCount !== prevState.playerCount) {
     metaDelta.playerCount = nextState.playerCount;
   }
+  if (nextState.expeditionLength !== prevState.expeditionLength) {
+    metaDelta.expeditionLength = nextState.expeditionLength;
+  }
+  if (nextState.infiniteMode !== prevState.infiniteMode) {
+    metaDelta.infiniteMode = nextState.infiniteMode;
+  }
   if (nextState.lastFloorClearXp !== prevState.lastFloorClearXp) {
     metaDelta.lastFloorClearXp = nextState.lastFloorClearXp;
   }
@@ -581,7 +622,15 @@ export function computeGameStateDelta(
       prevFm.hasSecretSwitch !== nextFm.hasSecretSwitch ||
       prevFm.secretPassageOpened !== nextFm.secretPassageOpened ||
       prevFm.secretSwitchCount !== nextFm.secretSwitchCount ||
-      prevFm.secretPassagesOpened !== nextFm.secretPassagesOpened)
+      prevFm.secretPassagesOpened !== nextFm.secretPassagesOpened ||
+      prevFm.isBossFloor !== nextFm.isBossFloor ||
+      prevFm.bossDefeated !== nextFm.bossDefeated ||
+      prevFm.bossName !== nextFm.bossName ||
+      prevFm.bossDefinitionId !== nextFm.bossDefinitionId ||
+      prevFm.ritualAltarsTotal !== nextFm.ritualAltarsTotal ||
+      prevFm.ritualAltarsRemaining !== nextFm.ritualAltarsRemaining ||
+      prevFm.hasMinorRitualAltar !== nextFm.hasMinorRitualAltar ||
+      prevFm.minorRitualAltarActive !== nextFm.minorRitualAltarActive)
   ) {
     metaDelta.floorMechanics = { ...nextFm };
   }

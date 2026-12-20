@@ -4,6 +4,7 @@ import type {
   AbilityId,
   CampfireSupplyId,
   Coord,
+  ExpeditionLength,
   GameState,
   HeroFacing,
   JobId,
@@ -66,6 +67,7 @@ export interface UseMultiplayerLobbyResult {
   createRoom: (playerName: string, roomName?: string, isPrivate?: boolean) => void;
   joinRoom: (roomId: string, playerName: string) => void;
   setJob: (job: JobId) => void;
+  setExpeditionLength: (length: ExpeditionLength) => void;
   toggleReady: () => void;
   startMatch: () => void;
   selectStartingSupply: (supplyId: CampfireSupplyId) => void;
@@ -80,6 +82,7 @@ export interface UseMultiplayerLobbyResult {
   sendCampfirePick: (supplyId: CampfireSupplyId) => void;
   sendConfirmExit: () => void;
   sendDrinkMagicWell: (coord: Coord) => void;
+  sendContinueEndless: () => void;
   returnToLobby: () => void;
   /** Hito 6.1: Reconnect directly to a known room ID from Main Menu or Join screen. */
   reconnectToRoom: (roomId: string) => void;
@@ -431,6 +434,23 @@ export function useMultiplayerLobby(): UseMultiplayerLobbyResult {
     [currentRoom, sessionId],
   );
 
+  const setExpeditionLength = useCallback(
+    (expeditionLength: ExpeditionLength) => {
+      if (!currentRoom) return;
+      const socket = getGameSocket();
+      socket.emit(
+        'room:set_expedition_length',
+        { roomId: currentRoom.id, sessionId, expeditionLength },
+        (res) => {
+          if (!res.ok) {
+            setNotice({ tone: 'warning', text: res.error });
+          }
+        },
+      );
+    },
+    [currentRoom, sessionId],
+  );
+
   const localPlayer = useMemo(
     () => currentRoom?.players.find((p) => p.sessionId === sessionId) ?? null,
     [currentRoom, sessionId],
@@ -600,6 +620,14 @@ export function useMultiplayerLobby(): UseMultiplayerLobbyResult {
     [currentRoom, sessionId],
   );
 
+  const sendContinueEndless = useCallback(() => {
+    if (!currentRoom) return;
+    getGameSocket().emit('game:continue_endless', {
+      roomId: currentRoom.id,
+      sessionId,
+    });
+  }, [currentRoom, sessionId]);
+
   const returnToLobby = useCallback(() => {
     if (!currentRoom) return;
     getGameSocket().emit('game:return_to_lobby', { roomId: currentRoom.id, sessionId });
@@ -703,6 +731,7 @@ export function useMultiplayerLobby(): UseMultiplayerLobbyResult {
     createRoom,
     joinRoom,
     setJob,
+    setExpeditionLength,
     toggleReady,
     startMatch,
     selectStartingSupply,
@@ -717,6 +746,7 @@ export function useMultiplayerLobby(): UseMultiplayerLobbyResult {
     sendCampfirePick,
     sendConfirmExit,
     sendDrinkMagicWell,
+    sendContinueEndless,
     returnToLobby,
     reconnectToRoom,
     abandonMatch,

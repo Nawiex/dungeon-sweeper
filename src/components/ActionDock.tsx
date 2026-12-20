@@ -288,11 +288,24 @@ export function AbilityIcon({
           <circle cx="14" cy="14" r="3.4" fill="#c084fc" stroke="#ffffff" strokeWidth="1.4" />
         </svg>
       );
-    case 'mage_teleport':
+    case 'mage_antimagic_shield':
       return (
         <svg viewBox="0 0 28 28" width={size} height={size} fill="none" aria-hidden="true">
-          <circle cx="14" cy="14" r="9.6" stroke="#c084fc" strokeWidth="2.2" strokeDasharray="5 3" />
-          <polygon points="14,6.5 20.5,14 14,21.5 7.5,14" fill="#38e4ff" />
+          <path
+            d="M14 3.2 L23 7.2 L21.8 15.8 C20.9 20.6 17.6 23.6 14 25 C10.4 23.6 7.1 20.6 6.2 15.8 L5 7.2 Z"
+            fill="rgba(56, 228, 255, 0.28)"
+            stroke="#38e4ff"
+            strokeWidth="2.1"
+            strokeLinejoin="round"
+          />
+          <polygon
+            points="14,8.2 18.2,13.6 14,19 9.8,13.6"
+            fill="#a855f7"
+            stroke="#e0f2fe"
+            strokeWidth="1.4"
+            strokeLinejoin="round"
+          />
+          <circle cx="14" cy="13.6" r="1.7" fill="#ffffff" />
         </svg>
       );
     case 'cleric_heal':

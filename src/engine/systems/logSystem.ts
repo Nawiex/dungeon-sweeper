@@ -249,7 +249,7 @@ export function appendEventsToLog(
           event.abilityId === 'power_infusion'
             ? 'combat'
             : event.abilityId === 'rogue_sweep' ||
-                event.abilityId === 'mage_teleport' ||
+                event.abilityId === 'mage_antimagic_shield' ||
                 event.abilityId === 'mage_dispel'
               ? 'perception'
               : event.abilityId === 'shadow_hands'
@@ -704,6 +704,55 @@ export function appendEventsToLog(
             ctx,
             'combat',
             `👻 ${event.heroName} cayó (${event.cause}) y entró en Modo Fantasma.`,
+          ),
+        );
+        break;
+      }
+
+      case 'ritual_altar_destroyed': {
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'combat',
+            `⚡ ${event.heroName} destruyó ${event.altarName}: ${event.bossWeakenedDetail}.`,
+          ),
+        );
+        break;
+      }
+
+      case 'boss_defeated': {
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'combat',
+            `☠ ¡${event.heroName} derrotó al Boss ${event.bossName}! Portal de salida desbloqueado.`,
+          ),
+        );
+        break;
+      }
+
+      case 'passive_objective_proc': {
+        const label = event.job === 'WARRIOR' ? 'Regeneración de Combate' : 'Manos Ágiles';
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'loot',
+            `✦ ${event.heroName} (${label}): ${event.detail}.`,
+          ),
+        );
+        break;
+      }
+
+      case 'expedition_completed': {
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'loot',
+            `🏆 ¡Expedición completada en el Piso ${String(event.floor).padStart(2, '0')}!`,
           ),
         );
         break;

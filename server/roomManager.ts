@@ -1,10 +1,12 @@
 import {
+  DEFAULT_EXPEDITION_LENGTH,
   INITIAL_PLAYER_STATS,
   coopActivateAbility,
   coopCastRuneSeal,
   coopChooseCampfireSupply,
   coopChooseLevelUp,
   coopConfirmExitPortal,
+  coopContinueEndlessMode,
   coopDisableDevice,
   coopDrinkMagicWell,
   coopDropInventorySlot,
@@ -21,6 +23,7 @@ import type {
   AbilityId,
   CampfireSupplyId,
   Coord,
+  ExpeditionLength,
   GameState,
   HeroFacing,
   JobId,
@@ -69,6 +72,7 @@ interface InternalRoom {
   hostSessionId: string;
   status: RoomState['status'];
   isPrivate: boolean;
+  expeditionLength: ExpeditionLength;
   maxPlayers: number;
   players: InternalPlayer[];
   gameState: GameState | null;
@@ -94,6 +98,11 @@ export interface RoomManagerHooks {
 }
 
 const VALID_JOBS: ReadonlySet<JobId> = new Set(['WARRIOR', 'ROGUE', 'MAGE', 'CLERIC']);
+const VALID_EXPEDITION_LENGTHS: ReadonlySet<ExpeditionLength> = new Set([
+  'SHORT',
+  'MEDIUM',
+  'LONG',
+]);
 
 function generateRoomId(existing: ReadonlyMap<string, InternalRoom>): string {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -114,6 +123,7 @@ function toPublicRoom(room: InternalRoom): RoomState {
     hostSessionId: room.hostSessionId,
     status: room.status,
     isPrivate: room.isPrivate,
+    expeditionLength: room.expeditionLength,
     maxPlayers: room.maxPlayers,
     createdAt: room.createdAt,
     players: room.players.map((p) => ({
@@ -250,6 +260,11 @@ export class RoomManager {
         job: p.job,
         startingSupplyId: p.selectedStartingSupplyId,
       })),
+      undefined,
+      undefined,
+      undefined,
+      room.expeditionLength,
+      false,
     );
     room.gameState = null;
     room.lastSanitizedGrid = null;
@@ -368,6 +383,7 @@ export class RoomManager {
         connectedCount: room.players.filter((p) => p.connected).length,
         maxPlayers: room.maxPlayers,
         status: room.status,
+        expeditionLength: room.expeditionLength,
         canReconnect,
         reconnectExpiresAt: matchingSeat?.reconnectExpiresAt ?? null,
       });
@@ -429,6 +445,7 @@ export class RoomManager {
       hostSessionId: sessionId,
       status: 'LOBBY',
       isPrivate: Boolean(isPrivate),
+      expeditionLength: DEFAULT_EXPEDITION_LENGTH,
       maxPlayers: MAX_ROOM_PLAYERS,
       players: [hostPlayer],
       gameState: null,
@@ -586,6 +603,26 @@ export class RoomManager {
     if (!player) return { ok: false, error: 'No perteneces a esta sala.' };
 
     player.ready = ready;
+    return { ok: true, data: toPublicRoom(room) };
+  }
+
+  public setExpeditionLength(
+    roomId: string,
+    requesterSessionId: string,
+    expeditionLength: ExpeditionLength,
+  ): AckResult<RoomState> {
+    if (!VALID_EXPEDITION_LENGTHS.has(expeditionLength)) {
+      return { ok: false, error: 'Duración de expedición inválida.' };
+    }
+    const room = this.rooms.get(roomId);
+    if (!room) return { ok: false, error: 'Sala no encontrada.' };
+    if (room.hostSessionId !== requesterSessionId) {
+      return { ok: false, error: 'Solo el Host puede cambiar la duración de la expedición.' };
+    }
+    if (room.status !== 'LOBBY') {
+      return { ok: false, error: 'No puedes cambiar la duración una vez iniciada la partida.' };
+    }
+    room.expeditionLength = expeditionLength;
     return { ok: true, data: toPublicRoom(room) };
   }
 
@@ -881,6 +918,17 @@ export class RoomManager {
     return this.mutateGame(roomId, sessionId, (state) =>
       coopDrinkMagicWell(state, sessionId, coord),
     );
+  }
+
+  public gameContinueEndless(roomId: string, requesterSessionId: string): boolean {
+    const room = this.rooms.get(roomId);
+    if (!room || !room.gameState || room.status !== 'IN_GAME') return false;
+    if (room.hostSessionId !== requesterSessionId) return false;
+    if (room.gameState.status !== 'expedition_victory') return false;
+    const next = coopContinueEndlessMode(room.gameState);
+    if (next === room.gameState) return false;
+    this.commitGameStateTransition(room, next);
+    return true;
   }
 
   public gameCampfirePick(

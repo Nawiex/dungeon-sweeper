@@ -230,7 +230,27 @@
 
 ---
 
-### Hito 9B: Expediciones, Biomas y Pisos Finitos *(Siguiente)*
+- [x] **Hito 9B — Bosses de Hito (Cada 5 Pisos), Altares de Ritual (Canal Azul), Selector de Duración de Expedición y Rework de Pasivas Personales (Nv 5):**
+  - **Selector de Duración de Expedición (`SHORT` / `MEDIUM` / `LONG`):** 3 duraciones configurables (`Corta` = 5 pisos / 1 Boss, `Media` = 10 pisos / 2 Bosses por defecto, `Larga` = 15 pisos / 3 Bosses) en **Nueva Expedición** (SP) y sincronizadas en vivo por el **Anfitrión** en el **Lobby** (MP). HUD superior muestra progreso (`PISO 03/05`, `PISO 07/10`, `PISO 12/15`, o `PISO 16 ∞` en Modo Infinito). Al vencer al Boss final y cruzar el portal se muestra la pantalla **`¡EXPEDICIÓN COMPLETADA!`** con opciones **`Finalizar / Nueva Expedición`** y **`Continuar en Modo Infinito`** (Bosses recurrentes cada 5 pisos).
+  - **Bosses de Hito y Altares de Ritual (`monsters.ts`, `dungeonGenerator.ts`, `floorMechanicsSystem.ts`, `MonsterSprite.tsx`, `DungeonTile2D.tsx`):**
+    - **Piso 5 (*Señor del Ritual*):** 2 Altares de Fuerza (`+3 POD` cada uno: `14 → 11 → 8`).
+    - **Piso 10 (*Acechador de las Sombras*):** 3 Altares del Velo (`+3 Sigilo` cada uno: `13 → 10 → 7 → 4`).
+    - **Piso 15 (*Soberano del Abismo*):** 1 Altar de Fuerza (`+3 POD`) + 2 Altares de Rasgo (`ARMORED`, `CURSED`).
+    - **Modo Infinito (Pisos 20+):** Cicla arquetipos con escalado `+4 POD` base por ciclo de 15 pisos; además en pisos normales `6+` puede aparecer un **Altar de Ritual Menor** (`+1 POD` a monstruos del piso hasta ser destruido).
+    - **Anti-Softlock y Seguridad:** BFS garantiza que todos los Altares de Ritual son alcanzables sin pasar por la casilla del Boss; los Bosses son inmunes a `Aturdir`; el portal permanece sellado hasta derrotar al Boss; el Boss emite señal Azul+Roja (Morado en radar) y sus Altares emiten señal Azul hasta ser destruidos; `server/security.ts` protege stats de Bosses en sombra y sincroniza debilitamientos vía `state_delta`.
+  - **Rework de Pasivas Personales de Nivel 5 (`jobs.ts`, `abilitySystem.ts`, `gameEngine.ts`, `coopEngine.ts`, `translations.ts`):**
+    - **Guerrero (*Regeneración de Combate*):** `+1 HP` al bajar de piso y cuando el equipo destruye un Altar de Ritual o vence a un Guardián/Boss.
+    - **Pícaro (*Manos Ágiles*):** `+1 Ganzúa` al bajar de piso y cuando el equipo destruye un Altar de Ritual, activa un interruptor secreto o vence a un Guardián/Boss (eliminando el antiguo `+3 XP` en trampas).
+    - **Mago (*Runa Arcana 7×7*):** Extiende la Runa de Exploración (`1 MP`) a `7×7` y revela monstruos ocultos **por completo en 1 solo lanzamiento** (saltando la fase de Sombra `?`).
+    - **Clérigo (*Fortuna*):** Cuando cualquier aliado recoge botín amarillo, cada Clérigo Nv 5+ vivo realiza su tirada personal independiente del `25%` recibiendo el ítem extra en su propio inventario (o en su casilla si está lleno).
+  - **Parche de Ultimates y Tope Global de Escudo (`MAX_SHIELD = 1`, `Escudo Antimágico` y `Barrido 5×5`):**
+    - **`MAX_SHIELD = 1`:** Escudo Arcano unificado como estado binario (`0` o `1`), impidiendo consumir *Pergamino de Bendición Arcana* si `shield >= 1` y entregando siempre el pergamino al inventario en suministros.
+    - **Mago Nv 7 (`2 MP`) — `Escudo Antimágico` (`Antimagic Shield`):** Reemplaza a `Teleport`; otorga `shield = 1` a todo el equipo vivo con bloqueo anti-desperdicio si todos ya tienen escudo, ícono SVG geométrico en Patita de Gato y destello azul sincronizado vía `state_delta`.
+    - **Pícaro Nv 7 (`2 MP`) — `Barrido` (`Sweep`) `5×5`:** Ampliado a radio `2` (`SWEEP_RADIUS = 2`, `25` casillas) manteniendo revelación total garantizada sin auto-desarmar trampas.
+
+---
+
+### Hito 9C: Biomas y Ambientaciones *(Siguiente)*
 - [ ] Campañas/biomas con ambientación propia (Castillo Embrujado, Pantano, Bosque de las Hadas) usando `FloorConfig` / `FloorModifiers`.
 
 ---

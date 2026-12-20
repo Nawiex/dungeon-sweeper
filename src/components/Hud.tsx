@@ -1,28 +1,38 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useRef, useState } from 'react';
-import type { FloorMechanicsState } from '../engine';
+import { DEFAULT_EXPEDITION_LENGTH, EXPEDITION_LENGTH_CONFIG } from '../engine';
+import type { ExpeditionLength, FloorMechanicsState } from '../engine';
 import { useI18n } from '../i18n/I18nProvider';
 
 interface HudProps {
   floor: number;
+  expeditionLength?: ExpeditionLength;
+  infiniteMode?: boolean;
   floorMechanics?: FloorMechanicsState;
   isMultiplayer?: boolean;
   pingMs?: number | null;
 }
 
 /**
- * Top-center floating HUD: Floor indicator + Active Floor Mechanic badge + MP Latency +
+ * Top-center floating HUD: Floor progress indicator (`PISO 03/05` or `PISO 16 ∞`) +
+ * Active Floor Mechanic / Boss Altar badge + MP Latency +
  * simplified 3-Primary Color Legend with integrated `+ Mezclas` / `+ Mixes` popover.
  */
 export function Hud({
   floor,
+  expeditionLength = DEFAULT_EXPEDITION_LENGTH,
+  infiniteMode = false,
   floorMechanics,
   isMultiplayer = false,
   pingMs = null,
 }: HudProps) {
   const { t } = useI18n();
   const h = t.inGame.hud;
-  const floorLabel = `${h.floorWord} ${String(floor).padStart(2, '0')}`;
+  const targetFloors = EXPEDITION_LENGTH_CONFIG[expeditionLength].totalFloors;
+  const paddedFloor = String(floor).padStart(2, '0');
+  const floorLabel = infiniteMode
+    ? `${h.floorWord} ${paddedFloor} ${h.endlessSuffix}`
+    : `${h.floorWord} ${paddedFloor}/${String(targetFloors).padStart(2, '0')}`;
   const [mixesOpen, setMixesOpen] = useState(false);
   const mixesWrapRef = useRef<HTMLDivElement | null>(null);
 
@@ -39,6 +49,35 @@ export function Hud({
 
   const mechanicBadge = (() => {
     if (!floorMechanics) return null;
+    if (floorMechanics.isBossFloor) {
+      if (floorMechanics.bossDefeated) {
+        return {
+          text: h.portalOpen,
+          tone: 'is-secret',
+          iconKind: 'unlock' as const,
+        };
+      }
+      const remainingAltars = Math.max(0, floorMechanics.ritualAltarsRemaining);
+      if (remainingAltars > 0) {
+        return {
+          text: h.bossAltarsLabel(remainingAltars, floorMechanics.ritualAltarsTotal),
+          tone: 'is-boss-altars',
+          iconKind: 'boss' as const,
+        };
+      }
+      return {
+        text: h.bossVulnerable,
+        tone: 'is-boss-vulnerable',
+        iconKind: 'boss' as const,
+      };
+    }
+    if (floorMechanics.hasMinorRitualAltar && floorMechanics.minorRitualAltarActive) {
+      return {
+        text: h.minorAltarActive,
+        tone: 'is-boss-altars',
+        iconKind: 'altar' as const,
+      };
+    }
     if (floorMechanics.portalSealsTotal > 0) {
       if (floorMechanics.portalSealed) {
         return {
@@ -131,6 +170,19 @@ export function Hud({
                 <>
                   <circle cx="9" cy="9" r="6.5" />
                   <circle cx="9" cy="9" r="2.6" />
+                </>
+              )}
+              {mechanicBadge.iconKind === 'boss' && (
+                <>
+                  <path d="M4.5 10a4.5 4.5 0 1 1 9 0c0 1.6-.8 2.8-1.8 3.4V15H6.3v-1.6C5.3 12.8 4.5 11.6 4.5 10Z" />
+                  <circle cx="7.4" cy="9.6" r="0.9" fill="currentColor" stroke="none" />
+                  <circle cx="10.6" cy="9.6" r="0.9" fill="currentColor" stroke="none" />
+                </>
+              )}
+              {mechanicBadge.iconKind === 'altar' && (
+                <>
+                  <polygon points="9,2.5 14.5,11 9,15.5 3.5,11" />
+                  <circle cx="9" cy="9.5" r="1.4" fill="currentColor" stroke="none" />
                 </>
               )}
             </svg>

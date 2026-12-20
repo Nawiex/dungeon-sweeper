@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <!-- Boss 1: Ritual Lord (Crimson/Gold Crowned Arcane Demon Lord - Flat Kurzgesagt) -->
+  <!-- Subtle geometric crown halo -->
+  <polygon points="32,3 37,12 48,7 44,17 55,18 46,24 18,24 9,18 20,17 16,7 27,12" fill="#f59e0b" stroke="#fef08a" stroke-width="1.6" stroke-linejoin="round"/>
+  <!-- Outer mantle / armored shoulders -->
+  <path d="M10 54 L14 28 C16 20 23 16 32 16 C41 16 48 20 50 28 L54 54 L44 50 L32 56 L20 50 Z" fill="#4c0519" stroke="#ff3b6b" stroke-width="2.2" stroke-linejoin="round"/>
+  <!-- Crimson chest plate & ritual diamond -->
+  <path d="M18 32 L32 22 L46 32 L42 51 L32 55 L22 51 Z" fill="#9f1239" stroke="#fb7185" stroke-width="1.6" stroke-linejoin="round"/>
+  <polygon points="32,35 38,42 32,49 26,42" fill="#fde047" stroke="#ffffff" stroke-width="1.4"/>
+  <!-- Face visor & glowing eyes -->
+  <path d="M21 26 C24 21 40 21 43 26 L41 33 C37 35 27 35 23 33 Z" fill="#1b0916" stroke="#fbbf24" stroke-width="1.6"/>
+  <polygon points="24,28 29,29.5 25.5,31.5" fill="#fde047"/>
+  <polygon points="40,28 35,29.5 38.5,31.5" fill="#fde047"/>
+  <circle cx="32" cy="14" r="2.6" fill="#ff3b6b" stroke="#fef08a" stroke-width="1.3"/>
+</svg>

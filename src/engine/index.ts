@@ -15,10 +15,13 @@ export type {
   SoundEffectId,
 } from './config/assetManifest';
 export {
+  BOSS_BALANCE,
   CAMPFIRE_SUPPLY_POOL,
   COMBAT_BALANCE,
+  DEFAULT_EXPEDITION_LENGTH,
   DEFAULT_HERO_NAMES,
   DUNGEON_BALANCE,
+  EXPEDITION_LENGTH_CONFIG,
   FLOOR_MECHANICS_BALANCE,
   INITIAL_PLAYER_STATS,
   INVENTORY_BALANCE,
@@ -40,6 +43,7 @@ export {
   computeScaledDungeonParams,
 } from './config/balance';
 export type {
+  ExpeditionLengthMeta,
   ScaledDungeonParams,
   TierWeightEntry,
   WeightedLootEntry,
@@ -60,12 +64,16 @@ export {
   isAbilityUnlocked,
 } from './data/jobs';
 export {
+  BOSS_CATALOG,
   MONSTERS_BY_TIER,
   MONSTER_CATALOG,
   MONSTER_TRAIT_META,
+  createBossInstance,
   createMonsterInstance,
+  getBossArchetypeForFloor,
   rollProceduralMonsterTraits,
 } from './data/monsters';
+export type { BossAltarSpec, BossArchetype } from './data/monsters';
 export {
   activateJobAbility,
   advanceToNextFloor,
@@ -74,6 +82,7 @@ export {
   chooseLevelUpUpgrade,
   chooseStartingSupply,
   confirmExitPortal,
+  continueEndlessMode,
   createFloor,
   createHeroForRun,
   disableDevice,
@@ -85,7 +94,6 @@ export {
   getDispelTargets,
   getHero3x3TileIds,
   getRuneSealTargets,
-  getTeleportTargets,
   getVenomVialTargets,
   getWarriorStunTargets,
   moveHeroByDelta,
@@ -110,10 +118,13 @@ export {
 export { createSeededRNG } from './rng';
 export {
   applyCampfireSupply,
+  applyMajorObjectivePassives,
+  applyRogueNimbleHandsOnFloorClear,
   applyWarriorVigorOnFloorClear,
   deltaToFacing,
   executeClericHeal,
   executeCrushingBlow,
+  executeMageAntimagicShield,
   executeMageDispel,
   executePowerInfusion,
   executeRogueSweep,
@@ -125,10 +136,9 @@ export {
   getFacingDelta,
   getRuneSealRange,
   getRuneSealTargetTileIds,
-  getTeleportTargetIds,
   getTrapDisarmXp,
   getVenomVialTargetIds,
-  isValidTeleportTarget,
+  hasMageArcaneRune,
   rollCampfireChoices,
   rollClericBlessingOfLuck,
   rollStartingSupplyChoices,
@@ -148,6 +158,7 @@ export {
   coopChooseCampfireSupply,
   coopChooseLevelUp,
   coopConfirmExitPortal,
+  coopContinueEndlessMode,
   coopDisableDevice,
   coopDrinkMagicWell,
   coopDropInventorySlot,
@@ -169,6 +180,7 @@ export {
 export {
   computeFloorAverageStealth,
   createSealGuardianInstance,
+  destroyRitualAltarInGrid,
   drinkFromMagicWell,
   openSecretGroupInGrid,
   resolveFloorModifiers,
@@ -224,6 +236,7 @@ export type {
   DangerSubtype,
   DisarmBlockReason,
   DungeonConfig,
+  ExpeditionLength,
   FloorConfig,
   FloorMechanicsState,
   FloorModifiers,
@@ -254,6 +267,7 @@ export type {
   PermanentScrollItemId,
   PowerupPayload,
   ResolvedDungeonConfig,
+  RitualAltarKind,
   RoomRect,
   RunLogEntry,
   RunStats,

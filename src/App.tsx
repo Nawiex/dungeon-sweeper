@@ -131,7 +131,6 @@ function CoopDungeonSession({
         stunExpelFx={coop.stunExpelFx}
         disarmFx={coop.disarmFx}
         areaPulse={coop.areaPulse}
-        teleportPulse={coop.teleportPulse}
         sealedBlockedTileId={coop.sealedBlockedTileId}
         feedbacks={coop.feedbacks}
         isLevelUpModalOpen={coop.isLevelUpModalOpen}
@@ -150,6 +149,7 @@ function CoopDungeonSession({
         onCloseLevelUp={coop.closeLevelUpModal}
         onChooseStartingSupply={() => undefined}
         onChooseCampfire={coop.handleChooseCampfire}
+        onContinueEndless={mp.isHost ? mp.sendContinueEndless : undefined}
         onConfirmExit={coop.handleConfirmExit}
         onCancelExit={coop.handleCancelExit}
         onClosePortalSealed={coop.handleClosePortalSealed}
@@ -184,6 +184,8 @@ function CoopDungeonSession({
           <div className="hud-top-center-slot">
             <Hud
               floor={state.floor}
+              expeditionLength={state.expeditionLength}
+              infiniteMode={state.infiniteMode}
               floorMechanics={state.floorMechanics}
               isMultiplayer
               pingMs={mp.pingMs}
@@ -354,6 +356,7 @@ export function App() {
     isCombatAnimating,
     lastHeroName,
     lastJob,
+    lastExpeditionLength,
     armedAction,
     hero3x3TileIds,
     disarmableTileIds,
@@ -375,7 +378,6 @@ export function App() {
     stunExpelFx,
     disarmFx,
     areaPulse,
-    teleportPulse,
     lockpickPulse,
     manaPulse,
     sealedBlockedTileId,
@@ -397,6 +399,7 @@ export function App() {
     minimizeDeathOverlay,
     restoreDeathOverlay,
     startExpedition,
+    handleContinueEndless,
     openNewRunModal,
     handleTileLeftClick,
     handleTileRightClick,
@@ -506,7 +509,6 @@ export function App() {
             stunExpelFx={stunExpelFx}
             disarmFx={disarmFx}
             areaPulse={areaPulse}
-            teleportPulse={teleportPulse}
             sealedBlockedTileId={sealedBlockedTileId}
             feedbacks={feedbacks}
             isLevelUpModalOpen={isLevelUpModalOpen}
@@ -526,6 +528,7 @@ export function App() {
             onCloseLevelUp={closeLevelUpModal}
             onChooseStartingSupply={handleChooseStartingSupply}
             onChooseCampfire={handleChooseCampfire}
+            onContinueEndless={handleContinueEndless}
             onConfirmExit={handleConfirmExit}
             onCancelExit={handleCancelExit}
             onClosePortalSealed={handleClosePortalSealed}
@@ -553,7 +556,12 @@ export function App() {
                 </div>
 
                 <div className="hud-top-center-slot">
-                  <Hud floor={state.floor} floorMechanics={state.floorMechanics} />
+                  <Hud
+                    floor={state.floor}
+                    expeditionLength={state.expeditionLength}
+                    infiniteMode={state.infiniteMode}
+                    floorMechanics={state.floorMechanics}
+                  />
                 </div>
 
                 <div className="hud-top-right-slot">
@@ -676,6 +684,7 @@ export function App() {
           <HeroCreationModal
             initialName={lastHeroName}
             initialJob={lastJob}
+            initialExpeditionLength={lastExpeditionLength}
             isTouchMode={isTouchMode}
             onStart={startExpedition}
             onBack={returnToMenu}

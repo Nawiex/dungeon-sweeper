@@ -12,20 +12,22 @@ interface MonsterSpriteProps {
   isStunTarget?: boolean;
 }
 
-/** High-contrast mini SVG icon for bottom-left trait/guardian badge (replaces tiny `-M`/`2×` text). */
-function TraitMiniBadge({ kind, x }: { kind: MonsterTrait | 'GUARDIAN'; x: number }) {
+/** High-contrast mini SVG icon for bottom-left trait/guardian/boss badge (replaces tiny `-M`/`2×` text). */
+function TraitMiniBadge({ kind, x }: { kind: MonsterTrait | 'GUARDIAN' | 'BOSS'; x: number }) {
   const palette =
-    kind === 'GUARDIAN'
-      ? { bg: '#082f49', stroke: '#38e4ff' }
-      : kind === 'CURSED'
-        ? { bg: '#1c1033', stroke: '#4ade80' }
-        : kind === 'BLINDING'
-          ? { bg: '#2b1608', stroke: '#fb923c' }
-          : kind === 'MANA_DRAIN'
-            ? { bg: '#2e1065', stroke: '#c084fc' }
-            : kind === 'ARMORED'
-              ? { bg: '#1e293b', stroke: '#cbd5e1' }
-              : { bg: '#580a22', stroke: '#ff3366' };
+    kind === 'BOSS'
+      ? { bg: '#3b0718', stroke: '#fde047' }
+      : kind === 'GUARDIAN'
+        ? { bg: '#082f49', stroke: '#38e4ff' }
+        : kind === 'CURSED'
+          ? { bg: '#1c1033', stroke: '#4ade80' }
+          : kind === 'BLINDING'
+            ? { bg: '#2b1608', stroke: '#fb923c' }
+            : kind === 'MANA_DRAIN'
+              ? { bg: '#2e1065', stroke: '#c084fc' }
+              : kind === 'ARMORED'
+                ? { bg: '#1e293b', stroke: '#cbd5e1' }
+                : { bg: '#580a22', stroke: '#ff3366' };
 
   return (
     <g transform={`translate(${x}, 42)`}>
@@ -90,6 +92,16 @@ function TraitMiniBadge({ kind, x }: { kind: MonsterTrait | 'GUARDIAN'; x: numbe
           strokeLinejoin="round"
         />
       )}
+      {kind === 'BOSS' && (
+        /* Golden crimson boss crown */
+        <path
+          d="M2.8 10 L3.8 4.2 L7 6.6 L10.2 4.2 L11.2 10 Z"
+          fill="#fde047"
+          stroke="#ff3b6b"
+          strokeWidth="0.8"
+          strokeLinejoin="round"
+        />
+      )}
     </g>
   );
 }
@@ -116,6 +128,7 @@ export function MonsterSprite({
   }, [monster.visualId]);
 
   const isTargeted = isCrushingTarget || isStunTarget;
+  const isBoss = Boolean(monster.isBoss);
   const isGuardian = Boolean(monster.isGuardian);
   const hasCursed = monster.abilities.includes('CURSED');
   const hasBlinding = monster.abilities.includes('BLINDING');
@@ -131,8 +144,19 @@ export function MonsterSprite({
         transition={{ type: 'spring', stiffness: 420, damping: 22 }}
         pointerEvents="none"
       >
-        {/* Electric-Blue Seal Guardian base ring visible even in Shadow (?) state */}
-        {isGuardian && (
+        {/* Electric-Blue Seal Guardian or Golden-Crimson Boss ring visible even in Shadow (?) state */}
+        {isBoss && (
+          <circle
+            cx="30"
+            cy="30"
+            r="25.5"
+            fill="rgba(136, 19, 55, 0.24)"
+            stroke="#fde047"
+            strokeWidth="2.4"
+            strokeDasharray="7 3"
+          />
+        )}
+        {!isBoss && isGuardian && (
           <circle
             cx="30"
             cy="30"
@@ -204,7 +228,8 @@ export function MonsterSprite({
           </g>
         </g>
 
-        {isGuardian && <TraitMiniBadge kind="GUARDIAN" x={4} />}
+        {isBoss && <TraitMiniBadge kind="BOSS" x={4} />}
+        {!isBoss && isGuardian && <TraitMiniBadge kind="GUARDIAN" x={4} />}
 
         <g transform="translate(45, 13)">
           <rect
@@ -242,40 +267,44 @@ export function MonsterSprite({
         ? 'monster-shadow-float'
         : '';
 
-  // Ordered bottom-left mini SVG badges (Guardian first if present, then active traits)
-  const badgeKinds: Array<MonsterTrait | 'GUARDIAN'> = [
-    ...(isGuardian ? (['GUARDIAN'] as const) : []),
+  // Ordered bottom-left mini SVG badges (Boss/Guardian first if present, then active traits)
+  const badgeKinds: Array<MonsterTrait | 'GUARDIAN' | 'BOSS'> = [
+    ...(isBoss ? (['BOSS'] as const) : isGuardian ? (['GUARDIAN'] as const) : []),
     ...monster.abilities,
   ];
 
   // Primary & secondary ring accents under the sprite (no blur)
-  const primaryRingColor = isGuardian
-    ? '#38e4ff'
-    : hasCursed
-      ? '#4ade80'
-      : hasBlinding
-        ? '#fb923c'
-        : hasBrutal
-          ? '#ff3366'
-          : hasDrain
-            ? '#a855f7'
-            : hasArmor
-              ? '#cbd5e1'
-              : null;
+  const primaryRingColor = isBoss
+    ? '#fde047'
+    : isGuardian
+      ? '#38e4ff'
+      : hasCursed
+        ? '#4ade80'
+        : hasBlinding
+          ? '#fb923c'
+          : hasBrutal
+            ? '#ff3366'
+            : hasDrain
+              ? '#a855f7'
+              : hasArmor
+                ? '#cbd5e1'
+                : null;
 
-  const primaryRingFill = isGuardian
-    ? 'rgba(14, 165, 233, 0.24)'
-    : hasCursed
-      ? 'rgba(46, 16, 101, 0.34)'
-      : hasBlinding
-        ? 'rgba(124, 45, 18, 0.3)'
-        : hasBrutal
-          ? 'rgba(255, 51, 102, 0.16)'
-          : hasDrain
-            ? 'rgba(168, 85, 247, 0.2)'
-            : hasArmor
-              ? 'rgba(148, 163, 184, 0.18)'
-              : 'none';
+  const primaryRingFill = isBoss
+    ? 'rgba(136, 19, 55, 0.34)'
+    : isGuardian
+      ? 'rgba(14, 165, 233, 0.24)'
+      : hasCursed
+        ? 'rgba(46, 16, 101, 0.34)'
+        : hasBlinding
+          ? 'rgba(124, 45, 18, 0.3)'
+          : hasBrutal
+            ? 'rgba(255, 51, 102, 0.16)'
+            : hasDrain
+              ? 'rgba(168, 85, 247, 0.2)'
+              : hasArmor
+                ? 'rgba(148, 163, 184, 0.18)'
+                : 'none';
 
   return (
     <motion.g
@@ -285,6 +314,14 @@ export function MonsterSprite({
       pointerEvents="none"
     >
       {/* Layer 1: Accent Base Ring(s) under sprite */}
+      {isBoss && (
+        <polygon
+          points="30,3.5 52,13 56.5,31 50,51 30,57 10,51 3.5,31 8,13"
+          fill="rgba(91, 12, 40, 0.26)"
+          stroke="#ff3b6b"
+          strokeWidth="2"
+        />
+      )}
       {primaryRingColor && (
         <circle
           cx="30"
@@ -292,7 +329,7 @@ export function MonsterSprite({
           r="23.5"
           fill={primaryRingFill}
           stroke={primaryRingColor}
-          strokeWidth={isGuardian ? '2.4' : '2'}
+          strokeWidth={isBoss || isGuardian ? '2.4' : '2'}
         />
       )}
 

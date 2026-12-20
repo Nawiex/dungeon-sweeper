@@ -64,7 +64,6 @@ interface DungeonBoard2DProps {
   stunExpelFx: StunExpelFx | null;
   disarmFx: DisarmFx | null;
   areaPulse: AreaPulseFx | null;
-  teleportPulse: { id: number; from: Coord; to: Coord } | null;
   sealedBlockedTileId: string | null;
   feedbacks: FloatingFeedback[];
   isLevelUpModalOpen: boolean;
@@ -84,6 +83,7 @@ interface DungeonBoard2DProps {
   onCloseLevelUp?: () => void;
   onChooseStartingSupply: (supplyId: CampfireSupplyId) => void;
   onChooseCampfire: (supplyId: CampfireSupplyId) => void;
+  onContinueEndless?: () => void;
   onConfirmExit?: () => void;
   onCancelExit?: () => void;
   onClosePortalSealed?: () => void;
@@ -273,7 +273,6 @@ export function DungeonBoard2D({
   stunExpelFx,
   disarmFx,
   areaPulse,
-  teleportPulse,
   sealedBlockedTileId,
   feedbacks,
   isLevelUpModalOpen,
@@ -293,6 +292,7 @@ export function DungeonBoard2D({
   onCloseLevelUp,
   onChooseStartingSupply,
   onChooseCampfire,
+  onContinueEndless,
   onConfirmExit,
   onCancelExit,
   onClosePortalSealed,
@@ -643,24 +643,32 @@ export function DungeonBoard2D({
                 <div className="mt-tactical-head">
                   <div className="mt-tactical-ident">
                     <div className="mt-tactical-name">
-                      {hoveredMonsterTile.monster.isGuardian
-                        ? mc.shadowGuardianTitle
-                        : mc.shadowTitle}
+                      {hoveredMonsterTile.monster.isBoss
+                        ? mc.shadowBossTitle
+                        : hoveredMonsterTile.monster.isGuardian
+                          ? mc.shadowGuardianTitle
+                          : mc.shadowTitle}
                     </div>
                     <div className="mt-tactical-sub-tags">
                       <span className="mt-sub-chip is-shadow">{mc.shadowBadge}</span>
-                      {hoveredMonsterTile.monster.isGuardian && (
-                        <span className="mt-sub-chip is-guardian">{mc.guardianBadge}</span>
+                      {hoveredMonsterTile.monster.isBoss && (
+                        <span className="mt-sub-chip is-boss">{mc.bossBadge}</span>
                       )}
+                      {!hoveredMonsterTile.monster.isBoss &&
+                        hoveredMonsterTile.monster.isGuardian && (
+                          <span className="mt-sub-chip is-guardian">{mc.guardianBadge}</span>
+                        )}
                     </div>
                   </div>
                   <span className="mt-pwr-badge is-unknown">{t.inGame.powerShort} ?</span>
                 </div>
 
                 <p className="mt-shadow-desc">
-                  {hoveredMonsterTile.monster.isGuardian
-                    ? mc.shadowGuardianDesc
-                    : mc.shadowDesc}
+                  {hoveredMonsterTile.monster.isBoss
+                    ? mc.shadowBossDesc
+                    : hoveredMonsterTile.monster.isGuardian
+                      ? mc.shadowGuardianDesc
+                      : mc.shadowDesc}
                 </p>
 
                 <div className="mt-verdict-banner is-shadow-hint">{mc.shadowHint}</div>
@@ -735,6 +743,18 @@ export function DungeonBoard2D({
                       : mc.verdictSafeWin
                   : `${mc.verdictLosePrefix} (${losePenalties.join(', ')}) · ${afterBounce}`;
 
+                const isBossMon = Boolean(mon.isBoss);
+                const bossPowerBonus = mon.bossAltarPowerBonus ?? 0;
+                const bossPowerCount = mon.bossAltarPowerCount ?? 0;
+                const bossBasePower = mon.bossBasePower ?? Math.max(1, mon.power - bossPowerBonus);
+                const bossStealthBonus = mon.bossAltarStealthBonus ?? 0;
+                const bossBaseStealth =
+                  mon.bossBaseStealth ?? Math.max(0, mon.stealth - bossStealthBonus);
+                const remainingBossAltars = Math.max(
+                  0,
+                  state.floorMechanics.ritualAltarsRemaining,
+                );
+
                 return (
                   <>
                     {/* Block 1: Header (Name + Tier left | Semantic PWR badge right) */}
@@ -744,10 +764,17 @@ export function DungeonBoard2D({
                           {mc.names[mon.definitionId] ?? mon.name}
                         </div>
                         <div className="mt-tactical-sub-tags">
-                          <span className="mt-tier-tag">
-                            {mc.tierPrefix} {mon.tier}
-                          </span>
-                          {mon.isGuardian && (
+                          {isBossMon ? (
+                            <span className="mt-sub-chip is-boss">{mc.bossBadge}</span>
+                          ) : (
+                            <span className="mt-tier-tag">
+                              {mc.tierPrefix} {mon.tier}
+                            </span>
+                          )}
+                          {isBossMon && (
+                            <span className="mt-tier-tag">{mc.bossNoStunNote}</span>
+                          )}
+                          {!isBossMon && mon.isGuardian && (
                             <span className="mt-sub-chip is-guardian">{mc.guardianBadge}</span>
                           )}
                         </div>
@@ -756,6 +783,23 @@ export function DungeonBoard2D({
                         {t.inGame.powerShort} {mon.power}
                       </span>
                     </div>
+
+                    {/* Boss Altar Power / Stealth Breakdown */}
+                    {isBossMon && (bossPowerBonus > 0 || bossStealthBonus > 0) && (
+                      <div className="mt-boss-breakdown">
+                        {bossPowerBonus > 0 && (
+                          <span>
+                            {t.inGame.powerShort} {mon.power} (
+                            {mc.bossPowerBreakdown(bossBasePower, bossPowerBonus, bossPowerCount)})
+                          </span>
+                        )}
+                        {bossStealthBonus > 0 && (
+                          <span>
+                            {mc.bossStealthBreakdown(bossBaseStealth, bossStealthBonus)}
+                          </span>
+                        )}
+                      </div>
+                    )}
 
                     {/* Block 2: Dominant Combat Verdict Banner (integrates DRAIN & CURSED warnings cleanly) */}
                     <div className={`mt-verdict-banner ${verdictClass}`}>{verdictText}</div>
@@ -768,6 +812,14 @@ export function DungeonBoard2D({
                       <span className="mt-metric-chip is-dmg">⚔ {mc.damageChip(actualDmg)}</span>
                       <span className="mt-metric-chip is-stl">👁 {mc.stealthChip(mon.stealth)}</span>
                     </div>
+
+                    {isBossMon && (
+                      <div className="mt-boss-hint-row">
+                        {remainingBossAltars > 0
+                          ? mc.bossHintActiveAltars(remainingBossAltars)
+                          : mc.bossHintVulnerable}
+                      </div>
+                    )}
 
                     {hasAnyTraits && (
                       <div className="mt-traits-list">
@@ -1162,48 +1214,6 @@ export function DungeonBoard2D({
             )}
           </AnimatePresence>
 
-          {/* Kurzgesagt Arcane Teleport Origin + Arrival Burst FX */}
-          <AnimatePresence>
-            {teleportPulse && (
-              <g key={`tp-${teleportPulse.id}`} pointerEvents="none">
-                <motion.circle
-                  cx={teleportPulse.from.col * TILE_PITCH + TILE_SIZE / 2}
-                  cy={teleportPulse.from.row * TILE_PITCH + TILE_SIZE / 2}
-                  r="12"
-                  fill="rgba(168, 85, 247, 0.35)"
-                  stroke="#c084fc"
-                  strokeWidth="3"
-                  initial={{ scale: 0.4, opacity: 1 }}
-                  animate={{ scale: 2.2, opacity: 0 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.44, ease: 'easeOut' }}
-                  style={{
-                    transformOrigin: `${teleportPulse.from.col * TILE_PITCH + TILE_SIZE / 2}px ${
-                      teleportPulse.from.row * TILE_PITCH + TILE_SIZE / 2
-                    }px`,
-                  }}
-                />
-                <motion.circle
-                  cx={teleportPulse.to.col * TILE_PITCH + TILE_SIZE / 2}
-                  cy={teleportPulse.to.row * TILE_PITCH + TILE_SIZE / 2}
-                  r="14"
-                  fill="rgba(56, 228, 255, 0.3)"
-                  stroke="#67e8f9"
-                  strokeWidth="3.2"
-                  initial={{ scale: 2.1, opacity: 0.95 }}
-                  animate={{ scale: 0.5, opacity: 0 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.46, ease: 'easeOut' }}
-                  style={{
-                    transformOrigin: `${teleportPulse.to.col * TILE_PITCH + TILE_SIZE / 2}px ${
-                      teleportPulse.to.row * TILE_PITCH + TILE_SIZE / 2
-                    }px`,
-                  }}
-                />
-              </g>
-            )}
-          </AnimatePresence>
-
           {/* Teammates Layer (Multiplayer LAN — isolated per-ally damagePulse!) */}
           {teammates.map((ally) => (
             <HeroAvatar
@@ -1236,7 +1246,6 @@ export function DungeonBoard2D({
             shieldBreakPulse={shieldBreakPulse}
             powerCastPulse={powerCastPulse}
             combatSequence={combatSequence}
-            teleportPulseId={teleportPulse?.id ?? 0}
             isDefeated={state.status === 'lost' && !isDeathMinimized}
             isGhost={state.hero.isGhost || (state.status === 'lost' && isDeathMinimized)}
             nameTag={isMultiplayer ? state.hero.name : undefined}
@@ -1707,12 +1716,21 @@ export function DungeonBoard2D({
                           <circle cx="24" cy="29.5" r="2" fill="#fde047" />
                         </svg>
                       </div>
-                      <h2 className="exit-confirm-title">{dec.sealedTitle}</h2>
+                      <h2 className="exit-confirm-title">
+                        {state.floorMechanics.isBossFloor && !state.floorMechanics.bossDefeated
+                          ? dec.sealedByBossTitle
+                          : dec.sealedTitle}
+                      </h2>
                       <p className="exit-confirm-sub">
-                        {dec.sealedEffect(
-                          state.floorMechanics.portalSealsBroken,
-                          state.floorMechanics.portalSealsTotal,
-                        )}
+                        {state.floorMechanics.isBossFloor && !state.floorMechanics.bossDefeated
+                          ? dec.sealedByBossEffect(
+                              state.floorMechanics.bossName ?? 'Boss',
+                              Math.max(0, state.floorMechanics.ritualAltarsRemaining),
+                            )
+                          : dec.sealedEffect(
+                              state.floorMechanics.portalSealsBroken,
+                              state.floorMechanics.portalSealsTotal,
+                            )}
                       </p>
                       <div className="exit-confirm-actions is-single">
                         <button
@@ -1824,6 +1842,7 @@ export function DungeonBoard2D({
             <AnimatePresence>
               {state.status !== 'starting_supply' &&
                 state.status !== 'floor_cleared' &&
+                state.status !== 'expedition_victory' &&
                 !isExitConfirmOpen &&
                 !isPortalSealedModalOpen &&
                 !magicWellPrompt &&
@@ -1843,6 +1862,7 @@ export function DungeonBoard2D({
             <AnimatePresence>
               {(state.status === 'starting_supply' ||
                 state.status === 'floor_cleared' ||
+                state.status === 'expedition_victory' ||
                 (!combatSequence &&
                   !isLevelUpModalOpen &&
                   state.status === 'lost' &&
@@ -1853,6 +1873,7 @@ export function DungeonBoard2D({
                   isHost={isHost}
                   onChooseStartingSupply={onChooseStartingSupply}
                   onChooseCampfire={onChooseCampfire}
+                  onContinueEndless={onContinueEndless}
                   onMinimizeDeath={onMinimizeDeath}
                   onRestartRun={onRestartRun}
                 />

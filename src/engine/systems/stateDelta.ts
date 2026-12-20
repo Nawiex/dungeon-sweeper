@@ -113,6 +113,8 @@ export function applyStateDelta(
     status: meta.status ?? prev.status,
     turn: meta.turn ?? prev.turn,
     playerCount: meta.playerCount ?? prev.playerCount,
+    expeditionLength: meta.expeditionLength ?? prev.expeditionLength,
+    infiniteMode: meta.infiniteMode ?? prev.infiniteMode,
     exitCoord: meta.exitCoord ?? prev.exitCoord,
     floorMechanics: meta.floorMechanics ?? prev.floorMechanics,
     runStats: meta.runStats ?? prev.runStats,
