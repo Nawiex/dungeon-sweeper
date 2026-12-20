@@ -17,7 +17,6 @@ import {
   disableDevice,
   drinkMagicWell,
   dropInventorySlot,
-  getCleanseElixirTargets,
   getClericHealTargets,
   getCrushingBlowTargets,
   getDisarmableTileIds,
@@ -27,6 +26,7 @@ import {
   getJobDefinition,
   getRuneSealTargets,
   getTeleportTargets,
+  getVenomVialTargets,
   getWarriorStunTargets,
   isInBounds,
   isTileActiveTrap,
@@ -160,6 +160,7 @@ export interface UseDungeonGameResult {
   stunTargetIds: Set<string>;
   teleportTargetIds: Set<string>;
   dispelTargetIds: Set<string>;
+  venomTargetIds: Set<string>;
   runeTargetIds: Set<string>;
   clericHealTargetIds: Set<string>;
   walkPulse: number;
@@ -198,6 +199,8 @@ export interface UseDungeonGameResult {
   openNewRunModal: () => void;
   handleTileLeftClick: (coord: Coord) => void;
   handleTileRightClick: (coord: Coord) => void;
+  handleDirectDisarmTile: (coord: Coord) => void;
+  handleRemoveSealTile: (coord: Coord) => void;
   handleToggleRuneSeal: () => void;
   handleToggleDisarmMode: () => void;
   handleCancelArmedAction: () => void;
@@ -239,7 +242,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
   const [lastHeroName, setLastHeroName] = useState<string>(() => getOrInitHeroName());
   const [lastJob, setLastJob] = useState<JobId>(INITIAL_PLAYER_STATS.defaultJob);
   const [armedAction, setArmedAction] = useState<ArmedActionId | null>(null);
-  const armedCleanseSlotRef = useRef<number | null>(null);
+  const armedVenomSlotRef = useRef<number | null>(null);
   const [state, setState] = useState<GameState>(() =>
     createFloor({
       floor: 1,
@@ -947,9 +950,12 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
             break;
 
           case 'consumable_used': {
+            const tr = tRef.current.inGame.toasts;
             const locItem = tRef.current.inGame.inventory.items[event.itemId];
-            if (event.itemId.startsWith('scroll_')) {
-              audioSystem.playSfx('floor_complete');
+            if (event.itemId.startsWith('scroll_') || event.itemId === 'arcane_blessing_scroll') {
+              audioSystem.playSfx(
+                event.itemId === 'arcane_blessing_scroll' ? 'power_cast' : 'floor_complete',
+              );
               triggerPowerWave(heroJob);
               if (event.itemId === 'scroll_mana') setManaPulse((p) => p + 1);
             }
@@ -969,16 +975,31 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
               audioSystem.playSfx('power_cast');
               triggerAreaPulse(event.at, 1, '#4ade80');
             }
+            if (event.itemId === 'venom_vial') {
+              audioSystem.playSfx('power_cast');
+              triggerAreaPulse(event.at, 1, '#22c55e');
+              const loss = event.venomPowerLost ?? 2;
+              pushFeedback(
+                event.at,
+                `☠ -${loss} ${tRef.current.inGame.powerShort}`,
+                'success',
+              );
+              pushToast(
+                '☠',
+                tr.venomApplied(event.venomMonsterName ?? '', loss, event.venomNewPower ?? 1),
+                'consume',
+              );
+              break;
+            }
             if (event.itemId === 'radar_scroll') {
               audioSystem.playSfx('power_cast');
               triggerAreaPulse(event.at, 1, '#38e4ff');
             }
             pushToast(
-              event.itemId.startsWith('scroll_') ? '📜' : '🧪',
-              tRef.current.inGame.toasts.itemUsed(
-                locItem?.name ?? event.itemName,
-                locItem?.shortTag ?? event.detail,
-              ),
+              event.itemId.startsWith('scroll_') || event.itemId === 'arcane_blessing_scroll'
+                ? '📜'
+                : '🧪',
+              tr.itemUsed(locItem?.name ?? event.itemName, locItem?.shortTag ?? event.detail),
               'consume',
             );
             break;
@@ -988,14 +1009,18 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
             const tr = tRef.current.inGame.toasts;
             if (event.reason === 'full_hp') pushToast('♥', tr.fullHp, 'consume');
             if (event.reason === 'full_mana') pushToast('♦', tr.fullMana, 'consume');
+            if (event.reason === 'max_shield') pushToast('🛡', tr.maxShield, 'consume');
+            if (event.reason === 'no_status_ailments') {
+              pushToast('🧪', tr.noStatusAilments, 'consume');
+            }
+            if (event.reason === 'no_venom_targets') {
+              pushToast('☠', tr.noVenomTargets, 'consume');
+            }
             if (event.reason === 'already_active') {
               pushToast('⚠', tr.alreadyActiveFloor(event.itemName ?? ''), 'consume');
             }
             if (event.reason === 'no_fallen_allies') {
-              pushToast('🔥', tr.noFallenAllies, 'consume');
-            }
-            if (event.reason === 'no_cleanse_targets') {
-              pushToast('🧪', tr.noCleanseTargets, 'consume');
+              pushToast('🪶', tr.noFallenAllies, 'consume');
             }
             if (event.reason === 'stat_cap_reached') {
               pushToast('🔒', tr.statCapReached(event.capLevel ?? 3), 'curse');
@@ -1378,14 +1403,14 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
         return;
       }
 
-      if (armed === 'cleanse_elixir') {
-        const slotIdx = armedCleanseSlotRef.current;
+      if (armed === 'venom_vial') {
+        const slotIdx = armedVenomSlotRef.current;
         const key = `${coord.row}-${coord.col}`;
-        if (slotIdx === null || !getCleanseElixirTargets(spStateRef.current).has(key)) {
-          pushFeedback(coord, tRef.current.inGame.toasts.noCleanseTargets, 'warning');
+        if (slotIdx === null || !getVenomVialTargets(spStateRef.current).has(key)) {
+          pushFeedback(coord, tRef.current.inGame.toasts.noVenomTargets, 'warning');
           return;
         }
-        armedCleanseSlotRef.current = null;
+        armedVenomSlotRef.current = null;
         setArmedAction(null);
         setState((prev) => {
           const next = useInventorySlot(prev, slotIdx, coord);
@@ -1447,29 +1472,55 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
     [processEvents],
   );
 
+  const handleDirectDisarmTile = useCallback(
+    (coord: Coord) => {
+      if (isGameInputPausedRef.current) return;
+      setArmedAction(null);
+      setState((prev) => {
+        const next = disableDevice(prev, coord);
+        processEvents(next);
+        return next;
+      });
+    },
+    [processEvents],
+  );
+
+  const handleRemoveSealTile = useCallback(
+    (coord: Coord) => {
+      if (isGameInputPausedRef.current) return;
+      setArmedAction(null);
+      setState((prev) => {
+        const next = castRuneSeal(prev, coord);
+        processEvents(next);
+        return next;
+      });
+    },
+    [processEvents],
+  );
+
   const handleUseInventorySlot = useCallback(
     (slotIndex: number) => {
       if (isGameInputPaused) return;
       const curr = spStateRef.current;
       const itemId = curr.hero.inventory[slotIndex];
-      if (itemId === 'cleanse_elixir') {
-        if (armedAction === 'cleanse_elixir' && armedCleanseSlotRef.current === slotIndex) {
-          armedCleanseSlotRef.current = null;
+      if (itemId === 'venom_vial') {
+        if (armedAction === 'venom_vial' && armedVenomSlotRef.current === slotIndex) {
+          armedVenomSlotRef.current = null;
           setArmedAction(null);
           return;
         }
-        const validTargets = getCleanseElixirTargets(curr);
+        const validTargets = getVenomVialTargets(curr);
         if (validTargets.size === 0) {
-          const msg = tRef.current.inGame.toasts.noCleanseTargets;
-          pushToast('🧪', msg, 'consume');
+          const msg = tRef.current.inGame.toasts.noVenomTargets;
+          pushToast('☠', msg, 'consume');
           pushFeedback(curr.hero.position, msg, 'warning');
           return;
         }
-        armedCleanseSlotRef.current = slotIndex;
-        setArmedAction('cleanse_elixir');
+        armedVenomSlotRef.current = slotIndex;
+        setArmedAction('venom_vial');
         return;
       }
-      armedCleanseSlotRef.current = null;
+      armedVenomSlotRef.current = null;
       setArmedAction(null);
       setState((prev) => {
         const next = useInventorySlot(prev, slotIndex);
@@ -1912,12 +1963,12 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
   );
 
   const dispelTargetIds = useMemo(
-    () =>
-      armedAction === 'mage_dispel'
-        ? getDispelTargets(state)
-        : armedAction === 'cleanse_elixir'
-          ? getCleanseElixirTargets(state)
-          : EMPTY_TILE_SET,
+    () => (armedAction === 'mage_dispel' ? getDispelTargets(state) : EMPTY_TILE_SET),
+    [armedAction, state],
+  );
+
+  const venomTargetIds = useMemo(
+    () => (armedAction === 'venom_vial' ? getVenomVialTargets(state) : EMPTY_TILE_SET),
     [armedAction, state],
   );
 
@@ -1950,6 +2001,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
     stunTargetIds,
     teleportTargetIds,
     dispelTargetIds,
+    venomTargetIds,
     runeTargetIds,
     clericHealTargetIds,
     walkPulse,
@@ -1988,6 +2040,8 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
     openNewRunModal,
     handleTileLeftClick,
     handleTileRightClick,
+    handleDirectDisarmTile,
+    handleRemoveSealTile,
     handleToggleRuneSeal,
     handleToggleDisarmMode,
     handleCancelArmedAction,

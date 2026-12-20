@@ -29,6 +29,7 @@ interface DungeonTile2DProps {
   isStunTarget: boolean;
   isTeleportTarget: boolean;
   isDispelTarget: boolean;
+  isVenomTarget?: boolean;
   isRuneTarget: boolean;
   isClericHealTarget: boolean;
   armedAction: ArmedActionId | null;
@@ -714,11 +715,51 @@ function PowerupIcon2D({
           <path d="M0 -6 L0 6 M-6 0 L6 0" stroke="#0284c7" strokeWidth="1.4" />
         </g>
       )}
+      {payload.kind === 'consumable' && payload.itemId === 'venom_vial' && (
+        <g>
+          <rect x="-3" y="-11" width="6" height="4" rx="1.4" fill="#d97706" />
+          <path
+            d="M-3.5 -7 L3.5 -7 L8.5 3 C9 7, 6.2 10.5, 2.8 10.5 L-2.8 10.5 C-6.2 10.5, -9 7, -8.5 3 Z"
+            fill="#14532d"
+            stroke="#4ade80"
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M-6 2.5 L6 2.5 L6.5 4.8 C6.1 7.2, 4.4 8.6, 2.2 8.6 L-2.2 8.6 C-4.4 8.6, -6.1 7.2, -6.5 4.8 Z"
+            fill="#22c55e"
+          />
+          <circle cx="-2.2" cy="5.2" r="1.4" fill="#bbf7d0" />
+          <circle cx="2.4" cy="0" r="1.3" fill="#4ade80" />
+        </g>
+      )}
+      {payload.kind === 'consumable' && payload.itemId === 'arcane_blessing_scroll' && (
+        <g>
+          <rect x="-8.5" y="-9.5" width="17" height="19" rx="3.8" fill="#fef3c7" stroke="#38e4ff" strokeWidth="2" />
+          <path
+            d="M0 -5.5 L5.2 -3.3 L4.5 1.5 C4 3.8, 2 5.4, 0 6.2 C-2 5.4, -4 3.8, -4.5 1.5 L-5.2 -3.3 Z"
+            fill="#0284c7"
+            stroke="#7dd3fc"
+            strokeWidth="1.3"
+            strokeLinejoin="round"
+          />
+          <path d="M0 -2.4 V3 M-2.4 0.3 H2.4" stroke="#e0f2fe" strokeWidth="1.5" strokeLinecap="round" />
+        </g>
+      )}
       {payload.kind === 'consumable' && payload.itemId === 'phoenix_scroll' && (
         <g>
-          <rect x="-8" y="-9" width="16" height="18" rx="3.5" fill="#fff7ed" stroke="#f97316" strokeWidth="2" />
-          <path d="M0 -6 C4 -2, 6 2, 0 7 C-6 2, -4 -2, 0 -6 Z" fill="#ff3b6b" />
-          <path d="M0 -2 C2.2 0.5, 3 3, 0 5.5 C-3 3, -2.2 0.5, 0 -2 Z" fill="#fde047" />
+          <path
+            d="M8.5 -9.5 C3 -9.5, -2.5 -6.2, -6 -1 L-3.6 0 L-7.2 2 C-8.2 4, -8.4 6.2, -7.6 8 C-5.4 8.6, -2.6 8, 0 6.2 L-0.7 3.8 L2.2 4.4 C6.6 0.8, 9.2 -4.2, 8.5 -9.5 Z"
+            fill="#f97316"
+            stroke="#fef08a"
+            strokeWidth="1.6"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M7.3 -8.2 C3.1 -7.6, -0.8 -4.8, -3.5 -0.4 C-1.4 1.6, 2.2 1.4, 5.2 -1.8 C6.8 -3.7, 7.6 -6, 7.3 -8.2 Z"
+            fill="#facc15"
+          />
+          <path d="M7.6 -8.5 C3.6 -4.5, -1.8 1.2, -9.2 9.4" stroke="#fffbeb" strokeWidth="1.9" strokeLinecap="round" />
         </g>
       )}
       {payload.kind === 'consumable' &&
@@ -837,11 +878,40 @@ function DroppedItemIcon2D({ itemId }: { itemId: ConsumableItemId }) {
             />
           </g>
         )}
+        {itemId === 'venom_vial' && (
+          <g>
+            <rect x="-3" y="-11" width="6" height="4" rx="1.4" fill="#d97706" />
+            <path
+              d="M-3.5 -7 L3.5 -7 L8.5 3 C9 7, 6.2 10.5, 2.8 10.5 L-2.8 10.5 C-6.2 10.5, -9 7, -8.5 3 Z"
+              fill="#14532d"
+              stroke="#4ade80"
+              strokeWidth="1.8"
+              strokeLinejoin="round"
+            />
+            <circle cx="0" cy="4.2" r="2.6" fill="#22c55e" />
+          </g>
+        )}
+        {itemId === 'arcane_blessing_scroll' && (
+          <g>
+            <rect x="-8.5" y="-9.5" width="17" height="19" rx="3.8" fill="#fef3c7" stroke="#38e4ff" strokeWidth="2" />
+            <path
+              d="M0 -5.5 L5.2 -3.3 L4.5 1.5 C4 3.8, 2 5.4, 0 6.2 C-2 5.4, -4 3.8, -4.5 1.5 L-5.2 -3.3 Z"
+              fill="#0284c7"
+              stroke="#7dd3fc"
+              strokeWidth="1.3"
+            />
+          </g>
+        )}
         {itemId === 'phoenix_scroll' && (
           <g>
-            <rect x="-8" y="-9" width="16" height="18" rx="3.5" fill="#fff7ed" stroke="#f97316" strokeWidth="2" />
-            <path d="M0 -6 C4 -2, 6 2, 0 7 C-6 2, -4 -2, 0 -6 Z" fill="#ff3b6b" />
-            <path d="M0 -2 C2.2 0.5, 3 3, 0 5.5 C-3 3, -2.2 0.5, 0 -2 Z" fill="#fde047" />
+            <path
+              d="M8.5 -9.5 C3 -9.5, -2.5 -6.2, -6 -1 L-3.6 0 L-7.2 2 C-8.2 4, -8.4 6.2, -7.6 8 C-5.4 8.6, -2.6 8, 0 6.2 L-0.7 3.8 L2.2 4.4 C6.6 0.8, 9.2 -4.2, 8.5 -9.5 Z"
+              fill="#f97316"
+              stroke="#fef08a"
+              strokeWidth="1.6"
+              strokeLinejoin="round"
+            />
+            <path d="M7.6 -8.5 C3.6 -4.5, -1.8 1.2, -9.2 9.4" stroke="#fffbeb" strokeWidth="1.9" strokeLinecap="round" />
           </g>
         )}
         {(itemId === 'scroll_power' ||
@@ -867,6 +937,7 @@ function DungeonTile2DInner({
   isStunTarget,
   isTeleportTarget,
   isDispelTarget,
+  isVenomTarget = false,
   isRuneTarget,
   isClericHealTarget,
   armedAction,
@@ -1127,7 +1198,25 @@ function DungeonTile2DInner({
           !isRuneSealTarget &&
           !isTeleportTarget &&
           !isDispelTarget &&
+          !isVenomTarget &&
           !isClericHealTarget && <DisarmHoverCue hasLockpicks={hasLockpicks} />}
+
+        {/* Venom Vial 5x5 toxic green target highlight */}
+        {isVenomTarget && (
+          <g pointerEvents="none">
+            <rect
+              x="2.5"
+              y="2.5"
+              width="55"
+              height="51"
+              rx="9"
+              fill={isHovered ? 'rgba(34, 197, 94, 0.34)' : 'rgba(34, 197, 94, 0.16)'}
+              stroke={isHovered ? '#bbf7d0' : '#4ade80'}
+              strokeWidth={isHovered ? '2.6' : '2.1'}
+              strokeDasharray={isHovered ? undefined : '5 3'}
+            />
+          </g>
+        )}
 
         {/* Mage Lv 2 Dispel 5x5 target highlight */}
         {isDispelTarget && (
@@ -1360,7 +1449,7 @@ function DungeonTile2DInner({
       onContextMenu={handleContextMenu}
       style={{
         cursor:
-          isTeleportTarget || isDispelTarget || isClericHealTarget || isRuneSealTarget
+          isTeleportTarget || isDispelTarget || isVenomTarget || isClericHealTarget || isRuneSealTarget
             ? 'pointer'
             : isCrushingTarget || isStunTarget
               ? 'crosshair'
@@ -1426,6 +1515,7 @@ function areTilePropsEqual(
     prev.isStunTarget !== next.isStunTarget ||
     prev.isTeleportTarget !== next.isTeleportTarget ||
     prev.isDispelTarget !== next.isDispelTarget ||
+    prev.isVenomTarget !== next.isVenomTarget ||
     prev.isRuneTarget !== next.isRuneTarget ||
     prev.isClericHealTarget !== next.isClericHealTarget ||
     prev.isHovered !== next.isHovered ||

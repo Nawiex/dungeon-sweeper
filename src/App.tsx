@@ -115,6 +115,7 @@ function CoopDungeonSession({
         stunTargetIds={coop.stunTargetIds}
         teleportTargetIds={coop.teleportTargetIds}
         dispelTargetIds={coop.dispelTargetIds}
+        venomTargetIds={coop.venomTargetIds}
         runeTargetIds={coop.runeTargetIds}
         clericHealTargetIds={coop.clericHealTargetIds}
         walkPulse={coop.walkPulse}
@@ -143,6 +144,8 @@ function CoopDungeonSession({
         lowPerfMode={isRealMobile || isTouchMode}
         onTileLeftClick={coop.handleTileLeftClick}
         onTileRightClick={coop.handleTileRightClick}
+        onDirectDisarmTile={coop.handleDirectDisarmTile}
+        onRemoveSealTile={coop.handleRemoveSealTile}
         onChooseLevelUp={coop.handleChooseLevelUp}
         onCloseLevelUp={coop.closeLevelUpModal}
         onChooseStartingSupply={() => undefined}
@@ -358,6 +361,7 @@ export function App() {
     stunTargetIds,
     teleportTargetIds,
     dispelTargetIds,
+    venomTargetIds,
     runeTargetIds,
     clericHealTargetIds,
     walkPulse,
@@ -396,6 +400,8 @@ export function App() {
     openNewRunModal,
     handleTileLeftClick,
     handleTileRightClick,
+    handleDirectDisarmTile,
+    handleRemoveSealTile,
     handleToggleRuneSeal,
     handleToggleDisarmMode,
     handleCancelArmedAction,
@@ -419,16 +425,14 @@ export function App() {
   const isMultiplayerOpen = mp.view !== 'closed';
   const isCoopInGame = mp.view === 'in_game' && mp.gameState !== null;
 
-  // On real mobile devices ONLY, request fullscreen + landscape when entering SP or MP
+  // Fullscreen is strictly opt-in via the explicit top-right toggle button (never auto-triggered on menu navigation)
   const handleMenuSinglePlayer = useCallback(() => {
-    mobileDisplay.requestMobileFullscreenAndLandscape();
     openSetupFromMenu();
-  }, [mobileDisplay, openSetupFromMenu]);
+  }, [openSetupFromMenu]);
 
   const handleMenuMultiplayer = useCallback(() => {
-    mobileDisplay.requestMobileFullscreenAndLandscape();
     mp.openMultiplayerMenu();
-  }, [mobileDisplay, mp]);
+  }, [mp]);
 
   const actionsDisabled =
     isMultiplayerOpen ||
@@ -488,6 +492,7 @@ export function App() {
             stunTargetIds={stunTargetIds}
             teleportTargetIds={teleportTargetIds}
             dispelTargetIds={dispelTargetIds}
+            venomTargetIds={venomTargetIds}
             runeTargetIds={runeTargetIds}
             clericHealTargetIds={clericHealTargetIds}
             walkPulse={walkPulse}
@@ -515,6 +520,8 @@ export function App() {
             lowPerfMode={mobileDisplay.isRealMobile || isTouchMode}
             onTileLeftClick={handleTileLeftClick}
             onTileRightClick={handleTileRightClick}
+            onDirectDisarmTile={handleDirectDisarmTile}
+            onRemoveSealTile={handleRemoveSealTile}
             onChooseLevelUp={handleChooseLevelUp}
             onCloseLevelUp={closeLevelUpModal}
             onChooseStartingSupply={handleChooseStartingSupply}

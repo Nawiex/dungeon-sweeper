@@ -67,8 +67,8 @@ export const MOVEMENT_BALANCE = {
 export const JOB_BALANCE = {
   /** Automatic power unlock levels for every Job (Tier 1 Active, Tier 2 Passive, Tier 3 Ultimate). */
   abilityUnlockLevels: {
-    tier1: 2,
-    tier2: 4,
+    tier1: 3,
+    tier2: 5,
     tier3: 7,
   },
   /** Mana cost for Lv 2 basic active Job powers. */
@@ -108,19 +108,40 @@ export const LEVEL_UP_HP_RECOVER = 2;
 export const LEVEL_UP_MANA_RECOVER = 2;
 
 export const PROGRESSION_BALANCE = {
-  /** Configurable XP curve coefficients: `linear * level + round(quadratic * (level - 1)^2)`. */
+  /** Configurable XP curve coefficients up to `xpLinearTailStartLevel`: `linear * level + round(quadratic * (level - 1)^2)`. */
   xpCurveLinearCoeff: 12,
   xpCurveQuadraticCoeff: 3,
-  /** Rebalanced XP curve: 12, 27, 48, 75, 108, 147, 192... */
-  xpForNextLevel: (level: number): number =>
-    PROGRESSION_BALANCE.xpCurveLinearCoeff * level +
-    Math.round(PROGRESSION_BALANCE.xpCurveQuadraticCoeff * Math.pow(level - 1, 2)),
+  /** Level at which XP progression switches from quadratic to a smooth linear tail (eliminates Lv 6+ / Floor 10-15 XP walls). */
+  xpLinearTailStartLevel: 6,
+  /** Additional XP required per level above `xpLinearTailStartLevel` (+25 XP/level). */
+  xpLinearTailStep: 25,
+  /** Smooth XP curve: 12, 27, 48, 75, 108, 147, 172, 197, 222, 247... */
+  xpForNextLevel: (level: number): number => {
+    const safeLevel = Math.max(1, Math.floor(level));
+    const tailStart = PROGRESSION_BALANCE.xpLinearTailStartLevel;
+    if (safeLevel <= tailStart) {
+      return (
+        PROGRESSION_BALANCE.xpCurveLinearCoeff * safeLevel +
+        Math.round(PROGRESSION_BALANCE.xpCurveQuadraticCoeff * Math.pow(safeLevel - 1, 2))
+      );
+    }
+    const anchor =
+      PROGRESSION_BALANCE.xpCurveLinearCoeff * tailStart +
+      Math.round(PROGRESSION_BALANCE.xpCurveQuadraticCoeff * Math.pow(tailStart - 1, 2));
+    return anchor + (safeLevel - tailStart) * PROGRESSION_BALANCE.xpLinearTailStep;
+  },
   /** Base XP for disarming a hidden trap; total base = `TRAP_DISARM_BASE_XP + currentFloor`. */
   TRAP_DISARM_BASE_XP: 2,
+  /** Extra XP granted when disarming a special variant trap (`DEADLY`, `DRAIN`, `CURSED`, `BLINDING`). */
+  SPECIAL_TRAP_DISARM_BONUS_XP: 2,
   /** XP awarded upon reaching EXIT and completing a floor: `currentFloor * FLOOR_CLEAR_XP_MULTIPLIER`. */
   FLOOR_CLEAR_XP_MULTIPLIER: 2,
-  /** Multiplier for monster XP reward: `tier * 3` (T1:3, T2:6, T3:9, T4:12, T5:15). */
+  /** Multiplier for base monster XP reward: `tier * 3` (T1:3, T2:6, T3:9, T4:12, T5:15, T6:18, T7:21). */
   monsterXpPerTier: 3,
+  /** Floor scaling bonus XP added to every defeated monster (`+floor * 1`). */
+  MONSTER_FLOOR_XP_BONUS_PER_FLOOR: 1,
+  /** Extra XP granted per active special trait on a defeated monster (`+3 XP` per trait). */
+  MONSTER_TRAIT_XP_BONUS: 3,
   /** Hito 6.2/8F: Base HP recovered once per level-up (living heroes only, capped at maxHp). */
   LEVEL_UP_HP_RECOVER,
   /** Hito 6.2/8F: Base Mana recovered once per level-up (living heroes only, capped at maxMana). */
@@ -211,8 +232,9 @@ export const INVENTORY_BALANCE = {
   TEMP_POWER_ITEM_BONUS: 1,
   /** Elixir de Claridad: temporary +PERCEPTION for the current floor (+ immediate 3x3 scan). */
   TEMP_PERCEPTION_ITEM_BONUS: 2,
-  /** Elixir de Purificación: Chebyshev radius for 5x5 targeted cleanse (radius 2 => 5x5). */
-  CLEANSE_ELIXIR_RANGE: 2,
+  /** Vial de Veneno: Chebyshev targeting radius (`2` => 5x5, configurable to `1` => 3x3) and permanent -POWER reduction. */
+  VENOM_VIAL_RANGE: 2,
+  VENOM_VIAL_POWER_REDUCTION: 2,
   /** Bonus granted when converting a Magic Pouch at 8/8 max slots (SP or full 8/8 party). */
   magicPouchMaxedBonusLockpicks: 1,
   magicPouchMaxedBonusMana: 1,
@@ -229,9 +251,9 @@ export interface WeightedLootEntry {
 /**
  * Weighted rarity table controlling yellow floor loot drops and Cleric Luck rolls:
  * - Common (18–22): Health Potion, Mana Potion, Lockpicks
- * - Uncommon (10–12): Radar Scroll, Arcane Shield, Clarity Elixir
+ * - Uncommon (9–12): Radar Scroll, Scroll of Arcane Blessing, Clarity Elixir, Venom Vial
  * - Rare (5–7): Power Elixir, Cleanse Elixir (Floor 2+ only), Magic Pouch (filtered at 8/8 cap)
- * - Epic (2–3): Phoenix Scroll
+ * - Epic (2–3): Phoenix Feather
  * - Secret Treasure (Permanent Stat Scrolls) stays strictly outside this table.
  */
 export const ITEM_LOOT_WEIGHTS: readonly WeightedLootEntry[] = [
@@ -239,10 +261,11 @@ export const ITEM_LOOT_WEIGHTS: readonly WeightedLootEntry[] = [
   { kind: 'consumable', id: 'health_potion', rarity: 'common', weight: 20 },
   { kind: 'consumable', id: 'mana_potion', rarity: 'common', weight: 20 },
   { kind: 'lockpicks', id: 'lockpicks', rarity: 'common', weight: 20 },
-  // Uncommon (weight 10–11 each)
+  // Uncommon (weight 9–11 each)
   { kind: 'consumable', id: 'radar_scroll', rarity: 'uncommon', weight: 11 },
-  { kind: 'passive', id: 'arcane_shield', rarity: 'uncommon', weight: 11 },
+  { kind: 'consumable', id: 'arcane_blessing_scroll', rarity: 'uncommon', weight: 11 },
   { kind: 'consumable', id: 'clarity_elixir', rarity: 'uncommon', weight: 10 },
+  { kind: 'consumable', id: 'venom_vial', rarity: 'uncommon', weight: 9 },
   // Rare (weight 6 each)
   { kind: 'consumable', id: 'power_elixir', rarity: 'rare', weight: 6 },
   { kind: 'consumable', id: 'cleanse_elixir', rarity: 'rare', weight: 6, minFloor: 2 },
@@ -258,8 +281,10 @@ export const SUPPLY_RARITY_WEIGHTS: Record<CampfireSupplyId, { weight: number; m
   give_health_potion: { weight: 20 },
   give_mana_potion: { weight: 20 },
   add_1_shield: { weight: 11 },
+  give_arcane_blessing_scroll: { weight: 11 },
   give_radar_scroll: { weight: 11 },
   give_clarity_elixir: { weight: 10 },
+  give_venom_vial: { weight: 9 },
   give_power_elixir: { weight: 6 },
   give_cleanse_elixir: { weight: 6, minFloor: 2 },
   give_phoenix_scroll: { weight: 3 },
@@ -446,10 +471,10 @@ export function computeScaledDungeonParams(floor: number, playerCount: number): 
 
 export const PHOENIX_CAMPFIRE_SUPPLY: CampfireSupplyOption = {
   id: 'give_phoenix_scroll',
-  name: 'Pergamino de Fénix',
+  name: 'Pluma de Fénix',
   shortTag: 'Revive (3HP/3MP)',
   description:
-    'Ítem raro: revive a un aliado en Modo Fantasma con 3 HP y 3 Maná (o evita tu propia muerte).',
+    'Ítem épico: revive a un aliado en Modo Fantasma con 3 HP y 3 Maná (o evita tu propia muerte).',
 };
 
 export const CAMPFIRE_SUPPLY_POOL: readonly CampfireSupplyOption[] = [
@@ -466,10 +491,10 @@ export const CAMPFIRE_SUPPLY_POOL: readonly CampfireSupplyOption[] = [
     description: 'Añade 2 ganzúas para desarmar trampas con seguridad.',
   },
   {
-    id: 'add_1_shield',
-    name: 'Bendición Arcana',
-    shortTag: '+1 Escudo',
-    description: `Otorga 1 escudo azul que absorbe daño y bloquea efectos negativos (Maldición/Drenaje, máx. ${JOB_BALANCE.MAX_SHIELD}).`,
+    id: 'give_arcane_blessing_scroll',
+    name: 'Pergamino de Bendición Arcana',
+    shortTag: '+1 Escudo (Inv.)',
+    description: `Añade un Pergamino de Bendición Arcana (+1 escudo azul que absorbe daño y bloquea estados alterados, máx. ${JOB_BALANCE.MAX_SHIELD}) a tu inventario.`,
   },
   {
     id: 'give_mana_potion',
@@ -484,10 +509,16 @@ export const CAMPFIRE_SUPPLY_POOL: readonly CampfireSupplyOption[] = [
     description: 'Añade un Pergamino de Radar 3×3 a tu inventario.',
   },
   {
+    id: 'give_venom_vial',
+    name: 'Vial de Veneno',
+    shortTag: `-2 POD (${INVENTORY_BALANCE.VENOM_VIAL_RANGE * 2 + 1}×${INVENTORY_BALANCE.VENOM_VIAL_RANGE * 2 + 1})`,
+    description: `Añade un Vial de Veneno (reduce permanentemente -${INVENTORY_BALANCE.VENOM_VIAL_POWER_REDUCTION} POD a un monstruo objetivo, mín. 1) a tu inventario.`,
+  },
+  {
     id: 'give_power_elixir',
     name: 'Elixir de Fuerza',
-    shortTag: `+${INVENTORY_BALANCE.TEMP_POWER_ITEM_BONUS} PWR Piso`,
-    description: `Añade un Elixir de Fuerza (+${INVENTORY_BALANCE.TEMP_POWER_ITEM_BONUS} POWER por todo un piso) al inventario.`,
+    shortTag: `+${INVENTORY_BALANCE.TEMP_POWER_ITEM_BONUS} POD Piso`,
+    description: `Añade un Elixir de Fuerza (+${INVENTORY_BALANCE.TEMP_POWER_ITEM_BONUS} POD por todo un piso) al inventario.`,
   },
   {
     id: 'give_clarity_elixir',
@@ -498,9 +529,9 @@ export const CAMPFIRE_SUPPLY_POOL: readonly CampfireSupplyOption[] = [
   {
     id: 'give_cleanse_elixir',
     name: 'Elixir de Purificación',
-    shortTag: 'Purificar 5×5',
+    shortTag: 'Limpiar estados',
     description:
-      'Añade un Elixir de Purificación (5×5: limpia Maldición, quita rasgos de un monstruo o purifica una trampa especial).',
+      'Añade un Elixir de Purificación (uso propio: limpia Maldición y Ceguera; suéltalo para compartirlo con aliados).',
   },
 ];
 
@@ -516,10 +547,10 @@ export const STARTING_SUPPLY_POOL: readonly CampfireSupplyOption[] = [
     description: 'Empieza con 2 ganzúas extra para desarmar trampas con seguridad.',
   },
   {
-    id: 'add_1_shield',
-    name: 'Bendición Arcana',
-    shortTag: '+1 Escudo',
-    description: `Empieza con +1 escudo azul que absorbe daño y bloquea efectos negativos (máx. ${JOB_BALANCE.MAX_SHIELD}).`,
+    id: 'give_arcane_blessing_scroll',
+    name: 'Pergamino de Bendición Arcana',
+    shortTag: '+1 Escudo (Inv.)',
+    description: `Añade un Pergamino de Bendición Arcana (+1 escudo azul y protección contra estados alterados, máx. ${JOB_BALANCE.MAX_SHIELD}) a tu inventario inicial.`,
   },
   {
     id: 'give_health_potion',
@@ -540,10 +571,16 @@ export const STARTING_SUPPLY_POOL: readonly CampfireSupplyOption[] = [
     description: 'Añade un Pergamino de Radar 3×3 a tu inventario inicial.',
   },
   {
+    id: 'give_venom_vial',
+    name: 'Vial de Veneno',
+    shortTag: `-2 POD (${INVENTORY_BALANCE.VENOM_VIAL_RANGE * 2 + 1}×${INVENTORY_BALANCE.VENOM_VIAL_RANGE * 2 + 1})`,
+    description: `Añade un Vial de Veneno (-${INVENTORY_BALANCE.VENOM_VIAL_POWER_REDUCTION} POD permanente a un monstruo objetivo) a tu inventario inicial.`,
+  },
+  {
     id: 'give_power_elixir',
     name: 'Elixir de Fuerza',
-    shortTag: `+${INVENTORY_BALANCE.TEMP_POWER_ITEM_BONUS} PWR Piso`,
-    description: `Añade un Elixir de Fuerza (+${INVENTORY_BALANCE.TEMP_POWER_ITEM_BONUS} POWER por todo el piso) a tu inventario inicial.`,
+    shortTag: `+${INVENTORY_BALANCE.TEMP_POWER_ITEM_BONUS} POD Piso`,
+    description: `Añade un Elixir de Fuerza (+${INVENTORY_BALANCE.TEMP_POWER_ITEM_BONUS} POD por todo el piso) a tu inventario inicial.`,
   },
   {
     id: 'give_clarity_elixir',

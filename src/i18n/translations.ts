@@ -248,7 +248,10 @@ export interface InGameTranslations {
     fullMana: string;
     alreadyActiveFloor: (name: string) => string;
     noFallenAllies: string;
-    noCleanseTargets: string;
+    maxShield: string;
+    noStatusAilments: string;
+    noVenomTargets: string;
+    venomApplied: (name: string, loss: number, newPower: number) => string;
     statCapReached: (nextLvl: number) => string;
     curseApplied: string;
     curseCleansed: string;
@@ -318,10 +321,15 @@ export interface InGameTranslations {
       | 'mage_dispel'
       | 'mage_teleport'
       | 'cleric_heal'
-      | 'cleanse_elixir',
+      | 'venom_vial',
       string
     >;
     runeFarSightBanner: string;
+  };
+  sealedMenu: {
+    title: string;
+    removeSeal: string;
+    disarm: string;
   };
   monsterCard: {
     tierPrefix: string;
@@ -823,7 +831,10 @@ const IN_GAME_ES: InGameTranslations = {
     fullMana: 'Tu maná ya está al máximo',
     alreadyActiveFloor: (name) => `${name} ya está activo en este piso`,
     noFallenAllies: 'No hay aliados caídos para revivir',
-    noCleanseTargets: 'No hay maldiciones ni rasgos que purificar cerca',
+    maxShield: 'Tu Escudo Arcano ya está al máximo',
+    noStatusAilments: 'No tienes Maldición ni Ceguera activa',
+    noVenomTargets: 'No hay monstruos debilitables cerca (POD > 1 o Sombríos)',
+    venomApplied: (name, loss, newPower) => `Vial de Veneno: ${name} -${loss} POD (ahora ${newPower})`,
     statCapReached: (nextLvl) => `Tope alcanzado para tu nivel actual (sube en Nv ${nextLvl})`,
     curseApplied: 'Maldición aplicada (-2 POD este piso)',
     curseCleansed: 'Maldición limpiada',
@@ -850,8 +861,8 @@ const IN_GAME_ES: InGameTranslations = {
     portalRevealed: '¡Portal revelado en el mapa!',
     secretRoomOpened: '¡Sala secreta desbloqueada!',
     secretPassageOpened: '¡Pasaje secreto abierto!',
-    phoenixAuto: (heroName, hp, mp) => `Fénix salvó a ${heroName} (${hp} HP / ${mp} MP)`,
-    phoenixAlly: (caster, target) => `${caster} revivió a ${target} con Fénix`,
+    phoenixAuto: (heroName, hp, mp) => `Pluma de Fénix salvó a ${heroName} (${hp} HP / ${mp} MP)`,
+    phoenixAlly: (caster, target) => `${caster} revivió a ${target} con Pluma de Fénix`,
     dispelHero: (targetName) => `Disipar: Maldición limpiada de ${targetName}`,
     dispelMonster: (name) => `Disipar: Rasgos eliminados de ${name}`,
     dispelTrap: 'Disipar: Trampa purificada',
@@ -904,11 +915,21 @@ const IN_GAME_ES: InGameTranslations = {
       },
       cleanse_elixir: {
         name: 'Elixir de Purificación',
-        shortTag: 'Purificar 5×5',
-        shortDesc: 'En 5×5: limpia Maldición, quita rasgos de un monstruo o purifica una trampa especial.',
+        shortTag: 'Autolimpieza',
+        shortDesc: 'Uso personal: elimina Maldición y Ceguera activas en ti al instante.',
+      },
+      venom_vial: {
+        name: 'Vial de Veneno',
+        shortTag: '-2 POD · 5×5',
+        shortDesc: 'Reduce permanentemente -2 POD (mín. 1) a un monstruo revelado o sombrío en 5×5.',
+      },
+      arcane_blessing_scroll: {
+        name: 'Pergamino de Bendición Arcana',
+        shortTag: '+1 Escudo',
+        shortDesc: 'Al usarlo otorga +1 Escudo Arcano que absorbe daño y bloquea estados.',
       },
       phoenix_scroll: {
-        name: 'Pergamino de Fénix',
+        name: 'Pluma de Fénix',
         shortTag: 'Revive',
         shortDesc: 'Evita tu muerte o revive a un aliado caído con 3 HP y 3 MP.',
       },
@@ -970,11 +991,16 @@ const IN_GAME_ES: InGameTranslations = {
         'Teletransporte (2 MP) — Clic Izq en una casilla resaltada para saltar (Esc / Clic Der cancelar)',
       cleric_heal:
         'Curar (1 MP, +2 HP) — Clic sobre tu héroe o un aliado adyacente (Esc / Clic Der cancelar)',
-      cleanse_elixir:
-        'Elixir de Purificación (5×5) — Clic Izq en un héroe maldito, monstruo con rasgos o trampa especial revelada (Esc / Clic Der cancelar)',
+      venom_vial:
+        'Vial de Veneno (5×5, -2 POD) — Clic Izq en un monstruo revelado (POD > 1) o sombrío (Esc / Clic Der cancelar)',
     },
     runeFarSightBanner:
       'Runa a Distancia 7×7 (1 MP) — Clic Izq en cualquier casilla resaltada hasta a 3 casillas (Esc / Clic Der cancelar)',
+  },
+  sealedMenu: {
+    title: 'Sello Rúnico',
+    removeSeal: 'Quitar Sello',
+    disarm: 'Desarmar',
   },
   monsterCard: {
     tierPrefix: 'Tier',
@@ -1075,13 +1101,19 @@ const IN_GAME_ES: InGameTranslations = {
       heal_2_hp: { name: 'Descanso Reparador', shortTag: '+2 HP · +2 MP', destination: 'instant' },
       add_2_lockpicks: { name: 'Estuche de Ganzúas', shortTag: '+2 Ganzúas', destination: 'instant' },
       add_1_shield: { name: 'Bendición Arcana', shortTag: '+1 Escudo', destination: 'instant' },
+      give_arcane_blessing_scroll: {
+        name: 'Pergamino de Bendición Arcana',
+        shortTag: '+1 Escudo',
+        destination: 'inventory',
+      },
       give_health_potion: { name: 'Poción de Vida', shortTag: '+2 HP', destination: 'inventory' },
       give_mana_potion: { name: 'Poción de Maná', shortTag: '+2 MP', destination: 'inventory' },
       give_radar_scroll: { name: 'Pergamino de Radar', shortTag: 'Radar 3×3', destination: 'inventory' },
       give_power_elixir: { name: 'Elixir de Fuerza', shortTag: '+1 POD · 1 piso', destination: 'inventory' },
       give_clarity_elixir: { name: 'Elixir de Claridad', shortTag: '+2 PER · 1 piso', destination: 'inventory' },
-      give_cleanse_elixir: { name: 'Elixir de Purificación', shortTag: 'Purificar 5×5', destination: 'inventory' },
-      give_phoenix_scroll: { name: 'Pergamino de Fénix', shortTag: 'Revive', destination: 'inventory' },
+      give_cleanse_elixir: { name: 'Elixir de Purificación', shortTag: 'Autolimpieza', destination: 'inventory' },
+      give_venom_vial: { name: 'Vial de Veneno', shortTag: '-2 POD · 5×5', destination: 'inventory' },
+      give_phoenix_scroll: { name: 'Pluma de Fénix', shortTag: 'Revive', destination: 'inventory' },
     },
   },
   decisions: {
@@ -1283,7 +1315,10 @@ const IN_GAME_EN: InGameTranslations = {
     fullMana: 'Your Mana is already full',
     alreadyActiveFloor: (name) => `${name} is already active on this floor`,
     noFallenAllies: 'No fallen allies to revive',
-    noCleanseTargets: 'No curses or traits to purify nearby',
+    maxShield: 'Your Arcane Shield is already full',
+    noStatusAilments: 'You have no active Curse or Blindness',
+    noVenomTargets: 'No monsters to weaken nearby (PWR > 1 or Shadow)',
+    venomApplied: (name, loss, newPower) => `Venom Vial: ${name} -${loss} PWR (now ${newPower})`,
     statCapReached: (nextLvl) => `Cap reached for your current level (raises at Lv ${nextLvl})`,
     curseApplied: 'Curse applied (-2 PWR this floor)',
     curseCleansed: 'Curse cleansed',
@@ -1310,8 +1345,8 @@ const IN_GAME_EN: InGameTranslations = {
     portalRevealed: 'Portal revealed on the map!',
     secretRoomOpened: 'Secret room unlocked!',
     secretPassageOpened: 'Secret passage opened!',
-    phoenixAuto: (heroName, hp, mp) => `Phoenix saved ${heroName} (${hp} HP / ${mp} MP)`,
-    phoenixAlly: (caster, target) => `${caster} revived ${target} with Phoenix`,
+    phoenixAuto: (heroName, hp, mp) => `Phoenix Feather saved ${heroName} (${hp} HP / ${mp} MP)`,
+    phoenixAlly: (caster, target) => `${caster} revived ${target} with Phoenix Feather`,
     dispelHero: (targetName) => `Dispel: Curse cleansed from ${targetName}`,
     dispelMonster: (name) => `Dispel: Traits stripped from ${name}`,
     dispelTrap: 'Dispel: Special trap purified',
@@ -1364,11 +1399,21 @@ const IN_GAME_EN: InGameTranslations = {
       },
       cleanse_elixir: {
         name: 'Cleanse Elixir',
-        shortTag: '5×5 Cleanse',
-        shortDesc: 'In 5×5: cleanses Curse, strips a monster’s traits, or purifies a special trap.',
+        shortTag: 'Self Cleanse',
+        shortDesc: 'Self-use: instantly removes active Curse and Blindness from you.',
+      },
+      venom_vial: {
+        name: 'Venom Vial',
+        shortTag: '-2 PWR · 5×5',
+        shortDesc: 'Permanently reduces a revealed or shadow monster’s Power by -2 (min 1) in 5×5.',
+      },
+      arcane_blessing_scroll: {
+        name: 'Scroll of Arcane Blessing',
+        shortTag: '+1 Shield',
+        shortDesc: 'Grants +1 Arcane Shield on use, absorbing damage and blocking debuffs.',
       },
       phoenix_scroll: {
-        name: 'Phoenix Scroll',
+        name: 'Phoenix Feather',
         shortTag: 'Revive',
         shortDesc: 'Prevents death or revives a fallen ally with 3 HP & 3 MP.',
       },
@@ -1430,11 +1475,16 @@ const IN_GAME_EN: InGameTranslations = {
         'Teleport (2 MP) — Left-click any highlighted tile to leap (Esc / Right-click cancel)',
       cleric_heal:
         'Heal (1 MP, +2 HP) — Click your hero or an adjacent ally (Esc / Right-click cancel)',
-      cleanse_elixir:
-        'Cleanse Elixir (5×5) — Left-click a cursed hero, monster with traits, or special revealed trap (Esc / Right-click cancel)',
+      venom_vial:
+        'Venom Vial (5×5, -2 PWR) — Left-click a revealed (PWR > 1) or shadow monster (Esc / Right-click cancel)',
     },
     runeFarSightBanner:
       'Far Sight Rune 7×7 (1 MP) — Left-click any highlighted tile up to 3 tiles away (Esc / Right-click cancel)',
+  },
+  sealedMenu: {
+    title: 'Rune Seal',
+    removeSeal: 'Remove Seal',
+    disarm: 'Disarm',
   },
   monsterCard: {
     tierPrefix: 'Tier',
@@ -1535,13 +1585,19 @@ const IN_GAME_EN: InGameTranslations = {
       heal_2_hp: { name: 'Restorative Rest', shortTag: '+2 HP · +2 MP', destination: 'instant' },
       add_2_lockpicks: { name: 'Lockpick Kit', shortTag: '+2 Lockpicks', destination: 'instant' },
       add_1_shield: { name: 'Arcane Blessing', shortTag: '+1 Shield', destination: 'instant' },
+      give_arcane_blessing_scroll: {
+        name: 'Scroll of Arcane Blessing',
+        shortTag: '+1 Shield',
+        destination: 'inventory',
+      },
       give_health_potion: { name: 'Health Potion', shortTag: '+2 HP', destination: 'inventory' },
       give_mana_potion: { name: 'Mana Potion', shortTag: '+2 MP', destination: 'inventory' },
       give_radar_scroll: { name: 'Radar Scroll', shortTag: '3×3 Radar', destination: 'inventory' },
       give_power_elixir: { name: 'Elixir of Power', shortTag: '+1 PWR · 1 floor', destination: 'inventory' },
       give_clarity_elixir: { name: 'Elixir of Clarity', shortTag: '+2 PER · 1 floor', destination: 'inventory' },
-      give_cleanse_elixir: { name: 'Cleanse Elixir', shortTag: '5×5 Cleanse', destination: 'inventory' },
-      give_phoenix_scroll: { name: 'Phoenix Scroll', shortTag: 'Revive', destination: 'inventory' },
+      give_cleanse_elixir: { name: 'Cleanse Elixir', shortTag: 'Self Cleanse', destination: 'inventory' },
+      give_venom_vial: { name: 'Venom Vial', shortTag: '-2 PWR · 5×5', destination: 'inventory' },
+      give_phoenix_scroll: { name: 'Phoenix Feather', shortTag: 'Revive', destination: 'inventory' },
     },
   },
   decisions: {
@@ -1720,9 +1776,9 @@ const TUTORIAL_ES: TutorialTranslations = {
     title: '4 Clases y Poderes por Nivel',
     subtitle:
       'Cada clase inicia con un atributo extra y desbloquea 3 poderes exclusivos al subir de nivel.',
-    lv2Tag: 'Nv 2 · Poder Básico',
+    lv2Tag: 'Nv 3 · Poder Básico',
     lv2Desc: '1 MP · Activo',
-    lv4Tag: 'Nv 4 · Pasiva de Clase',
+    lv4Tag: 'Nv 5 · Pasiva de Clase',
     lv4Desc: 'Siempre activa',
     lv7Tag: 'Nv 7 · Ultimate',
     lv7Desc: '2 MP · Gran impacto',
@@ -1834,9 +1890,9 @@ const TUTORIAL_EN: TutorialTranslations = {
     title: '4 Classes & Level Skills',
     subtitle:
       'Each class starts with a bonus attribute and unlocks 3 unique skills as you level up.',
-    lv2Tag: 'Lv 2 · Basic Skill',
+    lv2Tag: 'Lv 3 · Basic Skill',
     lv2Desc: '1 MP · Active',
-    lv4Tag: 'Lv 4 · Class Passive',
+    lv4Tag: 'Lv 5 · Class Passive',
     lv4Desc: 'Always active',
     lv7Tag: 'Lv 7 · Ultimate',
     lv7Desc: '2 MP · High impact',

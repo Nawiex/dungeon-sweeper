@@ -6,6 +6,7 @@ import {
   MOVEMENT_BALANCE,
   getEffectivePower,
   getFloorClearXp,
+  getMonsterKillXp,
   getMonsterSpritePath,
   getRuneSealRange,
   isTileLivingMonster,
@@ -46,6 +47,7 @@ interface DungeonBoard2DProps {
   stunTargetIds: Set<string>;
   teleportTargetIds: Set<string>;
   dispelTargetIds: Set<string>;
+  venomTargetIds: Set<string>;
   runeTargetIds: Set<string>;
   clericHealTargetIds: Set<string>;
   walkPulse: number;
@@ -76,6 +78,8 @@ interface DungeonBoard2DProps {
   suppressModals?: boolean;
   onTileLeftClick: (coord: Coord) => void;
   onTileRightClick: (coord: Coord) => void;
+  onDirectDisarmTile?: (coord: Coord) => void;
+  onRemoveSealTile?: (coord: Coord) => void;
   onChooseLevelUp: (choice: LevelUpChoice) => void;
   onCloseLevelUp?: () => void;
   onChooseStartingSupply: (supplyId: CampfireSupplyId) => void;
@@ -138,6 +142,7 @@ interface DungeonTilesLayerProps {
   stunTargetIds: ReadonlySet<string>;
   teleportTargetIds: ReadonlySet<string>;
   dispelTargetIds: ReadonlySet<string>;
+  venomTargetIds: ReadonlySet<string>;
   runeTargetIds: ReadonlySet<string>;
   clericHealTargetIds: ReadonlySet<string>;
   armedAction: ArmedActionId | null;
@@ -167,6 +172,7 @@ const DungeonTilesLayer = memo(function DungeonTilesLayer({
   stunTargetIds,
   teleportTargetIds,
   dispelTargetIds,
+  venomTargetIds,
   runeTargetIds,
   clericHealTargetIds,
   armedAction,
@@ -211,6 +217,7 @@ const DungeonTilesLayer = memo(function DungeonTilesLayer({
             isStunTarget={stunTargetIds.has(tile.id)}
             isTeleportTarget={teleportTargetIds.has(tile.id)}
             isDispelTarget={dispelTargetIds.has(tile.id)}
+            isVenomTarget={venomTargetIds.has(tile.id)}
             isRuneTarget={runeTargetIds.has(tile.id)}
             isClericHealTarget={clericHealTargetIds.has(tile.id)}
             armedAction={armedAction}
@@ -250,6 +257,7 @@ export function DungeonBoard2D({
   stunTargetIds,
   teleportTargetIds,
   dispelTargetIds,
+  venomTargetIds,
   runeTargetIds,
   clericHealTargetIds,
   walkPulse,
@@ -279,6 +287,8 @@ export function DungeonBoard2D({
   suppressModals = false,
   onTileLeftClick,
   onTileRightClick,
+  onDirectDisarmTile,
+  onRemoveSealTile,
   onChooseLevelUp,
   onCloseLevelUp,
   onChooseStartingSupply,
@@ -297,6 +307,14 @@ export function DungeonBoard2D({
   const dec = t.inGame.decisions;
   const [hoveredTileId, setHoveredTileId] = useState<string | null>(null);
   const [touchInspectedTileId, setTouchInspectedTileId] = useState<string | null>(null);
+  const [sealedMenuTile, setSealedMenuTile] = useState<{
+    id: string;
+    coord: Coord;
+    screenX: number;
+    screenY: number;
+  } | null>(null);
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const sealedMenuRef = useRef<HTMLDivElement | null>(null);
   // Hotfix: 350ms anti-ghost-click guard whenever a step-triggered modal (Portal / Sealed Portal / Magic Well) mounts
   const stepModalOpenedAtRef = useRef<number>(0);
   const isStepModalOpen =
@@ -319,17 +337,44 @@ export function DungeonBoard2D({
     setHoveredTileId((curr) => (curr === tileId ? null : curr));
   }, []);
 
-  // Hito 8F: Close monster/trap inspection card automatically when Bitácora opens, action is armed, or floor changes
+  // Hito 8F: Close monster/trap inspection card & mobile sealed popover automatically when Bitácora opens, action is armed, or floor changes
   useEffect(() => {
     if (isLogOpen || armedAction !== null || state.status !== 'playing') {
       setTouchInspectedTileId(null);
+      setSealedMenuTile(null);
       setHoveredTileId(null);
     }
   }, [armedAction, isLogOpen, state.floor, state.status]);
 
+  // Close mobile sealed popover if hero moves or the tile is no longer sealed/hidden
+  useEffect(() => {
+    setSealedMenuTile(null);
+  }, [visualHeroPosition.row, visualHeroPosition.col]);
+
+  useEffect(() => {
+    if (!sealedMenuTile) return undefined;
+    const tTile = state.grid[sealedMenuTile.coord.row]?.[sealedMenuTile.coord.col];
+    if (!tTile || tTile.visibility !== 'hidden' || !tTile.sealed) {
+      setSealedMenuTile(null);
+      return undefined;
+    }
+    const handleOutside = (event: PointerEvent) => {
+      if (sealedMenuRef.current && !sealedMenuRef.current.contains(event.target as Node)) {
+        setSealedMenuTile(null);
+      }
+    };
+    window.addEventListener('pointerdown', handleOutside);
+    return () => window.removeEventListener('pointerdown', handleOutside);
+  }, [sealedMenuTile, state.grid]);
+
   // Stable refs so `handleBoardTileLeftClick` NEVER changes reference when `state.grid` or `armedAction` updates!
   const gridRef = useRef(state.grid);
   gridRef.current = state.grid;
+  const heroCenterRef = useRef({ x: 0, y: 0 });
+  heroCenterRef.current = {
+    x: visualHeroPosition.col * TILE_PITCH + TILE_SIZE / 2,
+    y: visualHeroPosition.row * TILE_PITCH + TILE_SIZE / 2,
+  };
   const isTouchModeRef = useRef(isTouchMode);
   isTouchModeRef.current = isTouchMode;
   const armedActionRef = useRef(armedAction);
@@ -337,10 +382,14 @@ export function DungeonBoard2D({
   const onTileLeftClickRef = useRef(onTileLeftClick);
   onTileLeftClickRef.current = onTileLeftClick;
 
-  // Hito 8F Neutral Touch Mode: tapping a revealed monster or revealed scanned trap inspects it; tapping anything else dismisses it
+  // Hito 8F Neutral Touch Mode:
+  // - Tapping a hidden SEALED tile opens the contextual `Quitar Sello` / `Desarmar` popover right above the tile
+  // - Tapping a revealed monster or revealed scanned trap inspects it; tapping anything else dismisses it
   const handleBoardTileLeftClick = useCallback((coord: Coord) => {
     if (isTouchModeRef.current && armedActionRef.current === null) {
       const tappedTile = gridRef.current[coord.row]?.[coord.col];
+      const isSealedHidden =
+        Boolean(tappedTile && tappedTile.visibility === 'hidden' && tappedTile.sealed);
       const isInspectableMonster =
         tappedTile &&
         tappedTile.visibility === 'revealed' &&
@@ -355,6 +404,36 @@ export function DungeonBoard2D({
         !tappedTile.disarmed &&
         !tappedTile.destroyed;
 
+      if (isSealedHidden && tappedTile) {
+        let screenX = typeof window !== 'undefined' ? window.innerWidth / 2 : 400;
+        let screenY = typeof window !== 'undefined' ? window.innerHeight / 2 : 200;
+        const svg = svgRef.current;
+        if (svg) {
+          const pt = svg.createSVGPoint();
+          pt.x = coord.col * TILE_PITCH + TILE_SIZE / 2 - heroCenterRef.current.x;
+          pt.y = coord.row * TILE_PITCH - heroCenterRef.current.y;
+          const ctm = svg.getScreenCTM();
+          if (ctm) {
+            const screenPt = pt.matrixTransform(ctm);
+            screenX = screenPt.x;
+            screenY = screenPt.y;
+          }
+        }
+        const vw = typeof window !== 'undefined' ? window.innerWidth : 800;
+        const vh = typeof window !== 'undefined' ? window.innerHeight : 360;
+        const clampedX = Math.max(92, Math.min(vw - 92, screenX));
+        const clampedY = Math.max(66, Math.min(vh - 48, screenY));
+
+        setSealedMenuTile((curr) =>
+          curr?.id === tappedTile.id
+            ? null
+            : { id: tappedTile.id, coord, screenX: clampedX, screenY: clampedY },
+        );
+        setTouchInspectedTileId(isInspectableTrap ? tappedTile.id : null);
+        return;
+      }
+
+      setSealedMenuTile(null);
       if (isInspectableMonster || isInspectableTrap) {
         setTouchInspectedTileId((curr) =>
           curr === tappedTile.id ? null : tappedTile.id,
@@ -364,6 +443,7 @@ export function DungeonBoard2D({
       setTouchInspectedTileId(null);
       return;
     }
+    setSealedMenuTile(null);
     setTouchInspectedTileId(null);
     onTileLeftClickRef.current(coord);
   }, []);
@@ -682,7 +762,9 @@ export function DungeonBoard2D({
 
                     {/* Block 3: Metric Chips + Conditional Traits Block (omitted entirely when none!) */}
                     <div className="mt-metrics-row">
-                      <span className="mt-metric-chip is-xp">★ +{mon.xpReward} XP</span>
+                      <span className="mt-metric-chip is-xp">
+                        ★ +{getMonsterKillXp(mon, state.floor)} XP
+                      </span>
                       <span className="mt-metric-chip is-dmg">⚔ {mc.damageChip(actualDmg)}</span>
                       <span className="mt-metric-chip is-stl">👁 {mc.stealthChip(mon.stealth)}</span>
                     </div>
@@ -758,6 +840,7 @@ export function DungeonBoard2D({
       </AnimatePresence>
 
       <svg
+        ref={svgRef}
         className="stage-svg is-fullscreen"
         viewBox="-560 -320 1120 640"
         preserveAspectRatio="xMidYMid meet"
@@ -836,6 +919,7 @@ export function DungeonBoard2D({
             stunTargetIds={stunTargetIds}
             teleportTargetIds={teleportTargetIds}
             dispelTargetIds={dispelTargetIds}
+            venomTargetIds={venomTargetIds}
             runeTargetIds={runeTargetIds}
             clericHealTargetIds={clericHealTargetIds}
             armedAction={armedAction}
@@ -1443,6 +1527,74 @@ export function DungeonBoard2D({
           </AnimatePresence>
         </motion.g>
       </svg>
+
+      {/* Mobile Touch Sealed-Tile Contextual Popover (Quitar Sello + Desarmar) */}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {isTouchMode &&
+              armedAction === null &&
+              sealedMenuTile &&
+              !combatSequence &&
+              !suppressModals &&
+              state.status === 'playing' && (
+                <div
+                  ref={sealedMenuRef}
+                  key={`sealed-menu-${sealedMenuTile.id}`}
+                  className="sealed-tile-popover-anchor"
+                  style={{
+                    left: `${sealedMenuTile.screenX}px`,
+                    top: `${sealedMenuTile.screenY}px`,
+                  }}
+                  onPointerDown={(e) => e.stopPropagation()}
+                >
+                  <motion.div
+                    className="sealed-tile-popover"
+                    role="dialog"
+                    aria-label={t.inGame.sealedMenu.title}
+                    initial={{ opacity: 0, y: 6, scale: 0.96 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 4, scale: 0.96 }}
+                    transition={{ duration: 0.12 }}
+                  >
+                    <div className="stp-head">
+                      <span className="stp-dot" aria-hidden="true" />
+                      <strong>{t.inGame.sealedMenu.title}</strong>
+                    </div>
+                    <div className="stp-actions">
+                      <button
+                        type="button"
+                        className="stp-btn is-unseal"
+                        onClick={() => {
+                          const targetCoord = sealedMenuTile.coord;
+                          setSealedMenuTile(null);
+                          setTouchInspectedTileId(null);
+                          onRemoveSealTile?.(targetCoord);
+                        }}
+                      >
+                        {t.inGame.sealedMenu.removeSeal}
+                      </button>
+                      {disarmableTileIds.has(sealedMenuTile.id) && state.hero.lockpicks > 0 && (
+                        <button
+                          type="button"
+                          className="stp-btn is-disarm"
+                          onClick={() => {
+                            const targetCoord = sealedMenuTile.coord;
+                            setSealedMenuTile(null);
+                            setTouchInspectedTileId(null);
+                            onDirectDisarmTile?.(targetCoord);
+                          }}
+                        >
+                          {t.inGame.sealedMenu.disarm}
+                        </button>
+                      )}
+                    </div>
+                  </motion.div>
+                </div>
+              )}
+          </AnimatePresence>,
+          document.body,
+        )}
 
       {/* Hito 8E/8F: Strict-priority Portal Modals mounted on document.body (outside stage-frame transform context)
           so Floor Reward ALWAYS takes top priority over Level Up & touch HUD controls, and never lingers on setup/menu. */}

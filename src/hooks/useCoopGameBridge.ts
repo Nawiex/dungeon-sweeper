@@ -5,7 +5,6 @@ import {
   JOB_BALANCE,
   MOVEMENT_BALANCE,
   audioSystem,
-  getCleanseElixirTargets,
   getClericHealTargets,
   getCrushingBlowTargets,
   getDisarmableTileIds,
@@ -15,6 +14,7 @@ import {
   getJobDefinition,
   getRuneSealTargets,
   getTeleportTargets,
+  getVenomVialTargets,
   getWarriorStunTargets,
   isInBounds,
   isTileActiveTrap,
@@ -165,6 +165,7 @@ export interface UseCoopGameBridgeResult {
   stunTargetIds: Set<string>;
   teleportTargetIds: Set<string>;
   dispelTargetIds: Set<string>;
+  venomTargetIds: Set<string>;
   runeTargetIds: Set<string>;
   clericHealTargetIds: Set<string>;
   walkPulse: number;
@@ -199,6 +200,8 @@ export interface UseCoopGameBridgeResult {
   cancelPhoenixRevive: () => void;
   handleTileLeftClick: (coord: Coord) => void;
   handleTileRightClick: (coord: Coord) => void;
+  handleDirectDisarmTile: (coord: Coord) => void;
+  handleRemoveSealTile: (coord: Coord) => void;
   handleToggleRuneSeal: () => void;
   handleToggleDisarmMode: () => void;
   handleCancelArmedAction: () => void;
@@ -232,7 +235,7 @@ export function useCoopGameBridge({
   isTouchModeRef.current = isTouchMode;
 
   const [armedAction, setArmedAction] = useState<ArmedActionId | null>(null);
-  const armedCleanseSlotRef = useRef<number | null>(null);
+  const armedVenomSlotRef = useRef<number | null>(null);
   const [isLevelUpModalOpen, setIsLevelUpModalOpen] = useState(false);
   const [isExitConfirmOpen, setIsExitConfirmOpen] = useState(false);
   const [isPortalSealedModalOpen, setIsPortalSealedModalOpen] = useState(false);
@@ -1174,25 +1177,44 @@ export function useCoopGameBridge({
 
         case 'consumable_used': {
           const isLocalUser = !event.heroId || event.heroId === hero.id;
-          audioSystem.playSfx(event.itemId.startsWith('scroll_') ? 'floor_complete' : 'power_cast');
+          const tr = tRef.current.inGame.toasts;
+          audioSystem.playSfx(
+            event.itemId.startsWith('scroll_') ? 'floor_complete' : 'power_cast',
+          );
           if (event.itemId === 'radar_scroll' || event.itemId === 'clarity_elixir') {
             triggerAreaPulse(event.at, 1, '#38e4ff');
           } else if (event.itemId === 'cleanse_elixir') {
             triggerAreaPulse(event.at, 1, '#4ade80');
+          } else if (event.itemId === 'venom_vial') {
+            triggerAreaPulse(event.at, 1, '#22c55e');
+            const loss = event.venomPowerLost ?? 2;
+            pushFeedback(event.at, `☠ -${loss} ${tRef.current.inGame.powerShort}`, 'success');
+            if (isLocalUser) {
+              pushToast(
+                '☠',
+                tr.venomApplied(event.venomMonsterName ?? '', loss, event.venomNewPower ?? 1),
+                'consume',
+              );
+            }
+            break;
           } else if (isLocalUser && (event.itemId === 'mana_potion' || event.itemId === 'scroll_mana')) {
             setManaPulse((p) => p + 1);
-          } else if (isLocalUser && (event.itemId === 'power_elixir' || event.itemId.startsWith('scroll_'))) {
+          } else if (
+            isLocalUser &&
+            (event.itemId === 'power_elixir' ||
+              event.itemId === 'arcane_blessing_scroll' ||
+              event.itemId.startsWith('scroll_'))
+          ) {
             triggerPowerWave(heroJob);
           }
           // Personal item consumption toast shown strictly to the affected player
           if (isLocalUser) {
             const locItem = tRef.current.inGame.inventory.items[event.itemId];
             pushToast(
-              event.itemId.startsWith('scroll_') ? '📜' : '🧪',
-              tRef.current.inGame.toasts.itemUsed(
-                locItem?.name ?? event.itemName,
-                locItem?.shortTag ?? event.detail,
-              ),
+              event.itemId.startsWith('scroll_') || event.itemId === 'arcane_blessing_scroll'
+                ? '📜'
+                : '🧪',
+              tr.itemUsed(locItem?.name ?? event.itemName, locItem?.shortTag ?? event.detail),
               event.itemId.startsWith('scroll_') ? 'loot' : 'consume',
             );
           }
@@ -1204,14 +1226,18 @@ export function useCoopGameBridge({
             const tr = tRef.current.inGame.toasts;
             if (event.reason === 'full_hp') pushToast('♥', tr.fullHp, 'consume');
             if (event.reason === 'full_mana') pushToast('♦', tr.fullMana, 'consume');
+            if (event.reason === 'max_shield') pushToast('🛡', tr.maxShield, 'consume');
+            if (event.reason === 'no_status_ailments') {
+              pushToast('🧪', tr.noStatusAilments, 'consume');
+            }
+            if (event.reason === 'no_venom_targets') {
+              pushToast('☠', tr.noVenomTargets, 'consume');
+            }
             if (event.reason === 'already_active') {
               pushToast('⚠', tr.alreadyActiveFloor(event.itemName ?? ''), 'consume');
             }
             if (event.reason === 'no_fallen_allies') {
-              pushToast('🔥', tr.noFallenAllies, 'consume');
-            }
-            if (event.reason === 'no_cleanse_targets') {
-              pushToast('🧪', tr.noCleanseTargets, 'consume');
+              pushToast('🪶', tr.noFallenAllies, 'consume');
             }
             if (event.reason === 'stat_cap_reached') {
               pushToast('🔒', tr.statCapReached(event.capLevel ?? 3), 'curse');
@@ -1382,11 +1408,13 @@ export function useCoopGameBridge({
 
   const dispelTargetIds = useMemo(
     () =>
-      state && armedAction === 'mage_dispel'
-        ? getDispelTargets(state)
-        : state && armedAction === 'cleanse_elixir'
-          ? getCleanseElixirTargets(state)
-          : EMPTY_TILE_SET,
+      state && armedAction === 'mage_dispel' ? getDispelTargets(state) : EMPTY_TILE_SET,
+    [armedAction, state],
+  );
+
+  const venomTargetIds = useMemo(
+    () =>
+      state && armedAction === 'venom_vial' ? getVenomVialTargets(state) : EMPTY_TILE_SET,
     [armedAction, state],
   );
 
@@ -1418,6 +1446,8 @@ export function useCoopGameBridge({
   teleportTargetIdsRef.current = teleportTargetIds;
   const dispelTargetIdsRef = useRef(dispelTargetIds);
   dispelTargetIdsRef.current = dispelTargetIds;
+  const venomTargetIdsRef = useRef(venomTargetIds);
+  venomTargetIdsRef.current = venomTargetIds;
   const clericHealTargetIdsRef = useRef(clericHealTargetIds);
   clericHealTargetIdsRef.current = clericHealTargetIds;
 
@@ -1830,21 +1860,21 @@ export function useCoopGameBridge({
       const itemId = state.hero.inventory[slotIndex];
       if (!itemId) return;
 
-      if (itemId === 'cleanse_elixir') {
-        if (armedAction === 'cleanse_elixir' && armedCleanseSlotRef.current === slotIndex) {
-          armedCleanseSlotRef.current = null;
+      if (itemId === 'venom_vial') {
+        if (armedAction === 'venom_vial' && armedVenomSlotRef.current === slotIndex) {
+          armedVenomSlotRef.current = null;
           setArmedAction(null);
           return;
         }
-        const validTargets = getCleanseElixirTargets(state);
+        const validTargets = getVenomVialTargets(state);
         if (validTargets.size === 0) {
-          const msg = tRef.current.inGame.toasts.noCleanseTargets;
-          pushToast('🧪', msg, 'consume');
+          const msg = tRef.current.inGame.toasts.noVenomTargets;
+          pushToast('☠', msg, 'consume');
           pushFeedback(state.hero.position, msg, 'warning');
           return;
         }
-        armedCleanseSlotRef.current = slotIndex;
-        setArmedAction('cleanse_elixir');
+        armedVenomSlotRef.current = slotIndex;
+        setArmedAction('venom_vial');
         return;
       }
 
@@ -1970,13 +2000,13 @@ export function useCoopGameBridge({
         return;
       }
 
-      if (armed === 'cleanse_elixir') {
-        const slotIdx = armedCleanseSlotRef.current;
-        if (slotIdx === null || !dispelTargetIdsRef.current.has(key)) {
-          pushFeedback(coord, tRef.current.inGame.toasts.noCleanseTargets, 'warning');
+      if (armed === 'venom_vial') {
+        const slotIdx = armedVenomSlotRef.current;
+        if (slotIdx === null || !venomTargetIdsRef.current.has(key)) {
+          pushFeedback(coord, tRef.current.inGame.toasts.noVenomTargets, 'warning');
           return;
         }
-        armedCleanseSlotRef.current = null;
+        armedVenomSlotRef.current = null;
         net.sendUseItem(slotIdx, undefined, coord);
         setArmedAction(null);
         return;
@@ -2036,6 +2066,38 @@ export function useCoopGameBridge({
       setArmedAction(null);
       return;
     }
+    mpRef.current.sendRuneSeal(coord);
+  }, []);
+
+  const handleDirectDisarmTile = useCallback((coord: Coord) => {
+    const curr = stateRef.current;
+    if (
+      !curr ||
+      curr.status !== 'playing' ||
+      curr.hero.isGhost ||
+      curr.hero.atExitPortal ||
+      isCombatAnimatingRef.current ||
+      isExitConfirmOpenRef.current
+    ) {
+      return;
+    }
+    setArmedAction(null);
+    mpRef.current.sendDisarm(coord);
+  }, []);
+
+  const handleRemoveSealTile = useCallback((coord: Coord) => {
+    const curr = stateRef.current;
+    if (
+      !curr ||
+      curr.status !== 'playing' ||
+      curr.hero.isGhost ||
+      curr.hero.atExitPortal ||
+      isCombatAnimatingRef.current ||
+      isExitConfirmOpenRef.current
+    ) {
+      return;
+    }
+    setArmedAction(null);
     mpRef.current.sendRuneSeal(coord);
   }, []);
 
@@ -2368,6 +2430,7 @@ export function useCoopGameBridge({
     stunTargetIds,
     teleportTargetIds,
     dispelTargetIds,
+    venomTargetIds,
     runeTargetIds,
     clericHealTargetIds,
     walkPulse,
@@ -2402,6 +2465,8 @@ export function useCoopGameBridge({
     cancelPhoenixRevive,
     handleTileLeftClick,
     handleTileRightClick,
+    handleDirectDisarmTile,
+    handleRemoveSealTile,
     handleToggleRuneSeal,
     handleToggleDisarmMode,
     handleCancelArmedAction,

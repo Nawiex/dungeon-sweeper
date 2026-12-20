@@ -1,5 +1,15 @@
-import { COMBAT_BALANCE } from '../config/balance';
+import { COMBAT_BALANCE, PROGRESSION_BALANCE } from '../config/balance';
 import type { HeroState, TileMonsterInstance } from '../types';
+
+/**
+ * Total XP granted for defeating `monster` on `floor`:
+ * `base (tier * 3) + floor * MONSTER_FLOOR_XP_BONUS_PER_FLOOR + activeTraits * MONSTER_TRAIT_XP_BONUS`.
+ */
+export function getMonsterKillXp(monster: TileMonsterInstance, floor = 1): number {
+  const floorBonus = Math.max(1, floor) * PROGRESSION_BALANCE.MONSTER_FLOOR_XP_BONUS_PER_FLOOR;
+  const traitBonus = monster.abilities.length * PROGRESSION_BALANCE.MONSTER_TRAIT_XP_BONUS;
+  return monster.xpReward + floorBonus + traitBonus;
+}
 
 /**
  * Total effective POWER of a hero including floor-scoped buffs & Curse debuff:
@@ -106,8 +116,10 @@ export type CombatOutcome =
 export function resolveMonsterCombat(
   hero: HeroState,
   monster: TileMonsterInstance,
+  floor = 1,
 ): CombatOutcome {
   if (getEffectivePower(hero) >= monster.power) {
+    const xpGained = getMonsterKillXp(monster, floor);
     const hasManaDrain = monster.abilities.includes('MANA_DRAIN');
     const hasCurse = monster.abilities.includes('CURSED');
     const hasBlind = monster.abilities.includes('BLINDING');
@@ -119,7 +131,7 @@ export function resolveMonsterCombat(
     if (hero.shield > 0 && (wouldDrain || wouldCurse || wouldBlind)) {
       return {
         victory: true,
-        xpGained: monster.xpReward,
+        xpGained,
         advanceIntoTile: COMBAT_BALANCE.advanceOnVictory,
         manaDrained: 0,
         cursedApplied: false,
@@ -136,7 +148,7 @@ export function resolveMonsterCombat(
       : 0;
     return {
       victory: true,
-      xpGained: monster.xpReward,
+      xpGained,
       advanceIntoTile: COMBAT_BALANCE.advanceOnVictory,
       manaDrained,
       cursedApplied: hasCurse,

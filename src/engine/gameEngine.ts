@@ -25,14 +25,13 @@ import {
   applyCampfireSupply,
   applyWarriorVigorOnFloorClear,
   deltaToFacing,
-  executeCleanseElixir,
   executeClericHeal,
   executeCrushingBlow,
   executeMageDispel,
   executePowerInfusion,
   executeRogueSweep,
+  executeVenomVial,
   executeWarriorStun,
-  getCleanseElixirTargetIds,
   getClericHealTargetTileIds,
   getCrushingBlowTargetIds,
   getDispelTargetIds,
@@ -40,6 +39,7 @@ import {
   getRuneSealTargetTileIds,
   getTeleportTargetIds,
   getTrapDisarmXp,
+  getVenomVialTargetIds,
   isValidTeleportTarget,
   rollCampfireChoices,
   rollClericBlessingOfLuck,
@@ -482,7 +482,7 @@ function resolveStepOntoTile(
   // 1. Living Monster: deterministic combat + traits + attrition
   if (isTileLivingMonster(tile) && tile.monster) {
     const monster = tile.monster;
-    const combat = resolveMonsterCombat(baseHero, monster);
+    const combat = resolveMonsterCombat(baseHero, monster, state.floor);
 
     if (combat.victory) {
       const heldSeal = Boolean(monster.holdsSeal);
@@ -1276,7 +1276,7 @@ function executeDisableDeviceInternal(
       ? baseHero.lockpicks
       : Math.max(0, baseHero.lockpicks - 1);
 
-    const xpGained = getTrapDisarmXp(baseHero, state.floor);
+    const xpGained = getTrapDisarmXp(baseHero, state.floor, tile.trapVariant);
     const xpResult = grantXp(
       { ...baseHero, lockpicks: remainingLockpicks },
       xpGained,
@@ -2122,8 +2122,8 @@ export function useInventorySlot(
     };
   }
 
-  // Targeted Cleanse Elixir (`cleanse_elixir`, 5x5 anti-waste)
-  if (state.hero.inventory[slotIndex] === 'cleanse_elixir') {
+  // Targeted Venom Vial (`venom_vial`, reduces monster POWER by -2 permanently, min 1)
+  if (state.hero.inventory[slotIndex] === 'venom_vial') {
     if (!targetCoord) {
       return {
         ...state,
@@ -2132,16 +2132,16 @@ export function useInventorySlot(
             type: 'consumable_blocked',
             heroId: state.hero.id,
             at: state.hero.position,
-            reason: 'no_cleanse_targets',
-            itemName: 'Elixir de Purificación',
+            reason: 'no_venom_targets',
+            itemName: 'Vial de Veneno',
           },
         ],
       };
     }
 
     const nextGrid = cloneGrid(state.grid);
-    const cleanse = executeCleanseElixir(state.hero, state.party, nextGrid, targetCoord);
-    if (!cleanse.ok) {
+    const venom = executeVenomVial(state.hero, nextGrid, targetCoord);
+    if (!venom.ok) {
       return {
         ...state,
         events: [
@@ -2149,33 +2149,32 @@ export function useInventorySlot(
             type: 'consumable_blocked',
             heroId: state.hero.id,
             at: targetCoord,
-            reason: 'no_cleanse_targets',
-            itemName: 'Elixir de Purificación',
+            reason: 'no_venom_targets',
+            itemName: 'Vial de Veneno',
           },
         ],
       };
     }
 
     const nextInventory = sanitizeInventory(
-      cleanse.hero.inventory.filter((_, idx) => idx !== slotIndex),
+      state.hero.inventory.filter((_, idx) => idx !== slotIndex),
     );
-    const updatedHero: HeroState = { ...cleanse.hero, inventory: nextInventory };
-    const updatedParty = cleanse.party.map((m) => (m.id === updatedHero.id ? updatedHero : m));
+    const updatedHero: HeroState = { ...state.hero, inventory: nextInventory };
 
     return withLoggedEvents(
       state,
-      { grid: nextGrid, hero: updatedHero, party: updatedParty, turn: state.turn + 1 },
+      { grid: nextGrid, hero: updatedHero, turn: state.turn + 1 },
       [
         {
           type: 'consumable_used',
           heroId: updatedHero.id,
           at: targetCoord,
-          itemId: 'cleanse_elixir',
-          itemName: 'Elixir de Purificación',
-          detail: cleanse.detail,
-          cleanseTarget: cleanse.targetKind,
-          targetHeroId: cleanse.targetHeroId,
-          targetHeroName: cleanse.targetHeroName,
+          itemId: 'venom_vial',
+          itemName: 'Vial de Veneno',
+          detail: venom.detail,
+          venomPowerLost: venom.powerLost,
+          venomNewPower: venom.newPower,
+          venomMonsterName: venom.monsterName,
         },
       ],
     );
@@ -2373,11 +2372,11 @@ export function getDispelTargets(state: GameState): Set<string> {
   return getDispelTargetIds(state.grid, state.hero.position, state.party);
 }
 
-export function getCleanseElixirTargets(state: GameState): Set<string> {
+export function getVenomVialTargets(state: GameState): Set<string> {
   if (state.status !== 'playing') {
     return new Set<string>();
   }
-  return getCleanseElixirTargetIds(state.grid, state.hero.position, state.party);
+  return getVenomVialTargetIds(state.grid, state.hero.position);
 }
 
 export function getRuneSealTargets(state: GameState): Set<string> {

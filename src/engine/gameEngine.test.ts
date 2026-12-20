@@ -46,18 +46,20 @@ import {
   dropInventorySlot,
   executeClericHeal,
   executePowerInfusion,
-  getCleanseElixirTargets,
   getDispelTargets,
   getEffectivePerception,
   getEffectivePower,
   getFloorClearXp,
+  getItemDefinition,
   getJobDefinition,
+  getMonsterKillXp,
   getNextStatCapRaiseLevel,
   getPermanentStatCap,
   getRuneSealRange,
   getRuneSealTargets,
   getTeleportTargets,
   getUsedInventorySlots,
+  getVenomVialTargets,
   getWarriorStunTargets,
   getXpForNextLevel,
   grantXp,
@@ -74,15 +76,17 @@ import {
 } from './index';
 
 describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & Cleric)', () => {
-  it('enforces rebalanced XP curve (12*n + 3*(n-1)^2), Tier*3 monster XP (T1-T7), +2 HP Health Potion, and 4 Jobs', () => {
+  it('enforces rebalanced XP curve (quadratic to Lv 6, +25 linear tail from Lv 7+), Tier*3 monster XP (T1-T7), +2 HP Health Potion, and 4 Jobs', () => {
     expect(getXpForNextLevel(1)).toBe(12);
     expect(getXpForNextLevel(2)).toBe(27);
     expect(getXpForNextLevel(3)).toBe(48);
     expect(getXpForNextLevel(4)).toBe(75);
     expect(getXpForNextLevel(5)).toBe(108);
     expect(getXpForNextLevel(6)).toBe(147);
-    expect(getXpForNextLevel(7)).toBe(192);
-    expect(getXpForNextLevel(8)).toBe(243);
+    expect(getXpForNextLevel(7)).toBe(172);
+    expect(getXpForNextLevel(8)).toBe(197);
+    expect(getXpForNextLevel(9)).toBe(222);
+    expect(getXpForNextLevel(10)).toBe(247);
     expect(PROGRESSION_BALANCE.TRAP_DISARM_BASE_XP).toBe(2);
     expect(PROGRESSION_BALANCE.FLOOR_CLEAR_XP_MULTIPLIER).toBe(2);
     expect(getFloorClearXp(1)).toBe(2);
@@ -200,11 +204,11 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     expect(rogue.hero.xp).toBe(8); // (2 + floor 3) + Rogue Lv7 bonus 3 = 8 XP!
   });
 
-  it('enforces Mage Rework: +1 MP start (4/4), Lv 2 Dispel (5x5), Lv 4 Far Sight (7x7 Rune) & Lv 7 Teleport (5x5)', () => {
+  it('enforces Mage Rework: +1 MP start (4/4), Lv 3 Dispel (5x5), Lv 5 Far Sight (7x7 Rune) & Lv 7 Teleport (5x5)', () => {
     const mageDef = getJobDefinition('MAGE');
     expect(mageDef.abilities.map((a) => `${a.unlockLevel}:${a.id}`)).toEqual([
-      '2:mage_dispel',
-      '4:mage_far_sight',
+      '3:mage_dispel',
+      '5:mage_far_sight',
       '7:mage_teleport',
     ]);
 
@@ -213,28 +217,28 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     expect(state.hero.mana).toBe(4);
     expect(getRuneSealRange(state.hero)).toBe(1); // Lv 1 = standard 3x3
 
-    // Exact unlock progression: Lv 2 -> Dispel, Lv 4 -> Far Sight, Lv 7 -> Teleport
+    // Exact unlock progression: Lv 3 -> Dispel, Lv 5 -> Far Sight, Lv 7 -> Teleport
     const lv2 = grantXp({ ...state.hero, hp: 1, mana: 0 }, 12); // Lv 1 -> 2
     expect(lv2.hero.level).toBe(2);
-    expect(lv2.unlockedAbilities.map((a) => a.id)).toEqual(['mage_dispel']);
-
-    const lv4 = grantXp({ ...state.hero, hp: 1, mana: 0 }, 12 + 27 + 48); // Lv 1 -> 4
-    expect(lv4.hero.level).toBe(4);
-    expect(lv4.unlockedAbilities.map((a) => a.id)).toEqual([
-      'mage_dispel',
-      'mage_far_sight',
-    ]);
-    expect(getRuneSealRange(lv4.hero)).toBe(3); // Lv 4+ Far Sight = 7x7 Rune!
-
-    const lv7 = grantXp(lv4.hero, 75 + 108 + 147); // Lv 4 -> 7
-    expect(lv7.hero.level).toBe(7);
-    expect(lv7.unlockedAbilities.map((a) => a.id)).toEqual(['mage_teleport']);
+    expect(lv2.unlockedAbilities.map((a) => a.id)).toEqual([]);
 
     const lv3 = grantXp({ ...state.hero, hp: 1, mana: 0 }, 12 + 27); // Lv 1 -> 2 -> 3
     expect(lv3.hero.level).toBe(3);
     expect(lv3.hero.mana).toBe(0);
     expect(lv3.hero.pendingLevelUpLevels).toEqual([2, 3]);
     expect(lv3.unlockedAbilities.map((a) => a.id)).toEqual(['mage_dispel']);
+
+    const lv5 = grantXp({ ...state.hero, hp: 1, mana: 0 }, 12 + 27 + 48 + 75); // Lv 1 -> 5
+    expect(lv5.hero.level).toBe(5);
+    expect(lv5.unlockedAbilities.map((a) => a.id)).toEqual([
+      'mage_dispel',
+      'mage_far_sight',
+    ]);
+    expect(getRuneSealRange(lv5.hero)).toBe(3); // Lv 5+ Far Sight = 7x7 Rune!
+
+    const lv7 = grantXp(lv5.hero, 108 + 147); // Lv 5 -> 7
+    expect(lv7.hero.level).toBe(7);
+    expect(lv7.unlockedAbilities.map((a) => a.id)).toEqual(['mage_teleport']);
 
     // Verify multi-level queue shifts exact levels & applies +2 HP / +2 MP (+1 stat bonus on HP/MP) once per claimed level
     let multi = { ...state, hero: lv3.hero };
@@ -248,7 +252,7 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     expect(multi.hero.mana).toBe(5); // 2 + 2 base + 1 mana stat = 5 (capped at 5)
     expect(multi.hero.pendingLevelUpLevels).toEqual([]);
 
-    // Far Sight (Lv 4+): Exploration Rune works up to distance 3 (7x7)!
+    // Far Sight (Lv 5+): Exploration Rune works up to distance 3 (7x7)!
     state = { ...state, hero: { ...multi.hero, level: 7, hp: 3, mana: 5, pendingLevelUps: 0 } };
     const { row, col } = state.hero.position;
     const remoteSafe = { row: row - 3, col: col + 2 }; // Distance 3 inside 7x7!
@@ -434,13 +438,13 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     expect(sawTier5).toBe(true);
   });
 
-  it('enforces 2 / 4 / 7 Job unlock progression, 2-Mana cost on Lv 7 Ultimates, and Warrior Stun expulsion (0 XP + radar recalculation)', () => {
-    expect(JOB_BALANCE.abilityUnlockLevels).toEqual({ tier1: 2, tier2: 4, tier3: 7 });
+  it('enforces 3 / 5 / 7 Job unlock progression, 2-Mana cost on Lv 7 Ultimates, and Warrior Stun expulsion (0 XP + radar recalculation)', () => {
+    expect(JOB_BALANCE.abilityUnlockLevels).toEqual({ tier1: 3, tier2: 5, tier3: 7 });
     expect(JOB_BALANCE.ULTIMATE_MANA_COST).toBe(2);
     for (const jobId of ['WARRIOR', 'ROGUE', 'MAGE', 'CLERIC'] as const) {
       const [ab1, passive, ult] = getJobDefinition(jobId).abilities;
-      expect(ab1.unlockLevel).toBe(2);
-      expect(passive.unlockLevel).toBe(4);
+      expect(ab1.unlockLevel).toBe(3);
+      expect(passive.unlockLevel).toBe(5);
       expect(ult.unlockLevel).toBe(7);
       expect(ult.manaCost).toBe(2);
     }
@@ -1752,9 +1756,9 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     expect(sawCompleteSecretRoom).toBe(true);
   });
 
-  it('Rebalance + Tiers 6–7: enforces XP curve (12*n + 3*(n-1)^2), MP XP multipliers (1.0/1.55/2.0/2.45x), Tier 4–7 stat ranges, and earlier progressive floor distribution', () => {
+  it('Rebalance + Tiers 6–7: enforces XP curve (quadratic to Lv 6, +25 linear tail Lv 7+), MP XP multipliers (1.0/1.55/2.0/2.45x), Tier 4–7 stat ranges, and earlier progressive floor distribution', () => {
     // 1. Exact XP formula across levels 1..8 and 1P..4P multipliers
-    const expectedBase = [12, 27, 48, 75, 108, 147, 192, 243];
+    const expectedBase = [12, 27, 48, 75, 108, 147, 172, 197];
     expectedBase.forEach((xp, idx) => {
       const level = idx + 1;
       expect(getXpForNextLevel(level, 1)).toBe(xp);
@@ -2359,7 +2363,7 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     expect(sp.hero.inventory).toEqual(invBefore);
   });
 
-  it('Parche Balance+Ítems: Cleanse Elixir (5x5) purifies cursed hero, monster with traits, and special trap with strict anti-waste validation', () => {
+  it('Parche Balance+Ítems: Cleanse Elixir is self-only (cleanses own Curse & Blinded, blocked with no_status_ailments when healthy, never strips monster traits)', () => {
     let coop = createCoopFloor(
       3,
       [
@@ -2370,95 +2374,45 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     );
     const p1Pos = coop.party[0].position;
     const p2Pos = { row: p1Pos.row, col: p1Pos.col + 1 };
-    const cleanMonPos = { row: p1Pos.row + 1, col: p1Pos.col };
-    const traitMonPos = { row: p1Pos.row + 2, col: p1Pos.col };
-    const normalTrapPos = { row: p1Pos.row, col: p1Pos.col + 2 };
-    const specialTrapPos = { row: p1Pos.row + 1, col: p1Pos.col + 1 };
-
+    const traitMonPos = { row: p1Pos.row + 1, col: p1Pos.col };
     const drainDef = MONSTERS_BY_TIER[2][0];
-    const plainDef = MONSTERS_BY_TIER[1][0];
 
-    // Start with ZERO valid targets (non-cursed heroes, traitless monster, NORMAL revealed trap)
     coop = {
       ...coop,
       party: coop.party.map((m) =>
         m.id === 'p1'
-          ? { ...m, isCursed: false, inventory: ['cleanse_elixir', 'cleanse_elixir', 'cleanse_elixir'] }
-          : { ...m, position: p2Pos, isCursed: false },
+          ? { ...m, isCursed: false, isBlinded: false, inventory: ['cleanse_elixir', 'cleanse_elixir'] }
+          : { ...m, position: p2Pos, isCursed: true },
       ),
-    };
-    coop.grid[cleanMonPos.row][cleanMonPos.col].category = 'DANGER';
-    coop.grid[cleanMonPos.row][cleanMonPos.col].dangerSubtype = 'MONSTER';
-    coop.grid[cleanMonPos.row][cleanMonPos.col].monster = {
-      ...createMonsterInstance(plainDef),
-      abilities: [],
-      revealLevel: 'full',
-    };
-    coop.grid[cleanMonPos.row][cleanMonPos.col].visibility = 'revealed';
-
-    coop.grid[normalTrapPos.row][normalTrapPos.col].category = 'DANGER';
-    coop.grid[normalTrapPos.row][normalTrapPos.col].dangerSubtype = 'TRAP';
-    coop.grid[normalTrapPos.row][normalTrapPos.col].trapVariant = 'NORMAL';
-    coop.grid[normalTrapPos.row][normalTrapPos.col].radarScanned = true;
-    coop.grid[normalTrapPos.row][normalTrapPos.col].disarmed = false;
-    coop.grid[normalTrapPos.row][normalTrapPos.col].destroyed = false;
-    coop.grid[normalTrapPos.row][normalTrapPos.col].visibility = 'hidden';
-
-    // Strict anti-waste: none of those are valid targets, and attempting use does NOT spend the item
-    const emptyTargets = getCleanseElixirTargets(projectGameStateForPlayer(coop, 'p1'));
-    expect(emptyTargets.has(coordKey(p1Pos))).toBe(false);
-    expect(emptyTargets.has(coordKey(p2Pos))).toBe(false);
-    expect(emptyTargets.has(coordKey(cleanMonPos))).toBe(false);
-    expect(emptyTargets.has(coordKey(normalTrapPos))).toBe(false);
-
-    const blockedAttempt = coopUseInventorySlot(coop, 'p1', 0, undefined, cleanMonPos);
-    expect(blockedAttempt.party[0].inventory.length).toBe(3);
-    expect(blockedAttempt.events[0]).toMatchObject({
-      type: 'consumable_blocked',
-      reason: 'no_cleanse_targets',
-    });
-
-    // Now place 3 valid targets: cursed ally, monster with traits, and revealed DEADLY trap
-    coop = {
-      ...coop,
-      party: coop.party.map((m) => (m.id === 'p2' ? { ...m, isCursed: true } : m)),
     };
     coop.grid[traitMonPos.row][traitMonPos.col].category = 'DANGER';
     coop.grid[traitMonPos.row][traitMonPos.col].dangerSubtype = 'MONSTER';
     coop.grid[traitMonPos.row][traitMonPos.col].monster = {
-      ...createMonsterInstance(drainDef),
-      abilities: ['MANA_DRAIN', 'CURSED'],
-      revealLevel: 'shadow',
+      ...createMonsterInstance(drainDef, ['MANA_DRAIN', 'CURSED']),
+      revealLevel: 'full',
     };
     coop.grid[traitMonPos.row][traitMonPos.col].visibility = 'revealed';
 
-    coop.grid[specialTrapPos.row][specialTrapPos.col].category = 'DANGER';
-    coop.grid[specialTrapPos.row][specialTrapPos.col].dangerSubtype = 'TRAP';
-    coop.grid[specialTrapPos.row][specialTrapPos.col].trapVariant = 'DEADLY';
-    coop.grid[specialTrapPos.row][specialTrapPos.col].radarScanned = true;
-    coop.grid[specialTrapPos.row][specialTrapPos.col].disarmed = false;
-    coop.grid[specialTrapPos.row][specialTrapPos.col].destroyed = false;
-    coop.grid[specialTrapPos.row][specialTrapPos.col].visibility = 'hidden';
+    // 1. Blocked when caster has no Curse or Blindness (even if ally is cursed or monster has traits!)
+    const blocked = coopUseInventorySlot(coop, 'p1', 0, undefined, traitMonPos);
+    expect(blocked.party[0].inventory.length).toBe(2);
+    expect(blocked.events[0]).toMatchObject({
+      type: 'consumable_blocked',
+      reason: 'no_status_ailments',
+    });
+    expect(blocked.grid[traitMonPos.row][traitMonPos.col].monster?.abilities).toEqual(['MANA_DRAIN', 'CURSED']);
+    expect(blocked.party.find((m) => m.id === 'p2')?.isCursed).toBe(true);
 
-    const validTargets = getCleanseElixirTargets(projectGameStateForPlayer(coop, 'p1'));
-    expect(validTargets.has(coordKey(p2Pos))).toBe(true);
-    expect(validTargets.has(coordKey(traitMonPos))).toBe(true);
-    expect(validTargets.has(coordKey(specialTrapPos))).toBe(true);
-
-    // 1. Cleanse cursed ally
-    coop = coopUseInventorySlot(coop, 'p1', 0, undefined, p2Pos);
-    expect(coop.party.find((m) => m.id === 'p2')?.isCursed).toBe(false);
-    expect(coop.party.find((m) => m.id === 'p1')?.inventory.length).toBe(2);
-
-    // 2. Strip traits from shadow monster carrying traits
-    coop = coopUseInventorySlot(coop, 'p1', 0, undefined, traitMonPos);
-    expect(coop.grid[traitMonPos.row][traitMonPos.col].monster?.abilities).toEqual([]);
-    expect(coop.party.find((m) => m.id === 'p1')?.inventory.length).toBe(1);
-
-    // 3. Purify DEADLY trap to NORMAL
-    coop = coopUseInventorySlot(coop, 'p1', 0, undefined, specialTrapPos);
-    expect(coop.grid[specialTrapPos.row][specialTrapPos.col].trapVariant).toBe('NORMAL');
-    expect(coop.party.find((m) => m.id === 'p1')?.inventory.length).toBe(0);
+    // 2. When caster has BOTH Curse and Blindness, using Cleanse Elixir clears both instantly
+    coop = {
+      ...coop,
+      party: coop.party.map((m) => (m.id === 'p1' ? { ...m, isCursed: true, isBlinded: true } : m)),
+    };
+    coop = coopUseInventorySlot(coop, 'p1', 0);
+    expect(coop.party[0].isCursed).toBe(false);
+    expect(coop.party[0].isBlinded).toBe(false);
+    expect(coop.party[0].inventory.length).toBe(1);
+    expect(coop.party.find((m) => m.id === 'p2')?.isCursed).toBe(true); // Ally untouched
   });
 
   it('Parche Balance+Ítems: Arcane Shield blocks CURSED & DRAIN on victory only when applicable, and blocks secondary effects on bounce/traps without double charge', () => {
@@ -2553,9 +2507,9 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     expect(sp.events.some((e) => e.type === 'trap_triggered' && e.shieldAbsorbed === 1 && e.shieldBlockedDrain && !e.manaDrained)).toBe(true);
   });
 
-  it('Parche Variantes+Tiers 6-7: Rogue Lv 2 Shadow Hands consumes 0 lockpicks and never logs broken lockpick on empty tile or hidden monster (SP & MP)', () => {
+  it('Parche Variantes+Tiers 6-7: Rogue Lv 3 Shadow Hands consumes 0 lockpicks and never logs broken lockpick on empty tile or hidden monster (SP & MP)', () => {
     let sp = createFloor({ floor: 2, seed: 9601, job: 'ROGUE' });
-    sp = { ...sp, hero: { ...sp.hero, level: 2, lockpicks: 3, mana: 4, maxMana: 4 } };
+    sp = { ...sp, hero: { ...sp.hero, level: 3, lockpicks: 3, mana: 4, maxMana: 4 } };
     const { row, col } = sp.hero.position;
     const emptyCoord = { row, col: col + 1 };
     const monCoord = { row: row + 1, col };
@@ -2596,7 +2550,7 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     let coop = createCoopFloor(2, [{ id: 'r1', name: 'Nyx', job: 'ROGUE' }], 9602);
     coop = {
       ...coop,
-      party: coop.party.map((m) => ({ ...m, level: 2, lockpicks: 3, mana: 3, maxMana: 3 })),
+      party: coop.party.map((m) => ({ ...m, level: 3, lockpicks: 3, mana: 3, maxMana: 3 })),
     };
     const rPos = coop.party[0].position;
     const mpEmpty = { row: rPos.row, col: rPos.col + 1 };
@@ -2960,12 +2914,11 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     expect(sp.hero.isBlinded).toBe(true);
     expect(sp.events.some((e) => e.type === 'trap_triggered' && e.trapVariant === 'BLINDING' && e.blindedApplied)).toBe(true);
 
-    // Cleanse Elixir targets & cures blinded hero
-    expect(getCleanseElixirTargets(sp).has(coordKey(sp.hero.position))).toBe(true);
-    sp = useInventorySlot(sp, 0, sp.hero.position);
+    // Cleanse Elixir (self-only) cures blinded hero immediately
+    sp = useInventorySlot(sp, 0);
     expect(sp.hero.isBlinded).toBe(false);
 
-    // Cleanse Elixir purifies revealed BLINDING trap into NORMAL
+    // Mage Dispel (exclusive role) purifies revealed BLINDING trap into NORMAL
     const trapPos2 = { row: sp.hero.position.row, col: sp.hero.position.col - 1 };
     sp.grid[trapPos2.row][trapPos2.col].category = 'DANGER';
     sp.grid[trapPos2.row][trapPos2.col].dangerSubtype = 'TRAP';
@@ -2974,9 +2927,10 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     sp.grid[trapPos2.row][trapPos2.col].disarmed = false;
     sp.grid[trapPos2.row][trapPos2.col].destroyed = false;
     sp.grid[trapPos2.row][trapPos2.col].visibility = 'hidden';
-    expect(getCleanseElixirTargets(sp).has(coordKey(trapPos2))).toBe(true);
-    sp = useInventorySlot(sp, 0, trapPos2);
-    expect(sp.grid[trapPos2.row][trapPos2.col].trapVariant).toBe('NORMAL');
+    const mageView = { ...sp, hero: { ...sp.hero, job: 'MAGE' as const, level: 3, mana: 3 } };
+    expect(getDispelTargets(mageView).has(coordKey(trapPos2))).toBe(true);
+    const afterDispel = activateJobAbility(mageView, 'mage_dispel', trapPos2);
+    expect(afterDispel.grid[trapPos2.row][trapPos2.col].trapVariant).toBe('NORMAL');
 
     // 6. Disarming BLINDING trap with Lockpick neutralizes cleanly without applying Blinded
     sp.grid[trapPos2.row][trapPos2.col].trapVariant = 'BLINDING';
@@ -2989,5 +2943,131 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     sp = { ...sp, hero: { ...sp.hero, isBlinded: true } };
     const nextFloor = advanceToNextFloor(sp);
     expect(nextFloor.hero.isBlinded).toBe(false);
+  });
+
+  it('Parche Balance+Ítems+UX: Monster floor/trait XP bonus, Special Trap +2 XP, Venom Vial (-2 POD), Arcane Blessing Scroll (inventory), and Phoenix Feather rename', () => {
+    // 1. Phoenix Feather rename preserved with phoenix_scroll ID
+    expect(getItemDefinition('phoenix_scroll').name).toBe('Pluma de Fénix');
+
+    // 2. Monster XP = tier*3 + floor + activeTraits*3
+    const t2Def = MONSTERS_BY_TIER[2][0];
+    const plainMon = createMonsterInstance(t2Def, []);
+    const doubleTraitMon = createMonsterInstance(t2Def, ['CURSED', 'BLINDING']);
+    expect(getMonsterKillXp(plainMon, 1)).toBe(6 + 1); // 7
+    expect(getMonsterKillXp(plainMon, 4)).toBe(6 + 4); // 10
+    expect(getMonsterKillXp(doubleTraitMon, 4)).toBe(6 + 4 + 6); // 16
+
+    // Actual combat grants exact bonus XP
+    let sp = createFloor({ floor: 4, seed: 9971, job: 'ROGUE' });
+    const { row, col } = sp.hero.position;
+    const monPos = { row, col: col + 1 };
+    const trapPos = { row: row + 1, col };
+    sp = {
+      ...sp,
+      hero: {
+        ...sp.hero,
+        level: 5, // Rogue Lv 5 passive = +3 XP on trap disarm!
+        power: 10,
+        xp: 0,
+        lockpicks: 4,
+        shield: 0,
+        inventory: ['venom_vial', 'arcane_blessing_scroll'],
+      },
+    };
+    sp.grid[monPos.row][monPos.col].category = 'DANGER';
+    sp.grid[monPos.row][monPos.col].dangerSubtype = 'MONSTER';
+    sp.grid[monPos.row][monPos.col].monster = {
+      ...createMonsterInstance(t2Def, ['ARMORED']),
+      power: 4,
+      revealLevel: 'full',
+    };
+    sp.grid[monPos.row][monPos.col].visibility = 'revealed';
+
+    // 3. Venom Vial reduces revealed monster power permanently by -2 (min 1)
+    expect(getVenomVialTargets(sp).has(coordKey(monPos))).toBe(true);
+    sp = useInventorySlot(sp, 0, monPos);
+    expect(sp.grid[monPos.row][monPos.col].monster?.power).toBe(2); // 4 - 2 = 2
+    expect(sp.hero.inventory).toEqual(['arcane_blessing_scroll']);
+    expect(
+      sp.events.some(
+        (e) =>
+          e.type === 'consumable_used' &&
+          e.itemId === 'venom_vial' &&
+          e.venomPowerLost === 2 &&
+          e.venomNewPower === 2,
+      ),
+    ).toBe(true);
+
+    // Victory against weakened ARMORED monster on floor 4 -> tier*3 (6) + floor (4) + 1 trait (3) = 13 XP
+    sp = moveHeroByDelta(sp, 0, 1);
+    expect(sp.hero.xp).toBe(13);
+    expect(sp.events.some((e) => e.type === 'combat_victory' && e.xpGained === 13)).toBe(true);
+
+    // 4. Special trap disarm grants +2 bonus XP: (2 + floor 4) + 2 special + 3 Rogue passive = 11 XP
+    sp.grid[trapPos.row][trapPos.col].category = 'DANGER';
+    sp.grid[trapPos.row][trapPos.col].dangerSubtype = 'TRAP';
+    sp.grid[trapPos.row][trapPos.col].trapVariant = 'DEADLY';
+    sp.grid[trapPos.row][trapPos.col].monster = undefined;
+    sp.grid[trapPos.row][trapPos.col].disarmed = false;
+    sp.grid[trapPos.row][trapPos.col].destroyed = false;
+    sp.grid[trapPos.row][trapPos.col].visibility = 'hidden';
+
+    sp = disableDevice(sp, trapPos);
+    expect(sp.hero.xp).toBe(13 + 11);
+    expect(sp.events.some((e) => e.type === 'trap_disarmed' && e.xpGained === 11)).toBe(true);
+
+    // 5. Scroll of Arcane Blessing grants +1 Shield from inventory and blocks at max_shield (3)
+    sp = useInventorySlot(sp, 0);
+    expect(sp.hero.shield).toBe(1);
+    expect(sp.hero.inventory).toEqual([]);
+
+    const cappedSp = {
+      ...sp,
+      hero: {
+        ...sp.hero,
+        shield: JOB_BALANCE.MAX_SHIELD,
+        inventory: ['arcane_blessing_scroll' as const],
+      },
+    };
+    const blockedShield = useInventorySlot(cappedSp, 0);
+    expect(blockedShield.hero.shield).toBe(JOB_BALANCE.MAX_SHIELD);
+    expect(blockedShield.hero.inventory).toEqual(['arcane_blessing_scroll']);
+    expect(blockedShield.events[0]).toMatchObject({
+      type: 'consumable_blocked',
+      reason: 'max_shield',
+    });
+
+    // 6. Cooperative MP: Venom Vial weakens shadow monster & Scroll of Arcane Blessing is droppable for ally
+    let coop = createCoopFloor(
+      3,
+      [
+        { id: 'p1', name: 'A', job: 'WARRIOR' },
+        { id: 'p2', name: 'B', job: 'MAGE' },
+      ],
+      9972,
+    );
+    const p1Pos = coop.party[0].position;
+    const shadowMonPos = { row: p1Pos.row + 2, col: p1Pos.col };
+    coop = {
+      ...coop,
+      party: coop.party.map((m) =>
+        m.id === 'p1'
+          ? { ...m, inventory: ['venom_vial', 'arcane_blessing_scroll'] }
+          : m,
+      ),
+    };
+    coop.grid[shadowMonPos.row][shadowMonPos.col].category = 'DANGER';
+    coop.grid[shadowMonPos.row][shadowMonPos.col].dangerSubtype = 'MONSTER';
+    coop.grid[shadowMonPos.row][shadowMonPos.col].monster = {
+      ...createMonsterInstance(t2Def, []),
+      power: 2,
+      revealLevel: 'shadow',
+    };
+    coop.grid[shadowMonPos.row][shadowMonPos.col].visibility = 'revealed';
+
+    coop = coopUseInventorySlot(coop, 'p1', 0, undefined, shadowMonPos);
+    expect(coop.grid[shadowMonPos.row][shadowMonPos.col].monster?.power).toBe(1); // clamped to min 1
+    coop = coopDropInventorySlot(coop, 'p1', 0);
+    expect(coop.grid[p1Pos.row][p1Pos.col].droppedItem).toBe('arcane_blessing_scroll');
   });
 });

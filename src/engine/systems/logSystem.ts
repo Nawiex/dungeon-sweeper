@@ -679,7 +679,7 @@ export function appendEventsToLog(
             idCounter++,
             ctx,
             'loot',
-            `🔥 ¡Pergamino de Fénix activado! ${event.heroName} evitó la muerte y revivió con ${event.hp} HP y ${event.mana} Maná.`,
+            `🪶 ¡Pluma de Fénix activada! ${event.heroName} evitó la muerte y revivió con ${event.hp} HP y ${event.mana} Maná.`,
           ),
         );
         break;
@@ -691,7 +691,7 @@ export function appendEventsToLog(
             idCounter++,
             ctx,
             'loot',
-            `🔥 ${event.casterName} usó Pergamino de Fénix y revivió a ${event.targetHeroName} (${event.hp} HP / ${event.mana} Maná).`,
+            `🪶 ${event.casterName} usó Pluma de Fénix y revivió a ${event.targetHeroName} (${event.hp} HP / ${event.mana} Maná).`,
           ),
         );
         break;

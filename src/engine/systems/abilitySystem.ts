@@ -31,6 +31,7 @@ import type {
   HeroState,
   MonsterVisualId,
   Tile,
+  TrapVariant,
 } from '../types';
 import { addConsumableToInventory, applyPassiveItem } from './inventorySystem';
 import type { DetectedMonsterEntry } from './perceptionSystem';
@@ -57,15 +58,24 @@ export function deltaToFacing(dRow: number, dCol: number, fallback: HeroFacing):
 }
 
 /**
- * Trap disarm XP scales with floor: `TRAP_DISARM_BASE_XP + floor`.
- * Passive Lv 7 Rogue (Maestro Trampero) adds `+ROGUE_TRAP_BONUS_XP` (`+3 XP`).
+ * Trap disarm XP scales with floor (`TRAP_DISARM_BASE_XP + floor`),
+ * adds `+SPECIAL_TRAP_DISARM_BONUS_XP` (`+2 XP`) for special trap variants (`DEADLY`, `DRAIN`, `CURSED`, `BLINDING`),
+ * and adds `+ROGUE_TRAP_BONUS_XP` (`+3 XP`) for Rogue Lv 5+ Passive (Maestro Trampero).
  */
-export function getTrapDisarmXp(hero: HeroState, floor: number): number {
+export function getTrapDisarmXp(
+  hero: HeroState,
+  floor: number,
+  trapVariant?: TrapVariant,
+): number {
   const baseXp = PROGRESSION_BALANCE.TRAP_DISARM_BASE_XP + Math.max(1, floor);
-  if (isAbilityUnlocked(hero.job, 'trap_master', hero.level)) {
-    return baseXp + JOB_BALANCE.ROGUE_TRAP_BONUS_XP;
-  }
-  return baseXp;
+  const variantBonus =
+    trapVariant && trapVariant !== 'NORMAL'
+      ? PROGRESSION_BALANCE.SPECIAL_TRAP_DISARM_BONUS_XP
+      : 0;
+  const rogueBonus = isAbilityUnlocked(hero.job, 'trap_master', hero.level)
+    ? JOB_BALANCE.ROGUE_TRAP_BONUS_XP
+    : 0;
+  return baseXp + variantBonus + rogueBonus;
 }
 
 /**
@@ -545,55 +555,30 @@ export function executeMageDispel(
 }
 
 /**
- * Consumable `cleanse_elixir` (Elixir de Purificación, 5x5 radius 2, anti-waste targeting):
- * Returns ONLY tile IDs that genuinely have something to purify within 5x5 (including self):
- * 1. Any living cursed hero (self or ally with `isCursed === true`).
- * 2. Any revealed OR shadow living monster carrying >= 1 active special trait
- *    (`abilities.length > 0 || hasSpecialTraits` for MP anti-maphack shadow hint).
- * 3. Any revealed (`radarScanned`) active special trap (`DEADLY`, `DRAIN`, or `CURSED`).
+ * Consumable `venom_vial` (Vial de Veneno):
+ * Returns tile IDs of all revealed living monsters (full with power > minMonsterPower OR shadow '?')
+ * within `INVENTORY_BALANCE.VENOM_VIAL_RANGE` (5x5 by default, configurable in `balance.ts`).
  */
-export function getCleanseElixirTargetIds(
+export function getVenomVialTargetIds(
   grid: readonly (readonly Tile[])[],
   heroPosition: Coord,
-  party: readonly HeroState[],
 ): Set<string> {
   const result = new Set<string>();
   const rows = grid.length;
   const cols = grid[0]?.length ?? 0;
-  const radius = INVENTORY_BALANCE.CLEANSE_ELIXIR_RANGE;
-
-  const afflictedHeroCoords = new Set<string>();
-  for (const member of party) {
-    if (!member.isGhost && (member.isCursed || member.isBlinded)) {
-      afflictedHeroCoords.add(`${member.position.row}-${member.position.col}`);
-    }
-  }
+  const radius = INVENTORY_BALANCE.VENOM_VIAL_RANGE;
 
   for (let dRow = -radius; dRow <= radius; dRow += 1) {
     for (let dCol = -radius; dCol <= radius; dCol += 1) {
+      if (dRow === 0 && dCol === 0) continue;
       const r = heroPosition.row + dRow;
       const c = heroPosition.col + dCol;
       if (r < 0 || r >= rows || c < 0 || c >= cols) continue;
       const tile = grid[r][c];
-      if (tile.category === 'VOID') continue;
-
-      if (afflictedHeroCoords.has(tile.id)) {
-        result.add(tile.id);
-        continue;
-      }
-
-      if (tile.visibility === 'revealed' && isTileLivingMonster(tile) && tile.monster) {
-        if (tile.monster.abilities.length > 0 || Boolean(tile.monster.hasSpecialTraits)) {
-          result.add(tile.id);
-          continue;
-        }
-      }
-
+      if (tile.visibility !== 'revealed' || !isTileLivingMonster(tile) || !tile.monster) continue;
       if (
-        isTileActiveTrap(tile) &&
-        tile.radarScanned &&
-        tile.trapVariant &&
-        tile.trapVariant !== 'NORMAL'
+        tile.monster.revealLevel === 'shadow' ||
+        tile.monster.power > COMBAT_BALANCE.minMonsterPower
       ) {
         result.add(tile.id);
       }
@@ -604,29 +589,26 @@ export function getCleanseElixirTargetIds(
 }
 
 /**
- * Executes `cleanse_elixir` on `target` within 5x5 (strict anti-waste: rejects any target with nothing to purify).
+ * Executes `venom_vial` on a revealed or shadow living monster within `VENOM_VIAL_RANGE`,
+ * permanently reducing its POWER by `VENOM_VIAL_POWER_REDUCTION` (-2 POD, min 1).
  * Does NOT consume Mana; caller removes the consumed inventory slot only when `ok === true`.
  */
-export function executeCleanseElixir(
+export function executeVenomVial(
   hero: HeroState,
-  party: readonly HeroState[],
   grid: Tile[][],
   target: Coord,
 ):
   | { ok: false; detail: string }
   | {
       ok: true;
-      party: HeroState[];
-      hero: HeroState;
-      targetKind: 'hero' | 'monster' | 'trap';
-      targetHeroId?: string;
-      targetHeroName?: string;
-      monsterName?: string;
+      monsterName: string;
+      previousPower: number;
+      newPower: number;
+      powerLost: number;
       detail: string;
     } {
   const rows = grid.length;
   const cols = grid[0]?.length ?? 0;
-
   if (!isInBounds(target, rows, cols)) {
     return { ok: false, detail: 'Destino fuera del mapa.' };
   }
@@ -635,96 +617,42 @@ export function executeCleanseElixir(
     Math.abs(target.row - hero.position.row),
     Math.abs(target.col - hero.position.col),
   );
-  if (dist > INVENTORY_BALANCE.CLEANSE_ELIXIR_RANGE) {
+  if (dist === 0 || dist > INVENTORY_BALANCE.VENOM_VIAL_RANGE) {
     return {
       ok: false,
-      detail: `Fuera del alcance 5×5 (máx. ${INVENTORY_BALANCE.CLEANSE_ELIXIR_RANGE} casillas).`,
+      detail: `Fuera de alcance (máx. ${INVENTORY_BALANCE.VENOM_VIAL_RANGE} casillas).`,
     };
   }
 
   const tile = grid[target.row][target.col];
-  if (tile.category === 'VOID') {
-    return { ok: false, detail: 'Objetivo inválido.' };
+  if (tile.visibility !== 'revealed' || !isTileLivingMonster(tile) || !tile.monster) {
+    return { ok: false, detail: 'Elige un monstruo revelado o sombrío dentro del alcance.' };
   }
 
-  // 1. Living cursed/blinded hero (self or ally) on `target`
-  const afflictedTarget = party.find(
-    (m) =>
-      !m.isGhost &&
-      (m.isCursed || m.isBlinded) &&
-      m.position.row === target.row &&
-      m.position.col === target.col,
+  const mon = tile.monster;
+  if (mon.revealLevel === 'full' && mon.power <= COMBAT_BALANCE.minMonsterPower) {
+    return { ok: false, detail: 'Ese monstruo ya tiene el PODER mínimo (1).' };
+  }
+
+  const previousPower = mon.power;
+  const newPower = Math.max(
+    COMBAT_BALANCE.minMonsterPower,
+    previousPower - INVENTORY_BALANCE.VENOM_VIAL_POWER_REDUCTION,
   );
-  if (afflictedTarget) {
-    const nextParty = party.map((m) =>
-      !m.isGhost && m.position.row === target.row && m.position.col === target.col
-        ? { ...m, isCursed: false, isBlinded: false }
-        : m,
-    );
-    const updatedHero = nextParty.find((m) => m.id === hero.id) ?? {
-      ...hero,
-      isCursed: hero.id === afflictedTarget.id ? false : hero.isCursed,
-      isBlinded: hero.id === afflictedTarget.id ? false : hero.isBlinded,
-    };
-    const cleansedLabel =
-      afflictedTarget.isCursed && afflictedTarget.isBlinded
-        ? `Maldición y Ceguera eliminadas de ${afflictedTarget.name}`
-        : afflictedTarget.isBlinded
-          ? `Ceguera eliminada de ${afflictedTarget.name}`
-          : `Maldición eliminada de ${afflictedTarget.name}`;
-    return {
-      ok: true,
-      party: nextParty,
-      hero: updatedHero,
-      targetKind: 'hero',
-      targetHeroId: afflictedTarget.id,
-      targetHeroName: afflictedTarget.name,
-      detail: cleansedLabel,
-    };
-  }
+  const powerLost = previousPower - newPower;
+  mon.power = newPower;
 
-  // 2. Living revealed or shadow monster with >= 1 active special trait (strict anti-waste!)
-  if (tile.visibility === 'revealed' && isTileLivingMonster(tile) && tile.monster) {
-    const mon = tile.monster;
-    if (mon.abilities.length === 0) {
-      return {
-        ok: false,
-        detail: 'Ese monstruo no tiene rasgos especiales que purificar.',
-      };
-    }
-    mon.abilities = [];
-    mon.hasSpecialTraits = false;
-    const displayName = mon.revealLevel === 'full' ? mon.name : 'Monstruo Sombrío';
-    return {
-      ok: true,
-      party: [...party],
-      hero: { ...hero },
-      targetKind: 'monster',
-      monsterName: displayName,
-      detail: `Rasgos eliminados de ${displayName}`,
-    };
-  }
-
-  // 3. Revealed special trap (DEADLY / DRAIN / CURSED) -> converts to NORMAL (1 HP)
-  if (
-    isTileActiveTrap(tile) &&
-    tile.radarScanned &&
-    tile.trapVariant &&
-    tile.trapVariant !== 'NORMAL'
-  ) {
-    tile.trapVariant = 'NORMAL';
-    return {
-      ok: true,
-      party: [...party],
-      hero: { ...hero },
-      targetKind: 'trap',
-      detail: 'Trampa especial purificada a Normal (1 HP)',
-    };
-  }
-
+  const displayName = mon.revealLevel === 'full' ? mon.name : 'Monstruo Sombrío';
   return {
-    ok: false,
-    detail: 'No hay maldiciones ni rasgos que purificar en esa casilla.',
+    ok: true,
+    monsterName: displayName,
+    previousPower,
+    newPower,
+    powerLost,
+    detail:
+      mon.revealLevel === 'full'
+        ? `${displayName}: -${powerLost} POD (→ ${newPower})`
+        : `${displayName} envenenado (-${INVENTORY_BALANCE.VENOM_VIAL_POWER_REDUCTION} POD)`,
   };
 }
 
@@ -1096,6 +1024,8 @@ export function applyCampfireSupply(
     case 'give_health_potion':
     case 'give_mana_potion':
     case 'give_radar_scroll':
+    case 'give_arcane_blessing_scroll':
+    case 'give_venom_vial':
     case 'give_power_elixir':
     case 'give_clarity_elixir':
     case 'give_cleanse_elixir':
@@ -1107,13 +1037,17 @@ export function applyCampfireSupply(
             ? 'mana_potion'
             : supplyId === 'give_radar_scroll'
               ? 'radar_scroll'
-              : supplyId === 'give_power_elixir'
-                ? 'power_elixir'
-                : supplyId === 'give_clarity_elixir'
-                  ? 'clarity_elixir'
-                  : supplyId === 'give_cleanse_elixir'
-                    ? 'cleanse_elixir'
-                    : 'phoenix_scroll';
+              : supplyId === 'give_arcane_blessing_scroll'
+                ? 'arcane_blessing_scroll'
+                : supplyId === 'give_venom_vial'
+                  ? 'venom_vial'
+                  : supplyId === 'give_power_elixir'
+                    ? 'power_elixir'
+                    : supplyId === 'give_clarity_elixir'
+                      ? 'clarity_elixir'
+                      : supplyId === 'give_cleanse_elixir'
+                        ? 'cleanse_elixir'
+                        : 'phoenix_scroll';
       const res = addConsumableToInventory(hero, consumableId);
       if (res.added) {
         return {

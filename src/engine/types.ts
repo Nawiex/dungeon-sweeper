@@ -235,6 +235,8 @@ export type ConsumableItemId =
   | 'power_elixir'
   | 'clarity_elixir'
   | 'cleanse_elixir'
+  | 'venom_vial'
+  | 'arcane_blessing_scroll'
   | 'phoenix_scroll'
   | PermanentScrollItemId;
 
@@ -252,7 +254,8 @@ export type ItemEffect =
   | { type: 'radar_scan'; radius: number }
   | { type: 'temp_power_floor'; amount: number }
   | { type: 'temp_perception_floor'; amount: number }
-  | { type: 'cleanse_target'; radius: number }
+  | { type: 'cleanse_self' }
+  | { type: 'venom_weaken'; radius: number; powerReduction: number }
   | { type: 'phoenix_revive'; reviveHp: number; reviveMana: number }
   | { type: 'permanent_stat'; stat: LevelUpChoice; amount: number };
 
@@ -319,12 +322,14 @@ export type CampfireSupplyId =
   | 'heal_2_hp'
   | 'add_2_lockpicks'
   | 'add_1_shield'
+  | 'give_arcane_blessing_scroll'
   | 'give_health_potion'
   | 'give_mana_potion'
   | 'give_radar_scroll'
   | 'give_power_elixir'
   | 'give_clarity_elixir'
   | 'give_cleanse_elixir'
+  | 'give_venom_vial'
   | 'give_phoenix_scroll';
 
 export interface CampfireSupplyOption {
@@ -608,6 +613,10 @@ export type GameEvent =
       cleanseTarget?: 'hero' | 'monster' | 'trap';
       targetHeroId?: string;
       targetHeroName?: string;
+      /** Present when `itemId === 'venom_vial'` permanently lowers a monster's POWER. */
+      venomPowerLost?: number;
+      venomNewPower?: number;
+      venomMonsterName?: string;
     }
   | {
       type: 'consumable_blocked';
@@ -617,9 +626,12 @@ export type GameEvent =
         | 'empty_slot'
         | 'full_hp'
         | 'full_mana'
+        | 'max_shield'
         | 'already_active'
         | 'no_fallen_allies'
         | 'no_cleanse_targets'
+        | 'no_status_ailments'
+        | 'no_venom_targets'
         | 'stat_cap_reached'
         | 'invalid_target'
         | 'level_up_pending'

@@ -117,21 +117,85 @@ export function ConsumableGlyph({
     );
   }
 
-  if (itemId === 'phoenix_scroll') {
+  if (itemId === 'venom_vial') {
     return (
       <svg viewBox="0 0 32 32" width={size} height={size} fill="none" aria-hidden="true">
+        {/* Toxic green venom vial */}
+        <rect x="12.5" y="4" width="7" height="4.5" rx="1.6" fill="#d97706" stroke="#fde68a" strokeWidth="1.1" />
+        <path d="M13 8.5 L19 8.5 L20 11.5 L12 11.5 Z" fill="#86efac" />
+        <path
+          d="M12 11.5 L20 11.5 L25 21.5 C25.8 25.2, 23 28.2, 19.2 28.2 L12.8 28.2 C9 28.2, 6.2 25.2, 7 21.5 Z"
+          fill="#14532d"
+          stroke="#4ade80"
+          strokeWidth="1.8"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M9.4 20.8 L22.6 20.8 L23.1 22.8 C22.8 25.2, 21 26.4, 18.8 26.4 L13.2 26.4 C11 26.4, 9.2 25.2, 8.9 22.8 Z"
+          fill="#22c55e"
+        />
+        <circle cx="13.5" cy="23" r="1.8" fill="#bbf7d0" />
+        <circle cx="18.2" cy="18.2" r="1.5" fill="#4ade80" />
+        <circle cx="15.2" cy="15.2" r="1.1" fill="#bbf7d0" />
+      </svg>
+    );
+  }
+
+  if (itemId === 'arcane_blessing_scroll') {
+    return (
+      <svg viewBox="0 0 32 32" width={size} height={size} fill="none" aria-hidden="true">
+        {/* Parchment scroll with glowing blue arcane shield */}
         <rect
           x="6"
           y="5"
           width="20"
           height="22"
           rx="4.5"
-          fill="#fff7ed"
-          stroke="#f97316"
-          strokeWidth="2"
+          fill="#fef3c7"
+          stroke="#38e4ff"
+          strokeWidth="2.1"
         />
-        <path d="M16 9 C21 14, 23 18, 16 24 C9 18, 11 14, 16 9 Z" fill="#ff3b6b" />
-        <path d="M16 14 C18.5 16.5, 19.5 19, 16 22 C12.5 19, 13.5 16.5, 16 14 Z" fill="#fde047" />
+        <path
+          d="M10 9 H22 M10 23 H22"
+          stroke="#0284c7"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          opacity="0.6"
+        />
+        <path
+          d="M16 10.2 L21.8 12.6 L21 17.8 C20.4 20.4, 18.2 22.1, 16 23 C13.8 22.1, 11.6 20.4, 11 17.8 L10.2 12.6 Z"
+          fill="#0284c7"
+          stroke="#7dd3fc"
+          strokeWidth="1.5"
+          strokeLinejoin="round"
+        />
+        <path d="M16 13.5 V19.5 M13.2 16.5 H18.8" stroke="#e0f2fe" strokeWidth="1.8" strokeLinecap="round" />
+      </svg>
+    );
+  }
+
+  if (itemId === 'phoenix_scroll') {
+    return (
+      <svg viewBox="0 0 32 32" width={size} height={size} fill="none" aria-hidden="true">
+        {/* Radiant golden-orange Phoenix Feather */}
+        <path
+          d="M25.5 5.5 C19.5 5.5, 13.5 9.2, 9.8 14.8 L12.4 15.8 L8.5 18 C7.5 20.2, 7.2 22.5, 8 24.4 C10.4 25.1, 13.4 24.4, 16.2 22.4 L15.4 19.8 L18.5 20.5 C23.2 16.5, 26.2 11.2, 25.5 5.5 Z"
+          fill="#f97316"
+          stroke="#fef08a"
+          strokeWidth="1.7"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M24.2 6.8 C19.6 7.4, 15.2 10.6, 12.2 15.4 C14.5 17.6, 18.6 17.4, 21.8 13.8 C23.6 11.7, 24.6 9.2, 24.2 6.8 Z"
+          fill="#facc15"
+        />
+        <path
+          d="M24.5 6.5 C20.2 10.8, 14.2 17.2, 6.2 26.2"
+          stroke="#fffbeb"
+          strokeWidth="2.1"
+          strokeLinecap="round"
+        />
+        <circle cx="22.8" cy="8.2" r="1.7" fill="#ffffff" />
       </svg>
     );
   }

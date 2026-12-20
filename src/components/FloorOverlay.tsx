@@ -31,6 +31,10 @@ function SupplyCardSvg({ id }: { id: CampfireSupplyId }) {
       return <ConsumableGlyph itemId="clarity_elixir" size={38} />;
     case 'give_cleanse_elixir':
       return <ConsumableGlyph itemId="cleanse_elixir" size={38} />;
+    case 'give_venom_vial':
+      return <ConsumableGlyph itemId="venom_vial" size={38} />;
+    case 'give_arcane_blessing_scroll':
+      return <ConsumableGlyph itemId="arcane_blessing_scroll" size={38} />;
     case 'give_phoenix_scroll':
       return <ConsumableGlyph itemId="phoenix_scroll" size={38} />;
     case 'add_2_lockpicks':

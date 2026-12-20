@@ -6,7 +6,7 @@ import type { AbilityId, HeroState } from '../engine';
 import { useI18n } from '../i18n/I18nProvider';
 import { GameTooltip } from './GameTooltip';
 
-export type ArmedActionId = AbilityId | 'rune_seal' | 'disable_device' | 'cleanse_elixir';
+export type ArmedActionId = AbilityId | 'rune_seal' | 'disable_device' | 'venom_vial';
 
 interface ActionDockProps {
   hero: HeroState;
@@ -401,7 +401,7 @@ export function ActionDock({
       armedAction &&
       armedAction !== 'rune_seal' &&
       armedAction !== 'disable_device' &&
-      armedAction !== 'cleanse_elixir'
+      armedAction !== 'venom_vial'
     ) {
       dismissNewBadge(armedAction);
     }
@@ -595,8 +595,8 @@ export function ActionDock({
         tone: 'violet' as const,
       };
     }
-    if (armedAction === 'cleanse_elixir') {
-      const copy = t.inGame.inventory.items.cleanse_elixir;
+    if (armedAction === 'venom_vial') {
+      const copy = t.inGame.inventory.items.venom_vial;
       return {
         title: copy.name,
         costBadge: copy.shortTag,

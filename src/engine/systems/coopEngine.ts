@@ -41,12 +41,12 @@ import {
   applyCampfireSupply,
   applyWarriorVigorOnFloorClear,
   deltaToFacing,
-  executeCleanseElixir,
   executeClericHeal,
   executeCrushingBlow,
   executeMageDispel,
   executePowerInfusion,
   executeRogueSweep,
+  executeVenomVial,
   executeWarriorStun,
   getRuneSealRange,
   getTrapDisarmXp,
@@ -509,7 +509,7 @@ function resolveCoopStepOntoTile(
   // 1. Living Monster: deterministic combat (no auto-advance on victory)
   if (isTileLivingMonster(tile) && tile.monster) {
     const monster = tile.monster;
-    const combat = resolveMonsterCombat(actor, monster);
+    const combat = resolveMonsterCombat(actor, monster, state.floor);
 
     if (combat.victory) {
       const heldSeal = Boolean(monster.holdsSeal);
@@ -1518,7 +1518,7 @@ function executeCoopDisableDeviceInternal(
       updatedActor = { ...updatedActor, lockpicks: Math.max(0, updatedActor.lockpicks - 1) };
     }
 
-    const xpGained = getTrapDisarmXp(updatedActor, state.floor);
+    const xpGained = getTrapDisarmXp(updatedActor, state.floor, tile.trapVariant);
     let party = replaceHeroInParty(state.party, updatedActor);
     const events: GameEvent[] = [
       {
@@ -2068,8 +2068,8 @@ export function coopUseInventorySlot(
   const itemId = actor.inventory[slotIndex];
   if (!itemId) return state;
 
-  // Targeted Cleanse Elixir (`cleanse_elixir`, 5x5 anti-waste)
-  if (itemId === 'cleanse_elixir') {
+  // Targeted Venom Vial (`venom_vial`, reduces monster POWER by -2 permanently, min 1)
+  if (itemId === 'venom_vial') {
     if (!targetCoord) {
       return {
         ...state,
@@ -2078,16 +2078,16 @@ export function coopUseInventorySlot(
             type: 'consumable_blocked',
             heroId: actor.id,
             at: actor.position,
-            reason: 'no_cleanse_targets',
-            itemName: 'Elixir de Purificación',
+            reason: 'no_venom_targets',
+            itemName: 'Vial de Veneno',
           },
         ],
       };
     }
 
     const nextGrid = cloneGrid(state.grid);
-    const cleanse = executeCleanseElixir(actor, state.party, nextGrid, targetCoord);
-    if (!cleanse.ok) {
+    const venom = executeVenomVial(actor, nextGrid, targetCoord);
+    if (!venom.ok) {
       return {
         ...state,
         events: [
@@ -2095,20 +2095,18 @@ export function coopUseInventorySlot(
             type: 'consumable_blocked',
             heroId: actor.id,
             at: targetCoord,
-            reason: 'no_cleanse_targets',
-            itemName: 'Elixir de Purificación',
+            reason: 'no_venom_targets',
+            itemName: 'Vial de Veneno',
           },
         ],
       };
     }
 
     const updatedCaster: HeroState = {
-      ...cleanse.hero,
-      inventory: sanitizeInventory(
-        cleanse.hero.inventory.filter((_, idx) => idx !== slotIndex),
-      ),
+      ...actor,
+      inventory: sanitizeInventory(actor.inventory.filter((_, idx) => idx !== slotIndex)),
     };
-    const nextParty = cleanse.party.map((m) => (m.id === updatedCaster.id ? updatedCaster : m));
+    const nextParty = replaceHeroInParty(state.party, updatedCaster);
 
     return commitCoopState(
       state,
@@ -2119,18 +2117,18 @@ export function coopUseInventorySlot(
           type: 'consumable_used',
           heroId: updatedCaster.id,
           at: targetCoord,
-          itemId: 'cleanse_elixir',
-          itemName: 'Elixir de Purificación',
-          detail: cleanse.detail,
-          cleanseTarget: cleanse.targetKind,
-          targetHeroId: cleanse.targetHeroId,
-          targetHeroName: cleanse.targetHeroName,
+          itemId: 'venom_vial',
+          itemName: 'Vial de Veneno',
+          detail: venom.detail,
+          venomPowerLost: venom.powerLost,
+          venomNewPower: venom.newPower,
+          venomMonsterName: venom.monsterName,
         },
       ],
     );
   }
 
-  // Active Phoenix Scroll ally revival in Multiplayer
+  // Active Phoenix Feather ally revival in Multiplayer
   if (itemId === 'phoenix_scroll') {
     const fallenAllies = state.party.filter((m) => m.isGhost && m.id !== actor.id);
     if (fallenAllies.length === 0) {
@@ -2141,7 +2139,7 @@ export function coopUseInventorySlot(
             type: 'consumable_blocked',
             at: actor.position,
             reason: 'no_fallen_allies',
-            itemName: 'Pergamino de Fénix',
+            itemName: 'Pluma de Fénix',
           },
         ],
       };
@@ -2159,7 +2157,7 @@ export function coopUseInventorySlot(
             type: 'consumable_blocked',
             at: actor.position,
             reason: 'invalid_target',
-            itemName: 'Pergamino de Fénix',
+            itemName: 'Pluma de Fénix',
           },
         ],
       };
@@ -2176,7 +2174,7 @@ export function coopUseInventorySlot(
             type: 'consumable_blocked',
             at: actor.position,
             reason: 'invalid_target',
-            itemName: 'Pergamino de Fénix',
+            itemName: 'Pluma de Fénix',
           },
         ],
       };

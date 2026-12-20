@@ -302,9 +302,12 @@ export type ConsumableUseResult =
         | 'empty_slot'
         | 'full_hp'
         | 'full_mana'
+        | 'max_shield'
         | 'already_active'
         | 'no_fallen_allies'
         | 'no_cleanse_targets'
+        | 'no_status_ailments'
+        | 'no_venom_targets'
         | 'stat_cap_reached';
       itemName?: string;
       stat?: LevelUpChoice;
@@ -341,8 +344,50 @@ export function useConsumableFromSlot(
     return { used: false, reason: 'no_fallen_allies', itemName: def.name };
   }
 
-  if (def.effect.type === 'cleanse_target') {
-    return { used: false, reason: 'no_cleanse_targets', itemName: def.name };
+  if (def.effect.type === 'venom_weaken') {
+    return { used: false, reason: 'no_venom_targets', itemName: def.name };
+  }
+
+  if (def.effect.type === 'cleanse_self') {
+    if (!hero.isCursed && !hero.isBlinded) {
+      return { used: false, reason: 'no_status_ailments', itemName: def.name };
+    }
+    const detail =
+      hero.isCursed && hero.isBlinded
+        ? 'Maldición y Ceguera eliminadas'
+        : hero.isBlinded
+          ? 'Ceguera eliminada'
+          : 'Maldición eliminada';
+    return {
+      used: true,
+      hero: {
+        ...hero,
+        isCursed: false,
+        isBlinded: false,
+        inventory: nextInventory,
+      },
+      itemId,
+      itemName: def.name,
+      detail,
+    };
+  }
+
+  if (def.effect.type === 'add_shield') {
+    if (hero.shield >= JOB_BALANCE.MAX_SHIELD) {
+      return { used: false, reason: 'max_shield', itemName: def.name };
+    }
+    const nextShield = Math.min(JOB_BALANCE.MAX_SHIELD, hero.shield + def.effect.amount);
+    return {
+      used: true,
+      hero: {
+        ...hero,
+        shield: nextShield,
+        inventory: nextInventory,
+      },
+      itemId,
+      itemName: def.name,
+      detail: `+${nextShield - hero.shield} Escudo`,
+    };
   }
 
   if (def.effect.type === 'heal_hp') {

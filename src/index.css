@@ -9336,6 +9336,83 @@ body,
   border-radius: 14px;
 }
 
+/* Mobile Touch Sealed-Tile Contextual Popover (flat zero-blur matching inventory popover) */
+.sealed-tile-popover-anchor {
+  position: fixed;
+  transform: translate(-50%, calc(-100% - 10px));
+  z-index: 62;
+  pointer-events: auto;
+}
+
+.sealed-tile-popover {
+  min-width: 158px;
+  padding: 8px 10px;
+  border-radius: 13px;
+  background: rgba(14, 15, 42, 0.98);
+  border: 1.5px solid rgba(255, 77, 121, 0.72);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.stp-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: #ffe4ec;
+}
+
+.stp-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #ff3b6b;
+  flex-shrink: 0;
+}
+
+.stp-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.stp-btn {
+  flex: 1;
+  min-height: 32px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  cursor: pointer;
+  border: 1.4px solid transparent;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.stp-btn.is-unseal {
+  background: rgba(255, 59, 107, 0.22);
+  border-color: rgba(255, 117, 151, 0.75);
+  color: #ffe4ec;
+}
+
+.stp-btn.is-unseal:active {
+  background: rgba(255, 59, 107, 0.36);
+}
+
+.stp-btn.is-disarm {
+  background: rgba(250, 204, 21, 0.18);
+  border-color: rgba(253, 224, 71, 0.75);
+  color: #fef08a;
+}
+
+.stp-btn.is-disarm:active {
+  background: rgba(250, 204, 21, 0.32);
+}
+
 .inv-micro-hint {
   margin-top: 3px;
   text-align: center;
