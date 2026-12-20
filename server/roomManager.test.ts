@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  MAX_CLIENT_LOG_ENTRIES,
   MONSTER_CATALOG,
+  applyStateDelta,
   createCoopFloor,
   createMonsterInstance,
 } from '../src/engine/index';
@@ -12,8 +14,10 @@ import {
 import { RoomManager } from './roomManager';
 import {
   SocketRateLimiter,
+  computeGameStateDelta,
   parseCorsOrigin,
   sanitizeDisplayText,
+  sanitizeGridForClient,
   sanitizeStateForPlayer,
 } from './security';
 
@@ -526,5 +530,218 @@ describe('RoomManager — Hito 6A (LAN Rooms, Lobby, Reconnection & Memory Clean
         }
       }
     }
+  });
+
+  it('Delta Updates + Structural Sharing: movement sends tiny state_delta (0 tilesDelta), preserves exact grid/row/tile/ally references, enforces Anti-MapHack in tilesDelta, and caps client logs at 150', () => {
+    const manager = new RoomManager();
+    const created = manager.createRoom('p1', 's1', 'Arion', 'Sala Delta');
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const roomId = created.data.room.id;
+
+    manager.joinRoom(roomId, 'p2', 's2', 'Lyra');
+    manager.joinRoom(roomId, 'p3', 's3', 'Kael');
+    manager.joinRoom(roomId, 'p4', 's4', 'Nyx');
+    manager.setPlayerReady(roomId, 'p1', true);
+    manager.setPlayerReady(roomId, 'p2', true);
+    manager.setPlayerReady(roomId, 'p3', true);
+    manager.setPlayerReady(roomId, 'p4', true);
+
+    const started = manager.startMatch(roomId, 'p1');
+    expect(started.ok).toBe(true);
+    if (!started.ok) return;
+
+    for (const p of started.data.players) {
+      expect(manager.selectStartingSupply(roomId, p.sessionId, p.startingSupplyChoices[0].id).ok).toBe(true);
+    }
+
+    // 1. Match start produces a FULL snapshot plan (version = 1)
+    const launchPlan = manager.consumeRoomBroadcast(roomId);
+    expect(launchPlan.kind).toBe('snapshot');
+
+    let clientP1 = manager.getSanitizedGameState(roomId, 'p1')!;
+    let clientP2 = manager.getSanitizedGameState(roomId, 'p2')!;
+    expect(clientP1.stateVersion).toBe(1);
+    const fullSnapshotBytes = Buffer.byteLength(JSON.stringify(clientP1), 'utf8');
+
+    // 2. Find an adjacent already-revealed empty unoccupied tile next to p1 for a pure walk step
+    const p1Pos = clientP1.hero.position;
+    const dirs: Array<[number, number]> = [
+      [0, 1],
+      [0, -1],
+      [1, 0],
+      [-1, 0],
+    ];
+    let walkDir: [number, number] | null = null;
+    for (const [dr, dc] of dirs) {
+      const nr = p1Pos.row + dr;
+      const nc = p1Pos.col + dc;
+      const t = clientP1.grid[nr]?.[nc];
+      const occupied = clientP1.party.some(
+        (m) => !m.isGhost && m.position.row === nr && m.position.col === nc,
+      );
+      if (t && t.visibility === 'revealed' && t.category === 'EMPTY' && !occupied) {
+        walkDir = [dr, dc];
+        break;
+      }
+    }
+
+    // Perform either a revealed-floor walk or a turn action to verify 0-tile delta & structural sharing
+    if (walkDir) {
+      const mv = manager.gameMoveWithSeq(roomId, 'p1', walkDir[0], walkDir[1], 1);
+      expect(mv.changed).toBe(true);
+    } else {
+      expect(manager.gameTurn(roomId, 'p1', 'LEFT')).toBe(true);
+    }
+
+    const stepPlan = manager.consumeRoomBroadcast(roomId);
+    expect(stepPlan.kind).toBe('delta');
+    if (stepPlan.kind !== 'delta') return;
+
+    const p1Delta = manager.stampDeltaForPlayer(roomId, 'p1', stepPlan.delta);
+    const p2Delta = manager.stampDeltaForPlayer(roomId, 'p2', stepPlan.delta);
+    const deltaBytes = Buffer.byteLength(JSON.stringify(p1Delta), 'utf8');
+
+    expect(p1Delta.version).toBe(2);
+    expect(p1Delta.playersDelta.length).toBe(1);
+    expect(p1Delta.playersDelta[0].id).toBe('p1');
+    // Delta must be dramatically smaller than full snapshot (>15x reduction!)
+    expect(deltaBytes).toBeLessThan(fullSnapshotBytes / 15);
+
+    // 3. Apply delta on both clients and verify EXACT Structural Sharing references!
+    const prevGridP1 = clientP1.grid;
+    const prevAlly2Ref = clientP1.party.find((m) => m.id === 'p2');
+    const prevAlly3Ref = clientP1.party.find((m) => m.id === 'p3');
+    const prevLogsP1 = clientP1.logs;
+
+    clientP1 = applyStateDelta(clientP1, p1Delta, 'p1');
+    clientP2 = applyStateDelta(clientP2, p2Delta, 'p2');
+
+    if (p1Delta.tilesDelta.length === 0) {
+      // Exact same grid reference -> 0 React.memo tile re-renders!
+      expect(clientP1.grid).toBe(prevGridP1);
+    }
+    // Untouched teammates keep exact same HeroState object references!
+    expect(clientP1.party.find((m) => m.id === 'p2')).toBe(prevAlly2Ref);
+    expect(clientP1.party.find((m) => m.id === 'p3')).toBe(prevAlly3Ref);
+    if (p1Delta.logsDelta.length === 0) {
+      expect(clientP1.logs).toBe(prevLogsP1);
+    }
+    expect(clientP1.stateVersion).toBe(2);
+    expect(clientP2.party.find((m) => m.id === 'p1')?.position).toEqual(clientP1.hero.position);
+
+    // 4. Test partial tile delta (e.g. Runa de Exploración / single-tile change) preserves EVERY untouched row & tile reference AND sanitizes Anti-MapHack!
+    const rawFloor = createCoopFloor(
+      4,
+      [
+        { id: 'p1', name: 'Arion', job: 'MAGE' },
+        { id: 'p2', name: 'Lyra', job: 'CLERIC' },
+      ],
+      9921,
+      undefined,
+      {
+        modifiers: {
+          magicWell: true,
+          secretSwitch: true,
+          portalSeals: 1,
+        },
+      },
+    );
+    const sanGridCache = sanitizeGridForClient(rawFloor.grid);
+    const clientBase = sanitizeStateForPlayer(rawFloor, 'p1', sanGridCache.map((r) => r.slice()));
+
+    // Mutate ONE hidden tile to radar-scanned TRAP and ONE tile to Shadow Monster (raw has real stats!)
+    const nextRaw = {
+      ...rawFloor,
+      turn: rawFloor.turn + 1,
+      grid: rawFloor.grid.map((row) => row.map((t) => ({ ...t, signals: { ...t.signals } }))),
+    };
+    const hiddenCell = nextRaw.grid
+      .flat()
+      .find((t) => t.visibility === 'hidden' && t.category === 'DANGER' && t.dangerSubtype === 'TRAP');
+    expect(hiddenCell).toBeDefined();
+    if (hiddenCell) {
+      hiddenCell.radarScanned = true;
+      hiddenCell.sealed = true;
+    }
+
+    const brutalDef = MONSTER_CATALOG.find((m) => m.power >= 5)!;
+    const targetRow = Math.min(nextRaw.grid.length - 1, rawFloor.party[0].position.row + 1);
+    const targetCol = rawFloor.party[0].position.col;
+    const shadowCell = nextRaw.grid[targetRow][targetCol];
+    shadowCell.category = 'DANGER';
+    shadowCell.dangerSubtype = 'MONSTER';
+    shadowCell.visibility = 'revealed';
+    shadowCell.monster = {
+      ...createMonsterInstance(brutalDef, ['BRUTAL', 'BLINDING']),
+      revealLevel: 'shadow',
+    };
+
+    const partialDelta = computeGameStateDelta(rawFloor, nextRaw, sanGridCache, 2);
+    expect(partialDelta).not.toBeNull();
+    expect(partialDelta!.tilesDelta.length).toBeGreaterThanOrEqual(1);
+    expect(partialDelta!.tilesDelta.length).toBeLessThanOrEqual(2);
+
+    // Anti-MapHack check on tilesDelta: Shadow Monster MUST have power=0, abilities=[]!
+    const shadowDeltaEntry = partialDelta!.tilesDelta.find(
+      (e) => e.y === targetRow && e.x === targetCol,
+    );
+    expect(shadowDeltaEntry).toBeDefined();
+    expect(shadowDeltaEntry!.tile.monster?.revealLevel).toBe('shadow');
+    expect(shadowDeltaEntry!.tile.monster?.power).toBe(0);
+    expect(shadowDeltaEntry!.tile.monster?.abilities).toEqual([]);
+
+    // Structural Sharing check on applyStateDelta: ONLY touched row(s) cloned, all other rows & tiles strictly `===`!
+    const mergedClient = applyStateDelta(clientBase, partialDelta!, 'p1');
+    const touchedRows = new Set(partialDelta!.tilesDelta.map((e) => e.y));
+    const touchedKeys = new Set(partialDelta!.tilesDelta.map((e) => `${e.y}-${e.x}`));
+
+    expect(mergedClient.grid).not.toBe(clientBase.grid);
+    for (let r = 0; r < mergedClient.grid.length; r += 1) {
+      if (!touchedRows.has(r)) {
+        expect(mergedClient.grid[r]).toBe(clientBase.grid[r]);
+      } else {
+        expect(mergedClient.grid[r]).not.toBe(clientBase.grid[r]);
+        for (let c = 0; c < mergedClient.grid[r].length; c += 1) {
+          if (!touchedKeys.has(`${r}-${c}`)) {
+            expect(mergedClient.grid[r][c]).toBe(clientBase.grid[r][c]);
+          }
+        }
+      }
+    }
+
+    // 5. Log cap check: appending 200 entries caps client logs cleanly at MAX_CLIENT_LOG_ENTRIES (150)
+    const manyLogs = Array.from({ length: 200 }, (_, i) => ({
+      id: 1000 + i,
+      floor: 4,
+      turn: i,
+      step: i,
+      category: 'loot' as const,
+      message: `Entry ${i}`,
+    }));
+    const withManyLogs = applyStateDelta(
+      mergedClient,
+      {
+        version: 3,
+        floor: 4,
+        tilesDelta: [],
+        playersDelta: [],
+        logsDelta: manyLogs,
+        metaDelta: { events: [] },
+      },
+      'p1',
+    );
+    expect(withManyLogs.logs.length).toBe(MAX_CLIENT_LOG_ENTRIES);
+    expect(withManyLogs.logs[withManyLogs.logs.length - 1].id).toBe(1199);
+
+    // 6. Floor change returns `null` from computeGameStateDelta (forces full `game:state` snapshot)
+    const nextFloorState = { ...nextRaw, floor: nextRaw.floor + 1 };
+    expect(computeGameStateDelta(nextRaw, nextFloorState, sanGridCache, 3)).toBeNull();
+
+    // 7. Party wipe (`playing -> lost`) returns `null` (forces full post-mortem snapshot)
+    const lostState = { ...nextRaw, status: 'lost' as const };
+    expect(computeGameStateDelta(nextRaw, lostState, sanGridCache, 3)).toBeNull();
+
+    manager.disposeAll();
   });
 });

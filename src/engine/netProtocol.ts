@@ -3,11 +3,58 @@ import type {
   CampfireSupplyId,
   CampfireSupplyOption,
   Coord,
+  FloorMechanicsState,
+  GameEvent,
   GameState,
+  GameStatus,
   HeroFacing,
+  HeroState,
   JobId,
   LevelUpChoice,
+  RunLogEntry,
+  RunStats,
+  Tile,
 } from './types';
+
+export interface TileDeltaEntry {
+  /** Column index (`col`). */
+  x: number;
+  /** Row index (`row`). */
+  y: number;
+  /** Anti-MapHack sanitized tile state at `(x, y)`. */
+  tile: Tile;
+}
+
+export interface GameStateMetaDelta {
+  status?: GameStatus;
+  turn?: number;
+  playerCount?: number;
+  exitCoord?: Coord;
+  floorMechanics?: FloorMechanicsState;
+  runStats?: RunStats;
+  lastFloorClearXp?: number;
+  lastProcessedMoveSeq?: number;
+  events: GameEvent[];
+}
+
+export interface GameStateDelta {
+  /** Monotonic per-room state version (detects dropped/out-of-order packets). */
+  version: number;
+  /** Floor number this delta belongs to (safety guard against cross-floor mismatches). */
+  floor: number;
+  /** When true, carries a per-player rejected-move ack/position correction without incrementing room version. */
+  isCorrection?: boolean;
+  /** Strictly only tiles whose sanitized representation changed in this action. */
+  tilesDelta: TileDeltaEntry[];
+  /** Strictly only players whose HeroState changed in this action. */
+  playersDelta: HeroState[];
+  /** Optional list of player IDs removed from the party (disconnect timeout / leave). */
+  removedPlayerIds?: string[];
+  /** Strictly only newly appended log entries from this action. */
+  logsDelta: RunLogEntry[];
+  /** Global metadata fields that changed + action events for FX/toasts. */
+  metaDelta: GameStateMetaDelta;
+}
 
 export const MAX_ROOM_PLAYERS = 4;
 export const MAX_ROOMS = 50;
@@ -173,6 +220,8 @@ export interface ClientToServerEvents {
     sessionId: string;
     coord: Coord;
   }) => void;
+  /** Delta Sync MP: Requests a full sanitized `game:state` snapshot when client detects a version gap. */
+  'game:request_sync': (payload: { roomId: string; sessionId: string }) => void;
   'game:return_to_lobby': (
     payload: { roomId: string; sessionId: string },
     ack?: (res: AckResult<RoomState>) => void,
@@ -183,6 +232,9 @@ export interface ServerToClientEvents {
   'rooms:updated': (rooms: RoomSummary[]) => void;
   'room:state': (room: RoomState) => void;
   'room:closed': (payload: { roomId: string; reason: string }) => void;
+  /** Full authoritative sanitized snapshot (match start, join/reconnect, floor change, wipe, resync). */
   'game:state': (state: GameState) => void;
+  /** Lightweight incremental delta emitted during in-floor gameplay. */
+  state_delta: (delta: GameStateDelta) => void;
   'server:pong': (payload: { sentAt: number; serverTime: number }) => void;
 }

@@ -25,6 +25,7 @@ import type {
   HeroFacing,
   JobId,
   LevelUpChoice,
+  Tile,
 } from '../src/engine/types';
 import {
   EMPTY_ROOM_TTL_MS,
@@ -36,15 +37,24 @@ import {
 } from '../src/engine/netProtocol';
 import type {
   AckResult,
+  GameStateDelta,
   LobbyPlayer,
   RoomState,
   RoomSummary,
 } from '../src/engine/netProtocol';
 import {
+  computeGameStateDelta,
   sanitizeDisplayText,
+  sanitizeGridForClient,
+  sanitizeHeroForClient,
   sanitizeRoomCode,
   sanitizeStateForPlayer,
 } from './security';
+
+export type RoomBroadcastPlan =
+  | { kind: 'none' }
+  | { kind: 'snapshot'; version: number }
+  | { kind: 'delta'; delta: GameStateDelta };
 
 interface InternalPlayer extends LobbyPlayer {
   socketId: string | null;
@@ -62,6 +72,12 @@ interface InternalRoom {
   maxPlayers: number;
   players: InternalPlayer[];
   gameState: GameState | null;
+  /** Monotonic state version for ordered Delta Updates (resets to 0 in Lobby, 1 on match start). */
+  stateVersion: number;
+  /** Cached Anti-MapHack sanitized grid for the current floor so deltas sanitize ONLY modified tiles. */
+  lastSanitizedGrid: Tile[][] | null;
+  /** Pending broadcast plan computed from the latest state transition. */
+  pendingBroadcast: RoomBroadcastPlan;
   createdAt: number;
   cleanupTimer: ReturnType<typeof setTimeout> | null;
 }
@@ -195,6 +211,30 @@ export class RoomManager {
     this.rooms.delete(roomId);
   }
 
+  /**
+   * Commits a `gameState` transition on a room, advancing `stateVersion` and computing
+   * either a lightweight `state_delta` (in-floor action) or a full `snapshot` plan
+   * (match start, floor change, party wipe post-mortem).
+   */
+  private commitGameStateTransition(room: InternalRoom, nextState: GameState): void {
+    const prevState = room.gameState;
+    room.stateVersion += 1;
+
+    const delta = prevState
+      ? computeGameStateDelta(prevState, nextState, room.lastSanitizedGrid, room.stateVersion)
+      : null;
+
+    room.gameState = nextState;
+
+    if (delta !== null) {
+      room.pendingBroadcast = { kind: 'delta', delta };
+    } else {
+      room.lastSanitizedGrid =
+        nextState.status === 'lost' ? null : sanitizeGridForClient(nextState.grid);
+      room.pendingBroadcast = { kind: 'snapshot', version: room.stateVersion };
+    }
+  }
+
   private maybeLaunchStartingItemsFloor(room: InternalRoom): void {
     if (room.status !== 'STARTING_ITEMS') return;
     const connected = room.players.filter((p) => p.connected);
@@ -202,7 +242,7 @@ export class RoomManager {
       connected.length > 0 && connected.every((p) => p.selectedStartingSupplyId !== null);
     if (!allPicked) return;
 
-    room.gameState = createCoopFloor(
+    const initialState = createCoopFloor(
       1,
       room.players.map((p) => ({
         id: p.sessionId,
@@ -211,6 +251,10 @@ export class RoomManager {
         startingSupplyId: p.selectedStartingSupplyId,
       })),
     );
+    room.gameState = null;
+    room.lastSanitizedGrid = null;
+    room.stateVersion = 0;
+    this.commitGameStateTransition(room, initialState);
     room.status = 'IN_GAME';
   }
 
@@ -247,7 +291,7 @@ export class RoomManager {
 
     // Remove player from active cooperative GameState (frees tile/ghost, re-evaluates EXIT/Campfire/Wipe)
     if (room.gameState) {
-      room.gameState = coopRemovePlayer(room.gameState, sessionId, reason);
+      this.commitGameStateTransition(room, coopRemovePlayer(room.gameState, sessionId, reason));
     }
 
     // On timeout, if 0 connected/active players remain, delete room from memory immediately
@@ -276,7 +320,7 @@ export class RoomManager {
         this.socketToSeat.delete(removed.socketId);
       }
       if (room.gameState) {
-        room.gameState = coopRemovePlayer(room.gameState, sessionId, 'left');
+        this.commitGameStateTransition(room, coopRemovePlayer(room.gameState, sessionId, 'left'));
       }
 
       if (room.players.length === 0) {
@@ -388,6 +432,9 @@ export class RoomManager {
       maxPlayers: MAX_ROOM_PLAYERS,
       players: [hostPlayer],
       gameState: null,
+      stateVersion: 0,
+      lastSanitizedGrid: null,
+      pendingBroadcast: { kind: 'none' },
       createdAt: Date.now(),
       cleanupTimer: null,
     };
@@ -618,19 +665,85 @@ export class RoomManager {
   }
 
   /**
-   * Hito 7A Anti-MapHack + Hito 8D MoveSeq:
-   * Returns the projected & sanitized GameState safe to transmit over Socket.io,
-   * stamped with this player's `lastProcessedMoveSeq` for rubber-band-free reconciliation.
+   * Hito 7A Anti-MapHack + Hito 8D MoveSeq + Delta Sync:
+   * Returns the projected & sanitized full GameState snapshot safe to transmit over Socket.io,
+   * stamped with this player's `lastProcessedMoveSeq` and the room's `stateVersion`.
    */
   public getSanitizedGameState(roomId: string, sessionId: string): GameState | null {
     const room = this.rooms.get(roomId);
     if (!room || !room.gameState) return null;
-    const sanitized = sanitizeStateForPlayer(room.gameState, sessionId);
+    if (room.gameState.status !== 'lost' && !room.lastSanitizedGrid) {
+      room.lastSanitizedGrid = sanitizeGridForClient(room.gameState.grid);
+    }
+    const sanitized = sanitizeStateForPlayer(
+      room.gameState,
+      sessionId,
+      room.gameState.status === 'lost' ? null : room.lastSanitizedGrid,
+    );
     const seat = room.players.find((p) => p.sessionId === sessionId);
     return {
       ...sanitized,
       lastProcessedMoveSeq: seat?.lastProcessedMoveSeq ?? 0,
+      stateVersion: room.stateVersion,
     };
+  }
+
+  /**
+   * Returns and clears the latest broadcast plan (`snapshot` vs `delta`) produced by a state mutation.
+   */
+  public consumeRoomBroadcast(roomId: string): RoomBroadcastPlan {
+    const room = this.rooms.get(roomId);
+    if (!room) return { kind: 'none' };
+    const plan = room.pendingBroadcast;
+    room.pendingBroadcast = { kind: 'none' };
+    return plan;
+  }
+
+  /**
+   * Returns a per-player copy of a `GameStateDelta` stamped with that player's `lastProcessedMoveSeq`.
+   */
+  public stampDeltaForPlayer(
+    roomId: string,
+    sessionId: string,
+    delta: GameStateDelta,
+  ): GameStateDelta {
+    const room = this.rooms.get(roomId);
+    const seat = room?.players.find((p) => p.sessionId === sessionId);
+    return {
+      ...delta,
+      metaDelta: {
+        ...delta.metaDelta,
+        lastProcessedMoveSeq: seat?.lastProcessedMoveSeq ?? 0,
+      },
+    };
+  }
+
+  /**
+   * Builds a lightweight per-player correction `state_delta` when a predicted move was rejected
+   * by the server (e.g., tile collision with another player) without sending a full board snapshot.
+   */
+  public getMoveCorrectionDelta(roomId: string, sessionId: string): GameStateDelta | null {
+    const room = this.rooms.get(roomId);
+    if (!room || !room.gameState) return null;
+    const seat = room.players.find((p) => p.sessionId === sessionId);
+    const hero = room.gameState.party.find((m) => m.id === sessionId);
+    if (!seat || !hero) return null;
+    return {
+      version: room.stateVersion,
+      floor: room.gameState.floor,
+      isCorrection: true,
+      tilesDelta: [],
+      playersDelta: [sanitizeHeroForClient(hero)],
+      logsDelta: [],
+      metaDelta: {
+        events: [],
+        lastProcessedMoveSeq: seat.lastProcessedMoveSeq,
+      },
+    };
+  }
+
+  public getRoomStateVersion(roomId: string): number {
+    return this.rooms.get(roomId)?.stateVersion ?? 0;
   }
 
   public getGridDimensions(roomId: string): { rows: number; cols: number } | null {
@@ -653,7 +766,7 @@ export class RoomManager {
 
     const next = fn(room.gameState, room);
     if (next === room.gameState) return false;
-    room.gameState = next;
+    this.commitGameStateTransition(room, next);
     return true;
   }
 
@@ -690,7 +803,7 @@ export class RoomManager {
       return { changed: false, ackRejected: seqUpdated };
     }
 
-    room.gameState = next;
+    this.commitGameStateTransition(room, next);
     return { changed: true, ackRejected: false };
   }
 
@@ -794,6 +907,9 @@ export class RoomManager {
     }
     room.status = 'LOBBY';
     room.gameState = null;
+    room.stateVersion = 0;
+    room.lastSanitizedGrid = null;
+    room.pendingBroadcast = { kind: 'none' };
     for (const p of room.players) {
       this.clearPlayerReconnectTimer(p);
       p.ready = false;

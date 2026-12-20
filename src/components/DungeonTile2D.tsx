@@ -22,10 +22,8 @@ export const TILE_PITCH = TILE_SIZE + TILE_GAP;
 interface DungeonTile2DProps {
   tile: Tile;
   heroPower: number;
-  isHeroHere: boolean;
-  /** Hito 8E: True when any living hero (local or ally) stands on this tile (number moves to above-hero corner badge). */
-  isAnyHeroHere?: boolean;
-  isInHero3x3: boolean;
+  /** True ONLY when Cleric Heal is armed and this is the caster's tile (decoupled from normal walking). */
+  isClericSelfTarget?: boolean;
   isDisarmable: boolean;
   isCrushingTarget: boolean;
   isStunTarget: boolean;
@@ -863,9 +861,7 @@ function DroppedItemIcon2D({ itemId }: { itemId: ConsumableItemId }) {
 function DungeonTile2DInner({
   tile,
   heroPower,
-  isHeroHere,
-  isAnyHeroHere = false,
-  isInHero3x3,
+  isClericSelfTarget = false,
   isDisarmable,
   isCrushingTarget,
   isStunTarget,
@@ -925,11 +921,9 @@ function DungeonTile2DInner({
       ? isDisarmable
         ? '#3e4d88'
         : '#333d6e'
-      : isInHero3x3
-        ? '#343f74'
-        : '#293059';
+      : '#293059';
     lipFill = '#141835';
-    strokeColor = isInHero3x3 ? '#5eeeff' : '#4a558c';
+    strokeColor = '#4a558c';
   } else if (isPostMortemTrap) {
     faceFill = '#6b1a3b';
     lipFill = '#3b0b20';
@@ -938,10 +932,6 @@ function DungeonTile2DInner({
     faceFill = '#15476b';
     lipFill = '#0b2840';
     strokeColor = '#38e4ff';
-  } else if (isHeroHere) {
-    strokeColor = '#38e4ff';
-  } else if (isInHero3x3) {
-    strokeColor = '#7ae7ff';
   }
 
   const signalColor = tile.signals.color;
@@ -963,7 +953,7 @@ function DungeonTile2DInner({
 
   // Center radar number on clean floor tiles; top-right circular radar badge on tiles with any floor element!
   const showCenteredSignalNumber = canShowRadar && !hasFloorElement;
-  const showCornerSignalBadge = canShowRadar && hasFloorElement && !isAnyHeroHere;
+  const showCornerSignalBadge = canShowRadar && hasFloorElement;
 
   const signalStyle = signalColor !== 'none' ? SIGNAL_PALETTE[signalColor] : null;
 
@@ -1008,23 +998,8 @@ function DungeonTile2DInner({
           rx="10"
           fill={faceFill}
           stroke={strokeColor}
-          strokeWidth={isInHero3x3 ? 1.9 : 1.25}
+          strokeWidth={1.25}
         />
-
-        {/* Subtle 3x3 radar/interaction zone aura on all 8 surrounding tiles */}
-        {isInHero3x3 && !armedAction && (
-          <rect
-            x="2"
-            y="2"
-            width={TILE_SIZE - 4}
-            height={TILE_SIZE - 9}
-            rx="8"
-            fill={isHidden ? 'rgba(56, 228, 255, 0.07)' : 'rgba(56, 228, 255, 0.09)'}
-            stroke="rgba(103, 232, 249, 0.42)"
-            strokeWidth="1"
-            pointerEvents="none"
-          />
-        )}
 
         {/* Subtle Inner Chamfer Rim */}
         <rect
@@ -1192,15 +1167,15 @@ function DungeonTile2DInner({
               height="51"
               rx="9"
               fill={
-                isHeroHere
+                isClericSelfTarget
                   ? isHovered
                     ? 'rgba(44, 234, 163, 0.36)'
                     : 'rgba(44, 234, 163, 0.22)'
                   : 'rgba(44, 234, 163, 0.1)'
               }
-              stroke={isHeroHere ? '#2ceaa3' : 'rgba(44, 234, 163, 0.5)'}
-              strokeWidth={isHeroHere ? '2.6' : '1.6'}
-              strokeDasharray={isHeroHere ? undefined : '5 3'}
+              stroke={isClericSelfTarget ? '#2ceaa3' : 'rgba(44, 234, 163, 0.5)'}
+              strokeWidth={isClericSelfTarget ? '2.6' : '1.6'}
+              strokeDasharray={isClericSelfTarget ? undefined : '5 3'}
             />
           </g>
         )}
@@ -1253,8 +1228,8 @@ function DungeonTile2DInner({
           </g>
         )}
 
-        {/* Centered Radar Number (clean revealed tiles without floor elements; hidden when hero stands on tile) */}
-        {showCenteredSignalNumber && !isAnyHeroHere && signalStyle && (
+        {/* Centered Radar Number (clean revealed tiles without floor elements; masked cleanly by hero overlay when occupied) */}
+        {showCenteredSignalNumber && signalStyle && (
           <motion.g
             key={`sig-${tile.id}-${tile.signals.total}-${signalColor}`}
             initial={{ scale: 0.5, opacity: 0 }}
@@ -1393,7 +1368,7 @@ function DungeonTile2DInner({
                 ? isDisarmable
                   ? 'pointer'
                   : 'default'
-                : isShadowMonster && isInHero3x3
+                : isShadowMonster
                   ? 'context-menu'
                   : 'default',
       }}
@@ -1445,9 +1420,7 @@ function areTilePropsEqual(
   next: Readonly<DungeonTile2DProps>,
 ): boolean {
   if (
-    prev.isHeroHere !== next.isHeroHere ||
-    prev.isAnyHeroHere !== next.isAnyHeroHere ||
-    prev.isInHero3x3 !== next.isInHero3x3 ||
+    prev.isClericSelfTarget !== next.isClericSelfTarget ||
     prev.isDisarmable !== next.isDisarmable ||
     prev.isCrushingTarget !== next.isCrushingTarget ||
     prev.isStunTarget !== next.isStunTarget ||

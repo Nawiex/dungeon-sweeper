@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { applyStateDelta } from '../engine';
 import type {
   AbilityId,
   CampfireSupplyId,
@@ -9,7 +10,7 @@ import type {
   LevelUpChoice,
 } from '../engine';
 import { useI18n } from '../i18n/I18nProvider';
-import type { LobbyPlayer, RoomState, RoomSummary } from '../net/protocol';
+import type { GameStateDelta, LobbyPlayer, RoomState, RoomSummary } from '../net/protocol';
 import {
   connectGameSocket,
   getGameSocket,
@@ -111,6 +112,8 @@ export function useMultiplayerLobby(): UseMultiplayerLobbyResult {
   viewRef.current = view;
   const currentRoomRef = useRef<RoomState | null>(currentRoom);
   currentRoomRef.current = currentRoom;
+  const localVersionRef = useRef<number>(0);
+  const lastSyncReqAtRef = useRef<number>(0);
 
   const setPlayerName = useCallback((nextName: string) => {
     setPlayerNameState(nextName);
@@ -126,9 +129,11 @@ export function useMultiplayerLobby(): UseMultiplayerLobbyResult {
     if (room.status === 'IN_GAME') {
       setView('in_game');
     } else if (room.status === 'STARTING_ITEMS') {
+      localVersionRef.current = 0;
       setGameState(null);
       setView('starting_items');
     } else {
+      localVersionRef.current = 0;
       setGameState(null);
       setView('lobby');
     }
@@ -211,11 +216,55 @@ export function useMultiplayerLobby(): UseMultiplayerLobbyResult {
     };
 
     const onGameState = (nextGame: GameState) => {
+      localVersionRef.current = nextGame.stateVersion ?? 0;
       setGameState(nextGame);
       setView('in_game');
     };
 
+    const requestFullSync = () => {
+      const now = performance.now();
+      if (now - lastSyncReqAtRef.current < 300) return;
+      const roomId = currentRoomRef.current?.id;
+      if (!roomId || !socket.connected) return;
+      lastSyncReqAtRef.current = now;
+      socket.emit('game:request_sync', { roomId, sessionId });
+    };
+
+    const onStateDelta = (delta: GameStateDelta) => {
+      setGameState((prev) => {
+        if (!prev || delta.floor !== prev.floor) {
+          requestFullSync();
+          return prev;
+        }
+
+        if (delta.isCorrection) {
+          if (delta.version === localVersionRef.current) {
+            return applyStateDelta(prev, delta, sessionId);
+          }
+          if (delta.version > localVersionRef.current) {
+            requestFullSync();
+          }
+          return prev;
+        }
+
+        // Ignore duplicate/stale deltas cleanly without disturbing current state
+        if (delta.version <= localVersionRef.current) {
+          return prev;
+        }
+
+        // Gap detected -> automatically request full `game:state` snapshot to resync!
+        if (delta.version !== localVersionRef.current + 1) {
+          requestFullSync();
+          return prev;
+        }
+
+        localVersionRef.current = delta.version;
+        return applyStateDelta(prev, delta, sessionId);
+      });
+    };
+
     const onRoomClosed = ({ reason }: { roomId: string; reason: string }) => {
+      localVersionRef.current = 0;
       setStoredActiveRoomId(null);
       setCurrentRoom(null);
       setGameState(null);
@@ -230,6 +279,7 @@ export function useMultiplayerLobby(): UseMultiplayerLobbyResult {
     socket.on('rooms:updated', onRoomsUpdated);
     socket.on('room:state', onRoomState);
     socket.on('game:state', onGameState);
+    socket.on('state_delta', onStateDelta);
     socket.on('room:closed', onRoomClosed);
     socket.on('server:pong', onServerPong);
 
@@ -244,6 +294,7 @@ export function useMultiplayerLobby(): UseMultiplayerLobbyResult {
       socket.off('rooms:updated', onRoomsUpdated);
       socket.off('room:state', onRoomState);
       socket.off('game:state', onGameState);
+      socket.off('state_delta', onStateDelta);
       socket.off('room:closed', onRoomClosed);
       socket.off('server:pong', onServerPong);
     };
@@ -563,6 +614,7 @@ export function useMultiplayerLobby(): UseMultiplayerLobbyResult {
 
   const abandonMatch = useCallback(() => {
     const roomId = currentRoom?.id ?? getStoredActiveRoomId();
+    localVersionRef.current = 0;
     setStoredActiveRoomId(null);
     setCurrentRoom(null);
     setGameState(null);
@@ -583,6 +635,7 @@ export function useMultiplayerLobby(): UseMultiplayerLobbyResult {
     }
     const socket = getGameSocket();
     const roomId = currentRoom.id;
+    localVersionRef.current = 0;
     setStoredActiveRoomId(null);
     setCurrentRoom(null);
     setGameState(null);
@@ -600,6 +653,7 @@ export function useMultiplayerLobby(): UseMultiplayerLobbyResult {
     }
     const socket = getGameSocket();
     const roomId = currentRoom.id;
+    localVersionRef.current = 0;
     setStoredActiveRoomId(null);
     setCurrentRoom(null);
     setGameState(null);

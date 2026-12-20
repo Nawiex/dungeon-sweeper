@@ -778,4 +778,6 @@ export interface GameState {
   nextLogId: number;
   /** Hito 8D MP: Last client `moveSeq` processed by the authoritative server for this player. */
   lastProcessedMoveSeq?: number;
+  /** Delta Sync MP: Monotonic per-room state version stamped by server for ordered delta application. */
+  stateVersion?: number;
 }

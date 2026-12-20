@@ -209,6 +209,7 @@ export {
   isPermanentStatAtCap,
 } from './systems/progressionSystem';
 export { computeRadarSignals, resolveSignalColor } from './systems/radarSystem';
+export { MAX_CLIENT_LOG_ENTRIES, applyStateDelta } from './systems/stateDelta';
 export type {
   AbilityBlockReason,
   AbilityId,

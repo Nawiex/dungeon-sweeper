@@ -83,9 +83,11 @@ const broadcastRoomListToAll = () => {
 };
 
 /**
- * Broadcasts Anti-MapHack sanitized GameState per player socket in the room.
+ * Broadcasts a FULL Anti-MapHack sanitized GameState snapshot to every player in the room.
+ * Used ONLY when indispensable: match launch, floor change, post-mortem wipe, or explicit resync.
  */
-const broadcastGameStateToRoom = (roomId: string) => {
+const broadcastFullSnapshotToRoom = (roomId: string) => {
+  roomManager.consumeRoomBroadcast(roomId);
   for (const { socketId, sessionId } of roomManager.getRoomSockets(roomId)) {
     const targetSocket = io.sockets.sockets.get(socketId);
     if (!targetSocket) continue;
@@ -93,6 +95,35 @@ const broadcastGameStateToRoom = (roomId: string) => {
     if (sanitized) {
       targetSocket.emit('game:state', sanitized);
     }
+  }
+};
+
+/**
+ * Dual-Protocol Broadcaster (Delta Updates + Full Snapshot Fallback):
+ * - Emits lightweight `state_delta` for all ordinary in-floor actions.
+ * - Automatically falls back to full `game:state` snapshot when the floor changes or party wipes.
+ */
+const broadcastGameStateToRoom = (roomId: string) => {
+  const plan = roomManager.consumeRoomBroadcast(roomId);
+  if (plan.kind === 'none') return;
+
+  if (plan.kind === 'snapshot') {
+    for (const { socketId, sessionId } of roomManager.getRoomSockets(roomId)) {
+      const targetSocket = io.sockets.sockets.get(socketId);
+      if (!targetSocket) continue;
+      const sanitized = roomManager.getSanitizedGameState(roomId, sessionId);
+      if (sanitized) {
+        targetSocket.emit('game:state', sanitized);
+      }
+    }
+    return;
+  }
+
+  for (const { socketId, sessionId } of roomManager.getRoomSockets(roomId)) {
+    const targetSocket = io.sockets.sockets.get(socketId);
+    if (!targetSocket) continue;
+    const stamped = roomManager.stampDeltaForPlayer(roomId, sessionId, plan.delta);
+    targetSocket.emit('state_delta', stamped);
   }
 };
 
@@ -311,10 +342,22 @@ io.on('connection', (socket) => {
     }
     io.to(roomId).emit('room:state', result.data);
     if (result.data.status === 'IN_GAME') {
-      broadcastGameStateToRoom(roomId);
+      broadcastFullSnapshotToRoom(roomId);
       broadcastRoomListToAll();
     }
     ack?.(result);
+  });
+
+  // Delta Sync MP: Client explicitly requests a full snapshot when it detects a missed delta version
+  socket.on('game:request_sync', (payload) => {
+    if (!checkRateLimit()) return;
+    const roomId = sanitizeRoomCode(payload?.roomId);
+    const sessionId = sanitizeSessionId(payload?.sessionId);
+    if (!roomId || !sessionId) return;
+    const sanitized = roomManager.getSanitizedGameState(roomId, sessionId);
+    if (sanitized) {
+      socket.emit('game:state', sanitized);
+    }
   });
 
   // Authoritative Real-Time Multiplayer Gameplay Events (validated & rate-limited)
@@ -333,10 +376,10 @@ io.on('connection', (socket) => {
     if (res.changed) {
       broadcastGameStateToRoom(roomId);
     } else if (res.ackRejected) {
-      // Send sanitized state with updated `lastProcessedMoveSeq` back to mover so rollback resolves in 1 RTT
-      const sanitized = roomManager.getSanitizedGameState(roomId, sessionId);
-      if (sanitized) {
-        socket.emit('game:state', sanitized);
+      // Send tiny per-player correction delta with updated `lastProcessedMoveSeq` so rollback resolves in 1 RTT
+      const correction = roomManager.getMoveCorrectionDelta(roomId, sessionId);
+      if (correction) {
+        socket.emit('state_delta', correction);
       }
     }
   });

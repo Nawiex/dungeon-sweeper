@@ -73,6 +73,7 @@ const MAX_PREDICTED_STEPS = 3;
 const HIGH_PING_THRESHOLD_MS = 110;
 const PREDICTION_RECONCILE_TIMEOUT_MS = 520;
 const ROLLBACK_INPUT_LOCK_MS = 160;
+const EMPTY_TILE_SET = new Set<string>();
 
 function getDynamicAutoRepeatMs(pingMs: number | null): number {
   if (pingMs === null || pingMs < HIGH_PING_THRESHOLD_MS) {
@@ -1344,14 +1345,14 @@ export function useCoopGameBridge({
     [state],
   );
 
-  // Target highlights
+  // Target highlights (reuse constant EMPTY_TILE_SET when inactive to preserve React.memo references)
   const hero3x3TileIds = useMemo(
-    () => (state && !state.hero.isGhost ? getHero3x3TileIds(state) : new Set<string>()),
+    () => (state && !state.hero.isGhost ? getHero3x3TileIds(state) : EMPTY_TILE_SET),
     [state],
   );
 
   const disarmableTileIds = useMemo(
-    () => (state && !state.hero.isGhost ? getDisarmableTileIds(state) : new Set<string>()),
+    () => (state && !state.hero.isGhost ? getDisarmableTileIds(state) : EMPTY_TILE_SET),
     [state],
   );
 
@@ -1359,7 +1360,7 @@ export function useCoopGameBridge({
     () =>
       state && armedAction === 'crushing_blow'
         ? getCrushingBlowTargets(state)
-        : new Set<string>(),
+        : EMPTY_TILE_SET,
     [armedAction, state],
   );
 
@@ -1367,7 +1368,7 @@ export function useCoopGameBridge({
     () =>
       state && armedAction === 'warrior_stun'
         ? getWarriorStunTargets(state)
-        : new Set<string>(),
+        : EMPTY_TILE_SET,
     [armedAction, state],
   );
 
@@ -1375,7 +1376,7 @@ export function useCoopGameBridge({
     () =>
       state && armedAction === 'mage_teleport'
         ? getTeleportTargets(state)
-        : new Set<string>(),
+        : EMPTY_TILE_SET,
     [armedAction, state],
   );
 
@@ -1385,7 +1386,7 @@ export function useCoopGameBridge({
         ? getDispelTargets(state)
         : state && armedAction === 'cleanse_elixir'
           ? getCleanseElixirTargets(state)
-          : new Set<string>(),
+          : EMPTY_TILE_SET,
     [armedAction, state],
   );
 
@@ -1393,7 +1394,7 @@ export function useCoopGameBridge({
     () =>
       state && armedAction === 'rune_seal'
         ? getRuneSealTargets(state)
-        : new Set<string>(),
+        : EMPTY_TILE_SET,
     [armedAction, state],
   );
 
@@ -1401,9 +1402,24 @@ export function useCoopGameBridge({
     () =>
       state && armedAction === 'cleric_heal'
         ? getClericHealTargets(state)
-        : new Set<string>(),
+        : EMPTY_TILE_SET,
     [armedAction, state],
   );
+
+  const mpRef = useRef(mp);
+  mpRef.current = mp;
+  const disarmableTileIdsRef = useRef(disarmableTileIds);
+  disarmableTileIdsRef.current = disarmableTileIds;
+  const crushingTargetIdsRef = useRef(crushingTargetIds);
+  crushingTargetIdsRef.current = crushingTargetIds;
+  const stunTargetIdsRef = useRef(stunTargetIds);
+  stunTargetIdsRef.current = stunTargetIds;
+  const teleportTargetIdsRef = useRef(teleportTargetIds);
+  teleportTargetIdsRef.current = teleportTargetIds;
+  const dispelTargetIdsRef = useRef(dispelTargetIds);
+  dispelTargetIdsRef.current = dispelTargetIds;
+  const clericHealTargetIdsRef = useRef(clericHealTargetIds);
+  clericHealTargetIdsRef.current = clericHealTargetIds;
 
   const isCombatAnimating = combatSequence !== null;
   const isCombatAnimatingRef = useRef(isCombatAnimating);
@@ -1884,107 +1900,111 @@ export function useCoopGameBridge({
     setPhoenixPickerSlot(null);
   }, []);
 
+  // Stable ref-backed tile click handlers so DungeonTilesLayer / DungeonTile2D NEVER re-render on walk steps!
   const handleTileLeftClick = useCallback(
     (coord: Coord) => {
+      const curr = stateRef.current;
+      const armed = armedActionRef.current;
+      const net = mpRef.current;
       if (
-        !state ||
-        state.status !== 'playing' ||
-        state.hero.isGhost ||
-        state.hero.atExitPortal ||
-        isCombatAnimating ||
-        isExitConfirmOpen
+        !curr ||
+        curr.status !== 'playing' ||
+        curr.hero.isGhost ||
+        curr.hero.atExitPortal ||
+        isCombatAnimatingRef.current ||
+        isExitConfirmOpenRef.current
       ) {
         return;
       }
       const key = `${coord.row}-${coord.col}`;
 
-      if (armedAction === 'disable_device') {
-        mp.sendDisarm(coord);
+      if (armed === 'disable_device') {
+        net.sendDisarm(coord);
         setArmedAction(null);
         return;
       }
 
-      if (armedAction === 'rune_seal') {
-        mp.sendRuneSeal(coord);
+      if (armed === 'rune_seal') {
+        net.sendRuneSeal(coord);
         setArmedAction(null);
         return;
       }
 
-      if (armedAction === 'crushing_blow') {
-        if (!crushingTargetIds.has(key)) {
+      if (armed === 'crushing_blow') {
+        if (!crushingTargetIdsRef.current.has(key)) {
           pushFeedback(coord, 'Elige un monstruo revelado en 3×3', 'warning');
           return;
         }
-        mp.sendAbility('crushing_blow', coord);
+        net.sendAbility('crushing_blow', coord);
         setArmedAction(null);
         return;
       }
 
-      if (armedAction === 'warrior_stun') {
-        if (!stunTargetIds.has(key)) {
+      if (armed === 'warrior_stun') {
+        if (!stunTargetIdsRef.current.has(key)) {
           pushFeedback(coord, 'Elige un monstruo en 3×3', 'warning');
           return;
         }
-        mp.sendAbility('warrior_stun', coord);
+        net.sendAbility('warrior_stun', coord);
         setArmedAction(null);
         return;
       }
 
-      if (armedAction === 'shadow_hands') {
-        if (!disarmableTileIds.has(key)) {
+      if (armed === 'shadow_hands') {
+        if (!disarmableTileIdsRef.current.has(key)) {
           pushFeedback(coord, 'Elige una casilla oculta en 3×3', 'warning');
           return;
         }
-        mp.sendAbility('shadow_hands', coord);
+        net.sendAbility('shadow_hands', coord);
         setArmedAction(null);
         return;
       }
 
-      if (armedAction === 'mage_dispel') {
-        if (!dispelTargetIds.has(key)) {
+      if (armed === 'mage_dispel') {
+        if (!dispelTargetIdsRef.current.has(key)) {
           pushFeedback(coord, 'Elige un objetivo válido en 5×5', 'warning');
           return;
         }
-        mp.sendAbility('mage_dispel', coord);
+        net.sendAbility('mage_dispel', coord);
         setArmedAction(null);
         return;
       }
 
-      if (armedAction === 'cleanse_elixir') {
+      if (armed === 'cleanse_elixir') {
         const slotIdx = armedCleanseSlotRef.current;
-        if (slotIdx === null || !dispelTargetIds.has(key)) {
+        if (slotIdx === null || !dispelTargetIdsRef.current.has(key)) {
           pushFeedback(coord, tRef.current.inGame.toasts.noCleanseTargets, 'warning');
           return;
         }
         armedCleanseSlotRef.current = null;
-        mp.sendUseItem(slotIdx, undefined, coord);
+        net.sendUseItem(slotIdx, undefined, coord);
         setArmedAction(null);
         return;
       }
 
-      if (armedAction === 'mage_teleport') {
-        if (!teleportTargetIds.has(key)) {
+      if (armed === 'mage_teleport') {
+        if (!teleportTargetIdsRef.current.has(key)) {
           pushFeedback(coord, 'Destino inválido o sellado', 'warning');
           return;
         }
-        mp.sendAbility('mage_teleport', coord);
+        net.sendAbility('mage_teleport', coord);
         setArmedAction(null);
         return;
       }
 
-      if (armedAction === 'cleric_heal') {
-        if (!clericHealTargetIds.has(key)) {
+      if (armed === 'cleric_heal') {
+        if (!clericHealTargetIdsRef.current.has(key)) {
           pushFeedback(coord, 'Elige tu casilla o la de un aliado vivo en 3×3', 'warning');
           return;
         }
-        const allyAtTile = state.party.find(
+        const allyAtTile = curr.party.find(
           (m) => !m.isGhost && m.position.row === coord.row && m.position.col === coord.col,
         );
         if (!allyAtTile) {
           pushFeedback(coord, 'No hay un héroe vivo en esa casilla', 'warning');
           return;
         }
-        mp.sendAbility('cleric_heal', coord, allyAtTile.id);
+        net.sendAbility('cleric_heal', coord, allyAtTile.id);
         setArmedAction(null);
         return;
       }
@@ -1995,44 +2015,29 @@ export function useCoopGameBridge({
       }
 
       // Default PC Left-Click: Disable Device (3x3)
-      mp.sendDisarm(coord);
+      net.sendDisarm(coord);
     },
-    [
-      armedAction,
-      clericHealTargetIds,
-      crushingTargetIds,
-      disarmableTileIds,
-      dispelTargetIds,
-      isCombatAnimating,
-      isExitConfirmOpen,
-      mp,
-      pushFeedback,
-      state,
-      stunTargetIds,
-      teleportTargetIds,
-    ],
+    [pushFeedback],
   );
 
-  const handleTileRightClick = useCallback(
-    (coord: Coord) => {
-      if (
-        !state ||
-        state.status !== 'playing' ||
-        state.hero.isGhost ||
-        state.hero.atExitPortal ||
-        isCombatAnimating ||
-        isExitConfirmOpen
-      ) {
-        return;
-      }
-      if (armedAction !== null) {
-        setArmedAction(null);
-        return;
-      }
-      mp.sendRuneSeal(coord);
-    },
-    [armedAction, isCombatAnimating, isExitConfirmOpen, mp, state],
-  );
+  const handleTileRightClick = useCallback((coord: Coord) => {
+    const curr = stateRef.current;
+    if (
+      !curr ||
+      curr.status !== 'playing' ||
+      curr.hero.isGhost ||
+      curr.hero.atExitPortal ||
+      isCombatAnimatingRef.current ||
+      isExitConfirmOpenRef.current
+    ) {
+      return;
+    }
+    if (armedActionRef.current !== null) {
+      setArmedAction(null);
+      return;
+    }
+    mpRef.current.sendRuneSeal(coord);
+  }, []);
 
   const handleChooseLevelUp = useCallback(
     (choice: LevelUpChoice) => {

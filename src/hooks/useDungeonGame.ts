@@ -95,6 +95,8 @@ const JOB_COLOR_HEX: Record<JobId, string> = {
   CLERIC: '#fde047',
 };
 
+const EMPTY_TILE_SET = new Set<string>();
+
 interface SpDirCommand {
   dRow: number;
   dCol: number;
@@ -1343,11 +1345,17 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
     ],
   );
 
+  const isGameInputPausedRef = useRef(isGameInputPaused);
+  isGameInputPausedRef.current = isGameInputPaused;
+  const armedActionRef = useRef(armedAction);
+  armedActionRef.current = armedAction;
+
   const handleTileLeftClick = useCallback(
     (coord: Coord) => {
-      if (isGameInputPaused) return;
+      if (isGameInputPausedRef.current) return;
+      const armed = armedActionRef.current;
 
-      if (armedAction === 'rune_seal') {
+      if (armed === 'rune_seal') {
         setState((prev) => {
           const next = castRuneSeal(prev, coord);
           const wasBlocked = next.events.some((e) => e.type === 'rune_seal_blocked');
@@ -1360,7 +1368,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
         return;
       }
 
-      if (armedAction === 'disable_device') {
+      if (armed === 'disable_device') {
         setState((prev) => {
           const next = disableDevice(prev, coord);
           setArmedAction(null);
@@ -1370,7 +1378,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
         return;
       }
 
-      if (armedAction === 'cleanse_elixir') {
+      if (armed === 'cleanse_elixir') {
         const slotIdx = armedCleanseSlotRef.current;
         const key = `${coord.row}-${coord.col}`;
         if (slotIdx === null || !getCleanseElixirTargets(spStateRef.current).has(key)) {
@@ -1387,9 +1395,9 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
         return;
       }
 
-      if (armedAction) {
-        const chosenAbility = armedAction;
-        const originPos = { ...state.hero.position };
+      if (armed) {
+        const chosenAbility = armed;
+        const originPos = { ...spStateRef.current.hero.position };
         setState((prev) => {
           const next = activateJobAbility(prev, chosenAbility, coord);
           const wasBlocked = next.events.some((e) => e.type === 'ability_blocked');
@@ -1420,13 +1428,13 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
         return next;
       });
     },
-    [armedAction, isGameInputPaused, processEvents, state.hero.position],
+    [processEvents, pushFeedback],
   );
 
   const handleTileRightClick = useCallback(
     (coord: Coord) => {
-      if (isGameInputPaused) return;
-      if (armedAction) {
+      if (isGameInputPausedRef.current) return;
+      if (armedActionRef.current) {
         setArmedAction(null);
         return;
       }
@@ -1436,7 +1444,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
         return next;
       });
     },
-    [armedAction, isGameInputPaused, processEvents],
+    [processEvents],
   );
 
   const handleUseInventorySlot = useCallback(
@@ -1530,8 +1538,6 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
     [clearCombatLock, processEvents],
   );
 
-  const isGameInputPausedRef = useRef(isGameInputPaused);
-  isGameInputPausedRef.current = isGameInputPaused;
   const isLevelUpModalOpenRef = useRef(isLevelUpModalOpen);
   isLevelUpModalOpenRef.current = isLevelUpModalOpen;
   const isExitConfirmOpenRef = useRef(isExitConfirmOpen);
@@ -1544,8 +1550,6 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
   isDeathMinimizedRef.current = isDeathMinimized;
   const isLogDrawerOpenRef = useRef(isLogDrawerOpen);
   isLogDrawerOpenRef.current = isLogDrawerOpen;
-  const armedActionRef = useRef(armedAction);
-  armedActionRef.current = armedAction;
 
   useEffect(() => {
     if (isGameInputPaused || state.status !== 'playing') {
@@ -1880,30 +1884,30 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
   ]);
 
   const hero3x3TileIds = useMemo(
-    () => (isGameInputPaused ? new Set<string>() : getHero3x3TileIds(state)),
+    () => (isGameInputPaused ? EMPTY_TILE_SET : getHero3x3TileIds(state)),
     [isGameInputPaused, state],
   );
 
   const disarmableTileIds = useMemo(
-    () => (isGameInputPaused ? new Set<string>() : getDisarmableTileIds(state)),
+    () => (isGameInputPaused ? EMPTY_TILE_SET : getDisarmableTileIds(state)),
     [isGameInputPaused, state],
   );
 
   const crushingTargetIds = useMemo(
     () =>
-      armedAction === 'crushing_blow' ? getCrushingBlowTargets(state) : new Set<string>(),
+      armedAction === 'crushing_blow' ? getCrushingBlowTargets(state) : EMPTY_TILE_SET,
     [armedAction, state],
   );
 
   const stunTargetIds = useMemo(
     () =>
-      armedAction === 'warrior_stun' ? getWarriorStunTargets(state) : new Set<string>(),
+      armedAction === 'warrior_stun' ? getWarriorStunTargets(state) : EMPTY_TILE_SET,
     [armedAction, state],
   );
 
   const teleportTargetIds = useMemo(
     () =>
-      armedAction === 'mage_teleport' ? getTeleportTargets(state) : new Set<string>(),
+      armedAction === 'mage_teleport' ? getTeleportTargets(state) : EMPTY_TILE_SET,
     [armedAction, state],
   );
 
@@ -1913,18 +1917,18 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
         ? getDispelTargets(state)
         : armedAction === 'cleanse_elixir'
           ? getCleanseElixirTargets(state)
-          : new Set<string>(),
+          : EMPTY_TILE_SET,
     [armedAction, state],
   );
 
   const runeTargetIds = useMemo(
-    () => (armedAction === 'rune_seal' ? getRuneSealTargets(state) : new Set<string>()),
+    () => (armedAction === 'rune_seal' ? getRuneSealTargets(state) : EMPTY_TILE_SET),
     [armedAction, state],
   );
 
   const clericHealTargetIds = useMemo(
     () =>
-      armedAction === 'cleric_heal' ? getClericHealTargets(state) : new Set<string>(),
+      armedAction === 'cleric_heal' ? getClericHealTargets(state) : EMPTY_TILE_SET,
     [armedAction, state],
   );
 

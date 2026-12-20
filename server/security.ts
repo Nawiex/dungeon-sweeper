@@ -5,11 +5,17 @@ import type {
   Coord,
   GameState,
   HeroFacing,
+  HeroState,
   JobId,
   LevelUpChoice,
   Tile,
   TileMonsterInstance,
 } from '../src/engine/types';
+import type {
+  GameStateDelta,
+  GameStateMetaDelta,
+  TileDeltaEntry,
+} from '../src/engine/netProtocol';
 import { MAX_NAME_LENGTH, SOCKET_MAX_EVENTS_PER_SEC } from '../src/engine/netProtocol';
 
 const VALID_JOBS: ReadonlySet<string> = new Set<JobId>([
@@ -210,151 +216,426 @@ function sanitizeShadowMonster(source?: TileMonsterInstance): TileMonsterInstanc
 }
 
 /**
+ * Anti-MapHack Single-Tile Sanitizer (shared by both full `game:state` snapshots and `state_delta` tiles).
+ * Strips every hidden secret (`trap`, `monster`, `powerup`, `magicWell`, `specialFeature`, `secretAnnex`,
+ * `portalHidden`, and hidden signals) without traversing or cloning unrelated tiles.
+ */
+export function sanitizeTileForClient(tile: Tile): Tile {
+  // Hito 9A Anti-MapHack: NEVER leak `secretAnnex` metadata on unopened VOID walls!
+  if (tile.category === 'VOID') {
+    return {
+      id: tile.id,
+      row: tile.row,
+      col: tile.col,
+      category: 'VOID',
+      visibility: 'hidden',
+      sealed: false,
+      disarmed: false,
+      destroyed: false,
+      collected: false,
+      radarScanned: false,
+      runeVariant: tile.runeVariant,
+      crackVariant: tile.crackVariant,
+      signals: { ...EMPTY_SIGNAL },
+    };
+  }
+
+  // 1. Hidden tiles
+  if (tile.visibility === 'hidden') {
+    // 1a. Scanned by Runa de Exploración / Radar Scroll / Sweep (exposes trapVariant ONLY when scanned)
+    if (tile.radarScanned && tile.category === 'DANGER' && tile.dangerSubtype) {
+      return {
+        id: tile.id,
+        row: tile.row,
+        col: tile.col,
+        category: 'DANGER',
+        dangerSubtype: tile.dangerSubtype,
+        trapVariant:
+          tile.dangerSubtype === 'TRAP' ? (tile.trapVariant ?? 'NORMAL') : undefined,
+        visibility: 'hidden',
+        sealed: tile.sealed,
+        disarmed: false,
+        destroyed: false,
+        collected: false,
+        radarScanned: true,
+        runeVariant: tile.runeVariant,
+        crackVariant: tile.crackVariant,
+        signals: { ...EMPTY_SIGNAL },
+      };
+    }
+
+    // 1b. Unrevealed & unscanned hidden tile: strip secret category, trap, monster, powerup, magicWell, specialFeature, portalHidden, droppedItem & signals!
+    return {
+      id: tile.id,
+      row: tile.row,
+      col: tile.col,
+      category: 'EMPTY',
+      visibility: 'hidden',
+      sealed: tile.sealed,
+      disarmed: false,
+      destroyed: false,
+      collected: false,
+      radarScanned: false,
+      justUnlocked: tile.justUnlocked ? true : undefined,
+      runeVariant: tile.runeVariant,
+      crackVariant: tile.crackVariant,
+      signals: { ...EMPTY_SIGNAL },
+    };
+  }
+
+  // 1c. Hito 9A Anti-MapHack: Revealed tile that actually contains an unrevealed hidden EXIT portal
+  // MUST appear as plain EMPTY floor over WebSocket until the Vision Obelisk reveals it!
+  if (tile.category === 'EXIT' && tile.portalHidden) {
+    return {
+      ...tile,
+      category: 'EMPTY',
+      portalHidden: undefined,
+      secretAnnex: undefined,
+      signals: { ...tile.signals },
+    };
+  }
+
+  // 2. Revealed tile with a Shadow Monster: strip true power, stealth, name, tier & abilities
+  if (
+    tile.category === 'DANGER' &&
+    tile.dangerSubtype === 'MONSTER' &&
+    tile.monster &&
+    !tile.monster.defeated &&
+    tile.monster.revealLevel === 'shadow'
+  ) {
+    return {
+      ...tile,
+      secretAnnex: undefined,
+      monster: sanitizeShadowMonster(tile.monster),
+      signals: { ...tile.signals },
+    };
+  }
+
+  // 3. Fully revealed tile
+  return {
+    ...tile,
+    secretAnnex: undefined,
+    monster: tile.monster ? { ...tile.monster, abilities: [...tile.monster.abilities] } : undefined,
+    powerup: tile.powerup ? { ...tile.powerup } : undefined,
+    magicWell: tile.magicWell ? { ...tile.magicWell } : undefined,
+    specialFeature: tile.specialFeature ? { ...tile.specialFeature } : undefined,
+    signals: { ...tile.signals },
+  };
+}
+
+export function sanitizeHeroForClient(h: HeroState): HeroState {
+  return {
+    ...h,
+    inventory: sanitizeInventory(h.inventory),
+  };
+}
+
+export function sanitizeExitCoordForClient(state: GameState): Coord {
+  const exitTile = state.grid[state.exitCoord.row]?.[state.exitCoord.col];
+  const isExitRevealed = Boolean(
+    exitTile && exitTile.visibility === 'revealed' && !exitTile.portalHidden,
+  );
+  return isExitRevealed ? { ...state.exitCoord } : { row: -1, col: -1 };
+}
+
+export function sanitizeGridForClient(grid: Tile[][]): Tile[][] {
+  return grid.map((row) => row.map(sanitizeTileForClient));
+}
+
+function areStringArraysEqual(a: readonly string[], b: readonly string[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+function areNumberArraysEqual(a: readonly number[], b: readonly number[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+function areTilesFieldEqual(a: Tile, b: Tile): boolean {
+  if (a === b) return true;
+  if (
+    a.category !== b.category ||
+    a.visibility !== b.visibility ||
+    a.dangerSubtype !== b.dangerSubtype ||
+    a.trapVariant !== b.trapVariant ||
+    a.sealed !== b.sealed ||
+    a.disarmed !== b.disarmed ||
+    a.destroyed !== b.destroyed ||
+    a.collected !== b.collected ||
+    a.radarScanned !== b.radarScanned ||
+    a.droppedItem !== b.droppedItem ||
+    a.portalHidden !== b.portalHidden ||
+    a.justUnlocked !== b.justUnlocked ||
+    a.signals.total !== b.signals.total ||
+    a.signals.color !== b.signals.color ||
+    a.signals.danger !== b.signals.danger ||
+    a.signals.exit !== b.signals.exit ||
+    a.signals.powerup !== b.signals.powerup
+  ) {
+    return false;
+  }
+
+  const ma = a.monster;
+  const mb = b.monster;
+  if (ma !== mb) {
+    if (
+      !ma ||
+      !mb ||
+      ma.definitionId !== mb.definitionId ||
+      ma.revealLevel !== mb.revealLevel ||
+      ma.power !== mb.power ||
+      ma.defeated !== mb.defeated ||
+      ma.isGuardian !== mb.isGuardian ||
+      ma.holdsSeal !== mb.holdsSeal ||
+      ma.hasSpecialTraits !== mb.hasSpecialTraits ||
+      !areStringArraysEqual(ma.abilities, mb.abilities)
+    ) {
+      return false;
+    }
+  }
+
+  const pa = a.powerup;
+  const pb = b.powerup;
+  if (pa !== pb) {
+    if (!pa || !pb || pa.kind !== pb.kind) return false;
+    if (pa.kind === 'lockpicks' && pb.kind === 'lockpicks' && pa.amount !== pb.amount) return false;
+    if (pa.kind === 'passive' && pb.kind === 'passive' && pa.itemId !== pb.itemId) return false;
+    if (pa.kind === 'consumable' && pb.kind === 'consumable' && pa.itemId !== pb.itemId) return false;
+  }
+
+  const wa = a.magicWell;
+  const wb = b.magicWell;
+  if (wa !== wb) {
+    if (!wa || !wb || wa.hp !== wb.hp || wa.mana !== wb.mana || wa.used !== wb.used) return false;
+  }
+
+  const sa = a.specialFeature;
+  const sb = b.specialFeature;
+  if (sa !== sb) {
+    if (!sa || !sb || sa.kind !== sb.kind || sa.activated !== sb.activated) return false;
+  }
+
+  return true;
+}
+
+function hasHeroChanged(a: HeroState, b: HeroState): boolean {
+  if (a === b) return false;
+  if (
+    a.name !== b.name ||
+    a.job !== b.job ||
+    a.position.row !== b.position.row ||
+    a.position.col !== b.position.col ||
+    a.facing !== b.facing ||
+    a.hp !== b.hp ||
+    a.maxHp !== b.maxHp ||
+    a.shield !== b.shield ||
+    a.mana !== b.mana ||
+    a.maxMana !== b.maxMana ||
+    a.power !== b.power ||
+    a.tempPowerBonus !== b.tempPowerBonus ||
+    a.powerInfusionActive !== b.powerInfusionActive ||
+    a.itemTempPowerBonus !== b.itemTempPowerBonus ||
+    a.powerElixirActive !== b.powerElixirActive ||
+    a.perception !== b.perception ||
+    a.itemTempPerceptionBonus !== b.itemTempPerceptionBonus ||
+    a.clarityElixirActive !== b.clarityElixirActive ||
+    a.lockpicks !== b.lockpicks ||
+    a.level !== b.level ||
+    a.xp !== b.xp ||
+    a.xpToNextLevel !== b.xpToNextLevel ||
+    a.pendingLevelUps !== b.pendingLevelUps ||
+    a.inventorySlots !== b.inventorySlots ||
+    a.steps !== b.steps ||
+    a.isGhost !== b.isGhost ||
+    a.isCursed !== b.isCursed ||
+    a.isBlinded !== b.isBlinded ||
+    a.atExitPortal !== b.atExitPortal ||
+    a.campfirePicked !== b.campfirePicked ||
+    a.campfireChoices.length !== b.campfireChoices.length ||
+    !areNumberArraysEqual(a.pendingLevelUpLevels, b.pendingLevelUpLevels) ||
+    !areStringArraysEqual(a.inventory, b.inventory) ||
+    !areStringArraysEqual(a.pendingFloorDrops, b.pendingFloorDrops)
+  ) {
+    return true;
+  }
+
+  for (let i = 0; i < a.campfireChoices.length; i += 1) {
+    if (a.campfireChoices[i].id !== b.campfireChoices[i].id) return true;
+  }
+  return false;
+}
+
+/**
+ * Computes a minimal Anti-MapHack sanitized `GameStateDelta` between `prevState` and `nextState`
+ * within the same floor. Sanitizes ONLY tiles that actually changed (0 tiles on revealed-floor walks!).
+ * Returns `null` when a full `game:state` snapshot must be sent instead (floor change, wipe, or no cache).
+ */
+export function computeGameStateDelta(
+  prevState: GameState,
+  nextState: GameState,
+  cachedSanitizedGrid: Tile[][] | null,
+  nextVersion: number,
+): GameStateDelta | null {
+  if (!cachedSanitizedGrid) return null;
+  if (nextState.floor !== prevState.floor) return null;
+  if (nextState.status === 'lost' && prevState.status !== 'lost') return null;
+  if (nextState.grid.length !== prevState.grid.length) return null;
+
+  // 1. Minimal Tile Diff + Single-Tile Anti-MapHack Sanitization
+  const tilesDelta: TileDeltaEntry[] = [];
+  if (prevState.grid !== nextState.grid) {
+    const rows = nextState.grid.length;
+    for (let r = 0; r < rows; r += 1) {
+      const prevRow = prevState.grid[r];
+      const nextRow = nextState.grid[r];
+      if (prevRow === nextRow) continue;
+      const sanRow = cachedSanitizedGrid[r];
+      if (!sanRow || prevRow.length !== nextRow.length) return null;
+
+      for (let c = 0; c < nextRow.length; c += 1) {
+        const prevRaw = prevRow[c];
+        const nextRaw = nextRow[c];
+        if (areTilesFieldEqual(prevRaw, nextRaw)) continue;
+
+        // Sanitize ONLY this single modified tile (never touches/clones unchanged tiles!)
+        const nextSan = sanitizeTileForClient(nextRaw);
+        const prevSan = sanRow[c];
+        if (!prevSan || !areTilesFieldEqual(prevSan, nextSan)) {
+          sanRow[c] = nextSan;
+          tilesDelta.push({ x: c, y: r, tile: nextSan });
+        }
+      }
+    }
+  }
+
+  // 2. Players Diff (only heroes whose fields actually changed + removed IDs)
+  const prevById = new Map<string, HeroState>();
+  for (const h of prevState.party) prevById.set(h.id, h);
+  const nextById = new Set<string>();
+
+  const playersDelta: HeroState[] = [];
+  for (const nextHero of nextState.party) {
+    nextById.add(nextHero.id);
+    const prevHero = prevById.get(nextHero.id);
+    if (!prevHero || hasHeroChanged(prevHero, nextHero)) {
+      playersDelta.push(sanitizeHeroForClient(nextHero));
+    }
+  }
+
+  const removedPlayerIds: string[] = [];
+  for (const prevHero of prevState.party) {
+    if (!nextById.has(prevHero.id)) {
+      removedPlayerIds.push(prevHero.id);
+    }
+  }
+
+  // 3. Incremental Logs Diff (only newly generated entries)
+  const prevLastLogId =
+    prevState.logs.length > 0 ? prevState.logs[prevState.logs.length - 1].id : 0;
+  const logsDelta =
+    nextState.logs === prevState.logs
+      ? []
+      : nextState.logs.filter((entry) => entry.id > prevLastLogId);
+
+  // 4. Meta Diff (only global fields that changed)
+  const metaDelta: GameStateMetaDelta = {
+    events: nextState.events,
+  };
+  if (nextState.status !== prevState.status) metaDelta.status = nextState.status;
+  if (nextState.turn !== prevState.turn) metaDelta.turn = nextState.turn;
+  if (nextState.playerCount !== prevState.playerCount) {
+    metaDelta.playerCount = nextState.playerCount;
+  }
+  if (nextState.lastFloorClearXp !== prevState.lastFloorClearXp) {
+    metaDelta.lastFloorClearXp = nextState.lastFloorClearXp;
+  }
+
+  const prevExit = sanitizeExitCoordForClient(prevState);
+  const nextExit = sanitizeExitCoordForClient(nextState);
+  if (prevExit.row !== nextExit.row || prevExit.col !== nextExit.col) {
+    metaDelta.exitCoord = nextExit;
+  }
+
+  const prevFm = prevState.floorMechanics;
+  const nextFm = nextState.floorMechanics;
+  if (
+    prevFm !== nextFm &&
+    (prevFm.biomeId !== nextFm.biomeId ||
+      prevFm.portalSealed !== nextFm.portalSealed ||
+      prevFm.portalSealsBroken !== nextFm.portalSealsBroken ||
+      prevFm.portalSealsTotal !== nextFm.portalSealsTotal ||
+      prevFm.portalKeyCollected !== nextFm.portalKeyCollected ||
+      prevFm.portalHidden !== nextFm.portalHidden ||
+      prevFm.portalRevealed !== nextFm.portalRevealed ||
+      prevFm.hasSecretSwitch !== nextFm.hasSecretSwitch ||
+      prevFm.secretPassageOpened !== nextFm.secretPassageOpened ||
+      prevFm.secretSwitchCount !== nextFm.secretSwitchCount ||
+      prevFm.secretPassagesOpened !== nextFm.secretPassagesOpened)
+  ) {
+    metaDelta.floorMechanics = { ...nextFm };
+  }
+
+  const prevRs = prevState.runStats;
+  const nextRs = nextState.runStats;
+  if (
+    prevRs !== nextRs &&
+    (prevRs.monstersDefeated !== nextRs.monstersDefeated ||
+      prevRs.trapsDisarmed !== nextRs.trapsDisarmed ||
+      prevRs.deathCause !== nextRs.deathCause)
+  ) {
+    metaDelta.runStats = { ...nextRs };
+  }
+
+  return {
+    version: nextVersion,
+    floor: nextState.floor,
+    tilesDelta,
+    playersDelta,
+    ...(removedPlayerIds.length > 0 ? { removedPlayerIds } : {}),
+    logsDelta,
+    metaDelta,
+  };
+}
+
+/**
  * Anti-MapHack Board Sanitizer (Hito 7A):
  * Projects `gameState` for `playerId` and strips all unrevealed secret tile data
  * (`trap`, `monster`, `powerup`, `exitCoord`, and hidden radar numbers) from the JSON
- * sent over Socket.io, while preserving:
- * - Revealed tiles & radar numbers
- * - Hidden tiles marked with Runa de Exploración (`sealed`) or scanned by Radar Scroll / Runa (`radarScanned`)
- * - Shadow Monsters (`revealLevel === 'shadow'`) with real stats & traits stripped
- * - Full post-mortem visibility once `status === 'lost'`
+ * sent over Socket.io, reusing `sanitizeTileForClient` for full snapshots.
  */
-export function sanitizeStateForPlayer(gameState: GameState, playerId: string): GameState {
+export function sanitizeStateForPlayer(
+  gameState: GameState,
+  playerId: string,
+  preSanitizedGrid?: Tile[][] | null,
+): GameState {
   const projected = projectGameStateForPlayer(gameState, playerId);
-
-  const sanitizeHeroInv = (h: GameState['hero']): GameState['hero'] => ({
-    ...h,
-    inventory: sanitizeInventory(h.inventory),
-  });
 
   // After party wipe, post-mortem board is already revealed for inspection
   if (projected.status === 'lost') {
     return {
       ...projected,
-      hero: sanitizeHeroInv(projected.hero),
-      party: projected.party.map(sanitizeHeroInv),
+      hero: sanitizeHeroForClient(projected.hero),
+      party: projected.party.map(sanitizeHeroForClient),
     };
   }
 
-  const sanitizedGrid: Tile[][] = projected.grid.map((row) =>
-    row.map((tile): Tile => {
-      // Hito 9A Anti-MapHack: NEVER leak `secretAnnex` metadata on unopened VOID walls!
-      if (tile.category === 'VOID') {
-        return {
-          id: tile.id,
-          row: tile.row,
-          col: tile.col,
-          category: 'VOID',
-          visibility: 'hidden',
-          sealed: false,
-          disarmed: false,
-          destroyed: false,
-          collected: false,
-          radarScanned: false,
-          runeVariant: tile.runeVariant,
-          crackVariant: tile.crackVariant,
-          signals: { ...EMPTY_SIGNAL },
-        };
-      }
-
-      // 1. Hidden tiles
-      if (tile.visibility === 'hidden') {
-        // 1a. Scanned by Runa de Exploración / Radar Scroll / Sweep (exposes trapVariant ONLY when scanned)
-        if (tile.radarScanned && tile.category === 'DANGER' && tile.dangerSubtype) {
-          return {
-            id: tile.id,
-            row: tile.row,
-            col: tile.col,
-            category: 'DANGER',
-            dangerSubtype: tile.dangerSubtype,
-            trapVariant:
-              tile.dangerSubtype === 'TRAP' ? (tile.trapVariant ?? 'NORMAL') : undefined,
-            visibility: 'hidden',
-            sealed: tile.sealed,
-            disarmed: false,
-            destroyed: false,
-            collected: false,
-            radarScanned: true,
-            runeVariant: tile.runeVariant,
-            crackVariant: tile.crackVariant,
-            signals: { ...EMPTY_SIGNAL },
-          };
-        }
-
-        // 1b. Unrevealed & unscanned hidden tile: strip category secret, trap, monster, powerup, magicWell, specialFeature, portalHidden, droppedItem & signals!
-        // Preserve `justUnlocked` outline glow on opened secret-room interior tiles (never leaking their contents!).
-        return {
-          id: tile.id,
-          row: tile.row,
-          col: tile.col,
-          category: 'EMPTY',
-          visibility: 'hidden',
-          sealed: tile.sealed,
-          disarmed: false,
-          destroyed: false,
-          collected: false,
-          radarScanned: false,
-          justUnlocked: tile.justUnlocked ? true : undefined,
-          runeVariant: tile.runeVariant,
-          crackVariant: tile.crackVariant,
-          signals: { ...EMPTY_SIGNAL },
-        };
-      }
-
-      // 1c. Hito 9A Anti-MapHack: Revealed tile that actually contains an unrevealed hidden EXIT portal
-      // MUST appear as plain EMPTY floor over WebSocket until the Vision Obelisk reveals it!
-      if (tile.category === 'EXIT' && tile.portalHidden) {
-        return {
-          ...tile,
-          category: 'EMPTY',
-          portalHidden: undefined,
-          secretAnnex: undefined,
-          signals: { ...tile.signals },
-        };
-      }
-
-      // 2. Revealed tile with a Shadow Monster: strip true power, stealth, name, tier & abilities
-      //    (preserve Guardian blue aura flag for Shadow Guardians!).
-      if (
-        tile.category === 'DANGER' &&
-        tile.dangerSubtype === 'MONSTER' &&
-        tile.monster &&
-        !tile.monster.defeated &&
-        tile.monster.revealLevel === 'shadow'
-      ) {
-        return {
-          ...tile,
-          secretAnnex: undefined,
-          monster: sanitizeShadowMonster(tile.monster),
-          signals: { ...tile.signals },
-        };
-      }
-
-      // 3. Fully revealed tile (safe, visible exit, powerup, magic well, special feature, disarmed trap, or fully detected monster)
-      return {
-        ...tile,
-        secretAnnex: undefined,
-        monster: tile.monster ? { ...tile.monster, abilities: [...tile.monster.abilities] } : undefined,
-        powerup: tile.powerup ? { ...tile.powerup } : undefined,
-        magicWell: tile.magicWell ? { ...tile.magicWell } : undefined,
-        specialFeature: tile.specialFeature ? { ...tile.specialFeature } : undefined,
-        signals: { ...tile.signals },
-      };
-    }),
-  );
-
-  // Hide exitCoord until the EXIT tile is revealed AND no longer hidden by `hiddenPortal`!
-  const exitTile = projected.grid[projected.exitCoord.row]?.[projected.exitCoord.col];
-  const isExitRevealed = Boolean(
-    exitTile && exitTile.visibility === 'revealed' && !exitTile.portalHidden,
-  );
+  const sanitizedGrid = preSanitizedGrid ?? sanitizeGridForClient(projected.grid);
 
   return {
     ...projected,
-    hero: sanitizeHeroInv(projected.hero),
-    party: projected.party.map(sanitizeHeroInv),
+    hero: sanitizeHeroForClient(projected.hero),
+    party: projected.party.map(sanitizeHeroForClient),
     grid: sanitizedGrid,
-    exitCoord: isExitRevealed ? { ...projected.exitCoord } : { row: -1, col: -1 },
+    exitCoord: sanitizeExitCoordForClient(projected),
   };
 }
 

@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import {
   FALLBACK_SPRITE_DATA_URI,
@@ -90,7 +90,7 @@ function getFacingRotation(facing: HeroFacing): number {
  *    - In-place combat lunge strike (`.hero-anim-strike`) directed toward enemy tile
  *    - In-place hurt recoil & red flash (`.hero-anim-hurt`)
  */
-export function HeroAvatar({
+function HeroAvatarInner({
   job,
   visualPosition,
   facing,
@@ -200,7 +200,7 @@ export function HeroAvatar({
   const jobAura = JOB_AURA_COLOR[job];
 
   return (
-    /* Layer 1: GPU-accelerated Position Container ONLY (translate3d) */
+    /* Layer 1: GPU-accelerated Position Container ONLY (translate3d with crisp ~90ms transition) */
     <motion.g
       pointerEvents="none"
       initial={false}
@@ -208,10 +208,8 @@ export function HeroAvatar({
       transformTemplate={({ x, y }) => `translate3d(${x ?? 0}, ${y ?? 0}, 0)`}
       style={{ willChange: 'transform' }}
       transition={{
-        type: 'spring',
-        stiffness: MOVEMENT_BALANCE.heroSpringStiffness,
-        damping: MOVEMENT_BALANCE.heroSpringDamping,
-        mass: MOVEMENT_BALANCE.heroSpringMass,
+        duration: 0.09,
+        ease: 'easeOut',
       }}
     >
       {/* Hito 8D: Subtle collision/rollback ring flash */}
@@ -456,3 +454,5 @@ export function HeroAvatar({
     </motion.g>
   );
 }
+
+export const HeroAvatar = memo(HeroAvatarInner);

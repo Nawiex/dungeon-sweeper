@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, useAnimationControls } from 'framer-motion';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   COMBAT_BALANCE,
@@ -127,6 +127,110 @@ const DUST_PUFFS = [
   { dx: 11, dy: 7, r: 3.8 },
 ];
 
+const EMPTY_TILE_SET = new Set<string>();
+
+interface DungeonTilesLayerProps {
+  walkableTiles: readonly Tile[];
+  heroPower: number;
+  clericSelfTileId: string | null;
+  disarmableTileIds: ReadonlySet<string>;
+  crushingTargetIds: ReadonlySet<string>;
+  stunTargetIds: ReadonlySet<string>;
+  teleportTargetIds: ReadonlySet<string>;
+  dispelTargetIds: ReadonlySet<string>;
+  runeTargetIds: ReadonlySet<string>;
+  clericHealTargetIds: ReadonlySet<string>;
+  armedAction: ArmedActionId | null;
+  hasLockpicks: boolean;
+  hasMana: boolean;
+  hoveredTileId: string | null;
+  sealedBlockedTileId: string | null;
+  portalSealed: boolean;
+  lowPerfMode: boolean;
+  onHoverStart: (tileId: string) => void;
+  onHoverEnd: (tileId: string) => void;
+  onLeftClick: (coord: Coord) => void;
+  onRightClick: (coord: Coord) => void;
+}
+
+/**
+ * Memoized static+delta board grid layer:
+ * Decoupled from player coordinates so walking over revealed tiles triggers
+ * 0 iterations and 0 `<DungeonTile2D>` re-renders!
+ */
+const DungeonTilesLayer = memo(function DungeonTilesLayer({
+  walkableTiles,
+  heroPower,
+  clericSelfTileId,
+  disarmableTileIds,
+  crushingTargetIds,
+  stunTargetIds,
+  teleportTargetIds,
+  dispelTargetIds,
+  runeTargetIds,
+  clericHealTargetIds,
+  armedAction,
+  hasLockpicks,
+  hasMana,
+  hoveredTileId,
+  sealedBlockedTileId,
+  portalSealed,
+  lowPerfMode,
+  onHoverStart,
+  onHoverEnd,
+  onLeftClick,
+  onRightClick,
+}: DungeonTilesLayerProps) {
+  return (
+    <>
+      {/* Ambient dark cavern floor silhouette */}
+      <g pointerEvents="none" opacity="0.55">
+        {walkableTiles.map((tile) => (
+          <rect
+            key={`bg-${tile.id}`}
+            x={tile.col * TILE_PITCH - 8}
+            y={tile.row * TILE_PITCH - 8}
+            width={TILE_SIZE + 16}
+            height={TILE_SIZE + 18}
+            rx="16"
+            fill="#0b0c22"
+          />
+        ))}
+      </g>
+
+      {/* 2D Top-Down Beveled Stone Tiles */}
+      <g>
+        {walkableTiles.map((tile) => (
+          <DungeonTile2D
+            key={tile.id}
+            tile={tile}
+            heroPower={heroPower}
+            isClericSelfTarget={clericSelfTileId === tile.id}
+            isDisarmable={disarmableTileIds.has(tile.id)}
+            isCrushingTarget={crushingTargetIds.has(tile.id)}
+            isStunTarget={stunTargetIds.has(tile.id)}
+            isTeleportTarget={teleportTargetIds.has(tile.id)}
+            isDispelTarget={dispelTargetIds.has(tile.id)}
+            isRuneTarget={runeTargetIds.has(tile.id)}
+            isClericHealTarget={clericHealTargetIds.has(tile.id)}
+            armedAction={armedAction}
+            hasLockpicks={hasLockpicks}
+            hasMana={hasMana}
+            isHovered={hoveredTileId === tile.id}
+            isSealedBlocked={sealedBlockedTileId === tile.id}
+            portalSealed={portalSealed}
+            lowPerfMode={lowPerfMode}
+            onHoverStart={onHoverStart}
+            onHoverEnd={onHoverEnd}
+            onLeftClick={onLeftClick}
+            onRightClick={onRightClick}
+          />
+        ))}
+      </g>
+    </>
+  );
+});
+
 function getArmedBannerText(
   armedAction: ArmedActionId,
   banners: Partial<Record<ArmedActionId, string>>,
@@ -223,39 +327,46 @@ export function DungeonBoard2D({
     }
   }, [armedAction, isLogOpen, state.floor, state.status]);
 
-  // Hito 8F Neutral Touch Mode: tapping a revealed monster or revealed scanned trap inspects it; tapping anything else dismisses it
-  const handleBoardTileLeftClick = useCallback(
-    (coord: Coord) => {
-      if (isTouchMode && armedAction === null) {
-        const tappedTile = state.grid[coord.row]?.[coord.col];
-        const isInspectableMonster =
-          tappedTile &&
-          tappedTile.visibility === 'revealed' &&
-          isTileLivingMonster(tappedTile) &&
-          Boolean(tappedTile.monster);
-        const isInspectableTrap =
-          tappedTile &&
-          tappedTile.visibility === 'hidden' &&
-          tappedTile.radarScanned &&
-          tappedTile.category === 'DANGER' &&
-          tappedTile.dangerSubtype === 'TRAP' &&
-          !tappedTile.disarmed &&
-          !tappedTile.destroyed;
+  // Stable refs so `handleBoardTileLeftClick` NEVER changes reference when `state.grid` or `armedAction` updates!
+  const gridRef = useRef(state.grid);
+  gridRef.current = state.grid;
+  const isTouchModeRef = useRef(isTouchMode);
+  isTouchModeRef.current = isTouchMode;
+  const armedActionRef = useRef(armedAction);
+  armedActionRef.current = armedAction;
+  const onTileLeftClickRef = useRef(onTileLeftClick);
+  onTileLeftClickRef.current = onTileLeftClick;
 
-        if (isInspectableMonster || isInspectableTrap) {
-          setTouchInspectedTileId((curr) =>
-            curr === tappedTile.id ? null : tappedTile.id,
-          );
-          return;
-        }
-        setTouchInspectedTileId(null);
+  // Hito 8F Neutral Touch Mode: tapping a revealed monster or revealed scanned trap inspects it; tapping anything else dismisses it
+  const handleBoardTileLeftClick = useCallback((coord: Coord) => {
+    if (isTouchModeRef.current && armedActionRef.current === null) {
+      const tappedTile = gridRef.current[coord.row]?.[coord.col];
+      const isInspectableMonster =
+        tappedTile &&
+        tappedTile.visibility === 'revealed' &&
+        isTileLivingMonster(tappedTile) &&
+        Boolean(tappedTile.monster);
+      const isInspectableTrap =
+        tappedTile &&
+        tappedTile.visibility === 'hidden' &&
+        tappedTile.radarScanned &&
+        tappedTile.category === 'DANGER' &&
+        tappedTile.dangerSubtype === 'TRAP' &&
+        !tappedTile.disarmed &&
+        !tappedTile.destroyed;
+
+      if (isInspectableMonster || isInspectableTrap) {
+        setTouchInspectedTileId((curr) =>
+          curr === tappedTile.id ? null : tappedTile.id,
+        );
         return;
       }
       setTouchInspectedTileId(null);
-      onTileLeftClick(coord);
-    },
-    [armedAction, isTouchMode, onTileLeftClick, state.grid],
-  );
+      return;
+    }
+    setTouchInspectedTileId(null);
+    onTileLeftClickRef.current(coord);
+  }, []);
 
   useEffect(() => {
     if (clashShakePulse <= 0) return;
@@ -321,15 +432,14 @@ export function DungeonBoard2D({
 
   // Track all revealed tiles currently occupied by any living hero (local or ally)
   // so their radar number is ALWAYS painted in a crisp top-right corner badge ABOVE the hero sprite
-  // (hiding ONLY while a living monster or active trap blocks the tile).
-  const { occupiedHeroTileIds, heroCornerBadgeTiles } = useMemo(() => {
-    const ids = new Set<string>();
+  // and centered floor numbers are veiled inside the overlay layer (0 tile re-renders on walk!).
+  const { heroCornerBadgeTiles, heroCenteredMaskTiles } = useMemo(() => {
     const badgeTiles: Tile[] = [];
+    const maskTiles: Tile[] = [];
     const seen = new Set<string>();
 
     const registerCoord = (coord: Coord) => {
       const id = `${coord.row}-${coord.col}`;
-      ids.add(id);
       if (seen.has(id)) return;
       seen.add(id);
 
@@ -344,6 +454,17 @@ export function DungeonBoard2D({
         !tile.destroyed;
       if (!isLivingMon && !isActiveTrap) {
         badgeTiles.push(tile);
+        const hasFloorElement =
+          (tile.category === 'EXIT' && !tile.portalHidden) ||
+          (tile.category === 'POWERUP' && !tile.collected && tile.powerup !== undefined) ||
+          (tile.category === 'MAGIC_WELL' && tile.magicWell !== undefined) ||
+          (tile.category === 'SPECIAL' && tile.specialFeature !== undefined) ||
+          Boolean(tile.droppedItem) ||
+          tile.disarmed ||
+          tile.destroyed;
+        if (!hasFloorElement) {
+          maskTiles.push(tile);
+        }
       }
     };
 
@@ -357,8 +478,39 @@ export function DungeonBoard2D({
       }
     }
 
-    return { occupiedHeroTileIds: ids, heroCornerBadgeTiles: badgeTiles };
+    return { heroCornerBadgeTiles: badgeTiles, heroCenteredMaskTiles: maskTiles };
   }, [isDeathMinimized, state.grid, state.hero.isGhost, state.status, teammates, visualHeroPosition]);
+
+  // Lightweight 3x3 tactical zone tiles around visualHeroPosition rendered in the overlay layer
+  // so moving the hero NEVER touches or re-renders `<DungeonTile2D>` components!
+  const heroOverlay3x3Tiles = useMemo<Tile[]>(() => {
+    const localLiving = !state.hero.isGhost && !(state.status === 'lost' && isDeathMinimized);
+    if (!localLiving || armedAction !== null) return [];
+    const rows = state.grid.length;
+    const cols = state.grid[0]?.length ?? 0;
+    const list: Tile[] = [];
+    for (let dr = -1; dr <= 1; dr += 1) {
+      for (let dc = -1; dc <= 1; dc += 1) {
+        const r = visualHeroPosition.row + dr;
+        const c = visualHeroPosition.col + dc;
+        if (r < 0 || r >= rows || c < 0 || c >= cols) continue;
+        const t = state.grid[r][c];
+        if (t.category !== 'VOID') list.push(t);
+      }
+    }
+    return list;
+  }, [armedAction, isDeathMinimized, state.grid, state.hero.isGhost, state.status, visualHeroPosition]);
+
+  // Pass `EMPTY_TILE_SET` for disarmable tiles during normal unhovered walking so DungeonTilesLayer bails out in O(1)!
+  const activeDisarmableTileIds =
+    armedAction === 'disable_device' || armedAction === 'shadow_hands' || hoveredTileId !== null
+      ? disarmableTileIds
+      : EMPTY_TILE_SET;
+  const clericSelfTileId =
+    armedAction === 'cleric_heal'
+      ? `${visualHeroPosition.row}-${visualHeroPosition.col}`
+      : null;
+  void hero3x3TileIds;
   const livingPartyCount = state.party.filter((m) => !m.isGhost).length;
   const portalReadyCount = state.party.filter((m) => !m.isGhost && m.atExitPortal).length;
 
@@ -674,66 +826,78 @@ export function DungeonBoard2D({
             mass: MOVEMENT_BALANCE.cameraSpringMass,
           }}
         >
-          {/* Ambient dark cavern floor silhouette */}
-          <g pointerEvents="none" opacity="0.55">
-            {walkableTiles.map((tile) => (
-              <rect
-                key={`bg-${tile.id}`}
-                x={tile.col * TILE_PITCH - 8}
-                y={tile.row * TILE_PITCH - 8}
-                width={TILE_SIZE + 16}
-                height={TILE_SIZE + 18}
-                rx="16"
-                fill="#0b0c22"
-              />
-            ))}
-          </g>
+          {/* Memoized Board Grid Layer (0 tile re-renders when walking over revealed tiles!) */}
+          <DungeonTilesLayer
+            walkableTiles={walkableTiles}
+            heroPower={effectiveHeroPower}
+            clericSelfTileId={clericSelfTileId}
+            disarmableTileIds={activeDisarmableTileIds}
+            crushingTargetIds={crushingTargetIds}
+            stunTargetIds={stunTargetIds}
+            teleportTargetIds={teleportTargetIds}
+            dispelTargetIds={dispelTargetIds}
+            runeTargetIds={runeTargetIds}
+            clericHealTargetIds={clericHealTargetIds}
+            armedAction={armedAction}
+            hasLockpicks={state.hero.lockpicks > 0}
+            hasMana={state.hero.mana > 0}
+            hoveredTileId={hoveredTileId}
+            sealedBlockedTileId={sealedBlockedTileId}
+            portalSealed={state.floorMechanics.portalSealed}
+            lowPerfMode={lowPerfMode}
+            onHoverStart={handleTileHoverStart}
+            onHoverEnd={handleTileHoverEnd}
+            onLeftClick={handleBoardTileLeftClick}
+            onRightClick={onTileRightClick}
+          />
 
-          {/* 2D Top-Down Beveled Stone Tiles */}
-          <g>
-            {walkableTiles.map((tile) => {
-              const isHeroHere =
-                visualHeroPosition.row === tile.row &&
-                visualHeroPosition.col === tile.col;
-              const isInHero3x3 = hero3x3TileIds.has(tile.id);
-              const isDisarmable = disarmableTileIds.has(tile.id);
-              const isCrushingTarget = crushingTargetIds.has(tile.id);
-              const isStunTarget = stunTargetIds.has(tile.id);
-              const isTeleportTarget = teleportTargetIds.has(tile.id);
-              const isDispelTarget = dispelTargetIds.has(tile.id);
-              const isRuneTarget = runeTargetIds.has(tile.id);
-              const isClericHealTarget = clericHealTargetIds.has(tile.id);
-
-              return (
-                <DungeonTile2D
-                  key={tile.id}
-                  tile={tile}
-                  heroPower={effectiveHeroPower}
-                  isHeroHere={isHeroHere}
-                  isAnyHeroHere={occupiedHeroTileIds.has(tile.id)}
-                  isInHero3x3={isInHero3x3}
-                  isDisarmable={isDisarmable}
-                  isCrushingTarget={isCrushingTarget}
-                  isStunTarget={isStunTarget}
-                  isTeleportTarget={isTeleportTarget}
-                  isDispelTarget={isDispelTarget}
-                  isRuneTarget={isRuneTarget}
-                  isClericHealTarget={isClericHealTarget}
-                  armedAction={armedAction}
-                  hasLockpicks={state.hero.lockpicks > 0}
-                  hasMana={state.hero.mana > 0}
-                  isHovered={hoveredTileId === tile.id}
-                  isSealedBlocked={sealedBlockedTileId === tile.id}
-                  portalSealed={state.floorMechanics.portalSealed}
-                  lowPerfMode={lowPerfMode}
-                  onHoverStart={handleTileHoverStart}
-                  onHoverEnd={handleTileHoverEnd}
-                  onLeftClick={handleBoardTileLeftClick}
-                  onRightClick={onTileRightClick}
-                />
-              );
-            })}
-          </g>
+          {/* Decoupled Hero 3x3 Tactical Highlight + Under-Hero Stone Veil Overlay */}
+          {heroOverlay3x3Tiles.length > 0 && (
+            <g pointerEvents="none">
+              {heroOverlay3x3Tiles.map((tile) => {
+                const isSelf =
+                  tile.row === visualHeroPosition.row && tile.col === visualHeroPosition.col;
+                const isHidden = tile.visibility === 'hidden';
+                return (
+                  <rect
+                    key={`h3x3-${tile.id}`}
+                    x={tile.col * TILE_PITCH + (isSelf ? 0.5 : 2)}
+                    y={tile.row * TILE_PITCH + (isSelf ? 0.5 : 2)}
+                    width={isSelf ? TILE_SIZE - 1 : TILE_SIZE - 4}
+                    height={isSelf ? TILE_SIZE - 6 : TILE_SIZE - 9}
+                    rx={isSelf ? 10 : 8}
+                    fill={
+                      isSelf
+                        ? 'none'
+                        : isHidden
+                          ? 'rgba(56, 228, 255, 0.08)'
+                          : 'rgba(56, 228, 255, 0.09)'
+                    }
+                    stroke={isSelf ? '#38e4ff' : isHidden ? '#5eeeff' : 'rgba(103, 232, 249, 0.52)'}
+                    strokeWidth={isSelf ? 1.9 : 1.15}
+                  />
+                );
+              })}
+            </g>
+          )}
+          {heroCenteredMaskTiles.length > 0 && (
+            <g pointerEvents="none">
+              {heroCenteredMaskTiles.map((tile) => {
+                const isEven = (tile.row + tile.col) % 2 === 0;
+                return (
+                  <rect
+                    key={`hmask-${tile.id}`}
+                    x={tile.col * TILE_PITCH + 6}
+                    y={tile.row * TILE_PITCH + 6}
+                    width={TILE_SIZE - 12}
+                    height={TILE_SIZE - 17}
+                    rx="7"
+                    fill={isEven ? '#d5cbb6' : '#adc3c9'}
+                  />
+                );
+              })}
+            </g>
+          )}
 
           {/* Subtle Walking Dust Trail on origin tile */}
           <AnimatePresence>
