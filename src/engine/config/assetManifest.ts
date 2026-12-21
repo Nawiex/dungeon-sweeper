@@ -6,7 +6,22 @@ export type SoundEffectId =
   | 'combat_win'
   | 'combat_lose'
   | 'power_cast'
-  | 'floor_complete';
+  | 'floor_complete'
+  | 'loot_common'
+  | 'loot_rare'
+  | 'debuff_applied'
+  | 'shield_block'
+  | 'mana_drain'
+  | 'cleanse'
+  | 'item_drink'
+  | 'item_scroll'
+  | 'item_drop'
+  | 'action_blocked'
+  | 'level_up_ready'
+  | 'objective_complete'
+  | 'perception_ping'
+  | 'perception_boss'
+  | 'resurrect';
 
 export type MusicTrackId = 'bgm_exploration';
 
@@ -81,6 +96,21 @@ export const AUDIO_MANIFEST: Record<AudioAssetId, string> = {
   combat_lose: '/assets/audio/sfx/combat_lose.wav',
   power_cast: '/assets/audio/sfx/power_cast.wav',
   floor_complete: '/assets/audio/sfx/floor_complete.wav',
+  loot_common: '/assets/audio/sfx/loot_common.wav',
+  loot_rare: '/assets/audio/sfx/loot_rare.wav',
+  debuff_applied: '/assets/audio/sfx/debuff_applied.wav',
+  shield_block: '/assets/audio/sfx/shield_block.wav',
+  mana_drain: '/assets/audio/sfx/mana_drain.wav',
+  cleanse: '/assets/audio/sfx/cleanse.wav',
+  item_drink: '/assets/audio/sfx/item_drink.wav',
+  item_scroll: '/assets/audio/sfx/item_scroll.wav',
+  item_drop: '/assets/audio/sfx/item_drop.wav',
+  action_blocked: '/assets/audio/sfx/action_blocked.wav',
+  level_up_ready: '/assets/audio/sfx/level_up_ready.wav',
+  objective_complete: '/assets/audio/sfx/objective_complete.wav',
+  perception_ping: '/assets/audio/sfx/perception_ping.wav',
+  perception_boss: '/assets/audio/sfx/perception_boss.wav',
+  resurrect: '/assets/audio/sfx/resurrect.wav',
 };
 
 export function getHeroSpritePath(jobId: JobId): string {

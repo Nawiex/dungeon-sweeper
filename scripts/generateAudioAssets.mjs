@@ -417,6 +417,186 @@ function generateFloorComplete() {
   return out;
 }
 
+function generateSfx(duration, renderSample) {
+  const samples = new Float32Array(Math.round(duration * SAMPLE_RATE));
+  for (let i = 0; i < samples.length; i++) {
+    samples[i] = softClip(renderSample(i / SAMPLE_RATE, i));
+  }
+  return samples;
+}
+
+function pluck(freq, t, decay, level = 0.3, harmonic = 0.2) {
+  const env = Math.min(1, t / 0.006) * Math.exp(-t * decay);
+  return (
+    Math.sin(2 * Math.PI * freq * t) * (1 - harmonic) +
+    Math.sin(2 * Math.PI * freq * 2 * t) * harmonic
+  ) * env * level;
+}
+
+function generateLootCommon() {
+  const notes = [{ at: 0, hz: 784 }, { at: 0.105, hz: 988 }];
+  return generateSfx(0.27, (t) =>
+    notes.reduce((mix, note) => mix + (t >= note.at ? pluck(note.hz, t - note.at, 13, 0.34) : 0), 0),
+  );
+}
+
+function generateLootRare() {
+  const notes = [{ at: 0, hz: 880 }, { at: 0.115, hz: 1175 }, { at: 0.23, hz: 1568 }];
+  return generateSfx(0.46, (t) =>
+    notes.reduce((mix, note) => mix + (t >= note.at ? pluck(note.hz, t - note.at, 8, 0.3, 0.28) : 0), 0),
+  );
+}
+
+function generateDebuffApplied() {
+  const notes = [{ at: 0, hz: 510 }, { at: 0.095, hz: 365 }, { at: 0.19, hz: 245 }];
+  return generateSfx(0.39, (t) => {
+    let mix = 0;
+    for (const note of notes) {
+      if (t >= note.at) {
+        const dt = t - note.at;
+        mix += pluck(note.hz, dt, 8, 0.31, 0.38);
+      }
+    }
+    return mix;
+  });
+}
+
+function generateShieldBlock() {
+  const rand = makeNoise(505);
+  return generateSfx(0.31, (t) => {
+    const ring =
+      Math.sin(2 * Math.PI * 1245 * t) * Math.exp(-t * 15) * 0.25 +
+      Math.sin(2 * Math.PI * 1870 * t) * Math.exp(-t * 19) * 0.2 +
+      Math.sin(2 * Math.PI * 2520 * t) * Math.exp(-t * 25) * 0.12;
+    const strike = t < 0.035 ? rand() * Math.exp(-t * 115) * 0.42 : 0;
+    return ring + strike;
+  });
+}
+
+function generateManaDrain() {
+  const rand = makeNoise(606);
+  return generateSfx(0.32, (t) => {
+    const freq = 690 * Math.exp(-t * 5.2);
+    const suction = Math.sin(2 * Math.PI * freq * t) * Math.exp(-t * 7) * 0.37;
+    const filteredNoise = rand() * Math.exp(-t * 24) * (0.18 + 0.22 * Math.min(1, t / 0.04));
+    return suction + filteredNoise;
+  });
+}
+
+function generateCleanse() {
+  const rand = makeNoise(707);
+  return generateSfx(0.43, (t) => {
+    const sweep = 420 + 560 * Math.min(1, t / 0.28);
+    const tone = Math.sin(2 * Math.PI * sweep * t) * Math.exp(-t * 3.7) * 0.32;
+    const airyNoise = rand() * Math.exp(-t * 13) * 0.11;
+    const shimmer = Math.sin(2 * Math.PI * 1320 * t) * Math.exp(-t * 8) * 0.09;
+    return tone + airyNoise + shimmer;
+  });
+}
+
+function generateItemDrink() {
+  const rand = makeNoise(808);
+  return generateSfx(0.29, (t) => {
+    let bubbles = 0;
+    for (const at of [0.015, 0.105, 0.19]) {
+      if (t >= at) {
+        const dt = t - at;
+        bubbles += Math.sin(2 * Math.PI * (360 + 110 * Math.exp(-dt * 35)) * dt) *
+          Math.exp(-dt * 48) * 0.19;
+      }
+    }
+    const glug = Math.sin(2 * Math.PI * 185 * t) * Math.exp(-t * 15) * 0.15;
+    const liquid = t < 0.21 ? rand() * Math.exp(-t * 16) * 0.09 : 0;
+    return bubbles + glug + liquid;
+  });
+}
+
+function generateItemScroll() {
+  const rand = makeNoise(909);
+  let noiseState = 0;
+  return generateSfx(0.34, (t) => {
+    const envelope = Math.exp(-t * 9) * (t < 0.22 ? 1 : Math.exp(-(t - 0.22) * 20));
+    noiseState += 0.22 * (rand() - noiseState);
+    const rustle = noiseState * envelope * 0.48;
+    const sparkle = Math.sin(2 * Math.PI * (720 + 360 * t) * t) * Math.exp(-t * 8) * 0.14;
+    return rustle + sparkle;
+  });
+}
+
+function generateItemDrop() {
+  const rand = makeNoise(1010);
+  return generateSfx(0.2, (t) => {
+    const body = Math.sin(2 * Math.PI * (145 - 55 * t) * t) * Math.exp(-t * 24) * 0.42;
+    const thud = rand() * Math.exp(-t * 95) * 0.23;
+    return body + thud;
+  });
+}
+
+function generateActionBlocked() {
+  const rand = makeNoise(1111);
+  return generateSfx(0.19, (t) => {
+    const clunk = Math.sin(2 * Math.PI * (155 - 35 * t) * t) * Math.exp(-t * 30) * 0.42;
+    const knock = t < 0.025 ? rand() * Math.exp(-t * 130) * 0.2 : 0;
+    return clunk + knock;
+  });
+}
+
+function generateLevelUpReady() {
+  const notes = [
+    { at: 0, hz: 523.25 },
+    { at: 0.12, hz: 659.25 },
+    { at: 0.24, hz: 783.99 },
+    { at: 0.36, hz: 1046.5 },
+  ];
+  return generateSfx(0.64, (t) =>
+    notes.reduce((mix, note) => mix + (t >= note.at ? pluck(note.hz, t - note.at, 6, 0.28, 0.22) : 0), 0),
+  );
+}
+
+function generateObjectiveComplete() {
+  const notes = [
+    { at: 0.08, hz: 392 },
+    { at: 0.17, hz: 587.33 },
+    { at: 0.28, hz: 783.99 },
+    { at: 0.4, hz: 1174.66 },
+  ];
+  return generateSfx(0.64, (t) => {
+    const impact = Math.sin(2 * Math.PI * (82 + 75 * Math.exp(-t * 26)) * t) *
+      Math.exp(-t * 12) * 0.34;
+    const chord = notes.reduce(
+      (mix, note) => mix + (t >= note.at ? pluck(note.hz, t - note.at, 4.7, 0.23, 0.24) : 0),
+      0,
+    );
+    return impact + chord;
+  });
+}
+
+function generatePerceptionPing() {
+  const notes = [{ at: 0, hz: 1397 }, { at: 0.095, hz: 1760 }];
+  return generateSfx(0.29, (t) =>
+    notes.reduce((mix, note) => mix + (t >= note.at ? pluck(note.hz, t - note.at, 16, 0.2) : 0), 0),
+  );
+}
+
+function generatePerceptionBoss() {
+  const notes = [{ at: 0, hz: 740 }, { at: 0.105, hz: 554 }];
+  return generateSfx(0.36, (t) =>
+    notes.reduce((mix, note) => mix + (t >= note.at ? pluck(note.hz, t - note.at, 8, 0.27, 0.32) : 0), 0),
+  );
+}
+
+function generateResurrect() {
+  const notes = [
+    { at: 0, hz: 392 },
+    { at: 0.13, hz: 493.88 },
+    { at: 0.26, hz: 587.33 },
+    { at: 0.39, hz: 783.99 },
+  ];
+  return generateSfx(0.64, (t) =>
+    notes.reduce((mix, note) => mix + (t >= note.at ? pluck(note.hz, t - note.at, 4.8, 0.24, 0.2) : 0), 0),
+  );
+}
+
 console.log('Generating Dungeon Sweeper WAV audio assets...');
 writeWav('public/assets/audio/music/bgm_exploration.wav', generateBgmExploration());
 writeWav('public/assets/audio/sfx/disarm_success.wav', generateDisarmSuccess());
@@ -425,4 +605,19 @@ writeWav('public/assets/audio/sfx/combat_win.wav', generateCombatWin());
 writeWav('public/assets/audio/sfx/combat_lose.wav', generateCombatLose());
 writeWav('public/assets/audio/sfx/power_cast.wav', generatePowerCast());
 writeWav('public/assets/audio/sfx/floor_complete.wav', generateFloorComplete());
+writeWav('public/assets/audio/sfx/loot_common.wav', generateLootCommon());
+writeWav('public/assets/audio/sfx/loot_rare.wav', generateLootRare());
+writeWav('public/assets/audio/sfx/debuff_applied.wav', generateDebuffApplied());
+writeWav('public/assets/audio/sfx/shield_block.wav', generateShieldBlock());
+writeWav('public/assets/audio/sfx/mana_drain.wav', generateManaDrain());
+writeWav('public/assets/audio/sfx/cleanse.wav', generateCleanse());
+writeWav('public/assets/audio/sfx/item_drink.wav', generateItemDrink());
+writeWav('public/assets/audio/sfx/item_scroll.wav', generateItemScroll());
+writeWav('public/assets/audio/sfx/item_drop.wav', generateItemDrop());
+writeWav('public/assets/audio/sfx/action_blocked.wav', generateActionBlocked());
+writeWav('public/assets/audio/sfx/level_up_ready.wav', generateLevelUpReady());
+writeWav('public/assets/audio/sfx/objective_complete.wav', generateObjectiveComplete());
+writeWav('public/assets/audio/sfx/perception_ping.wav', generatePerceptionPing());
+writeWav('public/assets/audio/sfx/perception_boss.wav', generatePerceptionBoss());
+writeWav('public/assets/audio/sfx/resurrect.wav', generateResurrect());
 console.log('Done! All .wav assets are ready in /public/assets/audio/.');

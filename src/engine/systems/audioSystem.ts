@@ -12,6 +12,7 @@ export interface AudioSettings {
 type AudioListener = (settings: AudioSettings) => void;
 
 const STORAGE_KEY = 'dungeon_sweeper_audio_v1';
+const SFX_COOLDOWN_MS = 70;
 
 const DEFAULT_SETTINGS: AudioSettings = {
   musicVolume: 0.42,
@@ -37,6 +38,7 @@ class DungeonAudioSystem {
   private currentTrackId: MusicTrackId | null = null;
   private pendingTrackId: MusicTrackId | null = 'bgm_exploration';
   private sfxPool = new Map<SoundEffectId, HTMLAudioElement[]>();
+  private lastSfxAt = new Map<SoundEffectId, number>();
   private listeners = new Set<AudioListener>();
   private gestureAttached = false;
 
@@ -164,6 +166,10 @@ class DungeonAudioSystem {
   public playSfx(soundId: SoundEffectId): void {
     if (typeof Audio === 'undefined') return;
     if (this.settings.sfxMuted || this.settings.sfxVolume <= 0) return;
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const lastPlayedAt = this.lastSfxAt.get(soundId);
+    if (lastPlayedAt !== undefined && now - lastPlayedAt < SFX_COOLDOWN_MS) return;
+    this.lastSfxAt.set(soundId, now);
 
     let pool = this.sfxPool.get(soundId);
     if (!pool) {

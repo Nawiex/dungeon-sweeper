@@ -46,6 +46,7 @@ import type {
   WalkDustFx,
 } from './useDungeonGame';
 import type { UseMultiplayerLobbyResult } from './useMultiplayerLobby';
+import { getGameplayEventSounds } from '../utils/gameplayAudio';
 
 const JOB_COLOR_HEX: Record<JobId, string> = {
   WARRIOR: '#ff4d79',
@@ -638,6 +639,10 @@ export function useCoopGameBridge({
     }
 
     for (const event of state.events) {
+      for (const soundId of getGameplayEventSounds(event, state, hero.id)) {
+        audioSystem.playSfx(soundId);
+      }
+
       switch (event.type) {
         case 'hero_moved':
           if (!(wasAlreadyPredicted && sameCoord(event.to, heroPos))) {
@@ -670,7 +675,6 @@ export function useCoopGameBridge({
           break;
 
         case 'magic_well_drunk': {
-          audioSystem.playSfx('power_cast');
           const isLocalDrinker = event.heroId === hero.id;
           if (isLocalDrinker) setManaPulse((p) => p + 1);
           const tr = tRef.current.inGame.toasts;
@@ -688,7 +692,6 @@ export function useCoopGameBridge({
         }
 
         case 'portal_seal_broken': {
-          audioSystem.playSfx('floor_complete');
           const tr = tRef.current.inGame.toasts;
           pushFeedback(
             event.at,
@@ -719,7 +722,6 @@ export function useCoopGameBridge({
         }
 
         case 'portal_revealed':
-          audioSystem.playSfx('floor_complete');
           triggerAreaPulse(event.exitAt, 1, '#38e4ff');
           pushFeedback(event.at, `🌀 ${event.obeliskName}`, 'cyan');
           // Global team toast
@@ -734,7 +736,6 @@ export function useCoopGameBridge({
           break;
 
         case 'secret_passage_opened':
-          audioSystem.playSfx('disarm_success');
           triggerAreaPulse(event.doorAt, 1, '#38e4ff');
           pushFeedback(event.doorAt, '🔓 ¡Pasaje abierto!', 'cyan');
           // Global team toast
@@ -759,7 +760,6 @@ export function useCoopGameBridge({
           break;
 
         case 'trap_triggered': {
-          audioSystem.playSfx('combat_lose');
           // Hito 8F: Isolate damage shake/flash strictly to the player who took damage
           const isLocalVictim = !event.heroId || event.heroId === hero.id;
           const trapManaDrained = event.manaDrained ?? 0;
@@ -807,7 +807,6 @@ export function useCoopGameBridge({
         }
 
         case 'trap_disarmed':
-          audioSystem.playSfx('disarm_success');
           triggerDisarmFx(heroPos, event.at, true);
           if (!event.viaShadowHands) setLockpickPulse((p) => p + 1);
           pushFeedback(event.at, `+${event.xpGained} XP`, 'gold');
@@ -816,14 +815,12 @@ export function useCoopGameBridge({
         case 'disarm_hit_monster': {
           const isLocalActor = !event.heroId || event.heroId === hero.id;
           if (event.viaShadowHands) {
-            audioSystem.playSfx('power_cast');
             triggerDisarmFx(heroPos, event.at, true);
             pushFeedback(event.at, `✦ ${event.monsterName} (${event.power})`, 'cyan');
             if (isLocalActor) {
               pushToast('👁', tRef.current.inGame.toasts.shadowHandsMonster, 'power');
             }
           } else {
-            audioSystem.playSfx('disarm_fail');
             triggerDisarmFx(heroPos, event.at, false);
             if (isLocalActor) setLockpickPulse((p) => p + 1);
             pushFeedback(event.at, `✕ ${event.monsterName} (${event.power})`, 'warning');
@@ -834,7 +831,6 @@ export function useCoopGameBridge({
         case 'lockpick_broken': {
           const isLocalActor = !event.heroId || event.heroId === hero.id;
           if (event.viaShadowHands) {
-            audioSystem.playSfx('power_cast');
             triggerDisarmFx(heroPos, event.at, true);
             const msg = tRef.current.inGame.toasts.shadowHandsNoTrap;
             pushFeedback(event.at, msg, 'info');
@@ -842,7 +838,6 @@ export function useCoopGameBridge({
               pushToast('✦', msg, 'power');
             }
           } else {
-            audioSystem.playSfx('disarm_fail');
             triggerDisarmFx(heroPos, event.at, false);
             if (isLocalActor) setLockpickPulse((p) => p + 1);
             pushFeedback(event.at, '✕ Ganzúa rota', 'warning');
@@ -852,7 +847,6 @@ export function useCoopGameBridge({
 
         case 'disarm_blocked':
           if (event.reason === 'no_lockpicks') {
-            audioSystem.playSfx('disarm_fail');
             setLockpickPulse((p) => p + 1);
             pushFeedback(event.at, '¡Sin ganzúas!', 'danger');
           }
@@ -869,7 +863,6 @@ export function useCoopGameBridge({
           break;
 
         case 'rune_seal_cast': {
-          audioSystem.playSfx('power_cast');
           const isLocalCaster = !event.heroId || event.heroId === hero.id;
           const tr = tRef.current.inGame.toasts;
           if (isLocalCaster) {
@@ -949,7 +942,6 @@ export function useCoopGameBridge({
           break;
 
         case 'ability_used': {
-          audioSystem.playSfx('power_cast');
           const isLocalCaster = !event.heroId || event.heroId === hero.id;
           const isLocalTarget = event.targetHeroId === hero.id;
           const tr = tRef.current.inGame.toasts;
@@ -1022,7 +1014,6 @@ export function useCoopGameBridge({
           break;
 
         case 'combat_victory': {
-          audioSystem.playSfx('combat_win');
           const isLocalCombat = event.heroId
             ? event.heroId === hero.id
             : event.from.row === heroPos.row && event.from.col === heroPos.col;
@@ -1073,7 +1064,6 @@ export function useCoopGameBridge({
         }
 
         case 'combat_bounce': {
-          audioSystem.playSfx('combat_lose');
           // Hito 8F: Isolate damage shake/flash strictly to the heroId who took damage
           const isLocalVictim = event.heroId
             ? event.heroId === hero.id
@@ -1188,9 +1178,6 @@ export function useCoopGameBridge({
         case 'consumable_used': {
           const isLocalUser = !event.heroId || event.heroId === hero.id;
           const tr = tRef.current.inGame.toasts;
-          audioSystem.playSfx(
-            event.itemId.startsWith('scroll_') ? 'floor_complete' : 'power_cast',
-          );
           if (event.itemId === 'radar_scroll' || event.itemId === 'clarity_elixir') {
             triggerAreaPulse(event.at, 1, '#38e4ff');
           } else if (event.itemId === 'cleanse_elixir') {
@@ -1293,7 +1280,6 @@ export function useCoopGameBridge({
           break;
 
         case 'phoenix_auto_revive':
-          audioSystem.playSfx('power_cast');
           triggerPhoenixBurst(event.at);
           if (event.heroId === hero.id) setManaPulse((p) => p + 1);
           pushFeedback(
@@ -1310,7 +1296,6 @@ export function useCoopGameBridge({
           break;
 
         case 'phoenix_ally_revived':
-          audioSystem.playSfx('power_cast');
           triggerPhoenixBurst(event.at);
           pushFeedback(
             event.at,
@@ -1326,7 +1311,6 @@ export function useCoopGameBridge({
           break;
 
         case 'player_became_ghost':
-          audioSystem.playSfx('combat_lose');
           pushFeedback(event.at, `👻 ${event.heroName} cayó (Modo Fantasma)`, 'danger');
           break;
 
@@ -1343,7 +1327,6 @@ export function useCoopGameBridge({
           break;
 
         case 'ritual_altar_destroyed': {
-          audioSystem.playSfx('floor_complete');
           triggerAreaPulse(event.at, 1, '#38e4ff');
           const tr = tRef.current.inGame.toasts;
           const detail = tr.ritualAltarDestroyed(
@@ -1357,7 +1340,6 @@ export function useCoopGameBridge({
         }
 
         case 'boss_defeated': {
-          audioSystem.playSfx('floor_complete');
           triggerAreaPulse(event.at, 2, '#fde047');
           const tr = tRef.current.inGame.toasts;
           const locBoss =
@@ -1385,11 +1367,9 @@ export function useCoopGameBridge({
         }
 
         case 'expedition_completed':
-          audioSystem.playSfx('floor_complete');
           break;
 
         case 'floor_completed':
-          audioSystem.playSfx('floor_complete');
           pushFeedback(heroPos, `✦ ¡Piso ${event.floor} completado! +${event.xpGained} XP`, 'cyan');
           break;
 
@@ -1584,10 +1564,16 @@ export function useCoopGameBridge({
       };
       const rows = curr.grid.length;
       const cols = curr.grid[0]?.length ?? 0;
-      if (!isInBounds(target, rows, cols)) return;
+      if (!isInBounds(target, rows, cols)) {
+        audioSystem.playSfx('action_blocked');
+        return;
+      }
 
       const tile = curr.grid[target.row][target.col];
-      if (tile.category === 'VOID') return;
+      if (tile.category === 'VOID') {
+        audioSystem.playSfx('action_blocked');
+        return;
+      }
 
       const occupiedByLivingAlly = curr.party.some(
         (m) => !m.isGhost && m.id !== curr.hero.id && sameCoord(m.position, target),
@@ -1852,6 +1838,7 @@ export function useCoopGameBridge({
       }
 
       if (state.hero.mana < def.manaCost) {
+        audioSystem.playSfx('action_blocked');
         setManaPulse((p) => p + 1);
         pushFeedback(state.hero.position, `¡Necesitas ${def.manaCost} MP!`, 'danger');
         return;
@@ -1865,18 +1852,22 @@ export function useCoopGameBridge({
         abilityId === 'cleric_heal'
       ) {
         if (abilityId === 'crushing_blow' && getCrushingBlowTargets(state).size === 0) {
+          audioSystem.playSfx('action_blocked');
           pushFeedback(state.hero.position, 'Sin monstruos revelados en 3×3', 'warning');
           return;
         }
         if (abilityId === 'warrior_stun' && getWarriorStunTargets(state).size === 0) {
+          audioSystem.playSfx('action_blocked');
           pushFeedback(state.hero.position, 'Sin monstruos en 3×3', 'warning');
           return;
         }
         if (abilityId === 'shadow_hands' && getDisarmableTileIds(state).size === 0) {
+          audioSystem.playSfx('action_blocked');
           pushFeedback(state.hero.position, 'Sin casillas ocultas en 3×3', 'warning');
           return;
         }
         if (abilityId === 'mage_dispel' && getDispelTargets(state).size === 0) {
+          audioSystem.playSfx('action_blocked');
           pushFeedback(state.hero.position, 'Sin objetivos para Disipar en 5×5', 'warning');
           return;
         }
@@ -1903,7 +1894,10 @@ export function useCoopGameBridge({
         return;
       }
       const itemId = state.hero.inventory[slotIndex];
-      if (!itemId) return;
+      if (!itemId) {
+        audioSystem.playSfx('action_blocked');
+        return;
+      }
 
       if (itemId === 'venom_vial') {
         if (armedAction === 'venom_vial' && armedVenomSlotRef.current === slotIndex) {
@@ -1913,6 +1907,7 @@ export function useCoopGameBridge({
         }
         const validTargets = getVenomVialTargets(state);
         if (validTargets.size === 0) {
+          audioSystem.playSfx('action_blocked');
           const msg = tRef.current.inGame.toasts.noVenomTargets;
           pushToast('☠', msg, 'consume');
           pushFeedback(state.hero.position, msg, 'warning');
@@ -1925,6 +1920,7 @@ export function useCoopGameBridge({
 
       if (itemId === 'phoenix_scroll') {
         if (fallenAllies.length === 0) {
+          audioSystem.playSfx('action_blocked');
           pushFeedback(
             state.hero.position,
             'Sin aliados caídos (auto-revive al morir)',
@@ -1994,12 +1990,20 @@ export function useCoopGameBridge({
       const key = `${coord.row}-${coord.col}`;
 
       if (armed === 'disable_device') {
+        if (!disarmableTileIdsRef.current.has(key)) {
+          audioSystem.playSfx('action_blocked');
+          return;
+        }
         net.sendDisarm(coord);
         setArmedAction(null);
         return;
       }
 
       if (armed === 'rune_seal') {
+        if (!getRuneSealTargets(curr).has(key)) {
+          audioSystem.playSfx('action_blocked');
+          return;
+        }
         net.sendRuneSeal(coord);
         setArmedAction(null);
         return;
@@ -2007,6 +2011,7 @@ export function useCoopGameBridge({
 
       if (armed === 'crushing_blow') {
         if (!crushingTargetIdsRef.current.has(key)) {
+          audioSystem.playSfx('action_blocked');
           pushFeedback(coord, 'Elige un monstruo revelado en 3×3', 'warning');
           return;
         }
@@ -2017,6 +2022,7 @@ export function useCoopGameBridge({
 
       if (armed === 'warrior_stun') {
         if (!stunTargetIdsRef.current.has(key)) {
+          audioSystem.playSfx('action_blocked');
           pushFeedback(coord, 'Elige un monstruo en 3×3', 'warning');
           return;
         }
@@ -2027,6 +2033,7 @@ export function useCoopGameBridge({
 
       if (armed === 'shadow_hands') {
         if (!disarmableTileIdsRef.current.has(key)) {
+          audioSystem.playSfx('action_blocked');
           pushFeedback(coord, 'Elige una casilla oculta en 3×3', 'warning');
           return;
         }
@@ -2037,6 +2044,7 @@ export function useCoopGameBridge({
 
       if (armed === 'mage_dispel') {
         if (!dispelTargetIdsRef.current.has(key)) {
+          audioSystem.playSfx('action_blocked');
           pushFeedback(coord, 'Elige un objetivo válido en 5×5', 'warning');
           return;
         }
@@ -2048,6 +2056,7 @@ export function useCoopGameBridge({
       if (armed === 'venom_vial') {
         const slotIdx = armedVenomSlotRef.current;
         if (slotIdx === null || !venomTargetIdsRef.current.has(key)) {
+          audioSystem.playSfx('action_blocked');
           pushFeedback(coord, tRef.current.inGame.toasts.noVenomTargets, 'warning');
           return;
         }
@@ -2059,6 +2068,7 @@ export function useCoopGameBridge({
 
       if (armed === 'cleric_heal') {
         if (!clericHealTargetIdsRef.current.has(key)) {
+          audioSystem.playSfx('action_blocked');
           pushFeedback(coord, 'Elige tu casilla o la de un aliado vivo en 3×3', 'warning');
           return;
         }
@@ -2066,6 +2076,7 @@ export function useCoopGameBridge({
           (m) => !m.isGhost && m.position.row === coord.row && m.position.col === coord.col,
         );
         if (!allyAtTile) {
+          audioSystem.playSfx('action_blocked');
           pushFeedback(coord, 'No hay un héroe vivo en esa casilla', 'warning');
           return;
         }
@@ -2080,6 +2091,10 @@ export function useCoopGameBridge({
       }
 
       // Default PC Left-Click: Disable Device (3x3)
+      if (!disarmableTileIdsRef.current.has(key)) {
+        audioSystem.playSfx('action_blocked');
+        return;
+      }
       net.sendDisarm(coord);
     },
     [pushFeedback],
@@ -2101,6 +2116,10 @@ export function useCoopGameBridge({
       setArmedAction(null);
       return;
     }
+    if (!getRuneSealTargets(curr).has(`${coord.row}-${coord.col}`)) {
+      audioSystem.playSfx('action_blocked');
+      return;
+    }
     mpRef.current.sendRuneSeal(coord);
   }, []);
 
@@ -2117,6 +2136,10 @@ export function useCoopGameBridge({
       return;
     }
     setArmedAction(null);
+    if (!disarmableTileIdsRef.current.has(`${coord.row}-${coord.col}`)) {
+      audioSystem.playSfx('action_blocked');
+      return;
+    }
     mpRef.current.sendDisarm(coord);
   }, []);
 
@@ -2133,6 +2156,10 @@ export function useCoopGameBridge({
       return;
     }
     setArmedAction(null);
+    if (!getRuneSealTargets(curr).has(`${coord.row}-${coord.col}`)) {
+      audioSystem.playSfx('action_blocked');
+      return;
+    }
     mpRef.current.sendRuneSeal(coord);
   }, []);
 

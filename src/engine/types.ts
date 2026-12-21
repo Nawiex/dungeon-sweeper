@@ -528,8 +528,10 @@ export type GameEvent =
   | { type: 'hero_moved'; from: Coord; to: Coord; revealedCoords: Coord[] }
   | {
       type: 'monster_detected';
+      heroId?: string;
       at: Coord;
       level: 'shadow' | 'full';
+      source?: 'passive';
       monsterName?: string;
       power?: number;
     }
@@ -587,6 +589,7 @@ export type GameEvent =
     }
   | {
       type: 'trap_disarmed';
+      heroId?: string;
       at: Coord;
       xpGained: number;
       remainingLockpicks: number;
@@ -609,7 +612,7 @@ export type GameEvent =
       revealedCoords: Coord[];
       viaShadowHands?: boolean;
     }
-  | { type: 'disarm_blocked'; at: Coord; reason: DisarmBlockReason }
+  | { type: 'disarm_blocked'; heroId?: string; at: Coord; reason: DisarmBlockReason }
   | {
       type: 'rune_seal_cast';
       heroId?: string;
@@ -711,6 +714,7 @@ export type GameEvent =
   | { type: 'hero_entered_portal'; at: Coord; heroId: string; heroName: string; inPortalCount: number; livingCount: number }
   | {
       type: 'item_drop_blocked';
+      heroId?: string;
       at: Coord;
       reason: 'empty_slot' | 'tile_occupied' | 'invalid_tile' | 'ghost_mode' | 'game_over';
     }
@@ -849,7 +853,7 @@ export type GameEvent =
       expeditionLength: ExpeditionLength;
       xpGained: number;
     }
-  | { type: 'move_blocked'; at: Coord; reason: MoveBlockReason }
+  | { type: 'move_blocked'; heroId?: string; at: Coord; reason: MoveBlockReason }
   | {
       type: 'floor_completed';
       floor: number;

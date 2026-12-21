@@ -632,6 +632,8 @@ function resolveStepOntoTile(
       for (const d of detected) {
         events.push({
           type: 'monster_detected',
+          heroId: nextHero.id,
+          source: 'passive',
           at: d.at,
           level: d.level,
           monsterName: d.monsterName,
@@ -820,6 +822,8 @@ function resolveStepOntoTile(
       for (const d of detected) {
         events.push({
           type: 'monster_detected',
+          heroId: nextHero.id,
+          source: 'passive',
           at: d.at,
           level: d.level,
           monsterName: d.monsterName,
@@ -879,6 +883,8 @@ function resolveStepOntoTile(
     for (const d of detected) {
       events.push({
         type: 'monster_detected',
+        heroId: steppedHero.id,
+        source: 'passive',
         at: d.at,
         level: d.level,
         monsterName: d.monsterName,
@@ -927,6 +933,8 @@ function resolveStepOntoTile(
     for (const d of detected) {
       events.push({
         type: 'monster_detected',
+        heroId: steppedHero.id,
+        source: 'passive',
         at: d.at,
         level: d.level,
         monsterName: d.monsterName,
@@ -1080,6 +1088,8 @@ function resolveStepOntoTile(
     for (const d of detected) {
       events.push({
         type: 'monster_detected',
+        heroId: steppedHero.id,
+        source: 'passive',
         at: d.at,
         level: d.level,
         monsterName: d.monsterName,
@@ -1214,6 +1224,8 @@ function resolveStepOntoTile(
     for (const d of detected) {
       events.push({
         type: 'monster_detected',
+        heroId: nextHero.id,
+        source: 'passive',
         at: d.at,
         level: d.level,
         monsterName: d.monsterName,
@@ -1262,6 +1274,8 @@ function resolveStepOntoTile(
   for (const d of detected) {
     events.push({
       type: 'monster_detected',
+      heroId: nextHero.id,
+      source: 'passive',
       at: d.at,
       level: d.level,
       monsterName: d.monsterName,

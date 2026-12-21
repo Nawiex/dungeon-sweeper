@@ -446,6 +446,7 @@ export function createCoopFloor(
     for (const d of detected) {
       events.push({
         type: 'monster_detected',
+        heroId: member.id,
         at: d.at,
         level: d.level,
         monsterName: d.monsterName,
@@ -532,7 +533,7 @@ function resolveCoopStepOntoTile(
   if (!isVisibleExit && occupiedKeys.has(coordKey(target))) {
     return commitCoopState(state, actor, {}, [
       ...events,
-      { type: 'move_blocked', at: target, reason: 'not_adjacent' },
+      { type: 'move_blocked', heroId: actor.id, at: target, reason: 'not_adjacent' },
     ]);
   }
 
@@ -652,6 +653,8 @@ function resolveCoopStepOntoTile(
       for (const d of detected) {
         events.push({
           type: 'monster_detected',
+          heroId: finalActor.id,
+          source: 'passive',
           at: d.at,
           level: d.level,
           monsterName: d.monsterName,
@@ -864,6 +867,8 @@ function resolveCoopStepOntoTile(
       for (const d of detected) {
         events.push({
           type: 'monster_detected',
+          heroId: nextActor.id,
+          source: 'passive',
           at: d.at,
           level: d.level,
           monsterName: d.monsterName,
@@ -932,6 +937,8 @@ function resolveCoopStepOntoTile(
     for (const d of detected) {
       events.push({
         type: 'monster_detected',
+        heroId: steppedActor.id,
+        source: 'passive',
         at: d.at,
         level: d.level,
         monsterName: d.monsterName,
@@ -982,6 +989,8 @@ function resolveCoopStepOntoTile(
     for (const d of detected) {
       events.push({
         type: 'monster_detected',
+        heroId: steppedActor.id,
+        source: 'passive',
         at: d.at,
         level: d.level,
         monsterName: d.monsterName,
@@ -1136,6 +1145,8 @@ function resolveCoopStepOntoTile(
     for (const d of detected) {
       events.push({
         type: 'monster_detected',
+        heroId: updatedSteppedActor.id,
+        source: 'passive',
         at: d.at,
         level: d.level,
         monsterName: d.monsterName,
@@ -1299,6 +1310,8 @@ function resolveCoopStepOntoTile(
     for (const d of detected) {
       events.push({
         type: 'monster_detected',
+        heroId: nextActor.id,
+        source: 'passive',
         at: d.at,
         level: d.level,
         monsterName: d.monsterName,
@@ -1364,6 +1377,8 @@ function resolveCoopStepOntoTile(
   for (const d of detected) {
     events.push({
       type: 'monster_detected',
+      heroId: nextActor.id,
+      source: 'passive',
       at: d.at,
       level: d.level,
       monsterName: d.monsterName,
@@ -1433,7 +1448,7 @@ export function coopMovePlayer(
   if (tile.visibility === 'hidden' && tile.sealed) {
     return {
       ...state,
-      events: [{ type: 'move_blocked', at: target, reason: 'sealed' }],
+      events: [{ type: 'move_blocked', heroId: actor.id, at: target, reason: 'sealed' }],
     };
   }
 
@@ -1450,7 +1465,7 @@ export function coopMovePlayer(
     const occupiedKeys = getLivingOccupiedKeys(state.party, actor.id);
     if (occupiedKeys.has(coordKey(target))) {
       return commitCoopState(state, actor, {}, [
-        { type: 'move_blocked', at: target, reason: 'not_adjacent' },
+        { type: 'move_blocked', heroId: actor.id, at: target, reason: 'not_adjacent' },
       ]);
     }
 
@@ -1639,6 +1654,7 @@ function executeCoopDisableDeviceInternal(
     const events: GameEvent[] = [
       {
         type: 'trap_disarmed',
+        heroId: updatedActor.id,
         at: target,
         xpGained,
         remainingLockpicks: updatedActor.lockpicks,
@@ -1723,7 +1739,7 @@ export function coopDisableDevice(
 
   if (actor.lockpicks <= 0) {
     return commitCoopState(state, actor, {}, [
-      { type: 'disarm_blocked', at: target, reason: 'no_lockpicks' },
+      { type: 'disarm_blocked', heroId: actor.id, at: target, reason: 'no_lockpicks' },
     ]);
   }
 
@@ -1855,7 +1871,7 @@ export function coopActivateAbility(
 
   if (actor.mana < ability.manaCost) {
     return commitCoopState(state, actor, {}, [
-      { type: 'mana_insufficient', at, required: ability.manaCost, current: actor.mana },
+      { type: 'mana_insufficient', heroId: actor.id, at, required: ability.manaCost, current: actor.mana },
     ]);
   }
 
@@ -1865,7 +1881,7 @@ export function coopActivateAbility(
     const res = executeCrushingBlow(actor, nextGrid, target);
     if (!res.ok) {
       return commitCoopState(state, actor, {}, [
-        { type: 'ability_blocked', abilityId, at: target, reason: 'invalid_target', detail: res.detail },
+        { type: 'ability_blocked', heroId: actor.id, abilityId, at: target, reason: 'invalid_target', detail: res.detail },
       ]);
     }
     const party = replaceHeroInParty(state.party, res.hero);
@@ -1892,7 +1908,7 @@ export function coopActivateAbility(
     const res = executeWarriorStun(actor, nextGrid, target);
     if (!res.ok) {
       return commitCoopState(state, actor, {}, [
-        { type: 'ability_blocked', abilityId, at: target, reason: 'invalid_target', detail: res.detail },
+        { type: 'ability_blocked', heroId: actor.id, abilityId, at: target, reason: 'invalid_target', detail: res.detail },
       ]);
     }
     let party = replaceHeroInParty(state.party, res.hero);
@@ -1966,6 +1982,7 @@ export function coopActivateAbility(
       return commitCoopState(state, actor, {}, [
         {
           type: 'ability_blocked',
+          heroId: actor.id,
           abilityId,
           at: target,
           reason: 'invalid_target',
@@ -2094,6 +2111,7 @@ export function coopActivateAbility(
       return commitCoopState(state, actor, {}, [
         {
           type: 'ability_blocked',
+          heroId: actor.id,
           abilityId,
           at,
           reason: 'invalid_target',
@@ -2105,7 +2123,7 @@ export function coopActivateAbility(
     const res = executeClericHeal(actor, state.party, targetHero.id);
     if (!res.ok) {
       return commitCoopState(state, actor, {}, [
-        { type: 'ability_blocked', abilityId, at: targetHero.position, reason: res.reason, detail: res.detail },
+        { type: 'ability_blocked', heroId: actor.id, abilityId, at: targetHero.position, reason: res.reason, detail: res.detail },
       ]);
     }
     return commitCoopState(
@@ -2133,7 +2151,7 @@ export function coopActivateAbility(
     const res = executePowerInfusion(actor, state.party);
     if (!res.ok) {
       return commitCoopState(state, actor, {}, [
-        { type: 'ability_blocked', abilityId, at: actor.position, reason: res.reason, detail: res.detail },
+        { type: 'ability_blocked', heroId: actor.id, abilityId, at: actor.position, reason: res.reason, detail: res.detail },
       ]);
     }
     // Keep ghosts unbuffed (only living party members receive Power Infusion)
@@ -2249,6 +2267,7 @@ export function coopUseInventorySlot(
         events: [
           {
             type: 'consumable_blocked',
+            heroId: actor.id,
             at: actor.position,
             reason: 'no_fallen_allies',
             itemName: 'Pluma de Fénix',
@@ -2267,6 +2286,7 @@ export function coopUseInventorySlot(
         events: [
           {
             type: 'consumable_blocked',
+            heroId: actor.id,
             at: actor.position,
             reason: 'invalid_target',
             itemName: 'Pluma de Fénix',
@@ -2284,6 +2304,7 @@ export function coopUseInventorySlot(
         events: [
           {
             type: 'consumable_blocked',
+            heroId: actor.id,
             at: actor.position,
             reason: 'invalid_target',
             itemName: 'Pluma de Fénix',
@@ -2415,7 +2436,7 @@ export function coopDropInventorySlot(
   if (!res.dropped) {
     return {
       ...state,
-      events: [{ type: 'item_drop_blocked', at: actor.position, reason: res.reason }],
+      events: [{ type: 'item_drop_blocked', heroId: actor.id, at: actor.position, reason: res.reason }],
     };
   }
 

@@ -50,6 +50,7 @@ import type {
 import type { RunTelemetryPayload } from '../engine/netProtocol';
 import { sendRunTelemetry } from '../net/runTelemetry';
 import type { ArmedActionId } from '../components/ActionDock';
+import { getGameplayEventSounds } from '../utils/gameplayAudio';
 import type { EphemeralToast, EphemeralToastKind } from '../components/EphemeralToastFeed';
 import type {
   FloorEventBannerData,
@@ -539,6 +540,10 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
       }
 
       for (const event of next.events) {
+        for (const soundId of getGameplayEventSounds(event, next)) {
+          audioSystem.playSfx(soundId);
+        }
+
         switch (event.type) {
           case 'hero_moved':
             triggerWalkDust(event.from);
@@ -563,7 +568,6 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
             break;
 
           case 'magic_well_drunk': {
-            audioSystem.playSfx('power_cast');
             setManaPulse((p) => p + 1);
             const tr = tRef.current.inGame.toasts;
             const recParts: string[] = [];
@@ -578,7 +582,6 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
           }
 
           case 'portal_seal_broken': {
-            audioSystem.playSfx('floor_complete');
             const tr = tRef.current.inGame.toasts;
             pushFeedback(
               event.at,
@@ -608,7 +611,6 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
           }
 
           case 'portal_revealed':
-            audioSystem.playSfx('floor_complete');
             triggerAreaPulse(event.exitAt, 1, '#38e4ff');
             pushFeedback(event.at, `🌀 ${event.obeliskName}`, 'cyan');
             pushToast('🌀', tRef.current.inGame.toasts.portalRevealed, 'power');
@@ -622,7 +624,6 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
             break;
 
           case 'secret_passage_opened':
-            audioSystem.playSfx('disarm_success');
             triggerAreaPulse(event.doorAt, 1, '#38e4ff');
             pushFeedback(event.doorAt, '🔓 ¡Pasaje abierto!', 'cyan');
             pushToast(
@@ -648,7 +649,6 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
             break;
 
           case 'trap_triggered': {
-            audioSystem.playSfx('combat_lose');
             setDamagePulse((p) => p + 1);
             setClashShakePulse((p) => p + 1);
             if (event.shieldAbsorbed > 0) {
@@ -692,7 +692,6 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
           }
 
           case 'trap_disarmed':
-            audioSystem.playSfx('disarm_success');
             triggerDisarmFx(heroPos, event.at, true);
             if (!event.viaShadowHands) setLockpickPulse((p) => p + 1);
             pushFeedback(event.at, `+${event.xpGained} XP`, 'gold');
@@ -700,13 +699,11 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
 
           case 'disarm_hit_monster':
             if (event.viaShadowHands) {
-              audioSystem.playSfx('power_cast');
               triggerDisarmFx(heroPos, event.at, true);
               const msg = tRef.current.inGame.toasts.shadowHandsMonster;
               pushFeedback(event.at, `✦ ${event.monsterName} (${event.power})`, 'cyan');
               pushToast('👁', msg, 'power');
             } else {
-              audioSystem.playSfx('disarm_fail');
               triggerDisarmFx(heroPos, event.at, false);
               setLockpickPulse((p) => p + 1);
               pushFeedback(
@@ -719,13 +716,11 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
 
           case 'lockpick_broken':
             if (event.viaShadowHands) {
-              audioSystem.playSfx('power_cast');
               triggerDisarmFx(heroPos, event.at, true);
               const msg = tRef.current.inGame.toasts.shadowHandsNoTrap;
               pushFeedback(event.at, msg, 'info');
               pushToast('✦', msg, 'power');
             } else {
-              audioSystem.playSfx('disarm_fail');
               triggerDisarmFx(heroPos, event.at, false);
               setLockpickPulse((p) => p + 1);
               pushFeedback(event.at, '✕ Ganzúa rota', 'warning');
@@ -734,7 +729,6 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
 
           case 'disarm_blocked':
             if (event.reason === 'no_lockpicks') {
-              audioSystem.playSfx('disarm_fail');
               setLockpickPulse((p) => p + 1);
               pushFeedback(event.at, '¡Sin ganzúas!', 'danger');
             }
@@ -749,7 +743,6 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
             break;
 
           case 'rune_seal_cast': {
-            audioSystem.playSfx('power_cast');
             triggerPowerWave(heroJob);
             setManaPulse((p) => p + 1);
             const tr = tRef.current.inGame.toasts;
@@ -804,7 +797,6 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
             break;
 
           case 'ability_used': {
-            audioSystem.playSfx('power_cast');
             triggerPowerWave(heroJob);
             setManaPulse((p) => p + 1);
             const jobColor = JOB_COLOR_HEX[heroJob];
@@ -859,7 +851,6 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
             break;
 
           case 'combat_victory': {
-            audioSystem.playSfx('combat_win');
             const winManaDrained = event.manaDrained ?? 0;
             const winShieldUsed = (event.shieldAbsorbed ?? 0) > 0;
             startCombatSequence(
@@ -911,7 +902,6 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
           }
 
           case 'combat_bounce': {
-            audioSystem.playSfx('combat_lose');
             if (event.manaDrained > 0) setManaPulse((p) => p + 1);
             const wearLabel = event.armorBroken
               ? '🛡 Armadura rota'
@@ -957,7 +947,6 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
           }
 
           case 'ritual_altar_destroyed': {
-            audioSystem.playSfx('floor_complete');
             triggerAreaPulse(event.at, 1, '#38e4ff');
             const tr = tRef.current.inGame.toasts;
             const detail = tr.ritualAltarDestroyed(
@@ -971,7 +960,6 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
           }
 
           case 'boss_defeated': {
-            audioSystem.playSfx('floor_complete');
             triggerAreaPulse(event.at, 2, '#fde047');
             const tr = tRef.current.inGame.toasts;
             const locBoss =
@@ -997,11 +985,9 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
           }
 
           case 'expedition_completed':
-            audioSystem.playSfx('floor_complete');
             break;
 
           case 'floor_completed':
-            audioSystem.playSfx('floor_complete');
             break;
 
           case 'lockpicks_collected':
@@ -1068,30 +1054,22 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
             const tr = tRef.current.inGame.toasts;
             const locItem = tRef.current.inGame.inventory.items[event.itemId];
             if (event.itemId.startsWith('scroll_') || event.itemId === 'arcane_blessing_scroll') {
-              audioSystem.playSfx(
-                event.itemId === 'arcane_blessing_scroll' ? 'power_cast' : 'floor_complete',
-              );
               triggerPowerWave(heroJob);
               if (event.itemId === 'scroll_mana') setManaPulse((p) => p + 1);
             }
             if (event.itemId === 'mana_potion') {
-              audioSystem.playSfx('power_cast');
               setManaPulse((p) => p + 1);
             }
             if (event.itemId === 'power_elixir') {
-              audioSystem.playSfx('power_cast');
               triggerPowerWave(heroJob);
             }
             if (event.itemId === 'clarity_elixir') {
-              audioSystem.playSfx('power_cast');
               triggerAreaPulse(event.at, 1, '#38e4ff');
             }
             if (event.itemId === 'cleanse_elixir') {
-              audioSystem.playSfx('power_cast');
               triggerAreaPulse(event.at, 1, '#4ade80');
             }
             if (event.itemId === 'venom_vial') {
-              audioSystem.playSfx('power_cast');
               triggerAreaPulse(event.at, 1, '#22c55e');
               const loss = event.venomPowerLost ?? 2;
               pushFeedback(
@@ -1107,7 +1085,6 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
               break;
             }
             if (event.itemId === 'radar_scroll') {
-              audioSystem.playSfx('power_cast');
               triggerAreaPulse(event.at, 1, '#38e4ff');
             }
             pushToast(
@@ -1158,7 +1135,6 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
             break;
 
           case 'phoenix_auto_revive': {
-            audioSystem.playSfx('floor_complete');
             const pid = ++feedbackIdRef.current;
             setPhoenixPulse({ id: pid, at: event.at });
             window.setTimeout(() => {
@@ -1424,6 +1400,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
       return;
     }
     if (state.hero.mana < 1) {
+      audioSystem.playSfx('action_blocked');
       setManaPulse((p) => p + 1);
       pushFeedback(state.hero.position, '¡Sin Maná!', 'danger');
       return;
@@ -1447,6 +1424,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
       return;
     }
     if (state.hero.lockpicks <= 0) {
+      audioSystem.playSfx('action_blocked');
       setLockpickPulse((p) => p + 1);
       pushFeedback(state.hero.position, '¡Sin ganzúas!', 'danger');
       return;
@@ -1476,6 +1454,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
           return;
         }
         if (state.hero.mana < ability.manaCost) {
+          audioSystem.playSfx('action_blocked');
           setManaPulse((p) => p + 1);
           pushFeedback(state.hero.position, `¡Necesitas ${ability.manaCost} MP!`, 'danger');
           return;
@@ -1515,6 +1494,10 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
       const armed = armedActionRef.current;
 
       if (armed === 'rune_seal') {
+        if (!getRuneSealTargets(spStateRef.current).has(`${coord.row}-${coord.col}`)) {
+          audioSystem.playSfx('action_blocked');
+          return;
+        }
         setState((prev) => {
           const next = castRuneSeal(prev, coord);
           const wasBlocked = next.events.some((e) => e.type === 'rune_seal_blocked');
@@ -1541,6 +1524,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
         const slotIdx = armedVenomSlotRef.current;
         const key = `${coord.row}-${coord.col}`;
         if (slotIdx === null || !getVenomVialTargets(spStateRef.current).has(key)) {
+          audioSystem.playSfx('action_blocked');
           pushFeedback(coord, tRef.current.inGame.toasts.noVenomTargets, 'warning');
           return;
         }
@@ -1637,6 +1621,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
         }
         const validTargets = getVenomVialTargets(curr);
         if (validTargets.size === 0) {
+          audioSystem.playSfx('action_blocked');
           const msg = tRef.current.inGame.toasts.noVenomTargets;
           pushToast('☠', msg, 'consume');
           pushFeedback(curr.hero.position, msg, 'warning');
