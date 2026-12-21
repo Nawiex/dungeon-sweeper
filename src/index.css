@@ -8374,8 +8374,12 @@ body,
 .job-summary-col-head {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   min-width: 0;
+}
+
+.job-summary-col-head svg {
+  flex: 0 0 auto;
 }
 
 .job-summary-col-head strong {
@@ -8392,6 +8396,73 @@ body,
   font-size: 0.71rem;
   line-height: 1.32;
   color: #b4c2e6;
+}
+
+.mp-job-ability-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(126, 158, 255, 0.18);
+}
+
+.mp-job-ability {
+  display: grid;
+  grid-template-columns: 26px auto minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 6px;
+  min-width: 0;
+  padding: 6px 7px;
+  border-radius: 9px;
+  background: rgba(18, 22, 54, 0.64);
+  border: 1px solid rgba(126, 158, 255, 0.18);
+}
+
+.mp-job-ability > svg {
+  grid-row: span 2;
+}
+
+.mp-job-ability > strong {
+  min-width: 0;
+  overflow: hidden;
+  color: #f8fafc;
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.7rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mp-job-ability-desc {
+  grid-column: 1 / -1;
+  color: #b4c2e6;
+  font-size: 0.62rem;
+  line-height: 1.25;
+}
+
+@media (max-width: 540px) {
+  .mp-job-ability-strip {
+    gap: 4px;
+  }
+
+  .mp-job-ability {
+    grid-template-columns: 22px auto;
+    gap: 3px 4px;
+    padding: 5px;
+  }
+
+  .mp-job-ability > svg {
+    width: 21px;
+    height: 21px;
+  }
+
+  .mp-job-ability > strong {
+    grid-column: 1 / -1;
+    font-size: 0.62rem;
+  }
+
+  .mp-job-ability-desc {
+    font-size: 0.56rem;
+  }
 }
 
 /* --- C/D/E/F. Multiplayer Screens (Clean, Flat, URL-Free) --- */

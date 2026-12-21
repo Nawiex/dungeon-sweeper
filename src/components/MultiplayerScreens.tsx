@@ -10,6 +10,7 @@ import type { ExpeditionLength } from '../engine';
 import type { ConnectionStatus, MultiplayerNotice, UseMultiplayerLobbyResult } from '../hooks/useMultiplayerLobby';
 import { useI18n } from '../i18n/I18nProvider';
 import { getOrInitHeroName, rollRandomHeroName, saveHeroName } from '../utils/playerNameStorage';
+import { AbilityIcon } from './ActionDock';
 
 interface MultiplayerScreensProps {
   mp: UseMultiplayerLobbyResult;
@@ -463,6 +464,8 @@ function LobbyScreen({ mp }: MultiplayerScreensProps) {
   if (!room || !local) return null;
 
   const connectedPlayers = room.players.filter((p) => p.connected);
+  const localJob = JOB_LIST.find((job) => job.id === local.job) ?? JOB_LIST[0];
+  const localJobCopy = t.jobs[local.job];
   const readyCount = connectedPlayers.filter((p) => p.ready).length;
   const maxSlots = Math.max(4, room.maxPlayers);
   const emptySlotCount = Math.max(0, maxSlots - room.players.length);
@@ -633,6 +636,22 @@ function LobbyScreen({ mp }: MultiplayerScreensProps) {
                   <span>{jobCopy.bonusShort}</span>
                 </div>
               </button>
+            );
+          })}
+        </div>
+
+        <div className={`mp-job-ability-strip is-${local.job.toLowerCase()}`}>
+          {localJob.abilities.map((ability) => {
+            const copy = localJobCopy.abilities[ability.id];
+            return (
+              <div className="mp-job-ability" key={ability.id}>
+                <AbilityIcon abilityId={ability.id} size={24} />
+                <span className="jp-lvl">
+                  {t.levelPrefix} {ability.unlockLevel}
+                </span>
+                <strong>{copy.name}</strong>
+                <span className="mp-job-ability-desc">{copy.shortDesc}</span>
+              </div>
             );
           })}
         </div>

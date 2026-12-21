@@ -597,7 +597,7 @@ export interface Translations {
 const ABILITIES_ES: Record<AbilityId, LocalizedAbilityCopy> = {
   crushing_blow: {
     name: 'Golpe Demoledor',
-    shortDesc: '-1 POD permanente a un monstruo en 3×3',
+    shortDesc: '-1 POD permanente a un monstruo adyacente',
     tooltipDesc:
       'Golpea a un monstruo en casillas adyacentes para reducir su poder en -1 de forma permanente.\nIdeal para volver vencibles a los enemigos más fuertes.',
   },
@@ -609,13 +609,13 @@ const ABILITIES_ES: Record<AbilityId, LocalizedAbilityCopy> = {
   },
   warrior_stun: {
     name: 'Aturdir',
-    shortDesc: 'Expulsa a un monstruo en 3×3 (0 XP)',
+    shortDesc: 'Expulsa a un monstruo adyacente (0 XP)',
     tooltipDesc:
       'Expulsa del tablero a un monstruo común en casillas adyacentes sin recibir daño (no afecta a Bosses).\nDespeja el paso al instante, pero no otorga experiencia.',
   },
   shadow_hands: {
     name: 'Manos de Sombra',
-    shortDesc: 'Desarma trampas en 3×3 sin gastar ganzúa',
+    shortDesc: 'Desarma trampas adyacentes sin gastar ganzúas',
     tooltipDesc:
       'Desarma una trampa en casillas adyacentes sin gastar ni romper tus ganzúas.\nSi había un monstruo oculto, lo revela sin herirte.',
   },
@@ -633,7 +633,7 @@ const ABILITIES_ES: Record<AbilityId, LocalizedAbilityCopy> = {
   },
   mage_dispel: {
     name: 'Disipar',
-    shortDesc: 'Quita rasgos, trampas esp. o maldición (5×5)',
+    shortDesc: 'Elimina rasgos de monstruos, trampas especiales o Maldición a distancia',
     tooltipDesc:
       'Elimina los rasgos de un monstruo o convierte cualquier trampa especial (Letal, Drenaje o Maldita) en Normal hasta a 2 casillas.\nTambién limpia cualquier Maldición activa sobre ti o un aliado.',
   },
@@ -651,7 +651,7 @@ const ABILITIES_ES: Record<AbilityId, LocalizedAbilityCopy> = {
   },
   cleric_heal: {
     name: 'Curar',
-    shortDesc: 'Cura +2 HP a ti o un aliado en 3×3',
+    shortDesc: 'Cura +2 HP a ti mismo o a un aliado adyacente',
     tooltipDesc:
       'Restaura +2 HP al instante sobre ti mismo o un aliado en casillas adyacentes.\nMantiene vivo al equipo tras combates difíciles.',
   },
@@ -672,7 +672,7 @@ const ABILITIES_ES: Record<AbilityId, LocalizedAbilityCopy> = {
 const ABILITIES_EN: Record<AbilityId, LocalizedAbilityCopy> = {
   crushing_blow: {
     name: 'Crushing Blow',
-    shortDesc: '-1 permanent PWR to a monster in 3×3',
+    shortDesc: '-1 permanent PWR to an adjacent monster',
     tooltipDesc:
       'Strikes a monster on adjacent tiles to permanently reduce its power by 1.\nTurns tougher enemies into safe wins.',
   },
@@ -684,13 +684,13 @@ const ABILITIES_EN: Record<AbilityId, LocalizedAbilityCopy> = {
   },
   warrior_stun: {
     name: 'Stun',
-    shortDesc: 'Expels a monster in 3×3 (0 XP)',
+    shortDesc: 'Expels an adjacent monster (0 XP)',
     tooltipDesc:
       'Expels a non-Boss monster on adjacent tiles off the board without taking damage.\nClears blocked paths instantly, granting 0 XP.',
   },
   shadow_hands: {
     name: 'Shadow Hands',
-    shortDesc: 'Disarms traps in 3×3 without lockpicks',
+    shortDesc: 'Disarms adjacent traps without lockpicks',
     tooltipDesc:
       'Disarms a hidden trap on adjacent tiles without spending a lockpick.\nIf a monster hides there, reveals it safely without damage.',
   },
@@ -708,7 +708,7 @@ const ABILITIES_EN: Record<AbilityId, LocalizedAbilityCopy> = {
   },
   mage_dispel: {
     name: 'Dispel',
-    shortDesc: 'Strips traits, special traps, or Curse (5×5)',
+    shortDesc: 'Strips monster traits, special traps, or Curse at range',
     tooltipDesc:
       'Removes all traits from a monster or turns any revealed special trap (Deadly, Drain, Cursed) into a Normal trap up to 2 tiles away.\nAlso cleanses any active Curse from yourself or an ally.',
   },
@@ -726,7 +726,7 @@ const ABILITIES_EN: Record<AbilityId, LocalizedAbilityCopy> = {
   },
   cleric_heal: {
     name: 'Heal',
-    shortDesc: 'Heals +2 HP to self or ally in 3×3',
+    shortDesc: 'Heals +2 HP to self or an adjacent ally',
     tooltipDesc:
       'Instantly restores +2 HP to yourself or an ally on adjacent tiles.\nKeeps the party standing through tough fights.',
   },
@@ -968,7 +968,7 @@ const IN_GAME_ES: InGameTranslations = {
       },
       radar_scroll: {
         name: 'Pergamino de Radar',
-        shortTag: 'Radar 3×3',
+        shortTag: 'Radar cercano',
         shortDesc: 'Revela trampas y monstruos en casillas adyacentes.',
       },
       power_elixir: {
@@ -988,8 +988,8 @@ const IN_GAME_ES: InGameTranslations = {
       },
       venom_vial: {
         name: 'Vial de Veneno',
-        shortTag: '-2 POD · 5×5',
-        shortDesc: 'Reduce permanentemente -2 POD (mín. 1) a un monstruo revelado o sombrío en 5×5.',
+        shortTag: '-2 POD · alcance 2',
+        shortDesc: 'Reduce permanentemente -2 POD (mín. 1) a un monstruo revelado o sombrío a hasta 2 casillas.',
       },
       arcane_blessing_scroll: {
         name: 'Pergamino de Bendición Arcana',
@@ -1054,11 +1054,11 @@ const IN_GAME_ES: InGameTranslations = {
       shadow_hands:
         'Manos de Sombra (1 MP) — Clic Izq en una casilla oculta adyacente sin gastar ganzúa (Esc / Clic Der cancelar)',
       mage_dispel:
-        'Disipar 5×5 (1 MP) — Clic Izq en un monstruo con rasgos, trampa especial revelada o héroe maldito (Esc / Clic Der cancelar)',
+        'Disipar (1 MP) — Clic Izq en un monstruo con rasgos, trampa especial revelada o héroe maldito a distancia (Esc / Clic Der cancelar)',
       cleric_heal:
         'Curar (1 MP, +2 HP) — Clic sobre tu héroe o un aliado adyacente (Esc / Clic Der cancelar)',
       venom_vial:
-        'Vial de Veneno (5×5, -2 POD) — Clic Izq en un monstruo revelado (POD > 1) o sombrío (Esc / Clic Der cancelar)',
+        'Vial de Veneno (alcance 2, -2 POD) — Clic Izq en un monstruo revelado (POD > 1) o sombrío (Esc / Clic Der cancelar)',
     },
     runeFarSightBanner:
       'Runa Arcana (1 MP) — Clic Izq en cualquier casilla resaltada para revelar a distancia (Esc / Clic Der cancelar)',
@@ -1186,11 +1186,11 @@ const IN_GAME_ES: InGameTranslations = {
       },
       give_health_potion: { name: 'Poción de Vida', shortTag: '+2 HP', destination: 'inventory' },
       give_mana_potion: { name: 'Poción de Maná', shortTag: '+2 MP', destination: 'inventory' },
-      give_radar_scroll: { name: 'Pergamino de Radar', shortTag: 'Radar 3×3', destination: 'inventory' },
+      give_radar_scroll: { name: 'Pergamino de Radar', shortTag: 'Radar cercano', destination: 'inventory' },
       give_power_elixir: { name: 'Elixir de Fuerza', shortTag: '+1 POD · 1 piso', destination: 'inventory' },
       give_clarity_elixir: { name: 'Elixir de Claridad', shortTag: '+2 PER · 1 piso', destination: 'inventory' },
       give_cleanse_elixir: { name: 'Elixir de Purificación', shortTag: 'Autolimpieza', destination: 'inventory' },
-      give_venom_vial: { name: 'Vial de Veneno', shortTag: '-2 POD · 5×5', destination: 'inventory' },
+      give_venom_vial: { name: 'Vial de Veneno', shortTag: '-2 POD · alcance 2', destination: 'inventory' },
       give_phoenix_scroll: { name: 'Pluma de Fénix', shortTag: 'Revive', destination: 'inventory' },
     },
   },
@@ -1507,7 +1507,7 @@ const IN_GAME_EN: InGameTranslations = {
       },
       radar_scroll: {
         name: 'Radar Scroll',
-        shortTag: '3×3 Radar',
+        shortTag: 'Nearby Radar',
         shortDesc: 'Reveals traps and monsters on adjacent tiles.',
       },
       power_elixir: {
@@ -1527,8 +1527,8 @@ const IN_GAME_EN: InGameTranslations = {
       },
       venom_vial: {
         name: 'Venom Vial',
-        shortTag: '-2 PWR · 5×5',
-        shortDesc: 'Permanently reduces a revealed or shadow monster’s Power by -2 (min 1) in 5×5.',
+        shortTag: '-2 PWR · range 2',
+        shortDesc: 'Permanently reduces a revealed or shadow monster’s Power by -2 (min 1) up to 2 tiles away.',
       },
       arcane_blessing_scroll: {
         name: 'Scroll of Arcane Blessing',
@@ -1593,11 +1593,11 @@ const IN_GAME_EN: InGameTranslations = {
       shadow_hands:
         'Shadow Hands (1 MP) — Left-click an adjacent hidden tile without spending lockpicks (Esc / Right-click cancel)',
       mage_dispel:
-        'Dispel 5×5 (1 MP) — Left-click a monster with traits, special revealed trap, or cursed hero (Esc / Right-click cancel)',
+        'Dispel (1 MP) — Left-click a monster with traits, special revealed trap, or cursed hero at range (Esc / Right-click cancel)',
       cleric_heal:
         'Heal (1 MP, +2 HP) — Click your hero or an adjacent ally (Esc / Right-click cancel)',
       venom_vial:
-        'Venom Vial (5×5, -2 PWR) — Left-click a revealed (PWR > 1) or shadow monster (Esc / Right-click cancel)',
+        'Venom Vial (range 2, -2 PWR) — Left-click a revealed (PWR > 1) or shadow monster (Esc / Right-click cancel)',
     },
     runeFarSightBanner:
       'Arcane Rune (1 MP) — Left-click any highlighted tile to reveal at range (Esc / Right-click cancel)',
@@ -1725,11 +1725,11 @@ const IN_GAME_EN: InGameTranslations = {
       },
       give_health_potion: { name: 'Health Potion', shortTag: '+2 HP', destination: 'inventory' },
       give_mana_potion: { name: 'Mana Potion', shortTag: '+2 MP', destination: 'inventory' },
-      give_radar_scroll: { name: 'Radar Scroll', shortTag: '3×3 Radar', destination: 'inventory' },
+      give_radar_scroll: { name: 'Radar Scroll', shortTag: 'Nearby Radar', destination: 'inventory' },
       give_power_elixir: { name: 'Elixir of Power', shortTag: '+1 PWR · 1 floor', destination: 'inventory' },
       give_clarity_elixir: { name: 'Elixir of Clarity', shortTag: '+2 PER · 1 floor', destination: 'inventory' },
       give_cleanse_elixir: { name: 'Cleanse Elixir', shortTag: 'Self Cleanse', destination: 'inventory' },
-      give_venom_vial: { name: 'Venom Vial', shortTag: '-2 PWR · 5×5', destination: 'inventory' },
+      give_venom_vial: { name: 'Venom Vial', shortTag: '-2 PWR · range 2', destination: 'inventory' },
       give_phoenix_scroll: { name: 'Phoenix Feather', shortTag: 'Revive', destination: 'inventory' },
     },
   },
@@ -2179,14 +2179,14 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         name: 'Mago',
         bonusShort: '+1 MP',
         roleSummary:
-          'Especialista arcano con +1 MP inicial que elimina rasgos con Disipar (5×5), explora a distancia con Runa Arcana y protege al equipo con Escudo Antimágico.',
+          'Especialista arcano con +1 MP inicial que elimina rasgos con Disipar a distancia, explora con Runa Arcana y protege al equipo con Escudo Antimágico.',
         abilities: ABILITIES_ES,
       },
       CLERIC: {
         name: 'Clérigo',
         bonusShort: '+1 HP',
         roleSummary:
-          'Soporte versátil con más vida, curación directa en 3×3, probabilidad de botín extra y mejoras de poder.',
+          'Soporte versátil con más vida, curación directa, probabilidad de botín extra y mejoras de poder.',
         abilities: ABILITIES_ES,
       },
     },
@@ -2320,14 +2320,14 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         name: 'Mage',
         bonusShort: '+1 MP',
         roleSummary:
-          'Arcane specialist with +1 starting MP who strips traits & curses with Dispel (5×5), scouts at range with Arcane Rune, and protects the party with Antimagic Shield.',
+          'Arcane specialist with +1 starting MP who strips traits & curses with Dispel at range, scouts with Arcane Rune, and protects the party with Antimagic Shield.',
         abilities: ABILITIES_EN,
       },
       CLERIC: {
         name: 'Cleric',
         bonusShort: '+1 HP',
         roleSummary:
-          'Versatile support with extra Health, direct 3×3 healing, bonus loot chances, and party-wide power buffs.',
+          'Versatile support with extra Health, direct healing, bonus loot chances, and party-wide power buffs.',
         abilities: ABILITIES_EN,
       },
     },

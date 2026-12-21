@@ -10,6 +10,7 @@ import {
 import type { ExpeditionLength, JobId } from '../engine';
 import { useI18n } from '../i18n/I18nProvider';
 import { getOrInitHeroName, rollRandomHeroName, saveHeroName } from '../utils/playerNameStorage';
+import { AbilityIcon } from './ActionDock';
 
 interface HeroCreationModalProps {
   initialName: string;
@@ -176,6 +177,7 @@ export function HeroCreationModal({
             return (
               <div key={ab.id} className="job-summary-col">
                 <div className="job-summary-col-head">
+                  <AbilityIcon abilityId={ab.id} size={26} />
                   <span className="jp-lvl">
                     {t.levelPrefix} {ab.unlockLevel}
                   </span>

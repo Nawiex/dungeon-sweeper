@@ -165,10 +165,11 @@ export function AbilityIcon({
     case 'crushing_blow':
       return (
         <svg viewBox="0 0 28 28" width={size} height={size} fill="none" aria-hidden="true">
-          <path d="M18.5 3.5 L24 9 L12.2 20.8 L8.2 21.8 L9.2 17.8 Z" fill="#ff7597" stroke="#ffd7df" strokeWidth="1.4" strokeLinejoin="round" />
-          <path d="M17.2 4.8 L22.8 10.4 M14.5 7.5 L20.1 13.1" stroke="#fff1f3" strokeWidth="1.2" strokeLinecap="round" />
-          <path d="M7.5 10 L4.5 7 M9.5 13.5 L3.5 13 M11.5 17 L7.5 20" stroke="#fde047" strokeWidth="2" strokeLinecap="round" />
-          <path d="M6.5 22.5 L9.5 19.5" stroke="#f59e0b" strokeWidth="2.4" strokeLinecap="round" />
+          <path d="M20 3 L24 7 L12 21 L8 22 L9 18 Z" fill="#e2e8f0" stroke="#ffffff" strokeWidth="1.2" strokeLinejoin="round" />
+          <path d="M20 4.5 L22.5 7 L11.5 19.5 L10 20 Z" fill="#f8fafc" />
+          <path d="M7 17 L11 21 M5.5 19.5 L8.5 22.5" stroke="#f59e0b" strokeWidth="2" strokeLinecap="round" />
+          <path d="M5 13 L3.5 11.5 M9 9 L7.5 7.5 M16 6 L17 4 M22 13 L24 12" stroke="#67e8f9" strokeWidth="1.5" strokeLinecap="round" />
+          <path d="M8.5 18.5 L5.5 21.5" stroke="#fde68a" strokeWidth="2" strokeLinecap="round" />
         </svg>
       );
     case 'warrior_vigor':
@@ -207,11 +208,8 @@ export function AbilityIcon({
     case 'shadow_hands':
       return (
         <svg viewBox="0 0 28 28" width={size} height={size} fill="none" aria-hidden="true">
-          <path d="M6.5 14.5 L11.5 9.5 L17 15 L12 20 Z" fill="#334155" stroke="#c084fc" strokeWidth="1.8" strokeLinejoin="round" />
-          <path d="M8.5 18.5 L5.5 21.5 M11.5 20 L9.5 24" stroke="#94a3b8" strokeWidth="2" strokeLinecap="round" />
-          <path d="M15.5 12.5 L23 5 M20.5 7.5 L23.8 6.3" stroke="#fde047" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-          <circle cx="14.5" cy="14.5" r="2.2" fill="#2ceaa3" stroke="#d1fae5" strokeWidth="1" />
-          <path d="M4.5 22.5 L7.5 19.5" stroke="#67e8f9" strokeWidth="2" strokeLinecap="round" />
+          <path d="M8 24 L6.5 20 Q5.5 18 7 16.8 L9 18 V9.5 Q9 8 10.3 8 Q11.6 8 11.6 9.5 V15.5 V6.5 Q11.6 5 13 5 Q14.4 5 14.4 6.5 V15 V7.5 Q14.4 6 15.8 6 Q17.2 6 17.2 7.5 V15.5 V10 Q17.2 8.5 18.6 8.5 Q20 8.5 20 10 V17 L22 14.8 Q23.2 13.5 24.3 14.5 Q25.3 15.5 24.2 16.8 L20.5 22 Q19.2 24 16.5 24 Z" fill="#111827" stroke="#0f766e" strokeWidth="1.4" strokeLinejoin="round" />
+          <path d="M7.4 19.5 L9.4 21.2 M12.8 17.5 V20 M16 17.5 V20" stroke="#1f2937" strokeWidth="1.3" strokeLinecap="round" />
         </svg>
       );
     case 'master_alchemist':
@@ -225,22 +223,20 @@ export function AbilityIcon({
     case 'rogue_shadow_cloak':
       return (
         <svg viewBox="0 0 28 28" width={size} height={size} fill="none" aria-hidden="true">
-          <path d="M14 3 L21 8.5 L23.5 18.5 Q20.5 23.5 14 25 Q7.5 23.5 4.5 18.5 L7 8.5 Z" fill="#111827" stroke="#6ee7b7" strokeWidth="1.7" strokeLinejoin="round" />
-          <path d="M8.5 9 Q14 4.5 19.5 9 L17.5 16.5 Q14 20 10.5 16.5 Z" fill="#1e293b" stroke="#a7f3d0" strokeWidth="1.2" strokeLinejoin="round" />
-          <path d="M11.5 12 L13.5 13.5 L15.5 12" stroke="#d1fae5" strokeWidth="1.7" strokeLinecap="round" />
-          <circle cx="11.8" cy="11.2" r="0.8" fill="#67e8f9" />
-          <circle cx="16.2" cy="11.2" r="0.8" fill="#67e8f9" />
-          <path d="M7.5 18 Q14 21.5 20.5 18" stroke="#334155" strokeWidth="1.4" fill="none" />
+          <path d="M14 2.5 L22.5 9 L20.5 18.5 Q18 23 14 25.5 Q10 23 7.5 18.5 L5.5 9 Z" fill="#111827" stroke="#6ee7b7" strokeWidth="1.5" strokeLinejoin="round" />
+          <path d="M8 10 Q8.8 5 14 4 Q19.2 5 20 10 L17.6 13.5 L17 19 Q14 21.5 11 19 L10.4 13.5 Z" fill="#020617" stroke="#334155" strokeWidth="1.1" strokeLinejoin="round" />
+          <path d="M10.5 13.2 L13 12.3 L14 13.4 L15 12.3 L17.5 13.2 L16.4 15.5 Q14 17 11.6 15.5 Z" fill="#020617" />
+          <path d="M11.5 14 L12.8 13.7 M15.2 13.7 L16.5 14" stroke="#67e8f9" strokeWidth="1.6" strokeLinecap="round" />
+          <path d="M8.5 18 Q14 22 19.5 18" stroke="#0f766e" strokeWidth="1.1" fill="none" />
         </svg>
       );
     case 'mage_dispel':
       return (
         <svg viewBox="0 0 28 28" width={size} height={size} fill="none" aria-hidden="true">
-          <path d="M7.5 23 L9.5 18.5 Q11 14.5 15.5 13 L20.5 11.5" fill="none" stroke="#e9d5ff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-          <path d="M12 16.5 Q14.5 18.5 17.5 15.5 Q20 13 22.5 14" fill="none" stroke="#67e8f9" strokeWidth="1.8" strokeLinecap="round" />
-          <path d="M21 5 L22.5 8.5 L26 10 L22.5 11.5 L21 15 L19.5 11.5 L16 10 L19.5 8.5 Z" fill="#c084fc" stroke="#f3e8ff" strokeWidth="1" strokeLinejoin="round" />
-          <path d="M6.5 5 L7.5 7.5 L10 8.5 L7.5 9.5 L6.5 12 L5.5 9.5 L3 8.5 L5.5 7.5 Z" fill="#38e4ff" />
-          <path d="M5.5 16.5 L7.5 16.5 M4.5 18.5 L7 18.5 M8 5.5 L9 3.5" stroke="#fef08a" strokeWidth="1.4" strokeLinecap="round" />
+          <path d="M14 2.5 L16.3 10.2 L24 12.5 L16.3 14.8 L14 22.5 L11.7 14.8 L4 12.5 L11.7 10.2 Z" fill="#38e4ff" stroke="#dffbff" strokeWidth="1.5" strokeLinejoin="round" />
+          <path d="M14 6.5 L15.4 11.1 L20 12.5 L15.4 13.9 L14 18.5 L12.6 13.9 L8 12.5 L12.6 11.1 Z" fill="#bae6fd" />
+          <circle cx="14" cy="12.5" r="1.4" fill="#ffffff" />
+          <path d="M5.5 5.5 L6 7 L7.5 7.5 L6 8 L5.5 9.5 L5 8 L3.5 7.5 L5 7 Z M22.5 19 L23.2 20.8 L25 21.5 L23.2 22.2 L22.5 24 L21.8 22.2 L20 21.5 L21.8 20.8 Z" fill="#67e8f9" />
         </svg>
       );
     case 'mage_far_sight':
