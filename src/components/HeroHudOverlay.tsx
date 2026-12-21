@@ -388,8 +388,10 @@ export function HeroHudOverlay({
             )}
           >
             <svg viewBox="0 0 18 18" width="14" height="14" fill="none" aria-hidden="true">
-              <path d="M9 1.5 L15 4.5 V9.5 Q15 13.5 9 16.5 Q3 13.5 3 9.5 V4.5 Z" fill="rgba(30, 41, 59, 0.62)" stroke="#a7f3d0" strokeWidth="1.4" strokeLinejoin="round" />
-              <path d="M6 7 Q9 4.8 12 7 L11.5 10.5 L9 12.8 L6.5 10.5 Z" fill="#334155" stroke="#6ee7b7" strokeWidth="1" strokeLinejoin="round" />
+              <path d="M9 1.5 L13.5 5 L15.5 12 Q13 15.5 9 16.5 Q5 15.5 2.5 12 L4.5 5 Z" fill="#111827" stroke="#a7f3d0" strokeWidth="1.2" strokeLinejoin="round" />
+              <path d="M5.5 5.5 Q9 2.8 12.5 5.5 L11.5 10.5 Q9 12.8 6.5 10.5 Z" fill="#1e293b" stroke="#6ee7b7" strokeWidth="0.9" />
+              <circle cx="7.8" cy="7.2" r="0.55" fill="#67e8f9" />
+              <circle cx="10.2" cy="7.2" r="0.55" fill="#67e8f9" />
             </svg>
             <span>
               {hh.shadowCloakBadge(

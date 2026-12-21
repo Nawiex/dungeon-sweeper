@@ -621,15 +621,15 @@ const ABILITIES_ES: Record<AbilityId, LocalizedAbilityCopy> = {
   },
   master_alchemist: {
     name: 'Maestro Alquimista',
-    shortDesc: 'Pociones como veneno · -2 POD',
+    shortDesc: 'Lanza pociones de Vida o Maná como Veneno contra enemigos (-2 POD)',
     tooltipDesc:
-      'Desde Nv 5, lanza una Poción de Vida o de Maná como un Vial de Veneno improvisado: reduce permanentemente -2 POD (mín. 1) a un monstruo dentro del mismo alcance. Usar la poción normalmente y los atajos 1–4 no cambian.',
+      'Desde Nv 5, lanza una Poción de Vida o de Maná como Veneno contra enemigos: reduce permanentemente -2 POD (mín. 1) dentro del mismo alcance. El uso normal y los atajos 1–4 siguen sin cambios.',
   },
   rogue_shadow_cloak: {
     name: 'Capa de Sombras',
-    shortDesc: '4 cargas para cruzar monstruos y trampas',
+    shortDesc: '4 Cargas: Atraviesa monstruos y trampas sin sufrir daño, revelándolos',
     tooltipDesc:
-      'Activa 4 cargas por 2 MP. Cada carga te permite atravesar un monstruo o una trampa activa sin combatir ni sufrir efectos; al cruzarlos, los revelas. Caminar por casillas seguras no consume cargas. Pulsa E o toca el badge para cancelar sin recuperar Maná.',
+      'Activa 4 Cargas por 2 MP. Atraviesa monstruos y trampas sin sufrir daño, revelándolos al cruzarlos. Caminar por casillas seguras no consume cargas. Pulsa E o toca el badge para cancelar sin recuperar Maná.',
   },
   mage_dispel: {
     name: 'Disipar',
@@ -638,10 +638,10 @@ const ABILITIES_ES: Record<AbilityId, LocalizedAbilityCopy> = {
       'Elimina los rasgos de un monstruo o convierte cualquier trampa especial (Letal, Drenaje o Maldita) en Normal hasta a 2 casillas.\nTambién limpia cualquier Maldición activa sobre ti o un aliado.',
   },
   mage_far_sight: {
-    name: 'Runa Arcana (7×7)',
-    shortDesc: 'Runa en 7×7 y revela monstruos por completo',
+    name: 'Runa Arcana',
+    shortDesc: 'Runa a distancia que revela monstruos ocultos por completo',
     tooltipDesc:
-      'Extiende tu Runa de Exploración (1 MP) hasta a 3 casillas (7×7) y revela monstruos ocultos por completo en 1 solo lanzamiento, saltando la fase de Sombra (?).',
+      'Runa a distancia que revela monstruos ocultos por completo en 1 uso, sin depender de la fase de Sombra (?).',
   },
   mage_antimagic_shield: {
     name: 'Escudo Antimágico',
@@ -696,15 +696,15 @@ const ABILITIES_EN: Record<AbilityId, LocalizedAbilityCopy> = {
   },
   master_alchemist: {
     name: 'Master Alchemist',
-    shortDesc: 'Potions as poison · -2 PWR',
+    shortDesc: 'Toss Health or Mana potions as Poison on enemies (-2 PWR)',
     tooltipDesc:
-      'At Lv 5, throw a Health or Mana Potion as an improvised Venom Vial: permanently reduce a monster’s PWR by 2 (min 1) within the same range. Normal potion use and hotkeys 1–4 remain unchanged.',
+      'At Lv 5, toss a Health or Mana potion as Poison on enemies: permanently reduce a monster’s PWR by 2 (min 1) within the same range. Normal potion use and hotkeys 1–4 remain unchanged.',
   },
   rogue_shadow_cloak: {
-    name: 'Shadow Cloak',
-    shortDesc: '4 charges to pass through monsters and traps',
+    name: 'Cloak of Shadows',
+    shortDesc: '4 Charges: Walk through monsters and traps without taking damage, revealing them',
     tooltipDesc:
-      'Grants 4 charges for 2 MP. Each charge lets you pass through a monster or active trap without combat or harmful effects, revealing it as you cross. Safe tiles do not use charges. Press E or tap the status badge to cancel without refunding Mana.',
+      'Grants 4 Charges for 2 MP. Walk through monsters and traps without taking damage, revealing them. Safe tiles do not use charges. Press E or tap the status badge to cancel without refunding Mana.',
   },
   mage_dispel: {
     name: 'Dispel',
@@ -713,10 +713,10 @@ const ABILITIES_EN: Record<AbilityId, LocalizedAbilityCopy> = {
       'Removes all traits from a monster or turns any revealed special trap (Deadly, Drain, Cursed) into a Normal trap up to 2 tiles away.\nAlso cleanses any active Curse from yourself or an ally.',
   },
   mage_far_sight: {
-    name: 'Arcane Rune (7×7)',
-    shortDesc: '7×7 Rune that fully reveals monsters in 1 cast',
+    name: 'Arcane Rune',
+    shortDesc: 'Ranged Rune that fully reveals hidden monsters in 1 cast',
     tooltipDesc:
-      'Extends your Exploration Rune (1 MP) reach up to 3 tiles (7×7 grid) and fully reveals hidden monsters in 1 single cast, skipping the Shadow (?) phase.',
+      'Ranged Rune that fully reveals hidden monsters in 1 cast, skipping the Shadow (?) phase.',
   },
   mage_antimagic_shield: {
     name: 'Antimagic Shield',
@@ -1061,7 +1061,7 @@ const IN_GAME_ES: InGameTranslations = {
         'Vial de Veneno (5×5, -2 POD) — Clic Izq en un monstruo revelado (POD > 1) o sombrío (Esc / Clic Der cancelar)',
     },
     runeFarSightBanner:
-      'Runa a Distancia 7×7 (1 MP) — Clic Izq en cualquier casilla resaltada hasta a 3 casillas (Esc / Clic Der cancelar)',
+      'Runa Arcana (1 MP) — Clic Izq en cualquier casilla resaltada para revelar a distancia (Esc / Clic Der cancelar)',
   },
   sealedMenu: {
     title: 'Sello Rúnico',
@@ -1393,7 +1393,7 @@ const IN_GAME_EN: InGameTranslations = {
       'Reduces your effective Perception by -2 (min 0) for the rest of this floor.\nCleanse it at a Magic Well, with Dispel, Cleanse Elixir, or by descending.',
     shadowCloakBadge: (name, charges) => `${name} · ${charges}`,
     shadowCloakCharges: (charges) => `${charges} ${charges === 1 ? 'charge' : 'charges'}`,
-    shadowCloakDesc: 'Tap to cancel Shadow Cloak without refunding Mana.',
+    shadowCloakDesc: 'Tap to cancel Cloak of Shadows without refunding Mana.',
   },
   partyPanel: {
     ariaLabel: 'Party status',
@@ -1600,7 +1600,7 @@ const IN_GAME_EN: InGameTranslations = {
         'Venom Vial (5×5, -2 PWR) — Left-click a revealed (PWR > 1) or shadow monster (Esc / Right-click cancel)',
     },
     runeFarSightBanner:
-      'Far Sight Rune 7×7 (1 MP) — Left-click any highlighted tile up to 3 tiles away (Esc / Right-click cancel)',
+      'Arcane Rune (1 MP) — Left-click any highlighted tile to reveal at range (Esc / Right-click cancel)',
   },
   sealedMenu: {
     title: 'Rune Seal',
@@ -2040,7 +2040,7 @@ const TUTORIAL_EN: TutorialTranslations = {
     eyebrow: 'CLASSES',
     title: '4 Classes & Level Skills',
     subtitle:
-      'Each class starts with a bonus attribute and unlocks 3 unique skills. At Lv 5, the Rogue can poison with potions; at Lv 7, cross dangers with 4 Shadow Cloak charges.',
+      'Each class starts with a bonus attribute and unlocks 3 unique skills. At Lv 5, the Rogue can poison with potions; at Lv 7, cross dangers with 4 Cloak of Shadows charges.',
     lv2Tag: 'Lv 3 · Basic Skill',
     lv2Desc: '1 MP · Active',
     lv4Tag: 'Lv 5 · Class Passive',
@@ -2179,7 +2179,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         name: 'Mago',
         bonusShort: '+1 MP',
         roleSummary:
-          'Especialista arcano con +1 MP inicial que elimina rasgos con Disipar (5×5), explora con Runa Arcana (7×7) y protege al equipo con Escudo Antimágico.',
+          'Especialista arcano con +1 MP inicial que elimina rasgos con Disipar (5×5), explora a distancia con Runa Arcana y protege al equipo con Escudo Antimágico.',
         abilities: ABILITIES_ES,
       },
       CLERIC: {
@@ -2313,14 +2313,14 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         name: 'Rogue',
         bonusShort: '+1 PER',
         roleSummary:
-          'Tactical scout who spots ambushes, disarms traps without lockpicks, poisons with potions, and passes through danger with Shadow Cloak.',
+          'Tactical scout who spots ambushes, disarms traps without lockpicks, poisons with potions, and passes through danger with Cloak of Shadows.',
         abilities: ABILITIES_EN,
       },
       MAGE: {
         name: 'Mage',
         bonusShort: '+1 MP',
         roleSummary:
-          'Arcane specialist with +1 starting MP who strips traits & curses with Dispel (5×5), scouts with Arcane Rune (7×7), and protects the party with Antimagic Shield.',
+          'Arcane specialist with +1 starting MP who strips traits & curses with Dispel (5×5), scouts at range with Arcane Rune, and protects the party with Antimagic Shield.',
         abilities: ABILITIES_EN,
       },
       CLERIC: {

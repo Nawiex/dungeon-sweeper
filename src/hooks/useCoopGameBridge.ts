@@ -1879,7 +1879,7 @@ export function useCoopGameBridge({
         return;
       }
 
-      // Immediate abilities: Shadow Cloak, Mage Antimagic Shield, Cleric Power Infusion
+      // Immediate abilities: Cloak of Shadows, Mage Antimagic Shield, Cleric Power Infusion
       mp.sendAbility(abilityId);
     },
     [armedAction, isCombatAnimating, isExitConfirmOpen, mp, pushFeedback, state],

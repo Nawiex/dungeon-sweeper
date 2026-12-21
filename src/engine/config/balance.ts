@@ -75,7 +75,7 @@ export const JOB_BALANCE = {
   },
   /** Mana cost for Lv 2 basic active Job powers. */
   activeAbilityManaCost: 1,
-  /** Mana cost for Lv 7 Ultimate Job powers (Stun, Shadow Cloak, Antimagic Shield, Power Infusion). */
+  /** Mana cost for Lv 7 Ultimate Job powers (Stun, Cloak of Shadows, Antimagic Shield, Power Infusion). */
   ULTIMATE_MANA_COST: 2,
   /** Hard global binary cap for Arcane Shield (0 or 1 across the entire game). */
   MAX_SHIELD: 1,
@@ -86,7 +86,7 @@ export const JOB_BALANCE = {
   warriorObjectiveHeal: 1,
   /** Rogue Lv 5 (Master Alchemist): permanent POWER reduction from improvised poison. */
   ROGUE_ALCHEMY_POISON_POWER: 2,
-  /** Rogue Lv 7 Ultimate (Shadow Cloak): charges granted per cast. */
+  /** Rogue Lv 7 Ultimate (Cloak of Shadows): charges granted per cast. */
   ROGUE_SHADOW_CHARGES: 4,
   /** Mage starting Mana bonus (+1 MP => starts at 4/4 MP). */
   MAGE_STARTING_MANA_BONUS: 1,

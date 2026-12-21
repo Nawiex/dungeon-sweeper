@@ -72,8 +72,8 @@ export const JOB_CATALOG: Record<JobId, JobDefinition> = {
         unlockLevel: tier2,
         manaCost: 0,
         targeting: 'none',
-        shortDesc: 'Pociones como Vial de Veneno',
-        description: `Pasivo: desde Nv 5, puedes lanzar Pociones de Vida o Maná como un Vial de Veneno improvisado (-${JOB_BALANCE.ROGUE_ALCHEMY_POISON_POWER} POD permanente, mín. 1).`,
+        shortDesc: 'Lanza pociones como Veneno',
+        description: `Lanza pociones de Vida o Maná como Veneno contra enemigos (-${JOB_BALANCE.ROGUE_ALCHEMY_POISON_POWER} POD permanente).`,
       },
       {
         id: 'rogue_shadow_cloak',
@@ -91,7 +91,7 @@ export const JOB_CATALOG: Record<JobId, JobDefinition> = {
   MAGE: {
     id: 'MAGE',
     name: 'Mago',
-    tagline: 'Controla rasgos con Disipar, explora en 7×7 y protege al equipo con Escudo Antimágico.',
+    tagline: 'Controla rasgos con Disipar, explora con Runa Arcana y protege al equipo con Escudo Antimágico.',
     startingBonusLabel: `+${JOB_BALANCE.MAGE_STARTING_MANA_BONUS} MP (Maná ${3 + JOB_BALANCE.MAGE_STARTING_MANA_BONUS}/${3 + JOB_BALANCE.MAGE_STARTING_MANA_BONUS})`,
     startingBonus: {
       maxMana: JOB_BALANCE.MAGE_STARTING_MANA_BONUS,
@@ -110,13 +110,13 @@ export const JOB_CATALOG: Record<JobId, JobDefinition> = {
       },
       {
         id: 'mage_far_sight',
-        name: 'Runa Arcana (7×7)',
+        name: 'Runa Arcana',
         kind: 'passive',
         unlockLevel: tier2,
         manaCost: 0,
         targeting: 'none',
-        shortDesc: 'Runa 7×7 · revelación total',
-        description: `Pasivo: extiende tu Runa de Exploración (1 MP) a 7×7 (hasta a ${JOB_BALANCE.MAGE_FAR_SIGHT_RUNE_RANGE} casillas) y revela por completo a cualquier monstruo oculto en 1 solo uso.`,
+        shortDesc: 'Runa a distancia que revela monstruos ocultos',
+        description: 'Runa a distancia que revela monstruos ocultos por completo en 1 uso.',
       },
       {
         id: 'mage_antimagic_shield',

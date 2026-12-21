@@ -165,14 +165,10 @@ export function AbilityIcon({
     case 'crushing_blow':
       return (
         <svg viewBox="0 0 28 28" width={size} height={size} fill="none" aria-hidden="true">
-          <path
-            d="M5 23 L19 9 M14 6 L22 6 L22 14"
-            stroke="#ff7597"
-            strokeWidth="2.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          <path d="M6 10 L11 10 L8.5 15" stroke="#fde047" strokeWidth="2.3" strokeLinecap="round" />
+          <path d="M18.5 3.5 L24 9 L12.2 20.8 L8.2 21.8 L9.2 17.8 Z" fill="#ff7597" stroke="#ffd7df" strokeWidth="1.4" strokeLinejoin="round" />
+          <path d="M17.2 4.8 L22.8 10.4 M14.5 7.5 L20.1 13.1" stroke="#fff1f3" strokeWidth="1.2" strokeLinecap="round" />
+          <path d="M7.5 10 L4.5 7 M9.5 13.5 L3.5 13 M11.5 17 L7.5 20" stroke="#fde047" strokeWidth="2" strokeLinecap="round" />
+          <path d="M6.5 22.5 L9.5 19.5" stroke="#f59e0b" strokeWidth="2.4" strokeLinecap="round" />
         </svg>
       );
     case 'warrior_vigor':
@@ -211,22 +207,11 @@ export function AbilityIcon({
     case 'shadow_hands':
       return (
         <svg viewBox="0 0 28 28" width={size} height={size} fill="none" aria-hidden="true">
-          <circle
-            cx="14"
-            cy="14"
-            r="9.8"
-            fill="rgba(168, 85, 247, 0.24)"
-            stroke="#c084fc"
-            strokeWidth="2.2"
-            strokeDasharray="4 2.5"
-          />
-          <path
-            d="M9.5 14.2 L12.8 17.6 L19.5 10.5"
-            stroke="#2ceaa3"
-            strokeWidth="2.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
+          <path d="M6.5 14.5 L11.5 9.5 L17 15 L12 20 Z" fill="#334155" stroke="#c084fc" strokeWidth="1.8" strokeLinejoin="round" />
+          <path d="M8.5 18.5 L5.5 21.5 M11.5 20 L9.5 24" stroke="#94a3b8" strokeWidth="2" strokeLinecap="round" />
+          <path d="M15.5 12.5 L23 5 M20.5 7.5 L23.8 6.3" stroke="#fde047" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+          <circle cx="14.5" cy="14.5" r="2.2" fill="#2ceaa3" stroke="#d1fae5" strokeWidth="1" />
+          <path d="M4.5 22.5 L7.5 19.5" stroke="#67e8f9" strokeWidth="2" strokeLinecap="round" />
         </svg>
       );
     case 'master_alchemist':
@@ -240,48 +225,32 @@ export function AbilityIcon({
     case 'rogue_shadow_cloak':
       return (
         <svg viewBox="0 0 28 28" width={size} height={size} fill="none" aria-hidden="true">
-          <path d="M14 3.5 L22 8 V14.5 Q22 20 14 25 Q6 20 6 14.5 V8 Z" fill="rgba(30, 41, 59, 0.55)" stroke="#a7f3d0" strokeWidth="1.9" strokeLinejoin="round" />
-          <path d="M9 10.5 Q14 6 19 10.5 L18 17 L14 21 L10 17 Z" fill="#334155" stroke="#6ee7b7" strokeWidth="1.4" strokeLinejoin="round" />
-          <path d="M11 13.5 H17" stroke="#d1fae5" strokeWidth="1.5" strokeLinecap="round" />
+          <path d="M14 3 L21 8.5 L23.5 18.5 Q20.5 23.5 14 25 Q7.5 23.5 4.5 18.5 L7 8.5 Z" fill="#111827" stroke="#6ee7b7" strokeWidth="1.7" strokeLinejoin="round" />
+          <path d="M8.5 9 Q14 4.5 19.5 9 L17.5 16.5 Q14 20 10.5 16.5 Z" fill="#1e293b" stroke="#a7f3d0" strokeWidth="1.2" strokeLinejoin="round" />
+          <path d="M11.5 12 L13.5 13.5 L15.5 12" stroke="#d1fae5" strokeWidth="1.7" strokeLinecap="round" />
+          <circle cx="11.8" cy="11.2" r="0.8" fill="#67e8f9" />
+          <circle cx="16.2" cy="11.2" r="0.8" fill="#67e8f9" />
+          <path d="M7.5 18 Q14 21.5 20.5 18" stroke="#334155" strokeWidth="1.4" fill="none" />
         </svg>
       );
     case 'mage_dispel':
       return (
         <svg viewBox="0 0 28 28" width={size} height={size} fill="none" aria-hidden="true">
-          <polygon
-            points="14,3 23.5,14 14,25 4.5,14"
-            fill="rgba(56, 228, 255, 0.2)"
-            stroke="#67e8f9"
-            strokeWidth="2.1"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M9.5 9.5 L18.5 18.5 M18.5 9.5 L9.5 18.5"
-            stroke="#e9d5ff"
-            strokeWidth="2.4"
-            strokeLinecap="round"
-          />
-          <circle cx="14" cy="14" r="2.6" fill="#4ade80" />
+          <path d="M7.5 23 L9.5 18.5 Q11 14.5 15.5 13 L20.5 11.5" fill="none" stroke="#e9d5ff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M12 16.5 Q14.5 18.5 17.5 15.5 Q20 13 22.5 14" fill="none" stroke="#67e8f9" strokeWidth="1.8" strokeLinecap="round" />
+          <path d="M21 5 L22.5 8.5 L26 10 L22.5 11.5 L21 15 L19.5 11.5 L16 10 L19.5 8.5 Z" fill="#c084fc" stroke="#f3e8ff" strokeWidth="1" strokeLinejoin="round" />
+          <path d="M6.5 5 L7.5 7.5 L10 8.5 L7.5 9.5 L6.5 12 L5.5 9.5 L3 8.5 L5.5 7.5 Z" fill="#38e4ff" />
+          <path d="M5.5 16.5 L7.5 16.5 M4.5 18.5 L7 18.5 M8 5.5 L9 3.5" stroke="#fef08a" strokeWidth="1.4" strokeLinecap="round" />
         </svg>
       );
     case 'mage_far_sight':
       return (
         <svg viewBox="0 0 28 28" width={size} height={size} fill="none" aria-hidden="true">
-          <circle
-            cx="14"
-            cy="14"
-            r="10.5"
-            stroke="#c084fc"
-            strokeWidth="1.7"
-            strokeDasharray="4 2.5"
-          />
-          <path
-            d="M4.5 14 Q14 7 23.5 14 Q14 21 4.5 14 Z"
-            fill="rgba(56, 228, 255, 0.24)"
-            stroke="#67e8f9"
-            strokeWidth="2.1"
-          />
-          <circle cx="14" cy="14" r="3.4" fill="#c084fc" stroke="#ffffff" strokeWidth="1.4" />
+          <path d="M14 2.5 L17.2 8.8 L24.5 7.5 L21.5 14 L24.5 20.5 L17.2 19.2 L14 25.5 L10.8 19.2 L3.5 20.5 L6.5 14 L3.5 7.5 L10.8 8.8 Z" fill="rgba(56, 228, 255, 0.12)" stroke="#67e8f9" strokeWidth="1.5" strokeLinejoin="round" />
+          <circle cx="14" cy="14" r="8.2" stroke="#c084fc" strokeWidth="1.4" strokeDasharray="2.4 2" />
+          <path d="M5.5 14 Q14 7.5 22.5 14 Q14 20.5 5.5 14 Z" fill="rgba(168, 85, 247, 0.24)" stroke="#e9d5ff" strokeWidth="1.7" />
+          <circle cx="14" cy="14" r="3.7" fill="#0f172a" stroke="#38e4ff" strokeWidth="1.5" />
+          <circle cx="14" cy="14" r="1.2" fill="#ffffff" />
         </svg>
       );
     case 'mage_antimagic_shield':

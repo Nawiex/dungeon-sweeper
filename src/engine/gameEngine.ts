@@ -1832,7 +1832,7 @@ export function activateJobAbility(
     return executeDisableDeviceInternal(state, target, true);
   }
 
-  // Rogue Lv 7 Ultimate: activate a non-stackable four-charge Shadow Cloak.
+  // Rogue Lv 7 Ultimate: activate a non-stackable four-charge Cloak of Shadows.
   if (abilityId === 'rogue_shadow_cloak') {
     const hero: HeroState = {
       ...state.hero,

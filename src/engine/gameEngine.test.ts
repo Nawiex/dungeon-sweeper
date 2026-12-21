@@ -3315,7 +3315,7 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     expect(mpEndless.status).toBe('floor_cleared');
   });
 
-  it('Parche Ultimates & Escudo: MAX_SHIELD = 1 binary cap, Mage Lv 7 Antimagic Shield (SP & MP anti-waste), and Rogue Lv 7 Shadow Cloak', () => {
+  it('Parche Ultimates & Escudo: MAX_SHIELD = 1 binary cap, Mage Lv 7 Antimagic Shield (SP & MP anti-waste), and Rogue Lv 7 Cloak of Shadows', () => {
     // 1. Global MAX_SHIELD = 1 & supplies use give_arcane_blessing_scroll instead of immediate add_1_shield
     expect(JOB_BALANCE.MAX_SHIELD).toBe(1);
     expect(JOB_BALANCE.ROGUE_SHADOW_CHARGES).toBe(4);
@@ -3494,7 +3494,7 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     expect(normalUse.hero.mana).toBe(3);
   });
 
-  it('Shadow Cloak protects against hidden traps, preserves the final-charge landing, and costs no charges on safe tiles or altars', () => {
+  it('Cloak of Shadows protects against hidden traps, preserves the final-charge landing, and costs no charges on safe tiles or altars', () => {
     let state = createFloor({ floor: 4, seed: 8720, job: 'ROGUE' });
     const origin = { ...state.hero.position };
     const trapCoord = { row: origin.row, col: origin.col + 1 };

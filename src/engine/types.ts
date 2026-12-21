@@ -444,7 +444,7 @@ export interface HeroState {
   isCursed: boolean;
   /** True while afflicted by Blinded (-BLIND_PERCEPTION_PENALTY effective PERCEPTION, min 0, until floor clear, Magic Well, or Dispel/Cleanse). */
   isBlinded: boolean;
-  /** Rogue Lv 7: Shadow Cloak remains active until manually canceled or reaching a safe tile after its last charge. */
+  /** Rogue Lv 7: Cloak of Shadows remains active until manually canceled or reaching a safe tile after its last charge. */
   shadowCloakActive: boolean;
   shadowCloakCharges: number;
   /** Hito 6B MP: True while living hero is standing on or adjacent to the EXIT portal ready to descend. */
