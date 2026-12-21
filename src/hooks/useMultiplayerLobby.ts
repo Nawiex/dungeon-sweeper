@@ -19,8 +19,10 @@ import {
   getMultiplayerServerUrl,
   getOrCreatePlayerSessionId,
   getStoredActiveRoomId,
+  getTabActiveRoomId,
   setStoredActiveRoomId,
   setStoredMpPlayerName,
+  setTabActiveRoomId,
 } from '../net/socketClient';
 import { getOrInitHeroName, saveHeroName } from '../utils/playerNameStorage';
 
@@ -93,7 +95,7 @@ export interface UseMultiplayerLobbyResult {
   closeRoom: () => void;
 }
 
-export function useMultiplayerLobby(): UseMultiplayerLobbyResult {
+export function useMultiplayerLobby(enabled: boolean): UseMultiplayerLobbyResult {
   const { t } = useI18n();
   const tRef = useRef(t);
   tRef.current = t;
@@ -101,7 +103,10 @@ export function useMultiplayerLobby(): UseMultiplayerLobbyResult {
   const sessionId = useMemo(() => getOrCreatePlayerSessionId(), []);
   const serverUrl = useMemo(() => getMultiplayerServerUrl(), []);
 
-  const [view, setView] = useState<MultiplayerView>('closed');
+  const [view, setView] = useState<MultiplayerView>(() =>
+    getTabActiveRoomId() ? 'menu' : 'closed',
+  );
+  const multiplayerEnabled = enabled && view !== 'closed';
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('disconnected');
   const [pingMs, setPingMs] = useState<number | null>(null);
   const emaPingRef = useRef<number | null>(null);
@@ -153,15 +158,22 @@ export function useMultiplayerLobby(): UseMultiplayerLobbyResult {
     });
   }, [sessionId]);
 
-  // Attach Socket.io listeners + automatic reconnection on page reload if player had an active room
+  // Only maintain a Socket.io connection while this tab is in the Multiplayer flow.
   useEffect(() => {
+    if (!multiplayerEnabled) {
+      setConnectionStatus('disconnected');
+      emaPingRef.current = null;
+      setPingMs(null);
+      return undefined;
+    }
+
     const socket = getGameSocket();
 
     const onConnect = () => {
       setConnectionStatus('connected');
       requestRoomsList();
 
-      const storedRoomId = currentRoomRef.current?.id ?? getStoredActiveRoomId();
+      const storedRoomId = getTabActiveRoomId();
       if (storedRoomId) {
         socket.emit('session:reconnect', { sessionId, roomId: storedRoomId }, (res) => {
           if (res.ok && res.data) {
@@ -287,7 +299,6 @@ export function useMultiplayerLobby(): UseMultiplayerLobbyResult {
     socket.on('room:closed', onRoomClosed);
     socket.on('server:pong', onServerPong);
 
-    // Always probe LAN server silently on load if a stored room exists, or to discover reconnectable seats
     setConnectionStatus('connecting');
     connectGameSocket();
 
@@ -301,8 +312,9 @@ export function useMultiplayerLobby(): UseMultiplayerLobbyResult {
       socket.off('state_delta', onStateDelta);
       socket.off('room:closed', onRoomClosed);
       socket.off('server:pong', onServerPong);
+      socket.disconnect();
     };
-  }, [requestRoomsList, sessionId, syncRoomToView]);
+  }, [multiplayerEnabled, requestRoomsList, sessionId, syncRoomToView]);
 
   // Hito 8D: Send lightweight `client:ping` every 3 seconds while connected in Multiplayer
   useEffect(() => {
@@ -330,13 +342,12 @@ export function useMultiplayerLobby(): UseMultiplayerLobbyResult {
 
   const openMultiplayerMenu = useCallback(() => {
     setNotice(null);
-    ensureSocket();
     setView('menu');
-    requestRoomsList();
-  }, [ensureSocket, requestRoomsList]);
+  }, []);
 
   const closeMultiplayer = useCallback(() => {
     setNotice(null);
+    setTabActiveRoomId(null);
     setView('closed');
   }, []);
 
@@ -350,8 +361,7 @@ export function useMultiplayerLobby(): UseMultiplayerLobbyResult {
     setNotice(null);
     ensureSocket();
     setView('join');
-    requestRoomsList();
-  }, [ensureSocket, requestRoomsList]);
+  }, [ensureSocket]);
 
   const refreshRooms = useCallback(() => {
     ensureSocket();
@@ -636,9 +646,11 @@ export function useMultiplayerLobby(): UseMultiplayerLobbyResult {
 
   const reconnectToRoom = useCallback(
     (roomId: string) => {
-      joinRoom(roomId, playerName);
+      setTabActiveRoomId(roomId);
+      setNotice(null);
+      setView('menu');
     },
-    [joinRoom, playerName],
+    [],
   );
 
   const abandonMatch = useCallback(() => {

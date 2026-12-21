@@ -7,6 +7,7 @@ export type TypedGameSocket = Socket<ServerToClientEvents, ClientToServerEvents>
 const SESSION_ID_KEY = 'dungeon_sweeper_player_session_id';
 const PLAYER_NAME_KEY = 'dungeon_sweeper_mp_player_name';
 const ACTIVE_ROOM_KEY = 'dungeon_sweeper_mp_active_room_id';
+const TAB_ACTIVE_ROOM_KEY = 'dungeon_sweeper_mp_tab_active_room_id';
 
 /**
  * Resolves the multiplayer server URL:
@@ -77,6 +78,29 @@ export function getStoredActiveRoomId(): string | null {
   }
 }
 
+export function getTabActiveRoomId(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const val = window.sessionStorage.getItem(TAB_ACTIVE_ROOM_KEY);
+    return val && val.trim().length > 0 ? val : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setTabActiveRoomId(roomId: string | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (roomId) {
+      window.sessionStorage.setItem(TAB_ACTIVE_ROOM_KEY, roomId);
+    } else {
+      window.sessionStorage.removeItem(TAB_ACTIVE_ROOM_KEY);
+    }
+  } catch {
+    // Session storage is optional; Multiplayer remains available without auto-reconnect.
+  }
+}
+
 export function setStoredActiveRoomId(roomId: string | null): void {
   if (typeof window === 'undefined') return;
   try {
@@ -88,6 +112,7 @@ export function setStoredActiveRoomId(roomId: string | null): void {
   } catch {
     // Ignore storage errors
   }
+  setTabActiveRoomId(roomId);
 }
 
 let socketInstance: TypedGameSocket | null = null;

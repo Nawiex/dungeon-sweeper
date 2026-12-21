@@ -424,14 +424,15 @@ export function App() {
     handleLeaveMagicWell,
   } = useDungeonGame(isTouchMode);
 
-  const mp = useMultiplayerLobby();
+  const mp = useMultiplayerLobby(!isTutorialOpen);
   const isMultiplayerOpen = mp.view !== 'closed';
   const isCoopInGame = mp.view === 'in_game' && mp.gameState !== null;
 
   // Fullscreen is strictly opt-in via the explicit top-right toggle button (never auto-triggered on menu navigation)
   const handleMenuSinglePlayer = useCallback(() => {
+    mp.closeMultiplayer();
     openSetupFromMenu();
-  }, [openSetupFromMenu]);
+  }, [mp.closeMultiplayer, openSetupFromMenu]);
 
   const handleMenuMultiplayer = useCallback(() => {
     mp.openMultiplayerMenu();
