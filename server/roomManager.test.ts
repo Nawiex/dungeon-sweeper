@@ -15,6 +15,7 @@ import {
 } from '../src/net/protocol';
 import { RoomManager } from './roomManager';
 import {
+  SocketCooldownLimiter,
   SocketRateLimiter,
   computeGameStateDelta,
   parseCorsOrigin,
@@ -77,6 +78,42 @@ describe('RoomManager — Hito 6A (LAN Rooms, Lobby, Reconnection & Memory Clean
       expect(picked.data.players[0].selectedStartingSupplyId).toBe(firstChoice);
     }
 
+    manager.disposeAll();
+  });
+
+  it('reports an abandoned multiplayer run once when the host returns to the lobby and closes the room', () => {
+    const onRunFinished = vi.fn();
+    const manager = new RoomManager({ hooks: { onRunFinished } });
+    const created = manager.createRoom('telemetry-host', 'telemetry-socket', 'Arion', 'Telemetry');
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    const roomId = created.data.room.id;
+    expect(manager.setPlayerReady(roomId, 'telemetry-host', true).ok).toBe(true);
+    const started = manager.startMatch(roomId, 'telemetry-host');
+    expect(started.ok).toBe(true);
+    if (!started.ok) return;
+
+    const supplyId = started.data.players[0].startingSupplyChoices[0].id;
+    expect(manager.selectStartingSupply(roomId, 'telemetry-host', supplyId).ok).toBe(true);
+    expect(manager.returnToLobby(roomId, 'telemetry-host').ok).toBe(true);
+    expect(manager.closeRoom(roomId, 'telemetry-host').ok).toBe(true);
+
+    expect(onRunFinished).toHaveBeenCalledTimes(1);
+    expect(onRunFinished).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mode: 'MP',
+        expedition_length: 'MEDIUM',
+        player_count: 1,
+        classes: ['WARRIOR'],
+        players: [{ nick: 'Arion', job: 'WARRIOR' }],
+        floor_reached: 1,
+        level_reached: 1,
+        outcome: 'ABANDONED',
+        death_cause: null,
+        device: 'server',
+      }),
+    );
     manager.disposeAll();
   });
 
@@ -406,7 +443,7 @@ describe('RoomManager — Hito 6A (LAN Rooms, Lobby, Reconnection & Memory Clean
     const overCap = manager.createRoom('h3', 's3', 'Overflow', 'Extra', false);
     expect(overCap.ok).toBe(false);
 
-    // 3. Security helpers: sanitizeDisplayText, parseCorsOrigin, SocketRateLimiter
+    // 3. Security helpers: sanitizers, CORS parsing, and per-socket rate limits
     expect(sanitizeDisplayText('<i>Hola</i>\nMundo', 'Fallback', 20)).toBe('HolaMundo');
     expect(parseCorsOrigin('*')).toBe('*');
     expect(parseCorsOrigin('https://app.vercel.app, https://preview.vercel.app/')).toEqual([
@@ -420,6 +457,14 @@ describe('RoomManager — Hito 6A (LAN Rooms, Lobby, Reconnection & Memory Clean
     }
     expect(limiter.allow('sock-x', 1500)).toBe(false);
     expect(limiter.allow('sock-x', 2050)).toBe(true);
+
+    const syncLimiter = new SocketCooldownLimiter(2000);
+    expect(syncLimiter.allow('sock-sync', 1000)).toBe(true);
+    expect(syncLimiter.allow('sock-sync', 2999)).toBe(false);
+    expect(syncLimiter.allow('sock-sync', 3000)).toBe(true);
+    expect(syncLimiter.allow('other-sock', 1000)).toBe(true);
+    syncLimiter.remove('sock-sync');
+    expect(syncLimiter.allow('sock-sync', 3001)).toBe(true);
 
     manager.disposeAll();
   });

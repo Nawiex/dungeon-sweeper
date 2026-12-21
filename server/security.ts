@@ -720,3 +720,24 @@ export class SocketRateLimiter {
     this.buckets.delete(socketId);
   }
 }
+
+/** Per-socket cooldown for expensive requests such as full game-state resyncs. */
+export class SocketCooldownLimiter {
+  private lastAcceptedAt = new Map<string, number>();
+  private cooldownMs: number;
+
+  constructor(cooldownMs: number) {
+    this.cooldownMs = cooldownMs;
+  }
+
+  public allow(socketId: string, now = Date.now()): boolean {
+    const previous = this.lastAcceptedAt.get(socketId);
+    if (previous !== undefined && now - previous < this.cooldownMs) return false;
+    this.lastAcceptedAt.set(socketId, now);
+    return true;
+  }
+
+  public remove(socketId: string): void {
+    this.lastAcceptedAt.delete(socketId);
+  }
+}

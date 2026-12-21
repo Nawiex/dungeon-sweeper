@@ -12,6 +12,7 @@ import type {
 } from '../engine';
 import { useI18n } from '../i18n/I18nProvider';
 import type { GameStateDelta, LobbyPlayer, RoomState, RoomSummary } from '../net/protocol';
+import { GAME_SYNC_COOLDOWN_MS } from '../net/protocol';
 import {
   connectGameSocket,
   getGameSocket,
@@ -116,7 +117,7 @@ export function useMultiplayerLobby(): UseMultiplayerLobbyResult {
   const currentRoomRef = useRef<RoomState | null>(currentRoom);
   currentRoomRef.current = currentRoom;
   const localVersionRef = useRef<number>(0);
-  const lastSyncReqAtRef = useRef<number>(0);
+  const lastSyncReqAtRef = useRef<number>(Number.NEGATIVE_INFINITY);
 
   const setPlayerName = useCallback((nextName: string) => {
     setPlayerNameState(nextName);
@@ -226,7 +227,7 @@ export function useMultiplayerLobby(): UseMultiplayerLobbyResult {
 
     const requestFullSync = () => {
       const now = performance.now();
-      if (now - lastSyncReqAtRef.current < 300) return;
+      if (now - lastSyncReqAtRef.current < GAME_SYNC_COOLDOWN_MS) return;
       const roomId = currentRoomRef.current?.id;
       if (!roomId || !socket.connected) return;
       lastSyncReqAtRef.current = now;

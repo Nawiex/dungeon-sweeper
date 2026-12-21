@@ -47,6 +47,8 @@ import type {
   LevelUpChoice,
   MonsterVisualId,
 } from '../engine';
+import type { RunTelemetryPayload } from '../engine/netProtocol';
+import { sendRunTelemetry } from '../net/runTelemetry';
 import type { ArmedActionId } from '../components/ActionDock';
 import type { EphemeralToast, EphemeralToastKind } from '../components/EphemeralToastFeed';
 import type {
@@ -283,11 +285,61 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
   // Hito 7.2: Tactical DAS (260ms) + Auto-Repeat (155ms) + 70ms Input Buffer for Single Player
   const spStateRef = useRef<GameState>(state);
   spStateRef.current = state;
+  const runStartedAtRef = useRef<number | null>(null);
+  const runReportedRef = useRef(false);
   const spPressedDirsRef = useRef<SpDirCommand[]>([]);
   const spBufferedDirRef = useRef<SpDirCommand | null>(null);
   const spBufferTimerRef = useRef<number | null>(null);
   const spDasTimerRef = useRef<number | null>(null);
   const spAutoRepeatTimerRef = useRef<number | null>(null);
+
+  const reportSpRun = useCallback((requestedOutcome: RunTelemetryPayload['outcome']) => {
+    const startedAt = runStartedAtRef.current;
+    if (startedAt === null || runReportedRef.current) return;
+
+    runReportedRef.current = true;
+    const snapshot = spStateRef.current;
+    const outcome =
+      snapshot.status === 'expedition_victory'
+        ? 'VICTORY'
+        : snapshot.status === 'lost'
+          ? 'DEFEAT'
+          : requestedOutcome;
+    const nick = snapshot.hero.name;
+
+    sendRunTelemetry({
+      mode: 'SP',
+      expedition_length: snapshot.expeditionLength,
+      player_count: 1,
+      classes: [snapshot.hero.job],
+      players: [{ nick, job: snapshot.hero.job }],
+      floor_reached: snapshot.floor,
+      level_reached: snapshot.hero.level,
+      outcome,
+      death_cause: outcome === 'DEFEAT' ? snapshot.runStats.deathCause : null,
+      duration_sec: Math.max(0, Math.floor((Date.now() - startedAt) / 1000)),
+      device: isTouchModeRef.current ? 'mobile' : 'desktop',
+    });
+  }, []);
+
+  useEffect(() => {
+    const onPageHide = () => {
+      const current = spStateRef.current;
+      const hasActed = current.turn > 0 || current.status !== 'starting_supply';
+      if (hasActed) reportSpRun('ABANDONED');
+    };
+
+    window.addEventListener('pagehide', onPageHide);
+    return () => window.removeEventListener('pagehide', onPageHide);
+  }, [reportSpRun]);
+
+  useEffect(() => {
+    if (state.status === 'expedition_victory') {
+      reportSpRun('VICTORY');
+    } else if (state.status === 'lost') {
+      reportSpRun('DEFEAT');
+    }
+  }, [reportSpRun, state.status]);
 
   const stopSpAutoAdvanceTimers = useCallback(() => {
     if (spDasTimerRef.current !== null) {
@@ -1185,11 +1237,12 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
   }, []);
 
   const returnToMenu = useCallback(() => {
+    reportSpRun('ABANDONED');
     clearCombatLock();
     setArmedAction(null);
     setIsLogDrawerOpen(false);
     setScreen('menu');
-  }, [clearCombatLock]);
+  }, [clearCombatLock, reportSpRun]);
 
   const openTutorial = useCallback(() => {
     audioSystem.unlockFromUserGesture();
@@ -1267,6 +1320,9 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
       audioSystem.unlockFromUserGesture();
       audioSystem.playMusic('bgm_exploration');
       clearCombatLock();
+      reportSpRun('ABANDONED');
+      runStartedAtRef.current = Date.now();
+      runReportedRef.current = false;
       const cleanName = saveHeroName(heroName) || getOrInitHeroName();
       setLastHeroName(cleanName);
       setLastJob(job);
@@ -1295,7 +1351,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
       setGhostSpectatePos(null);
       setScreen('playing');
     },
-    [clearCombatLock],
+    [clearCombatLock, reportSpRun],
   );
 
   const handleContinueEndless = useCallback(() => {
@@ -1304,6 +1360,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
 
   // Hito 8F: Cleanly clear Game Over summary, Ghost state, and pending modals before showing Hero Setup
   const openNewRunModal = useCallback(() => {
+    reportSpRun('ABANDONED');
     clearCombatLock();
     clearSpInputQueue();
     setArmedAction(null);
@@ -1315,7 +1372,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
     setIsDeathMinimized(false);
     setGhostSpectatePos(null);
     setScreen('setup');
-  }, [clearCombatLock, clearSpInputQueue]);
+  }, [clearCombatLock, clearSpInputQueue, reportSpRun]);
 
   const handleConfirmExit = useCallback(() => {
     setIsExitConfirmOpen(false);

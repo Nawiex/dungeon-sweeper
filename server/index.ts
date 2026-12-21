@@ -4,12 +4,15 @@ import { Server } from 'socket.io';
 import type { ClientToServerEvents, ServerToClientEvents } from '../src/engine/netProtocol';
 import {
   EMPTY_ROOM_TTL_MS,
+  GAME_SYNC_COOLDOWN_MS,
   MAX_ROOMS,
   PLAYER_RECONNECT_TIMEOUT_MS,
   SOCKET_MAX_EVENTS_PER_SEC,
 } from '../src/engine/netProtocol';
 import { RoomManager } from './roomManager';
+import { sendRunTelemetry } from './runTelemetry';
 import {
+  SocketCooldownLimiter,
   SocketRateLimiter,
   isValidAbilityId,
   isValidCoordPayload,
@@ -64,7 +67,7 @@ const httpServer = http.createServer((req, res) => {
 
 const io = new Server<ClientToServerEvents, ServerToClientEvents>(httpServer, {
   maxHttpBufferSize: 1e5,
-  perMessageDeflate: false,
+  perMessageDeflate: { threshold: 1024 },
   httpCompression: false,
   cors: {
     origin: CORS_ORIGIN,
@@ -75,6 +78,7 @@ const io = new Server<ClientToServerEvents, ServerToClientEvents>(httpServer, {
 // Track each socket's sessionId so broadcast room lists accurately set `canReconnect` per client
 const socketSessions = new Map<string, string>();
 const rateLimiter = new SocketRateLimiter(SOCKET_MAX_EVENTS_PER_SEC, 1000);
+const gameSyncLimiter = new SocketCooldownLimiter(GAME_SYNC_COOLDOWN_MS);
 
 const broadcastRoomListToAll = () => {
   for (const [socketId, socket] of io.sockets.sockets) {
@@ -133,6 +137,7 @@ const roomManager = new RoomManager({
   playerReconnectTimeoutMs: PLAYER_RECONNECT_TIMEOUT_MS,
   maxRooms: MAX_ROOMS,
   hooks: {
+    onRunFinished: sendRunTelemetry,
     onRoomExpired: (roomId) => {
       console.log(`[SERVER] Sala ${roomId} expiró sin conexiones activas y fue eliminada de memoria.`);
       broadcastRoomListToAll();
@@ -373,6 +378,7 @@ io.on('connection', (socket) => {
     const roomId = sanitizeRoomCode(payload?.roomId);
     const sessionId = sanitizeSessionId(payload?.sessionId);
     if (!roomId || !sessionId) return;
+    if (!gameSyncLimiter.allow(socket.id)) return;
     const sanitized = roomManager.getSanitizedGameState(roomId, sessionId);
     if (sanitized) {
       socket.emit('game:state', sanitized);
@@ -621,6 +627,7 @@ io.on('connection', (socket) => {
   socket.on('disconnect', () => {
     socketSessions.delete(socket.id);
     rateLimiter.remove(socket.id);
+    gameSyncLimiter.remove(socket.id);
     const updated = roomManager.handleDisconnect(socket.id);
     if (updated) {
       io.to(updated.roomId).emit('room:state', updated.room);

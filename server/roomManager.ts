@@ -42,6 +42,7 @@ import type {
   AckResult,
   GameStateDelta,
   LobbyPlayer,
+  RunTelemetryPayload,
   RoomState,
   RoomSummary,
 } from '../src/engine/netProtocol';
@@ -82,11 +83,15 @@ interface InternalRoom {
   lastSanitizedGrid: Tile[][] | null;
   /** Pending broadcast plan computed from the latest state transition. */
   pendingBroadcast: RoomBroadcastPlan;
+  runStartedAt: number | null;
+  runReported: boolean;
+  runPlayers: Array<{ name: string; job: JobId }>;
   createdAt: number;
   cleanupTimer: ReturnType<typeof setTimeout> | null;
 }
 
 export interface RoomManagerHooks {
+  onRunFinished?: (payload: RunTelemetryPayload) => void;
   onRoomExpired?: (roomId: string) => void;
   onPlayerTimedOut?: (payload: {
     roomId: string;
@@ -208,9 +213,43 @@ export class RoomManager {
     }, ttlMs);
   }
 
+  private reportRun(
+    room: InternalRoom,
+    requestedOutcome: RunTelemetryPayload['outcome'],
+  ): void {
+    if (room.runStartedAt === null || room.runReported) return;
+    room.runReported = true;
+
+    const gameState = room.gameState;
+    const outcome =
+      gameState?.status === 'expedition_victory'
+        ? 'VICTORY'
+        : gameState?.status === 'lost' && requestedOutcome !== 'ABANDONED'
+          ? 'DEFEAT'
+          : requestedOutcome;
+    const players = room.runPlayers;
+
+    this.hooks.onRunFinished?.({
+      mode: 'MP',
+      expedition_length: room.expeditionLength,
+      player_count: Math.max(1, Math.min(MAX_ROOM_PLAYERS, players.length)),
+      classes: players.map((player) => player.job),
+      players: players.map((player) => ({ nick: player.name, job: player.job })),
+      floor_reached: gameState?.floor ?? 1,
+      level_reached: gameState
+        ? Math.max(1, ...gameState.party.map((hero) => hero.level))
+        : 1,
+      outcome,
+      death_cause: outcome === 'DEFEAT' ? gameState?.runStats.deathCause ?? null : null,
+      duration_sec: Math.max(0, Math.floor((Date.now() - room.runStartedAt) / 1000)),
+      device: 'server',
+    });
+  }
+
   private destroyRoomInternal(roomId: string): void {
     const room = this.rooms.get(roomId);
     if (!room) return;
+    this.reportRun(room, 'ABANDONED');
     this.clearCleanupTimer(room);
     for (const p of room.players) {
       this.clearPlayerReconnectTimer(p);
@@ -226,7 +265,11 @@ export class RoomManager {
    * either a lightweight `state_delta` (in-floor action) or a full `snapshot` plan
    * (match start, floor change, party wipe post-mortem).
    */
-  private commitGameStateTransition(room: InternalRoom, nextState: GameState): void {
+  private commitGameStateTransition(
+    room: InternalRoom,
+    nextState: GameState,
+    lossOutcome: 'DEFEAT' | 'ABANDONED' = 'DEFEAT',
+  ): void {
     const prevState = room.gameState;
     room.stateVersion += 1;
 
@@ -242,6 +285,12 @@ export class RoomManager {
       room.lastSanitizedGrid =
         nextState.status === 'lost' ? null : sanitizeGridForClient(nextState.grid);
       room.pendingBroadcast = { kind: 'snapshot', version: room.stateVersion };
+    }
+
+    if (nextState.status === 'expedition_victory') {
+      this.reportRun(room, 'VICTORY');
+    } else if (nextState.status === 'lost') {
+      this.reportRun(room, lossOutcome);
     }
   }
 
@@ -306,7 +355,11 @@ export class RoomManager {
 
     // Remove player from active cooperative GameState (frees tile/ghost, re-evaluates EXIT/Campfire/Wipe)
     if (room.gameState) {
-      this.commitGameStateTransition(room, coopRemovePlayer(room.gameState, sessionId, reason));
+      this.commitGameStateTransition(
+        room,
+        coopRemovePlayer(room.gameState, sessionId, reason),
+        'ABANDONED',
+      );
     }
 
     // On timeout, if 0 connected/active players remain, delete room from memory immediately
@@ -335,7 +388,11 @@ export class RoomManager {
         this.socketToSeat.delete(removed.socketId);
       }
       if (room.gameState) {
-        this.commitGameStateTransition(room, coopRemovePlayer(room.gameState, sessionId, 'left'));
+        this.commitGameStateTransition(
+          room,
+          coopRemovePlayer(room.gameState, sessionId, 'left'),
+          'ABANDONED',
+        );
       }
 
       if (room.players.length === 0) {
@@ -452,6 +509,9 @@ export class RoomManager {
       stateVersion: 0,
       lastSanitizedGrid: null,
       pendingBroadcast: { kind: 'none' },
+      runStartedAt: null,
+      runReported: false,
+      runPlayers: [],
       createdAt: Date.now(),
       cleanupTimer: null,
     };
@@ -650,6 +710,9 @@ export class RoomManager {
     }
 
     room.status = 'STARTING_ITEMS';
+    room.runStartedAt = Date.now();
+    room.runReported = false;
+    room.runPlayers = room.players.map(({ name, job }) => ({ name, job }));
     const baseSeed = Date.now() ^ (room.id.charCodeAt(0) * 7919);
 
     room.players.forEach((player, idx) => {
@@ -953,6 +1016,7 @@ export class RoomManager {
     if (room.hostSessionId !== requesterSessionId) {
       return { ok: false, error: 'Solo el Host puede reiniciar la sala al Lobby.' };
     }
+    this.reportRun(room, 'ABANDONED');
     room.status = 'LOBBY';
     room.gameState = null;
     room.stateVersion = 0;

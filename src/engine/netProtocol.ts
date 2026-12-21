@@ -59,11 +59,26 @@ export interface GameStateDelta {
   metaDelta: GameStateMetaDelta;
 }
 
+export interface RunTelemetryPayload {
+  mode: 'SP' | 'MP';
+  expedition_length: ExpeditionLength;
+  player_count: number;
+  classes: JobId[];
+  players: Array<{ nick: string; job: JobId }>;
+  floor_reached: number;
+  level_reached: number;
+  outcome: 'VICTORY' | 'DEFEAT' | 'ABANDONED';
+  death_cause: string | null;
+  duration_sec: number;
+  device: 'mobile' | 'desktop' | 'server';
+}
+
 export const MAX_ROOM_PLAYERS = 4;
 export const MAX_ROOMS = 50;
 export const ROOM_CODE_LENGTH = 5;
 export const MAX_NAME_LENGTH = 20;
 export const SOCKET_MAX_EVENTS_PER_SEC = 20;
+export const GAME_SYNC_COOLDOWN_MS = 2000;
 export const EMPTY_ROOM_TTL_MS = 45_000;
 export const PLAYER_RECONNECT_TIMEOUT_MS = 60_000;
 
