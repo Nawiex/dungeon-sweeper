@@ -1109,6 +1109,14 @@ export function generateOrganicDungeon(
   if (resolvedMods.isBossFloor) {
     const archetype = getBossArchetypeForFloor(config.floor);
     const bossInstance = createBossInstance(archetype);
+    if (config.playerCount === 1 && bossInstance.bossBasePower !== undefined) {
+      bossInstance.bossBasePower = Math.max(
+        COMBAT_BALANCE.minMonsterPower,
+        bossInstance.bossBasePower + BOSS_BALANCE.BOSS_SP_POWER_OFFSET,
+      );
+      bossInstance.power =
+        bossInstance.bossBasePower + (bossInstance.bossAltarPowerBonus ?? 0);
+    }
 
     // Choose a tile in farthestRoom (excluding exitCoord & protectedKeys) that does not cut off other rooms
     const farthestCandidates: Coord[] = [];
@@ -1214,6 +1222,30 @@ export function generateOrganicDungeon(
         placedCount += 1;
       }
       ritualAltarsTotal = placedCount;
+
+      const hasReachableWell = shuffled.some((coord) => {
+        const tile = grid[coord.row][coord.col];
+        return (
+          reachableWithoutBoss.has(coordKey(coord)) &&
+          tile.category === 'MAGIC_WELL' &&
+          tile.magicWell !== undefined
+        );
+      });
+      if (!hasReachableWell) {
+        const wellCoord = shuffled.find(
+          (coord) =>
+            reachableWithoutBoss.has(coordKey(coord)) &&
+            !usedSpecialKeys.has(coordKey(coord)) &&
+            grid[coord.row][coord.col].category === 'EMPTY',
+        );
+        if (wellCoord) {
+          usedSpecialKeys.add(coordKey(wellCoord));
+          const heal = rollMagicWellHeal(rng, resolvedMods.magicWellHeal);
+          const wellTile = grid[wellCoord.row][wellCoord.col];
+          wellTile.category = 'MAGIC_WELL';
+          wellTile.magicWell = { hp: heal.hp, mana: heal.mana, used: false };
+        }
+      }
     }
   } else if (resolvedMods.minorRitualAltar) {
     // Minor Ritual Altar on advanced non-boss floors (6+): empowers regular floor monsters until destroyed!

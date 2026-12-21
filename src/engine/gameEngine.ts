@@ -25,8 +25,8 @@ import {
 import { createSeededRNG } from './rng';
 import {
   applyCampfireSupply,
+  canRogueAlchemyPoison,
   applyMajorObjectivePassives,
-  applyRogueNimbleHandsOnFloorClear,
   applyWarriorVigorOnFloorClear,
   deltaToFacing,
   executeClericHeal,
@@ -34,7 +34,6 @@ import {
   executeMageAntimagicShield,
   executeMageDispel,
   executePowerInfusion,
-  executeRogueSweep,
   executeVenomVial,
   executeWarriorStun,
   getClericHealTargetTileIds,
@@ -199,6 +198,8 @@ export function createHeroForRun(
     isGhost: false,
     isCursed: false,
     isBlinded: false,
+    shadowCloakActive: false,
+    shadowCloakCharges: 0,
     atExitPortal: false,
     campfireChoices: [],
     campfirePicked: false,
@@ -309,6 +310,8 @@ export function createFloor(
         clarityElixirActive: false,
         isCursed: false,
         isBlinded: false,
+        shadowCloakActive: false,
+        shadowCloakCharges: 0,
         atExitPortal: false,
         campfireChoices: [],
         campfirePicked: false,
@@ -507,6 +510,32 @@ function resolveStepOntoTile(
   const from = { ...baseHero.position };
   const events: GameEvent[] = [...preEvents];
   const nextRunStats: RunStats = { ...state.runStats };
+
+  if (
+    baseHero.shadowCloakActive &&
+    baseHero.shadowCloakCharges > 0 &&
+    (isTileLivingMonster(tile) || isTileActiveTrap(tile))
+  ) {
+    tile.visibility = 'revealed';
+    tile.sealed = false;
+    if (isTileLivingMonster(tile) && tile.monster) {
+      tile.monster.revealLevel = 'full';
+    }
+    computeRadarSignals(nextGrid);
+    return {
+      ...state,
+      grid: nextGrid,
+      hero: {
+        ...baseHero,
+        position: { ...target },
+        facing: nextFacing,
+        steps: baseHero.steps + 1,
+        shadowCloakCharges: baseHero.shadowCloakCharges - 1,
+      },
+      turn: state.turn + 1,
+      events: [],
+    };
+  }
 
   // 1. Living Monster: deterministic combat + traits + attrition
   if (isTileLivingMonster(tile) && tile.monster) {
@@ -1347,7 +1376,14 @@ export function moveHeroByDelta(
   }
 
   const nextGrid = cloneGrid(state.grid);
-  return resolveStepOntoTile(state, nextGrid, state.hero, target, nextFacing, []);
+  const isDanger = isTileLivingMonster(currentTarget) || isTileActiveTrap(currentTarget);
+  const steppingHero =
+    state.hero.shadowCloakActive &&
+    state.hero.shadowCloakCharges === 0 &&
+    !isDanger
+      ? { ...state.hero, shadowCloakActive: false }
+      : state.hero;
+  return resolveStepOntoTile(state, nextGrid, steppingHero, target, nextFacing, []);
 }
 
 function executeDisableDeviceInternal(
@@ -1612,6 +1648,30 @@ export function activateJobAbility(
     };
   }
 
+  if (abilityId === 'rogue_shadow_cloak' && state.hero.shadowCloakActive) {
+    return withLoggedEvents(
+      state,
+      {
+        hero: {
+          ...state.hero,
+          shadowCloakActive: false,
+          shadowCloakCharges: 0,
+        },
+        turn: state.turn + 1,
+      },
+      [
+        {
+          type: 'ability_used',
+          heroId: state.hero.id,
+          abilityId,
+          abilityName: ability.name,
+          at: state.hero.position,
+          detail: 'Capa de Sombras cancelada',
+        },
+      ],
+    );
+  }
+
   if (state.hero.mana < ability.manaCost) {
     return withLoggedEvents(state, {}, [
       {
@@ -1691,7 +1751,7 @@ export function activateJobAbility(
           type: 'ability_blocked',
           abilityId,
           at: target,
-          reason: 'invalid_target',
+          reason: res.reason ?? 'invalid_target',
           detail: res.detail,
         },
       ]);
@@ -1772,38 +1832,24 @@ export function activateJobAbility(
     return executeDisableDeviceInternal(state, target, true);
   }
 
-  // 4. Rogue Lv 7 Ultimate: Sweep (2 MP — guaranteed total revelation in 3x3)
-  if (abilityId === 'rogue_sweep') {
-    const nextGrid = cloneGrid(state.grid);
-    const res = executeRogueSweep(state.hero, nextGrid);
-    const summaryParts: string[] = [];
-    if (res.detected.length > 0) summaryParts.push(`${res.detected.length} monstruo(s)`);
-    if (res.trapsRevealed > 0) summaryParts.push(`${res.trapsRevealed} trampa(s)`);
-    if (res.tilesRevealed > 0) summaryParts.push(`${res.tilesRevealed} casilla(s)`);
-    const summaryText =
-      summaryParts.length > 0 ? summaryParts.join(', ') : 'Área 5×5 despejada';
-    const events: GameEvent[] = [
+  // Rogue Lv 7 Ultimate: activate a non-stackable four-charge Shadow Cloak.
+  if (abilityId === 'rogue_shadow_cloak') {
+    const hero: HeroState = {
+      ...state.hero,
+      mana: state.hero.mana - ability.manaCost,
+      shadowCloakActive: true,
+      shadowCloakCharges: JOB_BALANCE.ROGUE_SHADOW_CHARGES,
+    };
+    return withLoggedEvents(state, { hero, turn: state.turn + 1 }, [
       {
         type: 'ability_used',
-        heroId: state.hero.id,
+        heroId: hero.id,
         abilityId,
         abilityName: ability.name,
-        at: state.hero.position,
-        detail: `Revelación total 5×5: ${summaryText}`,
+        at: hero.position,
+        detail: `${JOB_BALANCE.ROGUE_SHADOW_CHARGES} cargas de Capa de Sombras`,
       },
-      ...res.detected.map((d) => ({
-        type: 'monster_detected' as const,
-        at: d.at,
-        level: d.level,
-        monsterName: d.monsterName,
-        power: d.power,
-      })),
-    ];
-    return withLoggedEvents(
-      state,
-      { grid: nextGrid, hero: res.hero, turn: state.turn + 1 },
-      events,
-    );
+    ]);
   }
 
   // 5. Mage Lv 2: Disipar (5x5 strip monster traits / purify cursed trap / cleanse hero Curse)
@@ -2099,8 +2145,7 @@ export function confirmExitPortal(state: GameState): GameState {
   const xpGained = getFloorClearXp(state.floor);
   const xpResult = grantXp(state.hero, xpGained);
   const vigor = applyWarriorVigorOnFloorClear(xpResult.hero);
-  const nimble = applyRogueNimbleHandsOnFloorClear(vigor.hero);
-  const finalHero = nimble.hero;
+  const finalHero = vigor.hero;
   const campfireRng = createSeededRNG(state.config.seed ^ (state.turn * 2654435761));
   const campfireChoices = rollCampfireChoices(campfireRng, false, state.floor + 1);
 
@@ -2110,7 +2155,6 @@ export function confirmExitPortal(state: GameState): GameState {
     at: pos,
     xpGained,
     warriorVigorHealed: vigor.healed,
-    rogueLockpicksGained: nimble.gained > 0 ? nimble.gained : undefined,
     mageSiphonMana: 0,
   });
 
@@ -2217,8 +2261,28 @@ export function useInventorySlot(
     };
   }
 
-  // Targeted Venom Vial (`venom_vial`, reduces monster POWER by -2 permanently, min 1)
-  if (state.hero.inventory[slotIndex] === 'venom_vial') {
+  const itemId = state.hero.inventory[slotIndex];
+  const isImprovisedPoison = itemId !== undefined && canRogueAlchemyPoison(state.hero, itemId);
+  if (
+    targetCoord &&
+    (itemId === 'health_potion' || itemId === 'mana_potion') &&
+    !isImprovisedPoison
+  ) {
+    return {
+      ...state,
+      events: [
+        {
+          type: 'consumable_blocked',
+          heroId: state.hero.id,
+          at: targetCoord,
+          reason: 'invalid_target',
+          itemName: getItemDefinition(itemId).name,
+        },
+      ],
+    };
+  }
+  if (itemId && (itemId === 'venom_vial' || (isImprovisedPoison && targetCoord !== undefined))) {
+    const itemName = itemId === 'venom_vial' ? 'Vial de Veneno' : 'Veneno improvisado';
     if (!targetCoord) {
       return {
         ...state,
@@ -2228,7 +2292,7 @@ export function useInventorySlot(
             heroId: state.hero.id,
             at: state.hero.position,
             reason: 'no_venom_targets',
-            itemName: 'Vial de Veneno',
+            itemName,
           },
         ],
       };
@@ -2245,7 +2309,7 @@ export function useInventorySlot(
             heroId: state.hero.id,
             at: targetCoord,
             reason: 'no_venom_targets',
-            itemName: 'Vial de Veneno',
+            itemName,
           },
         ],
       };
@@ -2264,12 +2328,13 @@ export function useInventorySlot(
           type: 'consumable_used',
           heroId: updatedHero.id,
           at: targetCoord,
-          itemId: 'venom_vial',
-          itemName: 'Vial de Veneno',
+          itemId,
+          itemName,
           detail: venom.detail,
           venomPowerLost: venom.powerLost,
           venomNewPower: venom.newPower,
           venomMonsterName: venom.monsterName,
+          improvisedPoison: isImprovisedPoison,
         },
       ],
     );
@@ -2450,16 +2515,7 @@ export function getWarriorStunTargets(state: GameState): Set<string> {
   if (state.status !== 'playing') {
     return new Set<string>();
   }
-  const raw = getCrushingBlowTargetIds(state.grid, state.hero.position);
-  const filtered = new Set<string>();
-  for (const tileId of raw) {
-    const [rStr, cStr] = tileId.split('-');
-    const tile = state.grid[Number(rStr)]?.[Number(cStr)];
-    if (tile?.monster && !tile.monster.isBoss) {
-      filtered.add(tileId);
-    }
-  }
-  return filtered;
+  return getCrushingBlowTargetIds(state.grid, state.hero.position);
 }
 
 export function getDispelTargets(state: GameState): Set<string> {

@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useRef, useState } from 'react';
-import { getItemDefinition } from '../engine';
+import { canRogueAlchemyPoison, getItemDefinition } from '../engine';
 import type { ConsumableItemId, HeroState } from '../engine';
 import { useI18n } from '../i18n/I18nProvider';
 import { GameTooltip } from './GameTooltip';
@@ -12,6 +12,7 @@ interface InventoryBarProps {
   isTouchMode?: boolean;
   isLogOpen?: boolean;
   onUseSlot: (slotIndex: number) => void;
+  onPoisonSlot?: (slotIndex: number) => void;
   onDropSlot?: (slotIndex: number) => void;
 }
 
@@ -273,6 +274,7 @@ export function InventoryBar({
   isTouchMode = false,
   isLogOpen = false,
   onUseSlot,
+  onPoisonSlot,
   onDropSlot,
 }: InventoryBarProps) {
   const { t } = useI18n();
@@ -321,6 +323,8 @@ export function InventoryBar({
           const def = itemId ? getItemDefinition(itemId) : null;
           const itemCopy = itemId ? inv.items[itemId] : null;
           const isPopoverOpen = openSlotIdx === idx && def !== null && itemCopy !== null;
+          const canPoison =
+            itemId !== null && canRogueAlchemyPoison(hero, itemId) && Boolean(onPoisonSlot);
 
           return (
             <div key={`slot-${idx}`} className="inv-slot-anchor">
@@ -355,6 +359,18 @@ export function InventoryBar({
                         >
                           {inv.useBtn}
                         </button>
+                        {canPoison && (
+                          <button
+                            type="button"
+                            className="tip-pop-btn is-poison"
+                            onClick={() => {
+                              setOpenSlotIdx(null);
+                              onPoisonSlot?.(idx);
+                            }}
+                          >
+                            {inv.poisonBtn}
+                          </button>
+                        )}
                         {onDropSlot && (
                           <button
                             type="button"

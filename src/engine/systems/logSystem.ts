@@ -246,10 +246,10 @@ export function appendEventsToLog(
         const category: LogCategory =
           event.abilityId === 'crushing_blow' ||
           event.abilityId === 'warrior_stun' ||
-          event.abilityId === 'power_infusion'
+          event.abilityId === 'power_infusion' ||
+          event.abilityId === 'rogue_shadow_cloak'
             ? 'combat'
-            : event.abilityId === 'rogue_sweep' ||
-                event.abilityId === 'mage_antimagic_shield' ||
+            : event.abilityId === 'mage_antimagic_shield' ||
                 event.abilityId === 'mage_dispel'
               ? 'perception'
               : event.abilityId === 'shadow_hands'
@@ -734,7 +734,7 @@ export function appendEventsToLog(
       }
 
       case 'passive_objective_proc': {
-        const label = event.job === 'WARRIOR' ? 'Regeneración de Combate' : 'Manos Ágiles';
+        const label = 'Regeneración de Combate';
         added.push(
           makeEntry(
             idCounter++,

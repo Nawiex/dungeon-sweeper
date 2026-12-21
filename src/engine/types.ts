@@ -12,8 +12,8 @@ export type AbilityId =
   | 'warrior_vigor'
   | 'warrior_stun'
   | 'shadow_hands'
-  | 'trap_master'
-  | 'rogue_sweep'
+  | 'master_alchemist'
+  | 'rogue_shadow_cloak'
   | 'mage_dispel'
   | 'mage_far_sight'
   | 'mage_antimagic_shield'
@@ -444,6 +444,9 @@ export interface HeroState {
   isCursed: boolean;
   /** True while afflicted by Blinded (-BLIND_PERCEPTION_PENALTY effective PERCEPTION, min 0, until floor clear, Magic Well, or Dispel/Cleanse). */
   isBlinded: boolean;
+  /** Rogue Lv 7: Shadow Cloak remains active until manually canceled or reaching a safe tile after its last charge. */
+  shadowCloakActive: boolean;
+  shadowCloakCharges: number;
   /** Hito 6B MP: True while living hero is standing on or adjacent to the EXIT portal ready to descend. */
   atExitPortal: boolean;
   /** Hito 6B MP: Individual between-floor Campfire choices and pick state. */
@@ -515,6 +518,7 @@ export type AbilityBlockReason =
   | 'no_mana'
   | 'wrong_job'
   | 'invalid_target'
+  | 'boss_immune'
   | 'max_shield'
   | 'full_hp'
   | 'already_active'
@@ -678,6 +682,7 @@ export type GameEvent =
       venomPowerLost?: number;
       venomNewPower?: number;
       venomMonsterName?: string;
+      improvisedPoison?: boolean;
     }
   | {
       type: 'consumable_blocked';
@@ -860,7 +865,6 @@ export type GameEvent =
       at: Coord;
       xpGained: number;
       warriorVigorHealed: number;
-      rogueLockpicksGained?: number;
       mageSiphonMana: number;
     }
   | { type: 'game_lost'; deathCause: string };

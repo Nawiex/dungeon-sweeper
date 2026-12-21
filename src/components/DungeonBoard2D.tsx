@@ -1229,6 +1229,7 @@ export function DungeonBoard2D({
               combatSequence={null}
               isDefeated={false}
               isGhost={ally.isGhost}
+              isShadowCloaked={ally.shadowCloakActive}
               nameTag={ally.name}
               showTorchlight={false}
             />
@@ -1248,6 +1249,7 @@ export function DungeonBoard2D({
             combatSequence={combatSequence}
             isDefeated={state.status === 'lost' && !isDeathMinimized}
             isGhost={state.hero.isGhost || (state.status === 'lost' && isDeathMinimized)}
+            isShadowCloaked={state.hero.shadowCloakActive}
             nameTag={isMultiplayer ? state.hero.name : undefined}
             showTorchlight={!lowPerfMode}
           />

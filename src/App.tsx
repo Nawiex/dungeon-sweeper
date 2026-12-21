@@ -172,6 +172,7 @@ function CoopDungeonSession({
                   state.status === 'floor_cleared' || state.status === 'starting_supply'
                 }
                 onOpenLevelUp={coop.openLevelUpModal}
+                onCancelShadowCloak={() => coop.handleTriggerAbility('rogue_shadow_cloak')}
               />
               <PartyPanelOverlay
                 party={state.party}
@@ -276,6 +277,7 @@ function CoopDungeonSession({
             isTouchMode={isTouchMode}
             isLogOpen={isLogDrawerOpen}
             onUseSlot={coop.handleUseInventorySlot}
+            onPoisonSlot={coop.handlePoisonInventorySlot}
             onDropSlot={coop.handleDropInventorySlot}
           />
           {!isTouchMode && !isGhostReadOnly && (
@@ -413,6 +415,7 @@ export function App() {
     handleVirtualDirUp,
     handleVirtualDirCancel,
     handleUseInventorySlot,
+    handlePoisonInventorySlot,
     handleDropInventorySlot,
     handleChooseLevelUp,
     handleChooseStartingSupply,
@@ -553,6 +556,7 @@ export function App() {
                       state.status === 'floor_cleared' || state.status === 'starting_supply'
                     }
                     onOpenLevelUp={openLevelUpModal}
+                    onCancelShadowCloak={() => handleTriggerAbility('rogue_shadow_cloak')}
                   />
                 </div>
 
@@ -628,6 +632,7 @@ export function App() {
                   isTouchMode={isTouchMode}
                   isLogOpen={isLogDrawerOpen}
                   onUseSlot={handleUseInventorySlot}
+                  onPoisonSlot={handlePoisonInventorySlot}
                   onDropSlot={handleDropInventorySlot}
                 />
                 {!isTouchMode && !isSpGhostReadOnly && (

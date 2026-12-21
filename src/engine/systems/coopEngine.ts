@@ -43,15 +43,14 @@ import type {
 import {
   applyCampfireSupply,
   applyMajorObjectivePassives,
-  applyRogueNimbleHandsOnFloorClear,
   applyWarriorVigorOnFloorClear,
+  canRogueAlchemyPoison,
   deltaToFacing,
   executeClericHeal,
   executeCrushingBlow,
   executeMageAntimagicShield,
   executeMageDispel,
   executePowerInfusion,
-  executeRogueSweep,
   executeVenomVial,
   executeWarriorStun,
   getRuneSealRange,
@@ -280,7 +279,6 @@ function evaluateCoordinatedExit(
   let afterXp = grantSharedPartyXp(syncedParty, floorClearXp, state.playerCount, events);
 
   let totalVigor = 0;
-  let totalRogueLockpicks = 0;
   const hasDeadAlly = afterXp.some((m) => m.isGhost);
   const baseSeed = state.config.seed ^ ((state.turn + 1) * 2654435761);
 
@@ -291,9 +289,6 @@ function evaluateCoordinatedExit(
       totalVigor += vigor.healed;
       next = vigor.hero;
 
-      const nimble = applyRogueNimbleHandsOnFloorClear(next);
-      totalRogueLockpicks += nimble.gained;
-      next = nimble.hero;
     }
 
     const rng = createSeededRNG(baseSeed + idx * 7919);
@@ -312,7 +307,6 @@ function evaluateCoordinatedExit(
     xpGained: floorClearXp,
     warriorVigorHealed: totalVigor,
     mageSiphonMana: 0,
-    rogueLockpicksGained: totalRogueLockpicks > 0 ? totalRogueLockpicks : undefined,
   });
 
   const totalFloors = EXPEDITION_LENGTH_CONFIG[state.expeditionLength].totalFloors;
@@ -396,6 +390,8 @@ export function createCoopFloor(
           clarityElixirActive: false,
           isCursed: false,
           isBlinded: false,
+          shadowCloakActive: false,
+          shadowCloakCharges: 0,
           atExitPortal: false,
           campfireChoices: [],
           campfirePicked: false,
@@ -535,6 +531,33 @@ function resolveCoopStepOntoTile(
       ...events,
       { type: 'move_blocked', heroId: actor.id, at: target, reason: 'not_adjacent' },
     ]);
+  }
+
+  if (
+    actor.shadowCloakActive &&
+    actor.shadowCloakCharges > 0 &&
+    (isTileLivingMonster(tile) || isTileActiveTrap(tile))
+  ) {
+    tile.visibility = 'revealed';
+    tile.sealed = false;
+    if (isTileLivingMonster(tile) && tile.monster) {
+      tile.monster.revealLevel = 'full';
+    }
+    computeRadarSignals(nextGrid);
+    const updatedActor: HeroState = {
+      ...actor,
+      position: { ...target },
+      facing: nextFacing,
+      steps: actor.steps + 1,
+      shadowCloakCharges: actor.shadowCloakCharges - 1,
+    };
+    const nextParty = replaceHeroInParty(party, updatedActor);
+    return commitCoopState(
+      state,
+      updatedActor,
+      { grid: nextGrid, party: nextParty, turn: state.turn + 1 },
+      [{ type: 'hero_moved', from, to: target, revealedCoords: [] }],
+    );
   }
 
   // 1. Living Monster: deterministic combat (no auto-advance on victory)
@@ -1452,6 +1475,14 @@ export function coopMovePlayer(
     };
   }
 
+  const isDanger = isTileLivingMonster(tile) || isTileActiveTrap(tile);
+  const movingActor =
+    actor.shadowCloakActive &&
+    actor.shadowCloakCharges === 0 &&
+    !isDanger
+      ? { ...actor, shadowCloakActive: false }
+      : actor;
+
   // Hito 7.1 Fast-Path: moving onto an already-revealed empty tile with no dropped item,
   // no living player occupying it, and no unrevealed monster detectable in 3x3 skips
   // full grid cloning and redundant EXIT re-evaluation for minimal server latency.
@@ -1470,7 +1501,7 @@ export function coopMovePlayer(
     }
 
     // Check if perception would reveal any hidden monster around target (read-only pre-check)
-    const effectivePer = getEffectivePerception(actor);
+    const effectivePer = getEffectivePerception(movingActor);
     let needsPerceptionMutation = false;
     for (let dr = -1; dr <= 1 && !needsPerceptionMutation; dr += 1) {
       for (let dc = -1; dc <= 1; dc += 1) {
@@ -1496,7 +1527,7 @@ export function coopMovePlayer(
     if (!needsPerceptionMutation) {
       const from = { ...actor.position };
       const nextActor: HeroState = {
-        ...actor,
+        ...movingActor,
         position: target,
         facing: nextFacing,
         steps: actor.steps + 1,
@@ -1512,7 +1543,7 @@ export function coopMovePlayer(
   }
 
   const nextGrid = cloneGrid(state.grid);
-  return resolveCoopStepOntoTile(state, nextGrid, actor, target, nextFacing);
+  return resolveCoopStepOntoTile(state, nextGrid, movingActor, target, nextFacing);
 }
 
 export function coopConfirmExitPortal(state: GameState, playerId: string): GameState {
@@ -1869,6 +1900,25 @@ export function coopActivateAbility(
   if (!ability || ability.kind === 'passive') return state;
   if (!isAbilityUnlocked(actor.job, abilityId, actor.level)) return state;
 
+  if (abilityId === 'rogue_shadow_cloak' && actor.shadowCloakActive) {
+    const updatedActor: HeroState = {
+      ...actor,
+      shadowCloakActive: false,
+      shadowCloakCharges: 0,
+    };
+    const party = replaceHeroInParty(state.party, updatedActor);
+    return commitCoopState(state, updatedActor, { party, turn: state.turn + 1 }, [
+      {
+        type: 'ability_used',
+        heroId: actor.id,
+        abilityId,
+        abilityName: ability.name,
+        at: actor.position,
+        detail: 'Capa de Sombras cancelada',
+      },
+    ]);
+  }
+
   if (actor.mana < ability.manaCost) {
     return commitCoopState(state, actor, {}, [
       { type: 'mana_insufficient', heroId: actor.id, at, required: ability.manaCost, current: actor.mana },
@@ -1908,7 +1958,7 @@ export function coopActivateAbility(
     const res = executeWarriorStun(actor, nextGrid, target);
     if (!res.ok) {
       return commitCoopState(state, actor, {}, [
-        { type: 'ability_blocked', heroId: actor.id, abilityId, at: target, reason: 'invalid_target', detail: res.detail },
+        { type: 'ability_blocked', heroId: actor.id, abilityId, at: target, reason: res.reason ?? 'invalid_target', detail: res.detail },
       ]);
     }
     let party = replaceHeroInParty(state.party, res.hero);
@@ -1993,39 +2043,24 @@ export function coopActivateAbility(
     return executeCoopDisableDeviceInternal(state, actor, target, true);
   }
 
-  // Rogue Lv 7 Ultimate: Sweep (2 MP — guaranteed total revelation in 5x5)
-  if (abilityId === 'rogue_sweep') {
-    const nextGrid = cloneGrid(state.grid);
-    const res = executeRogueSweep(actor, nextGrid);
-    const party = replaceHeroInParty(state.party, res.hero);
-    const summaryParts: string[] = [];
-    if (res.detected.length > 0) summaryParts.push(`${res.detected.length} monstruo(s)`);
-    if (res.trapsRevealed > 0) summaryParts.push(`${res.trapsRevealed} trampa(s)`);
-    if (res.tilesRevealed > 0) summaryParts.push(`${res.tilesRevealed} casilla(s)`);
-    const summaryText =
-      summaryParts.length > 0 ? summaryParts.join(', ') : 'Área 5×5 despejada';
-    return commitCoopState(
-      state,
-      res.hero,
-      { grid: nextGrid, party, turn: state.turn + 1 },
-      [
-        {
-          type: 'ability_used',
-          heroId: actor.id,
-          abilityId,
-          abilityName: ability.name,
-          at: actor.position,
-          detail: `Revelación total 5×5: ${summaryText}`,
-        },
-        ...res.detected.map((d) => ({
-          type: 'monster_detected' as const,
-          at: d.at,
-          level: d.level,
-          monsterName: d.monsterName,
-          power: d.power,
-        })),
-      ],
-    );
+  if (abilityId === 'rogue_shadow_cloak') {
+    const updatedActor: HeroState = {
+      ...actor,
+      mana: actor.mana - ability.manaCost,
+      shadowCloakActive: true,
+      shadowCloakCharges: JOB_BALANCE.ROGUE_SHADOW_CHARGES,
+    };
+    const party = replaceHeroInParty(state.party, updatedActor);
+    return commitCoopState(state, updatedActor, { party, turn: state.turn + 1 }, [
+      {
+        type: 'ability_used',
+        heroId: actor.id,
+        abilityId,
+        abilityName: ability.name,
+        at: actor.position,
+        detail: `${JOB_BALANCE.ROGUE_SHADOW_CHARGES} cargas de Capa de Sombras`,
+      },
+    ]);
   }
 
   // Mage Lv 2: Disipar 5x5 (strip monster traits / purify cursed trap / cleanse hero Curse)
@@ -2198,8 +2233,29 @@ export function coopUseInventorySlot(
   const itemId = actor.inventory[slotIndex];
   if (!itemId) return state;
 
-  // Targeted Venom Vial (`venom_vial`, reduces monster POWER by -2 permanently, min 1)
-  if (itemId === 'venom_vial') {
+  if (
+    targetCoord &&
+    (itemId === 'health_potion' || itemId === 'mana_potion') &&
+    !canRogueAlchemyPoison(actor, itemId)
+  ) {
+    return {
+      ...state,
+      events: [
+        {
+          type: 'consumable_blocked',
+          heroId: actor.id,
+          at: targetCoord,
+          reason: 'invalid_target',
+          itemName: getItemDefinition(itemId).name,
+        },
+      ],
+    };
+  }
+
+  const isImprovisedPoison =
+    targetCoord !== undefined && canRogueAlchemyPoison(actor, itemId);
+  if (itemId === 'venom_vial' || isImprovisedPoison) {
+    const itemName = itemId === 'venom_vial' ? 'Vial de Veneno' : 'Veneno improvisado';
     if (!targetCoord) {
       return {
         ...state,
@@ -2209,7 +2265,7 @@ export function coopUseInventorySlot(
             heroId: actor.id,
             at: actor.position,
             reason: 'no_venom_targets',
-            itemName: 'Vial de Veneno',
+            itemName,
           },
         ],
       };
@@ -2226,7 +2282,7 @@ export function coopUseInventorySlot(
             heroId: actor.id,
             at: targetCoord,
             reason: 'no_venom_targets',
-            itemName: 'Vial de Veneno',
+            itemName,
           },
         ],
       };
@@ -2247,12 +2303,13 @@ export function coopUseInventorySlot(
           type: 'consumable_used',
           heroId: updatedCaster.id,
           at: targetCoord,
-          itemId: 'venom_vial',
-          itemName: 'Vial de Veneno',
+          itemId,
+          itemName,
           detail: venom.detail,
           venomPowerLost: venom.powerLost,
           venomNewPower: venom.newPower,
           venomMonsterName: venom.monsterName,
+          improvisedPoison: isImprovisedPoison,
         },
       ],
     );

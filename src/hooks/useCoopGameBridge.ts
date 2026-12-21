@@ -2,9 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '../i18n/I18nProvider';
 import {
   COMBAT_BALANCE,
-  JOB_BALANCE,
   MOVEMENT_BALANCE,
   audioSystem,
+  canRogueAlchemyPoison,
   getClericHealTargets,
   getCrushingBlowTargets,
   getDisarmableTileIds,
@@ -209,6 +209,7 @@ export interface UseCoopGameBridgeResult {
   handleVirtualDirUp: (facing: HeroFacing) => void;
   handleVirtualDirCancel: () => void;
   handleUseInventorySlot: (slotIndex: number) => void;
+  handlePoisonInventorySlot: (slotIndex: number) => void;
   handleDropInventorySlot: (slotIndex: number) => void;
   handleChooseLevelUp: (choice: LevelUpChoice) => void;
   handleChooseCampfire: (supplyId: CampfireSupplyId) => void;
@@ -984,8 +985,6 @@ export function useCoopGameBridge({
           if (event.abilityId === 'warrior_stun' && event.expelledVisualId) {
             triggerStunExpelFx(event.at, event.expelledVisualId);
             setClashShakePulse((p) => p + 1);
-          } else if (event.abilityId === 'rogue_sweep') {
-            triggerAreaPulse(event.at, JOB_BALANCE.SWEEP_RADIUS, jobColor);
           } else if (event.abilityId === 'mage_dispel') {
             triggerAreaPulse(event.at, 1, '#4ade80');
           } else if (event.abilityId === 'mage_antimagic_shield') {
@@ -1007,6 +1006,10 @@ export function useCoopGameBridge({
               const msg = tRef.current.inGame.toasts.partyAlreadyShielded;
               pushFeedback(event.at, msg, 'warning');
               pushToast('🛡', msg, 'power');
+            } else if (event.reason === 'boss_immune') {
+              const msg = tRef.current.inGame.toasts.bossesImmuneToStun;
+              pushFeedback(event.at, msg, 'warning');
+              pushToast('⛔', msg, 'power');
             } else {
               pushFeedback(event.at, event.detail, 'warning');
             }
@@ -1182,14 +1185,19 @@ export function useCoopGameBridge({
             triggerAreaPulse(event.at, 1, '#38e4ff');
           } else if (event.itemId === 'cleanse_elixir') {
             triggerAreaPulse(event.at, 1, '#4ade80');
-          } else if (event.itemId === 'venom_vial') {
+          } else if (event.venomPowerLost !== undefined) {
             triggerAreaPulse(event.at, 1, '#22c55e');
             const loss = event.venomPowerLost ?? 2;
             pushFeedback(event.at, `☠ -${loss} ${tRef.current.inGame.powerShort}`, 'success');
             if (isLocalUser) {
               pushToast(
                 '☠',
-                tr.venomApplied(event.venomMonsterName ?? '', loss, event.venomNewPower ?? 1),
+                tr.venomApplied(
+                  event.venomMonsterName ?? '',
+                  loss,
+                  event.venomNewPower ?? 1,
+                  event.improvisedPoison,
+                ),
                 'consume',
               );
             }
@@ -1357,10 +1365,6 @@ export function useCoopGameBridge({
             if (event.job === 'WARRIOR') {
               pushFeedback(event.at, '+1 HP', 'success');
               pushToast('♥', tr.passiveObjectiveHeal(event.heroName, 1), 'power');
-            } else {
-              setLockpickPulse((p) => p + 1);
-              pushFeedback(event.at, '+1 🗝️', 'gold');
-              pushToast('🗝️', tr.passiveObjectiveLockpick(event.heroName, 1), 'loot');
             }
           }
           break;
@@ -1875,7 +1879,7 @@ export function useCoopGameBridge({
         return;
       }
 
-      // Immediate abilities: rogue_sweep, mage_antimagic_shield, cleric_power_infusion
+      // Immediate abilities: Shadow Cloak, Mage Antimagic Shield, Cleric Power Infusion
       mp.sendAbility(abilityId);
     },
     [armedAction, isCombatAnimating, isExitConfirmOpen, mp, pushFeedback, state],
@@ -1939,6 +1943,34 @@ export function useCoopGameBridge({
       mp.sendUseItem(slotIndex);
     },
     [armedAction, fallenAllies, isCombatAnimating, isExitConfirmOpen, mp, pushFeedback, pushToast, state],
+  );
+
+  const handlePoisonInventorySlot = useCallback(
+    (slotIndex: number) => {
+      if (
+        !state ||
+        state.status !== 'playing' ||
+        state.hero.isGhost ||
+        state.hero.atExitPortal ||
+        isCombatAnimating ||
+        isExitConfirmOpen
+      ) {
+        return;
+      }
+      const itemId = state.hero.inventory[slotIndex];
+      if (!itemId || !canRogueAlchemyPoison(state.hero, itemId)) return;
+      const validTargets = getVenomVialTargets(state);
+      if (validTargets.size === 0) {
+        audioSystem.playSfx('action_blocked');
+        const msg = tRef.current.inGame.toasts.noVenomTargets;
+        pushToast('☠', msg, 'consume');
+        pushFeedback(state.hero.position, msg, 'warning');
+        return;
+      }
+      armedVenomSlotRef.current = slotIndex;
+      setArmedAction('venom_vial');
+    },
+    [isCombatAnimating, isExitConfirmOpen, pushFeedback, pushToast, state],
   );
 
   const handleDropInventorySlot = useCallback(
@@ -2475,8 +2507,6 @@ export function useCoopGameBridge({
     return state.hero.position;
   }, [ghostSpectatePos, isDeathMinimized, predictedPos, state]);
 
-  // Keep JOB_BALANCE referenced cleanly so unused-import lint stays happy if needed
-  void JOB_BALANCE;
 
   return {
     visualHeroPosition,
@@ -2536,6 +2566,7 @@ export function useCoopGameBridge({
     handleVirtualDirUp,
     handleVirtualDirCancel,
     handleUseInventorySlot,
+    handlePoisonInventorySlot,
     handleDropInventorySlot,
     handleChooseLevelUp,
     handleChooseCampfire,

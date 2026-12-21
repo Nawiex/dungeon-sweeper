@@ -19,6 +19,7 @@ interface HeroHudOverlayProps {
   manaPulse: number;
   isFloorRewardPending?: boolean;
   onOpenLevelUp: () => void;
+  onCancelShadowCloak?: () => void;
 }
 
 function JobHeroPortrait({ jobId, jobName }: { jobId: JobId; jobName: string }) {
@@ -50,6 +51,7 @@ export function HeroHudOverlay({
   manaPulse,
   isFloorRewardPending = false,
   onOpenLevelUp,
+  onCancelShadowCloak,
 }: HeroHudOverlayProps) {
   const { t } = useI18n();
   const hh = t.inGame.heroHud;
@@ -365,6 +367,37 @@ export function HeroHudOverlay({
             </svg>
             <span>{hh.blindBadge}</span>
           </div>
+        </GameTooltip>
+      )}
+
+      {hero.shadowCloakActive && !hero.isGhost && (
+        <GameTooltip
+          title={t.jobs.ROGUE.abilities.rogue_shadow_cloak.name}
+          category="passive"
+          badge={hh.shadowCloakCharges(hero.shadowCloakCharges)}
+          description={hh.shadowCloakDesc}
+          placement="right"
+        >
+          <button
+            type="button"
+            className="hud-shadow-cloak-badge"
+            onClick={onCancelShadowCloak}
+            aria-label={hh.shadowCloakBadge(
+              t.jobs.ROGUE.abilities.rogue_shadow_cloak.name,
+              hero.shadowCloakCharges,
+            )}
+          >
+            <svg viewBox="0 0 18 18" width="14" height="14" fill="none" aria-hidden="true">
+              <path d="M9 1.5 L15 4.5 V9.5 Q15 13.5 9 16.5 Q3 13.5 3 9.5 V4.5 Z" fill="rgba(30, 41, 59, 0.62)" stroke="#a7f3d0" strokeWidth="1.4" strokeLinejoin="round" />
+              <path d="M6 7 Q9 4.8 12 7 L11.5 10.5 L9 12.8 L6.5 10.5 Z" fill="#334155" stroke="#6ee7b7" strokeWidth="1" strokeLinejoin="round" />
+            </svg>
+            <span>
+              {hh.shadowCloakBadge(
+                t.jobs.ROGUE.abilities.rogue_shadow_cloak.name,
+                hero.shadowCloakCharges,
+              )}
+            </span>
+          </button>
         </GameTooltip>
       )}
 

@@ -229,24 +229,20 @@ export function AbilityIcon({
           />
         </svg>
       );
-    case 'trap_master':
+    case 'master_alchemist':
       return (
         <svg viewBox="0 0 28 28" width={size} height={size} fill="none" aria-hidden="true">
-          <polygon
-            points="14,3.5 17.2,10.8 24.5,11.2 18.8,15.8 20.8,23.5 14,19 7.2,23.5 9.2,15.8 3.5,11.2 10.8,10.8"
-            fill="rgba(255, 216, 77, 0.3)"
-            stroke="#ffd84d"
-            strokeWidth="2.1"
-            strokeLinejoin="round"
-          />
+          <path d="M10 3.5 H18 M12 3.5 V10 L6 21.5 Q5 24 8 24.5 H20 Q23 24 22 21.5 L16 10 V3.5" fill="rgba(74, 222, 128, 0.2)" stroke="#86efac" strokeWidth="2" strokeLinejoin="round" />
+          <path d="M8.2 18 H19.8 M11 14.5 H17" stroke="#4ade80" strokeWidth="2" strokeLinecap="round" />
+          <circle cx="14" cy="21" r="1.3" fill="#d9f99d" />
         </svg>
       );
-    case 'rogue_sweep':
+    case 'rogue_shadow_cloak':
       return (
         <svg viewBox="0 0 28 28" width={size} height={size} fill="none" aria-hidden="true">
-          <circle cx="14" cy="14" r="10" stroke="#38e4ff" strokeWidth="2.2" />
-          <circle cx="14" cy="14" r="5.2" stroke="#2ceaa3" strokeWidth="2" />
-          <path d="M14 14 L21.5 6.5" stroke="#ffffff" strokeWidth="2.4" strokeLinecap="round" />
+          <path d="M14 3.5 L22 8 V14.5 Q22 20 14 25 Q6 20 6 14.5 V8 Z" fill="rgba(30, 41, 59, 0.55)" stroke="#a7f3d0" strokeWidth="1.9" strokeLinejoin="round" />
+          <path d="M9 10.5 Q14 6 19 10.5 L18 17 L14 21 L10 17 Z" fill="#334155" stroke="#6ee7b7" strokeWidth="1.4" strokeLinejoin="round" />
+          <path d="M11 13.5 H17" stroke="#d1fae5" strokeWidth="1.5" strokeLinecap="round" />
         </svg>
       );
     case 'mage_dispel':

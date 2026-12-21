@@ -14,7 +14,6 @@ import {
 import { getItemDefinition } from '../data/items';
 import { isAbilityUnlocked } from '../data/jobs';
 import {
-  floodFillReveal,
   getNeighbors,
   isInBounds,
   isOctagonallyAdjacent,
@@ -36,7 +35,6 @@ import type {
   TrapVariant,
 } from '../types';
 import { addConsumableToInventory, applyPassiveItem } from './inventorySystem';
-import type { DetectedMonsterEntry } from './perceptionSystem';
 
 export function getFacingDelta(facing: HeroFacing): Coord {
   switch (facing) {
@@ -62,10 +60,10 @@ export function deltaToFacing(dRow: number, dCol: number, fallback: HeroFacing):
 /**
  * Trap disarm XP scales with floor (`TRAP_DISARM_BASE_XP + floor`),
  * adds `+SPECIAL_TRAP_DISARM_BONUS_XP` (`+2 XP`) for special trap variants (`DEADLY`, `DRAIN`, `CURSED`, `BLINDING`),
- * and adds `+ROGUE_TRAP_BONUS_XP` (`+3 XP`) for Rogue Lv 5+ Passive (Maestro Trampero).
+ * No longer grants a Rogue passive XP bonus.
  */
 export function getTrapDisarmXp(
-  hero: HeroState,
+  _hero: HeroState,
   floor: number,
   trapVariant?: TrapVariant,
 ): number {
@@ -74,10 +72,7 @@ export function getTrapDisarmXp(
     trapVariant && trapVariant !== 'NORMAL'
       ? PROGRESSION_BALANCE.SPECIAL_TRAP_DISARM_BONUS_XP
       : 0;
-  const rogueBonus = isAbilityUnlocked(hero.job, 'trap_master', hero.level)
-    ? JOB_BALANCE.ROGUE_TRAP_BONUS_XP
-    : 0;
-  return baseXp + variantBonus + rogueBonus;
+  return baseXp + variantBonus;
 }
 
 /**
@@ -152,23 +147,6 @@ export function applyWarriorVigorOnFloorClear(hero: HeroState): {
   };
 }
 
-/**
- * Passive Lv 5 Rogue (Manos Ágiles): gains +1 personal Lockpick on floor clear (living only).
- */
-export function applyRogueNimbleHandsOnFloorClear(hero: HeroState): {
-  hero: HeroState;
-  gained: number;
-} {
-  if (hero.isGhost || !isAbilityUnlocked(hero.job, 'trap_master', hero.level)) {
-    return { hero, gained: 0 };
-  }
-  const gained = JOB_BALANCE.rogueFloorLockpicks;
-  return {
-    hero: { ...hero, lockpicks: hero.lockpicks + gained },
-    gained,
-  };
-}
-
 export type MajorFloorObjectiveKind = 'ritual_altar' | 'secret_switch' | 'guardian' | 'boss';
 
 export interface ObjectivePassiveProc {
@@ -182,7 +160,6 @@ export interface ObjectivePassiveProc {
 /**
  * Applies Lv 5 Personal Passives for EVERY living party member upon completing a major floor objective:
  * - Warrior (`warrior_vigor` / Regeneración de Combate): +1 HP on Ritual Altar, Guardian, or Boss.
- * - Rogue (`trap_master` / Manos Ágiles): +1 Lockpick on Ritual Altar, Secret Switch, Guardian, or Boss.
  */
 export function applyMajorObjectivePassives(
   party: readonly HeroState[],
@@ -191,12 +168,6 @@ export function applyMajorObjectivePassives(
   const procs: ObjectivePassiveProc[] = [];
   const triggersWarrior =
     objective === 'ritual_altar' || objective === 'guardian' || objective === 'boss';
-  const triggersRogue =
-    objective === 'ritual_altar' ||
-    objective === 'secret_switch' ||
-    objective === 'guardian' ||
-    objective === 'boss';
-
   const nextParty = party.map((member) => {
     if (member.isGhost) return member;
 
@@ -214,18 +185,6 @@ export function applyMajorObjectivePassives(
         return { ...member, hp: nextHp };
       }
       return member;
-    }
-
-    if (triggersRogue && isAbilityUnlocked(member.job, 'trap_master', member.level)) {
-      const gained = JOB_BALANCE.rogueObjectiveLockpicks;
-      procs.push({
-        heroId: member.id,
-        heroName: member.name,
-        job: member.job,
-        at: { ...member.position },
-        detail: `+${gained} Ganzúa`,
-      });
-      return { ...member, lockpicks: member.lockpicks + gained };
     }
 
     return member;
@@ -324,7 +283,7 @@ export function executeWarriorStun(
   grid: Tile[][],
   target: Coord,
 ):
-  | { ok: false; detail: string }
+  | { ok: false; detail: string; reason?: 'boss_immune' }
   | {
       ok: true;
       hero: HeroState;
@@ -348,7 +307,7 @@ export function executeWarriorStun(
   }
 
   if (tile.monster.isBoss) {
-    return { ok: false, detail: 'No puedes expulsar a un Boss con Aturdir.' };
+    return { ok: false, detail: 'Bosses are immune to Stun.', reason: 'boss_immune' };
   }
 
   const monsterName =
@@ -365,92 +324,6 @@ export function executeWarriorStun(
     hero: { ...hero, mana: hero.mana - JOB_BALANCE.ULTIMATE_MANA_COST },
     monsterName,
     monsterVisualId,
-  };
-}
-
-/**
- * Rogue Lv 7 Ultimate (2 Maná): Sweep — Guaranteed Total Revelation in 5x5 (`SWEEP_RADIUS = 2`, 25 tiles, independent of Perception/Stealth):
- * - Monsters: immediately revealed completely (`revealLevel = 'full'`, sprite + exact POWER + ALL traits).
- * - Traps: immediately revealed without detonating or auto-disarming (`radarScanned = true`), exposing exact variant.
- * - Safe / Loot / Wells / Special / Visible EXIT hidden tiles: revealed permanently without collecting or triggering.
- */
-export function executeRogueSweep(
-  hero: HeroState,
-  grid: Tile[][],
-): {
-  hero: HeroState;
-  detected: DetectedMonsterEntry[];
-  trapsRevealed: number;
-  tilesRevealed: number;
-} {
-  const rows = grid.length;
-  const cols = grid[0]?.length ?? 0;
-  const radius = JOB_BALANCE.SWEEP_RADIUS;
-  const detected: DetectedMonsterEntry[] = [];
-  let trapsRevealed = 0;
-  let tilesRevealed = 0;
-
-  for (let dRow = -radius; dRow <= radius; dRow += 1) {
-    for (let dCol = -radius; dCol <= radius; dCol += 1) {
-      const coord = { row: hero.position.row + dRow, col: hero.position.col + dCol };
-      if (!isInBounds(coord, rows, cols)) continue;
-      const tile = grid[coord.row][coord.col];
-      if (tile.category === 'VOID') continue;
-
-      // 1. Living Monster -> guaranteed FULL reveal (ignores Stealth & Perception!)
-      if (isTileLivingMonster(tile) && tile.monster) {
-        const wasNotFull = tile.monster.revealLevel !== 'full' || tile.visibility !== 'revealed';
-        tile.monster.revealLevel = 'full';
-        tile.visibility = 'revealed';
-        tile.sealed = false;
-        if (wasNotFull) {
-          detected.push({
-            at: coord,
-            level: 'full',
-            monsterName: tile.monster.name,
-            power: tile.monster.power,
-          });
-        }
-        continue;
-      }
-
-      // 2. Active Trap -> reveal safely without detonating, showing exact trapVariant
-      if (isTileActiveTrap(tile)) {
-        if (!tile.radarScanned) {
-          tile.radarScanned = true;
-          trapsRevealed += 1;
-        }
-        continue;
-      }
-
-      // 3. Other hidden tiles (safe floor, POWERUP, MAGIC_WELL, SPECIAL, visible EXIT) -> reveal without collecting/activating
-      if (tile.visibility === 'hidden') {
-        if (
-          tile.category === 'POWERUP' ||
-          tile.category === 'MAGIC_WELL' ||
-          tile.category === 'SPECIAL' ||
-          tile.category === 'EXIT'
-        ) {
-          tile.visibility = 'revealed';
-          tile.sealed = false;
-          tilesRevealed += 1;
-        } else {
-          const rev = floodFillReveal(grid, coord);
-          if (rev.length === 0) {
-            tile.visibility = 'revealed';
-            tile.sealed = false;
-          }
-          tilesRevealed += Math.max(1, rev.length);
-        }
-      }
-    }
-  }
-
-  return {
-    hero: { ...hero, mana: hero.mana - JOB_BALANCE.ULTIMATE_MANA_COST },
-    detected,
-    trapsRevealed,
-    tilesRevealed,
   };
 }
 
@@ -691,9 +564,16 @@ export function getVenomVialTargetIds(
   return result;
 }
 
+export function canRogueAlchemyPoison(hero: HeroState, itemId: ConsumableItemId): boolean {
+  return (
+    (itemId === 'health_potion' || itemId === 'mana_potion') &&
+    isAbilityUnlocked(hero.job, 'master_alchemist', hero.level)
+  );
+}
+
 /**
  * Executes `venom_vial` on a revealed or shadow living monster within `VENOM_VIAL_RANGE`,
- * permanently reducing its POWER by `VENOM_VIAL_POWER_REDUCTION` (-2 POD, min 1).
+ * permanently reducing its POWER by `ROGUE_ALCHEMY_POISON_POWER` (-2 POD, min 1).
  * Does NOT consume Mana; caller removes the consumed inventory slot only when `ok === true`.
  */
 export function executeVenomVial(
@@ -740,7 +620,7 @@ export function executeVenomVial(
   const previousPower = mon.power;
   const newPower = Math.max(
     COMBAT_BALANCE.minMonsterPower,
-    previousPower - INVENTORY_BALANCE.VENOM_VIAL_POWER_REDUCTION,
+    previousPower - JOB_BALANCE.ROGUE_ALCHEMY_POISON_POWER,
   );
   const powerLost = previousPower - newPower;
   mon.power = newPower;
@@ -758,7 +638,7 @@ export function executeVenomVial(
     detail:
       mon.revealLevel === 'full'
         ? `${displayName}: -${powerLost} POD (→ ${newPower})`
-        : `${displayName} envenenado (-${INVENTORY_BALANCE.VENOM_VIAL_POWER_REDUCTION} POD)`,
+        : `${displayName} envenenado (-${JOB_BALANCE.ROGUE_ALCHEMY_POISON_POWER} POD)`,
   };
 }
 

@@ -5983,6 +5983,15 @@ body,
   color: #081226;
 }
 
+.tip-pop-btn.is-poison {
+  padding-right: 4px;
+  padding-left: 4px;
+  background: rgba(31, 51, 34, 0.96);
+  border: 1px solid rgba(74, 222, 128, 0.68);
+  color: #bbf7d0;
+  font-size: 0.68rem;
+}
+
 .tip-pop-btn.is-drop {
   background: rgba(46, 36, 18, 0.92);
   border: 1px solid rgba(253, 224, 71, 0.62);
@@ -12075,6 +12084,35 @@ body,
 
 @media (max-height: 520px) {
   .hud-blind-badge {
+    margin-top: 3px;
+    padding: 2px 7px;
+    font-size: 0.6rem;
+  }
+}
+
+.hud-shadow-cloak-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 6px;
+  padding: 4px 10px;
+  border-radius: 9px;
+  background: rgba(15, 38, 36, 0.96);
+  border: 1.5px solid rgba(110, 231, 183, 0.78);
+  color: #d1fae5;
+  font: inherit;
+  font-size: 0.68rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.hud-shadow-cloak-badge:focus-visible {
+  outline: 2px solid #a7f3d0;
+  outline-offset: 2px;
+}
+
+@media (max-height: 520px) {
+  .hud-shadow-cloak-badge {
     margin-top: 3px;
     padding: 2px 7px;
     font-size: 0.6rem;

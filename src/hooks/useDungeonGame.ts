@@ -5,10 +5,10 @@ import {
   COMBAT_BALANCE,
   DEFAULT_EXPEDITION_LENGTH,
   INITIAL_PLAYER_STATS,
-  JOB_BALANCE,
   MOVEMENT_BALANCE,
   activateJobAbility,
   audioSystem,
+  canRogueAlchemyPoison,
   castRuneSeal,
   chooseCampfireSupply,
   chooseLevelUpUpgrade,
@@ -215,6 +215,7 @@ export interface UseDungeonGameResult {
   handleVirtualDirUp: (facing: HeroFacing) => void;
   handleVirtualDirCancel: () => void;
   handleUseInventorySlot: (slotIndex: number) => void;
+  handlePoisonInventorySlot: (slotIndex: number) => void;
   handleDropInventorySlot: (slotIndex: number) => void;
   handleChooseLevelUp: (choice: LevelUpChoice) => void;
   handleChooseStartingSupply: (supplyId: CampfireSupplyId) => void;
@@ -806,8 +807,6 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
             if (event.abilityId === 'warrior_stun' && event.expelledVisualId) {
               setClashShakePulse((p) => p + 1);
               triggerStunExpelFx(event.at, event.expelledVisualId);
-            } else if (event.abilityId === 'rogue_sweep') {
-              triggerAreaPulse(event.at, JOB_BALANCE.SWEEP_RADIUS, jobColor);
             } else if (event.abilityId === 'mage_dispel') {
               triggerAreaPulse(event.at, 1, '#4ade80');
             } else if (event.abilityId === 'mage_antimagic_shield') {
@@ -845,6 +844,10 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
               const msg = tRef.current.inGame.toasts.partyAlreadyShielded;
               pushFeedback(event.at, msg, 'warning');
               pushToast('🛡', msg, 'power');
+            } else if (event.reason === 'boss_immune') {
+              const msg = tRef.current.inGame.toasts.bossesImmuneToStun;
+              pushFeedback(event.at, msg, 'warning');
+              pushToast('⛔', msg, 'power');
             } else {
               pushFeedback(event.at, event.detail, 'warning');
             }
@@ -976,10 +979,6 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
             if (event.job === 'WARRIOR') {
               pushFeedback(event.at, '+1 HP', 'success');
               pushToast('♥', tr.passiveObjectiveHeal(event.heroName, 1), 'power');
-            } else {
-              setLockpickPulse((p) => p + 1);
-              pushFeedback(event.at, '+1 🗝️', 'gold');
-              pushToast('🗝️', tr.passiveObjectiveLockpick(event.heroName, 1), 'loot');
             }
             break;
           }
@@ -1069,7 +1068,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
             if (event.itemId === 'cleanse_elixir') {
               triggerAreaPulse(event.at, 1, '#4ade80');
             }
-            if (event.itemId === 'venom_vial') {
+            if (event.venomPowerLost !== undefined) {
               triggerAreaPulse(event.at, 1, '#22c55e');
               const loss = event.venomPowerLost ?? 2;
               pushFeedback(
@@ -1079,7 +1078,12 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
               );
               pushToast(
                 '☠',
-                tr.venomApplied(event.venomMonsterName ?? '', loss, event.venomNewPower ?? 1),
+                tr.venomApplied(
+                  event.venomMonsterName ?? '',
+                  loss,
+                  event.venomNewPower ?? 1,
+                  event.improvisedPoison,
+                ),
                 'consume',
               );
               break;
@@ -1641,6 +1645,25 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
     },
     [armedAction, isGameInputPaused, processEvents, pushFeedback, pushToast],
   );
+  const handlePoisonInventorySlot = useCallback(
+    (slotIndex: number) => {
+      if (isGameInputPaused) return;
+      const curr = spStateRef.current;
+      const itemId = curr.hero.inventory[slotIndex];
+      if (!itemId || !canRogueAlchemyPoison(curr.hero, itemId)) return;
+      const validTargets = getVenomVialTargets(curr);
+      if (validTargets.size === 0) {
+        audioSystem.playSfx('action_blocked');
+        const msg = tRef.current.inGame.toasts.noVenomTargets;
+        pushToast('☠', msg, 'consume');
+        pushFeedback(curr.hero.position, msg, 'warning');
+        return;
+      }
+      armedVenomSlotRef.current = slotIndex;
+      setArmedAction('venom_vial');
+    },
+    [isGameInputPaused, pushFeedback, pushToast],
+  );
   const handleUseInventorySlotRef = useRef(handleUseInventorySlot);
   handleUseInventorySlotRef.current = handleUseInventorySlot;
 
@@ -2158,6 +2181,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
     handleVirtualDirUp,
     handleVirtualDirCancel,
     handleUseInventorySlot,
+    handlePoisonInventorySlot,
     handleDropInventorySlot,
     handleChooseLevelUp,
     handleChooseStartingSupply,

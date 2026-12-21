@@ -229,6 +229,9 @@ export interface InGameTranslations {
     blindBadge: string;
     blindTitle: string;
     blindDesc: string;
+    shadowCloakBadge: (name: string, charges: number) => string;
+    shadowCloakCharges: (charges: number) => string;
+    shadowCloakDesc: string;
   };
   partyPanel: {
     ariaLabel: string;
@@ -258,7 +261,8 @@ export interface InGameTranslations {
     antimagicShieldCast: string;
     noStatusAilments: string;
     noVenomTargets: string;
-    venomApplied: (name: string, loss: number, newPower: number) => string;
+    bossesImmuneToStun: string;
+    venomApplied: (name: string, loss: number, newPower: number, improvised?: boolean) => string;
     statCapReached: (nextLvl: number) => string;
     curseApplied: string;
     curseCleansed: string;
@@ -296,12 +300,12 @@ export interface InGameTranslations {
     bossDefeated: (bossName: string) => string;
     bossDefeatedBanner: (bossName: string) => string;
     passiveObjectiveHeal: (heroName: string, amount: number) => string;
-    passiveObjectiveLockpick: (heroName: string, amount: number) => string;
     mageArcaneRuneReveal: (name: string, power: number) => string;
     abilityUsed: (name: string, detail: string) => string;
   };
   inventory: {
     useBtn: string;
+    poisonBtn: string;
     dropBtn: string;
     readOnlyNote: string;
     quickUseHint: (slots: number) => string;
@@ -615,17 +619,17 @@ const ABILITIES_ES: Record<AbilityId, LocalizedAbilityCopy> = {
     tooltipDesc:
       'Desarma una trampa en casillas adyacentes sin gastar ni romper tus ganzúas.\nSi había un monstruo oculto, lo revela sin herirte.',
   },
-  trap_master: {
-    name: 'Manos Ágiles',
-    shortDesc: '+1 Ganzúa al bajar piso o cumplir objetivo mayor',
+  master_alchemist: {
+    name: 'Maestro Alquimista',
+    shortDesc: 'Pociones como veneno · -2 POD',
     tooltipDesc:
-      'Ganas +1 Ganzúa al completar cada piso y cuando el equipo destruye un Altar de Ritual, activa un interruptor secreto o vence a un Guardián o Boss.\nNunca te quedarás sin herramientas.',
+      'Desde Nv 5, lanza una Poción de Vida o de Maná como un Vial de Veneno improvisado: reduce permanentemente -2 POD (mín. 1) a un monstruo dentro del mismo alcance. Usar la poción normalmente y los atajos 1–4 no cambian.',
   },
-  rogue_sweep: {
-    name: 'Barrido',
-    shortDesc: 'Revelación total garantizada en 5×5',
+  rogue_shadow_cloak: {
+    name: 'Capa de Sombras',
+    shortDesc: '4 cargas para cruzar monstruos y trampas',
     tooltipDesc:
-      'Revela automáticamente todo en 5×5 (25 casillas) sin depender de tu Percepción: monstruos completos (POD y rasgos), trampas con su variante exacta (sin desarmarlas) y casillas seguras.',
+      'Activa 4 cargas por 2 MP. Cada carga te permite atravesar un monstruo o una trampa activa sin combatir ni sufrir efectos; al cruzarlos, los revelas. Caminar por casillas seguras no consume cargas. Pulsa E o toca el badge para cancelar sin recuperar Maná.',
   },
   mage_dispel: {
     name: 'Disipar',
@@ -690,17 +694,17 @@ const ABILITIES_EN: Record<AbilityId, LocalizedAbilityCopy> = {
     tooltipDesc:
       'Disarms a hidden trap on adjacent tiles without spending a lockpick.\nIf a monster hides there, reveals it safely without damage.',
   },
-  trap_master: {
-    name: 'Nimble Hands',
-    shortDesc: '+1 Lockpick on floor clear or major objective',
+  master_alchemist: {
+    name: 'Master Alchemist',
+    shortDesc: 'Potions as poison · -2 PWR',
     tooltipDesc:
-      'Gains +1 Lockpick on floor clear and whenever the party destroys a Ritual Altar, activates a secret switch, or defeats a Guardian or Boss.\nKeeps your toolkit stocked all run.',
+      'At Lv 5, throw a Health or Mana Potion as an improvised Venom Vial: permanently reduce a monster’s PWR by 2 (min 1) within the same range. Normal potion use and hotkeys 1–4 remain unchanged.',
   },
-  rogue_sweep: {
-    name: 'Sweep',
-    shortDesc: 'Guaranteed full 5×5 revelation',
+  rogue_shadow_cloak: {
+    name: 'Shadow Cloak',
+    shortDesc: '4 charges to pass through monsters and traps',
     tooltipDesc:
-      'Automatically reveals everything in 5×5 (25 tiles) regardless of Perception: full monsters (PWR & traits), traps with exact variant (without auto-disarming), and safe tiles.',
+      'Grants 4 charges for 2 MP. Each charge lets you pass through a monster or active trap without combat or harmful effects, revealing it as you cross. Safe tiles do not use charges. Press E or tap the status badge to cancel without refunding Mana.',
   },
   mage_dispel: {
     name: 'Dispel',
@@ -848,6 +852,9 @@ const IN_GAME_ES: InGameTranslations = {
     blindTitle: 'Ceguera Activa',
     blindDesc:
       'Reduce tu Percepción efectiva en -2 (mín. 0) durante el resto del piso.\nLímpiala en un Pozo Mágico, con Disipar, Elixir de Purificación o al bajar de piso.',
+    shadowCloakBadge: (name, charges) => `${name} · ${charges}`,
+    shadowCloakCharges: (charges) => `${charges} ${charges === 1 ? 'carga' : 'cargas'}`,
+    shadowCloakDesc: 'Toca para cancelar la Capa de Sombras sin recuperar Maná.',
   },
   partyPanel: {
     ariaLabel: 'Estado del equipo',
@@ -877,7 +884,9 @@ const IN_GAME_ES: InGameTranslations = {
     antimagicShieldCast: 'Escudo Antimágico: todo el equipo protegido',
     noStatusAilments: 'No tienes Maldición ni Ceguera activa',
     noVenomTargets: 'No hay monstruos debilitables cerca (POD > 1 o Sombríos)',
-    venomApplied: (name, loss, newPower) => `Vial de Veneno: ${name} -${loss} POD (ahora ${newPower})`,
+    bossesImmuneToStun: 'Los Bosses son inmunes a Aturdir',
+    venomApplied: (name, loss, newPower, improvised = false) =>
+      `${improvised ? 'Veneno improvisado' : 'Vial de Veneno'}: ${name} -${loss} POD (ahora ${newPower})`,
     statCapReached: (nextLvl) => `Tope alcanzado para tu nivel actual (sube en Nv ${nextLvl})`,
     curseApplied: 'Maldición aplicada (-2 POD este piso)',
     curseCleansed: 'Maldición limpiada',
@@ -925,13 +934,12 @@ const IN_GAME_ES: InGameTranslations = {
     bossDefeatedBanner: (bossName) => `☠ ¡${bossName} derrotado! · Portal abierto`,
     passiveObjectiveHeal: (heroName, amount) =>
       `Regeneración de Combate (${heroName}): +${amount} HP`,
-    passiveObjectiveLockpick: (heroName, amount) =>
-      `Manos Ágiles (${heroName}): +${amount} Ganzúa`,
     mageArcaneRuneReveal: (name, power) => `Runa Arcana reveló a ${name} (POD ${power})`,
     abilityUsed: (name, detail) => `${name}: ${detail}`,
   },
   inventory: {
     useBtn: 'Usar',
+    poisonBtn: 'Veneno',
     dropBtn: 'Soltar',
     readOnlyNote: 'Solo lectura en Modo Fantasma',
     quickUseHint: (slots) => `1–${slots} Usar`,
@@ -1383,6 +1391,9 @@ const IN_GAME_EN: InGameTranslations = {
     blindTitle: 'Active Blindness',
     blindDesc:
       'Reduces your effective Perception by -2 (min 0) for the rest of this floor.\nCleanse it at a Magic Well, with Dispel, Cleanse Elixir, or by descending.',
+    shadowCloakBadge: (name, charges) => `${name} · ${charges}`,
+    shadowCloakCharges: (charges) => `${charges} ${charges === 1 ? 'charge' : 'charges'}`,
+    shadowCloakDesc: 'Tap to cancel Shadow Cloak without refunding Mana.',
   },
   partyPanel: {
     ariaLabel: 'Party status',
@@ -1412,7 +1423,9 @@ const IN_GAME_EN: InGameTranslations = {
     antimagicShieldCast: 'Antimagic Shield: party shielded',
     noStatusAilments: 'You have no active Curse or Blindness',
     noVenomTargets: 'No monsters to weaken nearby (PWR > 1 or Shadow)',
-    venomApplied: (name, loss, newPower) => `Venom Vial: ${name} -${loss} PWR (now ${newPower})`,
+    bossesImmuneToStun: 'Bosses are immune to Stun',
+    venomApplied: (name, loss, newPower, improvised = false) =>
+      `${improvised ? 'Improvised Poison' : 'Venom Vial'}: ${name} -${loss} PWR (now ${newPower})`,
     statCapReached: (nextLvl) => `Cap reached for your current level (raises at Lv ${nextLvl})`,
     curseApplied: 'Curse applied (-2 PWR this floor)',
     curseCleansed: 'Curse cleansed',
@@ -1460,13 +1473,12 @@ const IN_GAME_EN: InGameTranslations = {
     bossDefeatedBanner: (bossName) => `☠ ${bossName} defeated! · Portal unlocked`,
     passiveObjectiveHeal: (heroName, amount) =>
       `Combat Regeneration (${heroName}): +${amount} HP`,
-    passiveObjectiveLockpick: (heroName, amount) =>
-      `Nimble Hands (${heroName}): +${amount} Lockpick`,
     mageArcaneRuneReveal: (name, power) => `Arcane Rune revealed ${name} (PWR ${power})`,
     abilityUsed: (name, detail) => `${name}: ${detail}`,
   },
   inventory: {
     useBtn: 'Use',
+    poisonBtn: 'Poison',
     dropBtn: 'Drop',
     readOnlyNote: 'Read-only in Ghost Mode',
     quickUseHint: (slots) => `1–${slots} Use`,
@@ -1914,7 +1926,7 @@ const TUTORIAL_ES: TutorialTranslations = {
     eyebrow: 'CLASES',
     title: '4 Clases y Poderes por Nivel',
     subtitle:
-      'Cada clase inicia con un atributo extra y desbloquea 3 poderes exclusivos al subir de nivel.',
+      'Cada clase inicia con un atributo extra y desbloquea 3 poderes exclusivos. El Pícaro Nv 5 envenena con pociones y Nv 7 cruza peligros con 4 cargas de Capa de Sombras.',
     lv2Tag: 'Nv 3 · Poder Básico',
     lv2Desc: '1 MP · Activo',
     lv4Tag: 'Nv 5 · Pasiva de Clase',
@@ -2028,7 +2040,7 @@ const TUTORIAL_EN: TutorialTranslations = {
     eyebrow: 'CLASSES',
     title: '4 Classes & Level Skills',
     subtitle:
-      'Each class starts with a bonus attribute and unlocks 3 unique skills as you level up.',
+      'Each class starts with a bonus attribute and unlocks 3 unique skills. At Lv 5, the Rogue can poison with potions; at Lv 7, cross dangers with 4 Shadow Cloak charges.',
     lv2Tag: 'Lv 3 · Basic Skill',
     lv2Desc: '1 MP · Active',
     lv4Tag: 'Lv 5 · Class Passive',
@@ -2160,7 +2172,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         name: 'Pícaro',
         bonusShort: '+1 PER',
         roleSummary:
-          'Explorador táctico que detecta emboscadas antes, desarma trampas sin ganzúas y gana XP extra.',
+          'Explorador táctico que detecta emboscadas, desarma trampas sin ganzúas, envenena con pociones y atraviesa peligros con su Capa de Sombras.',
         abilities: ABILITIES_ES,
       },
       MAGE: {
@@ -2301,7 +2313,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         name: 'Rogue',
         bonusShort: '+1 PER',
         roleSummary:
-          'Tactical scout who spots ambushes early, disarms traps without lockpicks, and earns bonus XP.',
+          'Tactical scout who spots ambushes, disarms traps without lockpicks, poisons with potions, and passes through danger with Shadow Cloak.',
         abilities: ABILITIES_EN,
       },
       MAGE: {

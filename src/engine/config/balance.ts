@@ -75,7 +75,7 @@ export const JOB_BALANCE = {
   },
   /** Mana cost for Lv 2 basic active Job powers. */
   activeAbilityManaCost: 1,
-  /** Mana cost for Lv 7 Ultimate Job powers (Stun, Sweep, Antimagic Shield, Power Infusion). */
+  /** Mana cost for Lv 7 Ultimate Job powers (Stun, Shadow Cloak, Antimagic Shield, Power Infusion). */
   ULTIMATE_MANA_COST: 2,
   /** Hard global binary cap for Arcane Shield (0 or 1 across the entire game). */
   MAX_SHIELD: 1,
@@ -84,15 +84,10 @@ export const JOB_BALANCE = {
   /** Warrior Lv 5 (Regeneración de Combate): personal +1 HP on floor clear & major floor objectives (Altar / Guardian / Boss). */
   warriorVigorFloorHeal: 1,
   warriorObjectiveHeal: 1,
-  /** Rogue Lv 5 (Manos Ágiles): personal +1 Lockpick on floor clear & major floor objectives (Altar / Secret Switch / Guardian / Boss). */
-  rogueFloorLockpicks: 1,
-  rogueObjectiveLockpicks: 1,
-  /** Legacy trap bonus XP removed by Lv 5 personal passive rework (kept at 0 for backward compatibility). */
-  ROGUE_TRAP_BONUS_XP: 0,
-  /** Rogue Lv 7 Ultimate (Sweep): scan radius (2 => 5x5, 25 tiles) and perception bonus. */
-  SWEEP_RADIUS: 2,
-  rogueSweepRadius: 2,
-  rogueSweepPerceptionBonus: 2,
+  /** Rogue Lv 5 (Master Alchemist): permanent POWER reduction from improvised poison. */
+  ROGUE_ALCHEMY_POISON_POWER: 2,
+  /** Rogue Lv 7 Ultimate (Shadow Cloak): charges granted per cast. */
+  ROGUE_SHADOW_CHARGES: 4,
   /** Mage starting Mana bonus (+1 MP => starts at 4/4 MP). */
   MAGE_STARTING_MANA_BONUS: 1,
   /** Mage Lv 3 (Dispel): Chebyshev radius for 5x5 target grid (radius 2 => 5x5). */
@@ -239,7 +234,7 @@ export const INVENTORY_BALANCE = {
   TEMP_PERCEPTION_ITEM_BONUS: 2,
   /** Vial de Veneno: Chebyshev targeting radius (`2` => 5x5, configurable to `1` => 3x3) and permanent -POWER reduction. */
   VENOM_VIAL_RANGE: 2,
-  VENOM_VIAL_POWER_REDUCTION: 2,
+  VENOM_VIAL_POWER_REDUCTION: JOB_BALANCE.ROGUE_ALCHEMY_POISON_POWER,
   /** Bonus granted when converting a Magic Pouch at 8/8 max slots (SP or full 8/8 party). */
   magicPouchMaxedBonusLockpicks: 1,
   magicPouchMaxedBonusMana: 1,
@@ -619,6 +614,8 @@ export const BOSS_BALANCE = {
   isBossFloor: (floor: number): boolean => floor >= 5 && floor % 5 === 0,
   /** Strength Ritual Altar: +3 POWER to the floor Boss while standing. */
   strengthAltarBossPowerBonus: 3,
+  /** Base Boss POWER offset in Single Player only. */
+  BOSS_SP_POWER_OFFSET: -1,
   /** Veil Ritual Altar (Floor 10): +3 Stealth to the Shadow Stalker Boss while standing. */
   veilAltarBossStealthBonus: 3,
   /** Trait Ritual Altar (Floor 15): pool of traits bestowed upon the Abyss Sovereign while standing. */

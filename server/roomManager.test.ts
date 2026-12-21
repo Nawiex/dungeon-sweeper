@@ -835,7 +835,10 @@ describe('RoomManager — Hito 6A (LAN Rooms, Lobby, Reconnection & Memory Clean
     // Shadow Boss MUST hide true power/stealth/bossAltarPowerBonus; destroying a Ritual Altar MUST emit a delta updating the Boss!
     const rawBossFloor = createCoopFloor(
       5,
-      [{ id: 'p1', name: 'Hero', job: 'WARRIOR' }],
+      [
+        { id: 'p1', name: 'Hero', job: 'WARRIOR' },
+        { id: 'p2', name: 'Ally', job: 'MAGE' },
+      ],
       7755,
       undefined,
       undefined,
@@ -916,6 +919,41 @@ describe('RoomManager — Hito 6A (LAN Rooms, Lobby, Reconnection & Memory Clean
     const syncedClient2 = applyStateDelta(client2, shieldDelta!, 'w1');
     expect(syncedClient2.hero.shield).toBe(1);
     expect(syncedClient2.party.every((h) => h.shield === 1)).toBe(true);
+
+    const cloakFloor = createCoopFloor(
+      4,
+      [
+        { id: 'r1', name: 'Rogue', job: 'ROGUE' },
+        { id: 'p2', name: 'Ally', job: 'WARRIOR' },
+      ],
+      7767,
+    );
+    const cloakReady = {
+      ...cloakFloor,
+      party: cloakFloor.party.map((h) =>
+        h.id === 'r1' ? { ...h, level: 7, mana: 4, maxMana: 4 } : h,
+      ),
+    };
+    const cloakCache = sanitizeGridForClient(cloakReady.grid);
+    const cloakClient = sanitizeStateForPlayer(
+      cloakReady,
+      'p2',
+      cloakCache.map((r) => r.slice()),
+    );
+    const cloaked = coopActivateAbility(cloakReady, 'r1', 'rogue_shadow_cloak');
+    const cloakDelta = computeGameStateDelta(cloakReady, cloaked, cloakCache, 3);
+    expect(cloakDelta?.playersDelta).toContainEqual(
+      expect.objectContaining({
+        id: 'r1',
+        shadowCloakActive: true,
+        shadowCloakCharges: 4,
+      }),
+    );
+    const syncedCloakClient = applyStateDelta(cloakClient, cloakDelta!, 'p2');
+    expect(syncedCloakClient.party.find((h) => h.id === 'r1')).toMatchObject({
+      shadowCloakActive: true,
+      shadowCloakCharges: 4,
+    });
 
     manager.disposeAll();
   });

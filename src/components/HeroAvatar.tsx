@@ -41,6 +41,7 @@ interface HeroAvatarProps {
   powerCastPulse: PowerCastPulse | null;
   combatSequence: ActiveCombatSequence | null;
   isDefeated: boolean;
+  isShadowCloaked?: boolean;
   /** Hito 6B: Spectral Ghost Mode visual (semi-transparent violet aura). */
   isGhost?: boolean;
   /** Hito 6B MP: Optional floating player name badge above sprite. */
@@ -101,6 +102,7 @@ function HeroAvatarInner({
   powerCastPulse,
   combatSequence,
   isDefeated,
+  isShadowCloaked = false,
   isGhost = false,
   nameTag,
   showTorchlight = true,
@@ -204,7 +206,7 @@ function HeroAvatarInner({
       initial={false}
       animate={{ x: cx, y: cy }}
       transformTemplate={({ x, y }) => `translate3d(${x ?? 0}, ${y ?? 0}, 0)`}
-      style={{ willChange: 'transform' }}
+      style={{ willChange: 'transform', opacity: isShadowCloaked ? 0.82 : 1 }}
       transition={{
         duration: 0.09,
         ease: 'easeOut',
@@ -237,6 +239,16 @@ function HeroAvatarInner({
           strokeWidth="1.8"
           strokeDasharray="5 4"
           className="monster-spirit-glow"
+        />
+      )}
+
+      {isShadowCloaked && (
+        <path
+          d="M0 -34 L20 -23 L17 8 L0 22 L-17 8 L-20 -23 Z"
+          fill="rgba(52, 211, 153, 0.12)"
+          stroke="rgba(167, 243, 208, 0.72)"
+          strokeWidth="1.5"
+          strokeLinejoin="round"
         />
       )}
 

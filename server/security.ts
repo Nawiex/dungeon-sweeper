@@ -45,8 +45,8 @@ const VALID_ABILITY_IDS: ReadonlySet<string> = new Set<AbilityId>([
   'warrior_vigor',
   'warrior_stun',
   'shadow_hands',
-  'trap_master',
-  'rogue_sweep',
+  'master_alchemist',
+  'rogue_shadow_cloak',
   'mage_dispel',
   'mage_far_sight',
   'mage_antimagic_shield',
@@ -259,7 +259,7 @@ export function sanitizeTileForClient(tile: Tile): Tile {
 
   // 1. Hidden tiles
   if (tile.visibility === 'hidden') {
-    // 1a. Scanned by Runa de Exploración / Radar Scroll / Sweep (exposes trapVariant ONLY when scanned)
+    // 1a. Scanned by Runa de Exploración / Radar Scroll (exposes trapVariant ONLY when scanned)
     if (tile.radarScanned && tile.category === 'DANGER' && tile.dangerSubtype) {
       return {
         id: tile.id,
@@ -495,6 +495,8 @@ function hasHeroChanged(a: HeroState, b: HeroState): boolean {
     a.isGhost !== b.isGhost ||
     a.isCursed !== b.isCursed ||
     a.isBlinded !== b.isBlinded ||
+    a.shadowCloakActive !== b.shadowCloakActive ||
+    a.shadowCloakCharges !== b.shadowCloakCharges ||
     a.atExitPortal !== b.atExitPortal ||
     a.campfirePicked !== b.campfirePicked ||
     a.campfireChoices.length !== b.campfireChoices.length ||
