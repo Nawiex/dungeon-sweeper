@@ -140,15 +140,142 @@ export function isNarrowCorridorTile(
   return horizontalPinch || verticalPinch;
 }
 
-function pickWeightedTier(floor: number, rng: SeededRNG): MonsterTier {
+/**
+ * Returns the highest monster tier configured for `floor`.
+ */
+export function getTopTierForFloor(floor: number): MonsterTier {
   const weights = DUNGEON_BALANCE.getMonsterTierWeights(floor);
-  const totalWeight = weights.reduce((acc, entry) => acc + entry.weight, 0);
+  return Math.max(...weights.map((entry) => entry.tier)) as MonsterTier;
+}
+
+/**
+ * Returns the lowest monster tier configured for `floor`.
+ */
+function getLowestTierForFloor(floor: number): MonsterTier {
+  const weights = DUNGEON_BALANCE.getMonsterTierWeights(floor);
+  return Math.min(...weights.map((entry) => entry.tier)) as MonsterTier;
+}
+
+/**
+ * Returns true if `monster` qualifies as a top-tier threat for `floor`
+ * (on Floor 1, where only Tier 1 exists, any monster with power > 1 counts as top-tier).
+ */
+export function isTopTierMonsterForFloor(
+  monster: { tier: MonsterTier; power: number },
+  floor: number,
+): boolean {
+  const weights = DUNGEON_BALANCE.getMonsterTierWeights(floor);
+  if (weights.length <= 1) {
+    return monster.power > 1;
+  }
+  const topTier = getTopTierForFloor(floor);
+  return monster.tier >= topTier;
+}
+
+/**
+ * Iterative Tarjan DFS computing all articulation points (cut vertices) on the
+ * 4-connected graph of non-VOID walkable tiles. Removing an articulation point
+ * disconnects at least two walkable regions of the dungeon.
+ */
+export function computeArticulationPointKeys(
+  grid: readonly (readonly Tile[])[],
+): Set<string> {
+  const rows = grid.length;
+  const cols = grid[0]?.length ?? 0;
+  const disc = new Map<string, number>();
+  const low = new Map<string, number>();
+  const parent = new Map<string, string | null>();
+  const childCount = new Map<string, number>();
+  const articulationPoints = new Set<string>();
+  let time = 0;
+
+  const getWalkableNeighbors = (coord: Coord): Coord[] =>
+    getNeighbors(coord, rows, cols, 'orthogonal').filter(
+      (n) => grid[n.row][n.col].category !== 'VOID',
+    );
+
+  for (let r = 0; r < rows; r += 1) {
+    for (let c = 0; c < cols; c += 1) {
+      if (grid[r][c].category === 'VOID') continue;
+      const start: Coord = { row: r, col: c };
+      const startKey = coordKey(start);
+      if (disc.has(startKey)) continue;
+
+      disc.set(startKey, time);
+      low.set(startKey, time);
+      time += 1;
+      parent.set(startKey, null);
+      childCount.set(startKey, 0);
+
+      const stack: Array<{ coord: Coord; key: string; neighbors: Coord[]; idx: number }> = [
+        { coord: start, key: startKey, neighbors: getWalkableNeighbors(start), idx: 0 },
+      ];
+
+      while (stack.length > 0) {
+        const frame = stack[stack.length - 1];
+        if (frame.idx < frame.neighbors.length) {
+          const next = frame.neighbors[frame.idx];
+          frame.idx += 1;
+          const nextKey = coordKey(next);
+
+          if (!disc.has(nextKey)) {
+            parent.set(nextKey, frame.key);
+            childCount.set(frame.key, (childCount.get(frame.key) ?? 0) + 1);
+            disc.set(nextKey, time);
+            low.set(nextKey, time);
+            time += 1;
+            stack.push({
+              coord: next,
+              key: nextKey,
+              neighbors: getWalkableNeighbors(next),
+              idx: 0,
+            });
+          } else if (nextKey !== parent.get(frame.key)) {
+            low.set(frame.key, Math.min(low.get(frame.key)!, disc.get(nextKey)!));
+          }
+        } else {
+          stack.pop();
+          const pKey = parent.get(frame.key);
+          if (pKey !== null && pKey !== undefined) {
+            low.set(pKey, Math.min(low.get(pKey)!, low.get(frame.key)!));
+            if (parent.get(pKey) !== null && low.get(frame.key)! >= disc.get(pKey)!) {
+              articulationPoints.add(pKey);
+            }
+          } else if ((childCount.get(frame.key) ?? 0) > 1) {
+            articulationPoints.add(frame.key);
+          }
+        }
+      }
+    }
+  }
+
+  return articulationPoints;
+}
+
+function isOpenRoomBypassTile(
+  grid: readonly (readonly Tile[])[],
+  coord: Coord,
+  rooms: readonly RoomRect[],
+  articulationKeys: ReadonlySet<string>,
+): boolean {
+  return (
+    isCoordInsideAnyRoom(coord, rooms) &&
+    !isNarrowCorridorTile(grid, coord) &&
+    !articulationKeys.has(coordKey(coord))
+  );
+}
+
+function pickWeightedTier(floor: number, rng: SeededRNG, maxTier?: MonsterTier): MonsterTier {
+  const weights = DUNGEON_BALANCE.getMonsterTierWeights(floor);
+  const filtered = maxTier !== undefined ? weights.filter((w) => w.tier <= maxTier) : weights;
+  const active = filtered.length > 0 ? filtered : weights;
+  const totalWeight = active.reduce((acc, entry) => acc + entry.weight, 0);
   let roll = rng.next() * totalWeight;
-  for (const entry of weights) {
+  for (const entry of active) {
     roll -= entry.weight;
     if (roll <= 0) return entry.tier;
   }
-  return weights[0].tier;
+  return active[0].tier;
 }
 
 function rollTrapVariant(floor: number, rng: SeededRNG): TrapVariant {
@@ -823,6 +950,9 @@ export function generateOrganicDungeon(
     }
   }
 
+  // Compute articulation points (cut vertices) across the walkable graph BEFORE placing guardians & monsters
+  const articulationKeys = computeArticulationPointKeys(grid);
+
   // Compute Zone 0 (strictly reachable tiles BEFORE any secret switch is activated!)
   const zone0Distances = computeBfsDistances(grid, startCoord);
   const placementCandidates: Coord[] = [];
@@ -850,8 +980,7 @@ export function generateOrganicDungeon(
     if (requireOpenRoom) {
       const openNonStart = available.find(
         (c) =>
-          isCoordInsideAnyRoom(c, rooms) &&
-          !isNarrowCorridorTile(grid, c) &&
+          isOpenRoomBypassTile(grid, c, rooms, articulationKeys) &&
           !(
             c.row >= rooms[0].row &&
             c.row < rooms[0].row + rooms[0].height &&
@@ -1293,8 +1422,24 @@ export function generateOrganicDungeon(
     tile.powerup = rollPowerupPayload(rng, config.floor, excludeMagicPouch);
   }
 
-  // 7. Place DANGER tiles (TRAP + tiered MONSTER) enforcing anti-softlock corridor rule:
-  //    Monsters with power > 1 may ONLY spawn inside rooms and NEVER in narrow 1-tile corridors.
+  // 7. Place DANGER tiles (TRAP + tiered MONSTER) enforcing anti-softlock corridor & bottleneck rule:
+  //    - Monsters with power > 1 may ONLY spawn inside rooms and NEVER in narrow 1-tile corridors.
+  //    - Top-tier monsters for the floor may NEVER spawn in 1-tile corridors OR articulation points.
+  const floorTierWeights = DUNGEON_BALANCE.getMonsterTierWeights(config.floor);
+  const topTier = getTopTierForFloor(config.floor);
+  const lowestTier = getLowestTierForFloor(config.floor);
+  const nonTopMaxTier =
+    floorTierWeights.length > 1
+      ? (Math.max(
+          lowestTier,
+          ...floorTierWeights.filter((w) => w.tier < topTier).map((w) => w.tier),
+        ) as MonsterTier)
+      : lowestTier;
+  const lowestTierLowPowerDef =
+    MONSTERS_BY_TIER[lowestTier].find((m) => m.power <= 1) ??
+    MONSTERS_BY_TIER[lowestTier][0] ??
+    tier1Power1Def;
+
   const dangerCandidates = remainingCandidates.slice(powerupTarget);
   const totalDangerCount = Math.max(
     6,
@@ -1306,16 +1451,16 @@ export function generateOrganicDungeon(
   const targetMonsterCount = Math.max(2, Math.round(totalDangerCount * config.monsterRatio));
 
   const selectedDangers = dangerCandidates.slice(0, totalDangerCount);
-  const roomDangerCandidates = selectedDangers.filter(
-    (c) => isCoordInsideAnyRoom(c, rooms) && !isNarrowCorridorTile(grid, c),
+  const openRoomDangerCandidates = selectedDangers.filter((c) =>
+    isOpenRoomBypassTile(grid, c, rooms, articulationKeys),
   );
-  const corridorDangerCandidates = selectedDangers.filter(
-    (c) => !isCoordInsideAnyRoom(c, rooms) || isNarrowCorridorTile(grid, c),
+  const bottleneckDangerCandidates = selectedDangers.filter(
+    (c) => !isOpenRoomBypassTile(grid, c, rooms, articulationKeys),
   );
 
   let monstersPlaced = 0;
 
-  for (const coord of roomDangerCandidates) {
+  for (const coord of openRoomDangerCandidates) {
     const tile = grid[coord.row][coord.col];
     tile.category = 'DANGER';
     if (monstersPlaced < targetMonsterCount) {
@@ -1334,12 +1479,23 @@ export function generateOrganicDungeon(
     }
   }
 
-  for (const coord of corridorDangerCandidates) {
+  for (const coord of bottleneckDangerCandidates) {
     const tile = grid[coord.row][coord.col];
     tile.category = 'DANGER';
-    if (monstersPlaced < targetMonsterCount && !isNarrowCorridorTile(grid, coord)) {
+    const isNarrow = !isCoordInsideAnyRoom(coord, rooms) || isNarrowCorridorTile(grid, coord);
+    if (monstersPlaced < targetMonsterCount && !isNarrow) {
+      // Articulation point inside a room: restrict strictly below floor's top tier (PWR 1 on Floor 1)
+      const tier = pickWeightedTier(config.floor, rng, nonTopMaxTier);
+      const tierPool = MONSTERS_BY_TIER[tier];
+      const safeDef =
+        floorTierWeights.length <= 1
+          ? tier1Power1Def
+          : tierPool[rng.nextInt(tierPool.length)];
       tile.dangerSubtype = 'MONSTER';
-      tile.monster = createMonsterInstance(tier1Power1Def);
+      tile.monster = createMonsterInstance(
+        safeDef,
+        rollProceduralMonsterTraits(safeDef.tier, config.floor, rng),
+      );
       monstersPlaced += 1;
     } else {
       tile.dangerSubtype = 'TRAP';
@@ -1420,6 +1576,81 @@ export function generateOrganicDungeon(
           t.monster.abilities.push(minorAltarSpec.grantedTrait);
           t.monster.altarMinionTrait = minorAltarSpec.grantedTrait;
         }
+      }
+    }
+  }
+
+  // Final Anti-Bottleneck Enforcement Pass:
+  // No top-tier non-boss living monster may remain on a 1-tile corridor or articulation point.
+  const openBypassSwapPool: Coord[] = rng.shuffle(
+    placementCandidates.filter((c) => isOpenRoomBypassTile(grid, c, rooms, articulationKeys)),
+  );
+  for (let r = 0; r < size; r += 1) {
+    for (let c = 0; c < size; c += 1) {
+      const tile = grid[r][c];
+      if (!isTileLivingMonster(tile) || !tile.monster || tile.monster.isBoss) continue;
+      if (!isTopTierMonsterForFloor(tile.monster, config.floor)) continue;
+      const coord: Coord = { row: r, col: c };
+      const isBottleneck =
+        isNarrowCorridorTile(grid, coord) || articulationKeys.has(coordKey(coord));
+      if (!isBottleneck) continue;
+
+      const swapCoord = openBypassSwapPool.find((sc) => {
+        const st = grid[sc.row][sc.col];
+        if (sc.row === r && sc.col === c) return false;
+        if (st.category === 'EMPTY') return true;
+        if (st.category === 'DANGER' && st.dangerSubtype === 'TRAP' && !st.disarmed && !st.destroyed) {
+          return true;
+        }
+        if (
+          isTileLivingMonster(st) &&
+          st.monster &&
+          !st.monster.isBoss &&
+          !st.monster.isGuardian &&
+          !isTopTierMonsterForFloor(st.monster, config.floor)
+        ) {
+          return true;
+        }
+        return false;
+      });
+
+      if (swapCoord) {
+        const st = grid[swapCoord.row][swapCoord.col];
+        const prevMonster = tile.monster;
+        if (st.category === 'EMPTY') {
+          st.category = 'DANGER';
+          st.dangerSubtype = 'MONSTER';
+          st.monster = prevMonster;
+          tile.category = 'EMPTY';
+          tile.dangerSubtype = undefined;
+          tile.monster = undefined;
+        } else if (st.category === 'DANGER' && st.dangerSubtype === 'TRAP') {
+          const prevTrapVariant = st.trapVariant;
+          st.dangerSubtype = 'MONSTER';
+          st.monster = prevMonster;
+          st.trapVariant = undefined;
+          tile.dangerSubtype = 'TRAP';
+          tile.trapVariant = prevTrapVariant;
+          tile.monster = undefined;
+        } else if (isTileLivingMonster(st) && st.monster) {
+          const otherMonster = st.monster;
+          st.monster = prevMonster;
+          tile.monster = otherMonster;
+        }
+      } else {
+        const preserveGuardian = Boolean(tile.monster.isGuardian);
+        const preserveSeal = Boolean(tile.monster.holdsSeal);
+        const downgradeDef =
+          floorTierWeights.length <= 1 || isNarrowCorridorTile(grid, coord)
+            ? tier1Power1Def
+            : lowestTierLowPowerDef;
+        const downgraded = createMonsterInstance(
+          downgradeDef,
+          rollProceduralMonsterTraits(downgradeDef.tier, config.floor, rng),
+        );
+        if (preserveGuardian) downgraded.isGuardian = true;
+        if (preserveSeal) downgraded.holdsSeal = true;
+        tile.monster = downgraded;
       }
     }
   }

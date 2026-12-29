@@ -2,6 +2,7 @@ import { motion } from 'framer-motion';
 import { useEffect, useState } from 'react';
 import { useI18n } from '../i18n/I18nProvider';
 import type { RoomSummary } from '../net/protocol';
+import { QuickMuteButton } from './RunLogPanel';
 
 interface MainMenuProps {
   onSinglePlayer: () => void;
@@ -236,25 +237,28 @@ export function MainMenu({
     >
       <StaticDungeonBackdropSvg />
 
-      {/* Top-Right Compact Segmented Language Selector (ES | EN) */}
-      <div className="lang-switcher" role="group" aria-label="Language selector">
-        <button
-          type="button"
-          className={`lang-pill-btn ${lang === 'es' ? 'is-active' : ''}`}
-          aria-pressed={lang === 'es'}
-          onClick={() => setLang('es')}
-        >
-          ES
-        </button>
-        <span className="lang-divider" aria-hidden="true" />
-        <button
-          type="button"
-          className={`lang-pill-btn ${lang === 'en' ? 'is-active' : ''}`}
-          aria-pressed={lang === 'en'}
-          onClick={() => setLang('en')}
-        >
-          EN
-        </button>
+      {/* Top-Right Controls: Compact Segmented Language Selector (ES | EN) + 1-Tap Mute/Unmute */}
+      <div className="menu-top-right-controls">
+        <QuickMuteButton variant="menu" />
+        <div className="lang-switcher" role="group" aria-label="Language selector">
+          <button
+            type="button"
+            className={`lang-pill-btn ${lang === 'es' ? 'is-active' : ''}`}
+            aria-pressed={lang === 'es'}
+            onClick={() => setLang('es')}
+          >
+            ES
+          </button>
+          <span className="lang-divider" aria-hidden="true" />
+          <button
+            type="button"
+            className={`lang-pill-btn ${lang === 'en' ? 'is-active' : ''}`}
+            aria-pressed={lang === 'en'}
+            onClick={() => setLang('en')}
+          >
+            EN
+          </button>
+        </div>
       </div>
 
       {/* Centered Full-Screen Content (No Modal Card Container) */}

@@ -542,6 +542,10 @@ function resolveCoopStepOntoTile(
     tile.sealed = false;
     if (isTileLivingMonster(tile) && tile.monster) {
       tile.monster.revealLevel = 'full';
+    } else if (isTileActiveTrap(tile)) {
+      tile.radarScanned = true;
+      tile.disarmed = false;
+      tile.destroyed = false;
     }
     computeRadarSignals(nextGrid);
     const updatedActor: HeroState = {
@@ -1752,6 +1756,17 @@ function executeCoopDisableDeviceInternal(
   );
 }
 
+function canCoopDisarmTargetTile(tile: Tile): boolean {
+  return tile.category !== 'VOID' && (tile.visibility === 'hidden' || isTileActiveTrap(tile));
+}
+
+function isInCoopDisarmRange(actorPos: Coord, target: Coord, tile: Tile): boolean {
+  return (
+    isOctagonallyAdjacent(actorPos, target) ||
+    (actorPos.row === target.row && actorPos.col === target.col && isTileActiveTrap(tile))
+  );
+}
+
 export function coopDisableDevice(
   state: GameState,
   playerId: string,
@@ -1765,8 +1780,8 @@ export function coopDisableDevice(
   const cols = state.grid[0]?.length ?? 0;
   if (!isInBounds(target, rows, cols)) return state;
   const tile = state.grid[target.row][target.col];
-  if (tile.category === 'VOID' || tile.visibility !== 'hidden') return state;
-  if (!isOctagonallyAdjacent(actor.position, target)) return state;
+  if (!canCoopDisarmTargetTile(tile)) return state;
+  if (!isInCoopDisarmRange(actor.position, target, tile)) return state;
 
   if (actor.lockpicks <= 0) {
     return commitCoopState(state, actor, {}, [
@@ -2019,15 +2034,17 @@ export function coopActivateAbility(
       );
   }
 
-  // Rogue Lv 3: Manos de Sombra
+  // Rogue Lv 3: Manos de Sombra (hidden tiles & revealed active traps within 3x3)
   if (abilityId === 'shadow_hands' && target) {
     const rows = state.grid.length;
     const cols = state.grid[0]?.length ?? 0;
+    const targetTile = isInBounds(target, rows, cols)
+      ? state.grid[target.row][target.col]
+      : null;
     if (
-      !isInBounds(target, rows, cols) ||
-      !isOctagonallyAdjacent(actor.position, target) ||
-      state.grid[target.row][target.col].category === 'VOID' ||
-      state.grid[target.row][target.col].visibility !== 'hidden'
+      !targetTile ||
+      !canCoopDisarmTargetTile(targetTile) ||
+      !isInCoopDisarmRange(actor.position, target, targetTile)
     ) {
       return commitCoopState(state, actor, {}, [
         {
@@ -2036,7 +2053,7 @@ export function coopActivateAbility(
           abilityId,
           at: target,
           reason: 'invalid_target',
-          detail: 'Selecciona una casilla oculta dentro del 3×3.',
+          detail: 'Selecciona una casilla oculta o trampa activa dentro del 3×3.',
         },
       ]);
     }

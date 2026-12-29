@@ -520,6 +520,10 @@ function resolveStepOntoTile(
     tile.sealed = false;
     if (isTileLivingMonster(tile) && tile.monster) {
       tile.monster.revealLevel = 'full';
+    } else if (isTileActiveTrap(tile)) {
+      tile.radarScanned = true;
+      tile.disarmed = false;
+      tile.destroyed = false;
     }
     computeRadarSignals(nextGrid);
     return {
@@ -1531,8 +1535,20 @@ function executeDisableDeviceInternal(
   );
 }
 
+function canDisarmTargetTile(tile: Tile): boolean {
+  return tile.category !== 'VOID' && (tile.visibility === 'hidden' || isTileActiveTrap(tile));
+}
+
+function isInDisarmRange(heroPos: Coord, target: Coord, tile: Tile): boolean {
+  return (
+    isOctagonallyAdjacent(heroPos, target) ||
+    (heroPos.row === target.row && heroPos.col === target.col && isTileActiveTrap(tile))
+  );
+}
+
 /**
- * `Disable Device` (Left-Click on any hidden tile within 3x3 around hero, including diagonals).
+ * `Disable Device` (Left-Click on any hidden tile or revealed active trap within 3x3 around hero,
+ * including diagonals and the hero's current tile if standing on an un-triggered revealed trap).
  * Always consumes 1 lockpick (even on successful trap disarm).
  */
 export function disableDevice(state: GameState, target: Coord): GameState {
@@ -1560,14 +1576,14 @@ export function disableDevice(state: GameState, target: Coord): GameState {
     };
   }
 
-  if (currentTile.visibility !== 'hidden') {
+  if (!canDisarmTargetTile(currentTile)) {
     return {
       ...state,
       events: [{ type: 'disarm_blocked', at: target, reason: 'not_hidden' }],
     };
   }
 
-  if (!isOctagonallyAdjacent(state.hero.position, target)) {
+  if (!isInDisarmRange(state.hero.position, target, currentTile)) {
     return {
       ...state,
       events: [{ type: 'disarm_blocked', at: target, reason: 'not_adjacent' }],
@@ -1808,16 +1824,19 @@ export function activateJobAbility(
     );
   }
 
-  // 3. Rogue Lv 3: Manos de Sombra (free Disable Device in 3x3)
+  // 3. Rogue Lv 3: Manos de Sombra (free Disable Device in 3x3, including revealed active traps)
   if (abilityId === 'shadow_hands') {
     const rows = state.grid.length;
     const cols = state.grid[0]?.length ?? 0;
+    const targetTile =
+      target && isInBounds(target, rows, cols)
+        ? state.grid[target.row][target.col]
+        : null;
     if (
       !target ||
-      !isInBounds(target, rows, cols) ||
-      !isOctagonallyAdjacent(state.hero.position, target) ||
-      state.grid[target.row][target.col].category === 'VOID' ||
-      state.grid[target.row][target.col].visibility !== 'hidden'
+      !targetTile ||
+      !canDisarmTargetTile(targetTile) ||
+      !isInDisarmRange(state.hero.position, target, targetTile)
     ) {
       return withLoggedEvents(state, {}, [
         {
@@ -1825,7 +1844,7 @@ export function activateJobAbility(
           abilityId,
           at,
           reason: 'invalid_target',
-          detail: 'Selecciona una casilla oculta dentro del 3×3.',
+          detail: 'Selecciona una casilla oculta o trampa activa dentro del 3×3.',
         },
       ]);
     }
@@ -2484,7 +2503,8 @@ export function getHero3x3TileIds(state: GameState): Set<string> {
 }
 
 /**
- * Returns IDs of hidden non-VOID tiles within 3x3 around hero (Disable Device / Shadow Hands).
+ * Returns IDs of hidden non-VOID tiles and revealed active traps within 3x3 around hero
+ * (Disable Device / Shadow Hands). Also includes the hero's own tile if standing on an active trap.
  */
 export function getDisarmableTileIds(state: GameState): Set<string> {
   const result = new Set<string>();
@@ -2494,9 +2514,14 @@ export function getDisarmableTileIds(state: GameState): Set<string> {
   const cols = state.grid[0]?.length ?? 0;
   const neighbors = getNeighbors(state.hero.position, rows, cols, 'octagonal');
 
+  const ownTile = state.grid[state.hero.position.row]?.[state.hero.position.col];
+  if (ownTile && isTileActiveTrap(ownTile)) {
+    result.add(ownTile.id);
+  }
+
   for (const n of neighbors) {
     const tile = state.grid[n.row][n.col];
-    if (tile.category !== 'VOID' && tile.visibility === 'hidden') {
+    if (canDisarmTargetTile(tile)) {
       result.add(tile.id);
     }
   }

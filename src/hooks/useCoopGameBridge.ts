@@ -1867,7 +1867,11 @@ export function useCoopGameBridge({
         }
         if (abilityId === 'shadow_hands' && getDisarmableTileIds(state).size === 0) {
           audioSystem.playSfx('action_blocked');
-          pushFeedback(state.hero.position, 'Sin casillas ocultas en 3×3', 'warning');
+          pushFeedback(
+            state.hero.position,
+            'Sin casillas ocultas ni trampas activas en 3×3',
+            'warning',
+          );
           return;
         }
         if (abilityId === 'mage_dispel' && getDispelTargets(state).size === 0) {

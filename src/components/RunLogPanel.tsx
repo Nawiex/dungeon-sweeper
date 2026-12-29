@@ -157,6 +157,69 @@ function AudioSpeakerIcon({ muted }: { muted: boolean }) {
 }
 
 /**
+ * Reusable 1-tap global Mute / Unmute button (persists via `audioSystem` / localStorage).
+ * Used in HUD (`TopRightControls`), Main Menu, and Multiplayer Lobby.
+ */
+export function QuickMuteButton({
+  variant = 'hud',
+  className = '',
+  disabledTooltip = false,
+}: {
+  variant?: 'hud' | 'menu';
+  className?: string;
+  disabledTooltip?: boolean;
+}) {
+  const { t } = useI18n();
+  const tb = t.inGame.toolbar;
+  const [audio, setAudio] = useState<AudioSettings>(() => audioSystem.getSettings());
+
+  useEffect(() => {
+    return audioSystem.subscribe(setAudio);
+  }, []);
+
+  const isAllMuted =
+    (audio.musicMuted || audio.musicVolume <= 0) &&
+    (audio.sfxMuted || audio.sfxVolume <= 0);
+  const label = isAllMuted ? tb.audioUnmuteLabel : tb.audioMuteLabel;
+
+  const buttonEl = (
+    <button
+      type="button"
+      className={`${variant === 'hud' ? 'tr-btn is-icon-only' : 'quick-mute-btn'} ${
+        isAllMuted ? 'is-muted' : ''
+      } ${className}`.trim()}
+      onClick={() => {
+        audioSystem.unlockFromUserGesture();
+        audioSystem.toggleAllMute();
+      }}
+      aria-pressed={isAllMuted}
+      aria-label={label}
+      title={label}
+    >
+      <AudioSpeakerIcon muted={isAllMuted} />
+    </button>
+  );
+
+  if (variant === 'menu') {
+    return buttonEl;
+  }
+
+  return (
+    <GameTooltip
+      title={label}
+      category="action"
+      badge={isAllMuted ? tb.audioMuted : 'ON'}
+      description={tb.audioDesc}
+      placement="bottom"
+      alignRight
+      disabled={disabledTooltip}
+    >
+      {buttonEl}
+    </GameTooltip>
+  );
+}
+
+/**
  * Top-right floating toolbar with unified monochrome linear SVG icons,
  * right-aligned tooltips (never clipped), subtle divider, and LogOut door button with confirmation.
  */
@@ -175,33 +238,19 @@ export function TopRightControls({
 }: TopRightControlsProps) {
   const { t } = useI18n();
   const tb = t.inGame.toolbar;
-  const [audio, setAudio] = useState<AudioSettings>(() => audioSystem.getSettings());
-  const [isAudioOpen, setIsAudioOpen] = useState(false);
   const [isExitConfirmOpen, setIsExitConfirmOpen] = useState(false);
-  const popoverRef = useRef<HTMLDivElement | null>(null);
   const exitRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    return audioSystem.subscribe(setAudio);
-  }, []);
-
-  useEffect(() => {
-    if (!isAudioOpen && !isExitConfirmOpen) return undefined;
+    if (!isExitConfirmOpen) return undefined;
     const handleOutside = (event: PointerEvent) => {
-      if (popoverRef.current && !popoverRef.current.contains(event.target as Node)) {
-        setIsAudioOpen(false);
-      }
       if (exitRef.current && !exitRef.current.contains(event.target as Node)) {
         setIsExitConfirmOpen(false);
       }
     };
     window.addEventListener('pointerdown', handleOutside);
     return () => window.removeEventListener('pointerdown', handleOutside);
-  }, [isAudioOpen, isExitConfirmOpen]);
-
-  const isAllMuted =
-    (audio.musicMuted || audio.musicVolume <= 0) &&
-    (audio.sfxMuted || audio.sfxVolume <= 0);
+  }, [isExitConfirmOpen]);
 
   return (
     <div className="top-right-toolbar" aria-label={tb.logTitle}>
@@ -280,116 +329,8 @@ export function TopRightControls({
         </button>
       </GameTooltip>
 
-      {/* Audio Volume & Mute Control Popover */}
-      <div className="audio-control-anchor" ref={popoverRef}>
-        <GameTooltip
-          title={tb.audioTitle}
-          category="action"
-          badge={isAllMuted ? tb.audioMuted : `${Math.round(audio.musicVolume * 100)}%`}
-          description={tb.audioDesc}
-          placement="bottom"
-          alignRight
-          disabled={isAudioOpen || isTouchMode}
-        >
-          <button
-            type="button"
-            className={`tr-btn is-icon-only ${isAudioOpen ? 'is-active' : ''} ${
-              isAllMuted ? 'is-muted' : ''
-            }`}
-            onClick={() => {
-              audioSystem.unlockFromUserGesture();
-              setIsExitConfirmOpen(false);
-              setIsAudioOpen((prev) => !prev);
-            }}
-            aria-expanded={isAudioOpen}
-            aria-label={tb.audioTitle}
-          >
-            <AudioSpeakerIcon muted={isAllMuted} />
-          </button>
-        </GameTooltip>
-
-        <AnimatePresence>
-          {isAudioOpen && (
-            <motion.div
-              className="audio-popover-card"
-              role="dialog"
-              aria-label={tb.audioTitle}
-              initial={{ opacity: 0, y: -6, scale: 0.96 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -4, scale: 0.96 }}
-              transition={{ duration: 0.13 }}
-            >
-              <div className="audio-pop-header">
-                <span className="audio-pop-title">{tb.audioTitle.toUpperCase()}</span>
-                <button
-                  type="button"
-                  className="audio-mute-all-btn"
-                  onClick={() => audioSystem.toggleAllMute()}
-                >
-                  {isAllMuted ? tb.audioUnmuteAll : tb.audioMuteAll}
-                </button>
-              </div>
-
-              <div className="audio-channel-row">
-                <div className="audio-ch-top">
-                  <button
-                    type="button"
-                    className={`audio-ch-mute ${audio.musicMuted ? 'is-muted' : ''}`}
-                    onClick={() => audioSystem.toggleMusicMute()}
-                  >
-                    {tb.audioMusic}
-                  </button>
-                  <span className="audio-ch-pct">
-                    {audio.musicMuted ? '0%' : `${Math.round(audio.musicVolume * 100)}%`}
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  value={audio.musicMuted ? 0 : Math.round(audio.musicVolume * 100)}
-                  onChange={(e) => {
-                    const v = Number(e.target.value) / 100;
-                    if (audio.musicMuted && v > 0) audioSystem.toggleMusicMute();
-                    audioSystem.setMusicVolume(v);
-                  }}
-                  className="audio-slider"
-                  aria-label={tb.audioMusic}
-                />
-              </div>
-
-              <div className="audio-channel-row">
-                <div className="audio-ch-top">
-                  <button
-                    type="button"
-                    className={`audio-ch-mute ${audio.sfxMuted ? 'is-muted' : ''}`}
-                    onClick={() => audioSystem.toggleSfxMute()}
-                  >
-                    {tb.audioSfx}
-                  </button>
-                  <span className="audio-ch-pct">
-                    {audio.sfxMuted ? '0%' : `${Math.round(audio.sfxVolume * 100)}%`}
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  value={audio.sfxMuted ? 0 : Math.round(audio.sfxVolume * 100)}
-                  onChange={(e) => {
-                    const v = Number(e.target.value) / 100;
-                    if (audio.sfxMuted && v > 0) audioSystem.toggleSfxMute();
-                    audioSystem.setSfxVolume(v);
-                  }}
-                  onMouseUp={() => audioSystem.playSfx('power_cast')}
-                  className="audio-slider is-sfx"
-                  aria-label={tb.audioSfx}
-                />
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
+      {/* 1-Tap Global Mute / Unmute Toggle (persists in localStorage) */}
+      <QuickMuteButton variant="hud" disabledTooltip={isTouchMode} />
 
       {/* Subtle vertical divider separating harmless utilities from Exit Dungeon */}
       <span className="tr-divider" aria-hidden="true" />
@@ -408,7 +349,6 @@ export function TopRightControls({
             type="button"
             className={`tr-btn is-icon-only is-exit-door ${isExitConfirmOpen ? 'is-active' : ''}`}
             onClick={() => {
-              setIsAudioOpen(false);
               setIsExitConfirmOpen((prev) => !prev);
             }}
             aria-expanded={isExitConfirmOpen}

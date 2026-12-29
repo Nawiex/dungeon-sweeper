@@ -12453,3 +12453,141 @@ body,
     gap: 10px;
   }
 }
+
+/* ==================== PATCH: QUICK MUTE, LOBBY UTILITY & UNIFORM INVENTORY SLOTS ==================== */
+.menu-top-right-controls {
+  position: fixed;
+  top: clamp(10px, 2.2dvh, 22px);
+  right: clamp(12px, 2.2dvw, 24px);
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.menu-top-right-controls .lang-switcher,
+.lang-switcher.is-inline {
+  position: static;
+  top: auto;
+  right: auto;
+}
+
+.quick-mute-btn {
+  appearance: none;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 999px;
+  background: rgba(15, 11, 38, 0.9);
+  border: 1.5px solid rgba(148, 162, 232, 0.34);
+  color: #e2e8f0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.quick-mute-btn:hover {
+  background: rgba(28, 30, 68, 0.95);
+  border-color: rgba(103, 232, 249, 0.65);
+  color: #ffffff;
+}
+
+.quick-mute-btn.is-muted,
+.tr-btn.is-muted {
+  background: rgba(64, 16, 34, 0.9);
+  border-color: rgba(255, 107, 138, 0.62);
+  color: #ff85a2;
+}
+
+.quick-mute-btn.is-muted:hover,
+.tr-btn.is-muted:hover {
+  background: rgba(84, 20, 44, 0.95);
+  border-color: #ff99b3;
+  color: #ffd6e0;
+}
+
+.mp-lobby-top-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.mp-utility-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Standardized Inventory Bar icons & strictly 1-line short label (PC & Mobile) */
+.inv-slot .inv-item-icon-wrap {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+}
+
+.inv-slot .inv-item-tag {
+  display: block;
+  max-width: 100%;
+  padding: 0 2px;
+  font-size: 0.64rem;
+  font-weight: 700;
+  line-height: 1.1;
+  color: #dbeafe;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+}
+
+.inventory-bar-shell:not(.is-touch-inv) .inv-slot {
+  width: 62px;
+  height: 60px;
+  padding: 4px 3px;
+  gap: 2px;
+  border-radius: 13px;
+}
+
+@media (max-height: 520px) {
+  .inventory-bar-shell.is-touch-inv .inv-slot {
+    width: 48px;
+    height: 46px;
+    padding: 3px 2px;
+    gap: 2px;
+    border-radius: 11px;
+  }
+
+  .inv-slot .inv-item-tag {
+    font-size: 0.56rem;
+    line-height: 1.05;
+  }
+
+  .mp-card.is-lobby .campfire-grid.is-clean-3col {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .mp-card.is-lobby .campfire-card.is-clean-card {
+    padding: 8px 6px;
+    gap: 4px;
+  }
+
+  .mp-lobby-top-right {
+    gap: 6px;
+  }
+
+  .quick-mute-btn {
+    width: 30px;
+    height: 30px;
+  }
+
+  .mp-utility-bar .lang-pill-btn {
+    padding: 4px 9px;
+    font-size: 0.7rem;
+  }
+}

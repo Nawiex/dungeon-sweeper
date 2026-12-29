@@ -170,11 +170,14 @@ export {
 } from './systems/coopEngine';
 export type { CoopCarryOverData, CoopPlayerInit } from './systems/coopEngine';
 export {
+  computeArticulationPointKeys,
   computeBfsDistances,
   generateOrganicDungeon,
+  getTopTierForFloor,
   hasSafeCriticalPath,
   isCoordInsideAnyRoom,
   isNarrowCorridorTile,
+  isTopTierMonsterForFloor,
 } from './systems/dungeonGenerator';
 export {
   computeFloorAverageStealth,

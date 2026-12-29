@@ -267,14 +267,24 @@ class DungeonAudioSystem {
   }
 
   public toggleAllMute(): void {
-    const allMuted = this.settings.musicMuted && this.settings.sfxMuted;
+    const currentlyMuted =
+      (this.settings.musicMuted || this.settings.musicVolume <= 0) &&
+      (this.settings.sfxMuted || this.settings.sfxVolume <= 0);
     this.settings = {
       ...this.settings,
-      musicMuted: !allMuted,
-      sfxMuted: !allMuted,
+      musicMuted: !currentlyMuted,
+      sfxMuted: !currentlyMuted,
+      musicVolume:
+        currentlyMuted && this.settings.musicVolume <= 0
+          ? DEFAULT_SETTINGS.musicVolume
+          : this.settings.musicVolume,
+      sfxVolume:
+        currentlyMuted && this.settings.sfxVolume <= 0
+          ? DEFAULT_SETTINGS.sfxVolume
+          : this.settings.sfxVolume,
     };
     this.applyBgmVolume();
-    if (!allMuted) {
+    if (!currentlyMuted) {
       this.bgmAudio?.pause();
     } else if (this.settings.unlocked) {
       this.playMusic(this.pendingTrackId ?? 'bgm_exploration');

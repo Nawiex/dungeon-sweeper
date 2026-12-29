@@ -423,8 +423,10 @@ export function InventoryBar({
                   {!isTouchMode && <span className="inv-key-badge">{idx + 1}</span>}
                   {def && itemId && itemCopy ? (
                     <>
-                      <ConsumableGlyph itemId={itemId} size={isTouchMode ? 24 : 30} />
-                      <span className="inv-item-tag">{itemCopy.shortTag}</span>
+                      <span className="inv-item-icon-wrap">
+                        <ConsumableGlyph itemId={itemId} size={isTouchMode ? 24 : 28} />
+                      </span>
+                      <span className="inv-item-tag">{itemCopy.slotLabel}</span>
                     </>
                   ) : (
                     <span className="inv-empty-dot" />

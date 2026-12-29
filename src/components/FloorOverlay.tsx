@@ -18,7 +18,7 @@ interface FloorOverlayProps {
 }
 
 /** Real SVG icon for each supply card (reuses exact item glyphs + crisp buff icons). */
-function SupplyCardSvg({ id }: { id: CampfireSupplyId }) {
+export function SupplyCardSvg({ id }: { id: CampfireSupplyId }) {
   switch (id) {
     case 'give_health_potion':
       return <ConsumableGlyph itemId="health_potion" size={38} />;

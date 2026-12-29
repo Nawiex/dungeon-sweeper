@@ -1024,7 +1024,7 @@ function DungeonTile2DInner({
     !isHidden && tile.category === 'POWERUP' && !tile.collected && tile.powerup !== undefined;
   const isRevealedMonster = !isHidden && isTileLivingMonster(tile) && tile.monster !== undefined;
   const isShadowMonster = isRevealedMonster && tile.monster?.revealLevel === 'shadow';
-  const isPostMortemTrap =
+  const isRevealedActiveTrap =
     !isHidden &&
     tile.category === 'DANGER' &&
     tile.dangerSubtype === 'TRAP' &&
@@ -1053,7 +1053,7 @@ function DungeonTile2DInner({
       : '#293059';
     lipFill = '#141835';
     strokeColor = '#4a558c';
-  } else if (isPostMortemTrap) {
+  } else if (isRevealedActiveTrap) {
     faceFill = '#6b1a3b';
     lipFill = '#3b0b20';
     strokeColor = '#ff4d79';
@@ -1078,7 +1078,7 @@ function DungeonTile2DInner({
     tile.signals.total > 0 &&
     signalColor !== 'none' &&
     !isRevealedMonster &&
-    !isPostMortemTrap;
+    !isRevealedActiveTrap;
 
   // Center radar number on clean floor tiles; top-right circular radar badge on tiles with any floor element!
   const showCenteredSignalNumber = canShowRadar && !hasFloorElement;
@@ -1100,8 +1100,9 @@ function DungeonTile2DInner({
   const handleMouseEnter = () => onHoverStart(tile.id);
   const handleMouseLeave = () => onHoverEnd(tile.id);
 
-  const isShadowHandsTarget = isHidden && isDisarmable && armedAction === 'shadow_hands';
-  const isDisarmModeTarget = isHidden && isDisarmable && armedAction === 'disable_device';
+  const canShowDisarmCue = (isHidden || isRevealedActiveTrap) && isDisarmable;
+  const isShadowHandsTarget = canShowDisarmCue && armedAction === 'shadow_hands';
+  const isDisarmModeTarget = canShowDisarmCue && armedAction === 'disable_device';
   const isRuneSealTarget = armedAction === 'rune_seal' && isRuneTarget;
 
   const tileInnerContent = (
@@ -1248,8 +1249,7 @@ function DungeonTile2DInner({
             <DisarmHoverCue hasLockpicks={hasLockpicks} />
           </g>
         )}
-        {isHidden &&
-          isDisarmable &&
+        {canShowDisarmCue &&
           isHovered &&
           !isDisarmModeTarget &&
           !isShadowHandsTarget &&
@@ -1416,17 +1416,12 @@ function DungeonTile2DInner({
           />
         )}
 
-        {/* Post-mortem active trap on permadeath */}
-        {isPostMortemTrap && (
-          <g transform="translate(30, 28)" pointerEvents="none">
-            <polygon
-              points="0,-13 3.5,-4.5 12,-7 5.5,0 11,7.5 3,4.5 0,12 -3,4.5 -11,7.5 -5.5,0 -12,-7 -3.5,-4.5"
-              fill="#ff2e5b"
-              stroke="#4a0717"
-              strokeWidth="1.2"
-            />
-            <circle cx="0" cy="0" r="4" fill="#ffbe3b" />
-          </g>
+        {/* Revealed active trap (from Rogue Cloak of Shadows or post-mortem reveal) */}
+        {isRevealedActiveTrap && (
+          <RadarDangerSignature
+            subtype="TRAP"
+            trapVariant={tile.trapVariant ?? 'NORMAL'}
+          />
         )}
 
         {/* Revealed Uncollected POWERUP (including Secret Room Permanent Stat Scrolls) */}
@@ -1511,10 +1506,8 @@ function DungeonTile2DInner({
             ? 'pointer'
             : isCrushingTarget || isStunTarget
               ? 'crosshair'
-              : isHidden
-                ? isDisarmable
-                  ? 'pointer'
-                  : 'default'
+              : canShowDisarmCue
+                ? 'pointer'
                 : isShadowMonster
                   ? 'context-menu'
                   : 'default',

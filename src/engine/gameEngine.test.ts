@@ -26,6 +26,7 @@ import {
   chooseCampfireSupply,
   chooseLevelUpUpgrade,
   chooseStartingSupply,
+  computeArticulationPointKeys,
   computeBfsDistances,
   computeFloorAverageStealth,
   computeScaledDungeonParams,
@@ -37,6 +38,7 @@ import {
   coopChooseLevelUp,
   coopConfirmExitPortal,
   coopContinueEndlessMode,
+  coopDisableDevice,
   coopDrinkMagicWell,
   coopDropInventorySlot,
   coopMovePlayer,
@@ -52,6 +54,7 @@ import {
   dropInventorySlot,
   executeClericHeal,
   executePowerInfusion,
+  getDisarmableTileIds,
   getDispelTargets,
   getEffectivePerception,
   getEffectivePower,
@@ -72,6 +75,7 @@ import {
   isCoordInsideAnyRoom,
   isNarrowCorridorTile,
   isPermanentStatAtCap,
+  isTopTierMonsterForFloor,
   moveHeroByDelta,
   projectGameStateForPlayer,
   rollClericBlessingOfLuck,
@@ -3590,5 +3594,158 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
         ),
       ).toBe(true);
     }
+  });
+
+  it('never places top-tier non-boss monsters on 1-tile corridors or articulation points across multiple seeds and floors', () => {
+    const floors = [1, 2, 3, 5, 7, 9];
+    const seeds = [101, 202, 303, 404, 505, 606, 707, 808];
+
+    for (const floor of floors) {
+      for (const seed of seeds) {
+        const state = createFloor({ floor, seed: seed + floor * 31, job: 'WARRIOR' });
+        const articulationKeys = computeArticulationPointKeys(state.grid);
+
+        for (const row of state.grid) {
+          for (const tile of row) {
+            if (!tile.monster || tile.monster.defeated || tile.monster.isBoss) continue;
+            if (!isTopTierMonsterForFloor(tile.monster, floor)) continue;
+
+            const coord = { row: tile.row, col: tile.col };
+            expect(
+              isNarrowCorridorTile(state.grid, coord),
+              `Floor ${floor} seed ${seed}: top-tier ${tile.monster.name} spawned in narrow corridor at (${tile.row},${tile.col})`,
+            ).toBe(false);
+            expect(
+              articulationKeys.has(coordKey(coord)),
+              `Floor ${floor} seed ${seed}: top-tier ${tile.monster.name} spawned on articulation point at (${tile.row},${tile.col})`,
+            ).toBe(false);
+          }
+        }
+      }
+    }
+  });
+
+  it('allows Rogue to disarm traps revealed by Cloak of Shadows via Disable Device and Shadow Hands (SP & MP)', () => {
+    // --- Single Player: Disable Device (lockpick) ---
+    let spLock = createFloor({ floor: 4, seed: 9101, job: 'ROGUE' });
+    const origin = { ...spLock.hero.position };
+    const trapCoord = { row: origin.row, col: origin.col + 1 };
+    spLock.grid[trapCoord.row][trapCoord.col].category = 'DANGER';
+    spLock.grid[trapCoord.row][trapCoord.col].dangerSubtype = 'TRAP';
+    spLock.grid[trapCoord.row][trapCoord.col].trapVariant = 'DEADLY';
+    spLock.grid[trapCoord.row][trapCoord.col].visibility = 'hidden';
+    spLock.grid[trapCoord.row][trapCoord.col].radarScanned = false;
+    spLock.grid[trapCoord.row][trapCoord.col].disarmed = false;
+    spLock.grid[trapCoord.row][trapCoord.col].destroyed = false;
+    spLock = {
+      ...spLock,
+      hero: {
+        ...spLock.hero,
+        level: 7,
+        hp: 4,
+        maxHp: 4,
+        mana: 5,
+        maxMana: 5,
+        lockpicks: 3,
+      },
+    };
+
+    spLock = activateJobAbility(spLock, 'rogue_shadow_cloak');
+    spLock = moveHeroByDelta(spLock, 0, 1);
+    expect(spLock.hero.hp).toBe(4);
+    expect(spLock.grid[trapCoord.row][trapCoord.col].visibility).toBe('revealed');
+    expect(spLock.grid[trapCoord.row][trapCoord.col].radarScanned).toBe(true);
+    expect(spLock.grid[trapCoord.row][trapCoord.col].disarmed).toBe(false);
+    expect(spLock.grid[trapCoord.row][trapCoord.col].destroyed).toBe(false);
+    // Standing on the revealed active trap should expose it as disarmable
+    expect(getDisarmableTileIds(spLock).has(spLock.grid[trapCoord.row][trapCoord.col].id)).toBe(true);
+
+    // Step back adjacent and disarm with Lockpick
+    spLock = moveHeroByDelta(spLock, 0, -1);
+    expect(getDisarmableTileIds(spLock).has(spLock.grid[trapCoord.row][trapCoord.col].id)).toBe(true);
+    const xpBeforeLock = spLock.hero.xp;
+    spLock = disableDevice(spLock, trapCoord);
+    expect(spLock.grid[trapCoord.row][trapCoord.col].disarmed).toBe(true);
+    expect(spLock.hero.lockpicks).toBe(2);
+    expect(spLock.hero.xp).toBeGreaterThan(xpBeforeLock);
+    expect(spLock.runStats.trapsDisarmed).toBe(1);
+
+    // --- Single Player: Shadow Hands (free disarm, 1 MP, 0 lockpicks) ---
+    let spHands = createFloor({ floor: 4, seed: 9102, job: 'ROGUE' });
+    const handsOrigin = { ...spHands.hero.position };
+    const handsTrap = { row: handsOrigin.row, col: handsOrigin.col + 1 };
+    spHands.grid[handsTrap.row][handsTrap.col].category = 'DANGER';
+    spHands.grid[handsTrap.row][handsTrap.col].dangerSubtype = 'TRAP';
+    spHands.grid[handsTrap.row][handsTrap.col].trapVariant = 'NORMAL';
+    spHands.grid[handsTrap.row][handsTrap.col].visibility = 'hidden';
+    spHands.grid[handsTrap.row][handsTrap.col].disarmed = false;
+    spHands.grid[handsTrap.row][handsTrap.col].destroyed = false;
+    spHands = {
+      ...spHands,
+      hero: {
+        ...spHands.hero,
+        level: 7,
+        hp: 4,
+        maxHp: 4,
+        mana: 5,
+        maxMana: 5,
+        lockpicks: 0,
+      },
+    };
+    spHands = activateJobAbility(spHands, 'rogue_shadow_cloak');
+    spHands = moveHeroByDelta(spHands, 0, 1);
+    spHands = moveHeroByDelta(spHands, 0, -1);
+    const manaBeforeHands = spHands.hero.mana;
+    spHands = activateJobAbility(spHands, 'shadow_hands', handsTrap);
+    expect(spHands.grid[handsTrap.row][handsTrap.col].disarmed).toBe(true);
+    expect(spHands.hero.lockpicks).toBe(0);
+    expect(spHands.hero.mana).toBe(manaBeforeHands - 1);
+    expect(spHands.runStats.trapsDisarmed).toBe(1);
+
+    // --- Multiplayer: Cloak of Shadows -> revealed trap -> coopDisableDevice & coop shadow_hands ---
+    let mp = createCoopFloor(
+      4,
+      [
+        { id: 'r1', name: 'Rogue', job: 'ROGUE' },
+        { id: 'w1', name: 'Warrior', job: 'WARRIOR' },
+      ],
+      9103,
+    );
+    const rPos = { ...mp.party[0].position };
+    const mpTrap1 = { row: rPos.row, col: rPos.col + 1 };
+    const mpTrap2 = { row: rPos.row + 1, col: rPos.col };
+    for (const c of [mpTrap1, mpTrap2]) {
+      mp.grid[c.row][c.col].category = 'DANGER';
+      mp.grid[c.row][c.col].dangerSubtype = 'TRAP';
+      mp.grid[c.row][c.col].trapVariant = 'NORMAL';
+      mp.grid[c.row][c.col].visibility = 'hidden';
+      mp.grid[c.row][c.col].disarmed = false;
+      mp.grid[c.row][c.col].destroyed = false;
+    }
+    mp = {
+      ...mp,
+      party: mp.party.map((m) =>
+        m.id === 'r1'
+          ? { ...m, level: 7, mana: 6, maxMana: 6, hp: 4, maxHp: 4, lockpicks: 2 }
+          : m,
+      ),
+    };
+    mp = coopActivateAbility(mp, 'r1', 'rogue_shadow_cloak');
+    mp = coopMovePlayer(mp, 'r1', 0, 1); // step onto mpTrap1 with Cloak
+    expect(mp.grid[mpTrap1.row][mpTrap1.col].visibility).toBe('revealed');
+    expect(mp.grid[mpTrap1.row][mpTrap1.col].radarScanned).toBe(true);
+    expect(mp.grid[mpTrap1.row][mpTrap1.col].disarmed).toBe(false);
+    expect(mp.grid[mpTrap1.row][mpTrap1.col].destroyed).toBe(false);
+    mp = coopMovePlayer(mp, 'r1', 0, -1); // back to rPos
+    mp = coopDisableDevice(mp, 'r1', mpTrap1);
+    expect(mp.grid[mpTrap1.row][mpTrap1.col].disarmed).toBe(true);
+    expect(mp.party.find((m) => m.id === 'r1')!.lockpicks).toBe(1);
+
+    mp = coopMovePlayer(mp, 'r1', 1, 0); // step onto mpTrap2 with Cloak
+    expect(mp.grid[mpTrap2.row][mpTrap2.col].visibility).toBe('revealed');
+    expect(mp.grid[mpTrap2.row][mpTrap2.col].disarmed).toBe(false);
+    mp = coopActivateAbility(mp, 'r1', 'shadow_hands', mpTrap2);
+    expect(mp.grid[mpTrap2.row][mpTrap2.col].disarmed).toBe(true);
+    expect(mp.party.find((m) => m.id === 'r1')!.lockpicks).toBe(1);
   });
 });

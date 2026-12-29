@@ -11,6 +11,8 @@ import type { ConnectionStatus, MultiplayerNotice, UseMultiplayerLobbyResult } f
 import { useI18n } from '../i18n/I18nProvider';
 import { getOrInitHeroName, rollRandomHeroName, saveHeroName } from '../utils/playerNameStorage';
 import { AbilityIcon } from './ActionDock';
+import { SupplyCardSvg } from './FloorOverlay';
+import { QuickMuteButton } from './RunLogPanel';
 
 interface MultiplayerScreensProps {
   mp: UseMultiplayerLobbyResult;
@@ -56,6 +58,35 @@ function NoticeBanner({
       >
         ✕
       </button>
+    </div>
+  );
+}
+
+/** Shared compact top-right Mute + ES|EN bar inside Multiplayer Lobby & screens. */
+function LobbyUtilityBar() {
+  const { lang, setLang } = useI18n();
+  return (
+    <div className="mp-utility-bar">
+      <QuickMuteButton variant="menu" />
+      <div className="lang-switcher is-inline" role="group" aria-label="Language selector">
+        <button
+          type="button"
+          className={`lang-pill-btn ${lang === 'es' ? 'is-active' : ''}`}
+          aria-pressed={lang === 'es'}
+          onClick={() => setLang('es')}
+        >
+          ES
+        </button>
+        <span className="lang-divider" aria-hidden="true" />
+        <button
+          type="button"
+          className={`lang-pill-btn ${lang === 'en' ? 'is-active' : ''}`}
+          aria-pressed={lang === 'en'}
+          onClick={() => setLang('en')}
+        >
+          EN
+        </button>
+      </div>
     </div>
   );
 }
@@ -498,15 +529,18 @@ function LobbyScreen({ mp }: MultiplayerScreensProps) {
           </span>
         </div>
 
-        <div className="mp-invite-block">
-          <span className="mp-invite-code">#{room.id}</span>
-          <button
-            type="button"
-            className={`mp-invite-copy-btn ${copiedCode ? 'is-copied' : ''}`}
-            onClick={handleCopyCode}
-          >
-            {copiedCode ? t.mp.copiedCode : t.mp.copyCode}
-          </button>
+        <div className="mp-lobby-top-right">
+          <LobbyUtilityBar />
+          <div className="mp-invite-block">
+            <span className="mp-invite-code">#{room.id}</span>
+            <button
+              type="button"
+              className={`mp-invite-copy-btn ${copiedCode ? 'is-copied' : ''}`}
+              onClick={handleCopyCode}
+            >
+              {copiedCode ? t.mp.copiedCode : t.mp.copyCode}
+            </button>
+          </div>
         </div>
       </header>
 
@@ -701,8 +735,26 @@ function LobbyScreen({ mp }: MultiplayerScreensProps) {
 /** Synchronized Starting Supply Screen (cleanly aligned with flat i18n styling) */
 function StartingItemsScreen({ mp }: MultiplayerScreensProps) {
   const { t } = useI18n();
+  const sup = t.inGame.supplies;
   const room = mp.currentRoom;
   const local = mp.localPlayer;
+
+  // Silent PC keyboard shortcuts: 1-3 pick starting supply immediately
+  useEffect(() => {
+    if (!local || local.selectedStartingSupplyId) return undefined;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+      const idx = Number(event.key) - 1;
+      if (idx >= 0 && idx < local.startingSupplyChoices.length) {
+        event.preventDefault();
+        mp.selectStartingSupply(local.startingSupplyChoices[idx].id);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [local, mp]);
+
   if (!room || !local) return null;
 
   const connectedPlayers = room.players.filter((p) => p.connected);
@@ -732,26 +784,38 @@ function StartingItemsScreen({ mp }: MultiplayerScreensProps) {
             #{room.id} · {room.name}
           </span>
         </div>
-        {mp.connectionStatus !== 'connected' && <ConnectionPill status={mp.connectionStatus} />}
+        <div className="mp-lobby-top-right">
+          <LobbyUtilityBar />
+          {mp.connectionStatus !== 'connected' && <ConnectionPill status={mp.connectionStatus} />}
+        </div>
       </header>
 
       {!local.selectedStartingSupplyId ? (
         <>
           <p className="mp-subtitle">{t.mp.startingSubtitle}</p>
-          <div className="campfire-grid">
-            {local.startingSupplyChoices.map((supply, idx) => (
-              <button
-                key={supply.id}
-                type="button"
-                className="campfire-card"
-                onClick={() => mp.selectStartingSupply(supply.id)}
-              >
-                <span className="card-key">[{idx + 1}]</span>
-                <span className="campfire-tag">{supply.shortTag}</span>
-                <h3>{supply.name}</h3>
-                <p>{supply.description}</p>
-              </button>
-            ))}
+          <div className="campfire-grid is-clean-3col">
+            {local.startingSupplyChoices.map((supply) => {
+              const copy = sup.items[supply.id];
+              const destText =
+                copy.destination === 'inventory' ? sup.toInventory : sup.instantEffect;
+              return (
+                <button
+                  key={supply.id}
+                  type="button"
+                  className={`campfire-card is-clean-card ${
+                    supply.id === 'give_phoenix_scroll' ? 'is-phoenix-supply' : ''
+                  }`}
+                  onClick={() => mp.selectStartingSupply(supply.id)}
+                >
+                  <div className="supply-card-icon">
+                    <SupplyCardSvg id={supply.id} />
+                  </div>
+                  <h3>{copy.name}</h3>
+                  <span className="campfire-tag">{copy.shortTag}</span>
+                  <span className="supply-dest-line">{destText}</span>
+                </button>
+              );
+            })}
           </div>
         </>
       ) : (
@@ -767,9 +831,9 @@ function StartingItemsScreen({ mp }: MultiplayerScreensProps) {
       <div className="mp-roster-grid is-fixed-2x2">
         {room.players.map((p) => {
           const jobCopy = t.jobs[p.job];
-          const chosenObj = p.startingSupplyChoices.find(
-            (c) => c.id === p.selectedStartingSupplyId,
-          );
+          const chosenCopy = p.selectedStartingSupplyId
+            ? sup.items[p.selectedStartingSupplyId]
+            : null;
           return (
             <div
               key={p.sessionId}
@@ -794,7 +858,7 @@ function StartingItemsScreen({ mp }: MultiplayerScreensProps) {
                   {p.isHost && <span className="mp-host-badge">{t.mp.hostBadge}</span>}
                 </div>
                 <span className="mp-player-choice-note">
-                  {jobCopy.name} · {chosenObj ? chosenObj.name : t.mp.pickingItem}
+                  {jobCopy.name} · {chosenCopy ? chosenCopy.name : t.mp.pickingItem}
                 </span>
               </div>
               <span

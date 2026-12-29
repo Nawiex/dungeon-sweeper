@@ -397,8 +397,8 @@ export function DungeonBoard2D({
         Boolean(tappedTile.monster);
       const isInspectableTrap =
         tappedTile &&
-        tappedTile.visibility === 'hidden' &&
-        tappedTile.radarScanned &&
+        ((tappedTile.visibility === 'hidden' && tappedTile.radarScanned) ||
+          tappedTile.visibility === 'revealed') &&
         tappedTile.category === 'DANGER' &&
         tappedTile.dangerSubtype === 'TRAP' &&
         !tappedTile.disarmed &&
@@ -490,8 +490,8 @@ export function DungeonBoard2D({
     const found = walkableTiles.find((t) => t.id === activeId);
     if (
       found &&
-      found.visibility === 'hidden' &&
-      found.radarScanned &&
+      ((found.visibility === 'hidden' && found.radarScanned) ||
+        found.visibility === 'revealed') &&
       found.category === 'DANGER' &&
       found.dangerSubtype === 'TRAP' &&
       !found.disarmed &&

@@ -19,6 +19,7 @@ export interface LocalizedAbilityCopy {
 
 export interface LocalizedItemCopy {
   name: string;
+  slotLabel: string;
   shortTag: string;
   shortDesc: string;
 }
@@ -183,6 +184,8 @@ export interface InGameTranslations {
     tutorialDesc: string;
     audioTitle: string;
     audioMuted: string;
+    audioMuteLabel: string;
+    audioUnmuteLabel: string;
     audioMuteAll: string;
     audioUnmuteAll: string;
     audioMusic: string;
@@ -799,11 +802,13 @@ const IN_GAME_ES: InGameTranslations = {
     tutorialDesc: 'Abre la guía ilustrada de colores, controles, percepción y clases.',
     audioTitle: 'Audio',
     audioMuted: 'Silenciado',
+    audioMuteLabel: 'Silenciar audio',
+    audioUnmuteLabel: 'Activar audio',
     audioMuteAll: 'Silenciar todo',
     audioUnmuteAll: 'Activar todo',
     audioMusic: 'Música',
     audioSfx: 'Efectos',
-    audioDesc: 'Ajusta el volumen de la música y los efectos de sonido.',
+    audioDesc: 'Silencia o activa la música y los efectos de sonido con un toque.',
     exitTitleSp: 'Salir de la expedición',
     exitTitleMp: 'Abandonar partida',
     exitConfirmTitle: '¿Salir de la mazmorra?',
@@ -948,76 +953,91 @@ const IN_GAME_ES: InGameTranslations = {
     items: {
       arcane_shield: {
         name: 'Escudo Arcano',
+        slotLabel: 'Escudo',
         shortTag: '+1 Escudo',
         shortDesc: 'Añade +1 escudo azul que absorbe daño y bloquea Maldición/Drenaje.',
       },
       magic_pouch: {
         name: 'Bolsa Mágica',
+        slotLabel: 'Bolsa',
         shortTag: '+1 Espacio',
         shortDesc: 'Aumenta permanentemente un espacio de inventario.',
       },
       health_potion: {
         name: 'Poción de Vida',
+        slotLabel: 'Poción HP',
         shortTag: '+2 HP',
         shortDesc: 'Restaura +2 HP al instante.',
       },
       mana_potion: {
         name: 'Poción de Maná',
+        slotLabel: 'Poción MP',
         shortTag: '+2 MP',
         shortDesc: 'Restaura +2 MP al instante.',
       },
       radar_scroll: {
         name: 'Pergamino de Radar',
+        slotLabel: 'Radar',
         shortTag: 'Radar cercano',
         shortDesc: 'Revela trampas y monstruos en casillas adyacentes.',
       },
       power_elixir: {
         name: 'Elixir de Fuerza',
+        slotLabel: 'Poder',
         shortTag: '+1 POD · 1 piso',
         shortDesc: 'Otorga +1 POD durante todo el piso actual.',
       },
       clarity_elixir: {
         name: 'Elixir de Claridad',
+        slotLabel: 'Claridad',
         shortTag: '+2 PER · 1 piso',
         shortDesc: 'Otorga +2 PER durante este piso y escanea a tu alrededor.',
       },
       cleanse_elixir: {
         name: 'Elixir de Purificación',
+        slotLabel: 'Purificar',
         shortTag: 'Autolimpieza',
         shortDesc: 'Uso personal: elimina Maldición y Ceguera activas en ti al instante.',
       },
       venom_vial: {
         name: 'Vial de Veneno',
+        slotLabel: 'Veneno',
         shortTag: '-2 POD · alcance 2',
         shortDesc: 'Reduce permanentemente -2 POD (mín. 1) a un monstruo revelado o sombrío a hasta 2 casillas.',
       },
       arcane_blessing_scroll: {
         name: 'Pergamino de Bendición Arcana',
+        slotLabel: 'Escudo',
         shortTag: '+1 Escudo',
         shortDesc: 'Al usarlo otorga +1 Escudo Arcano que absorbe daño y bloquea estados.',
       },
       phoenix_scroll: {
         name: 'Pluma de Fénix',
+        slotLabel: 'Revivir',
         shortTag: 'Revive',
         shortDesc: 'Evita tu muerte o revive a un aliado caído con 3 HP y 3 MP.',
       },
       scroll_power: {
         name: 'Pergamino de Poder',
+        slotLabel: '+FZA',
         shortTag: '+1 POD perm.',
         shortDesc: 'Aumenta permanentemente +1 POD al usarlo.',
       },
       scroll_perception: {
         name: 'Pergamino de Percepción',
+        slotLabel: '+PER',
         shortTag: '+1 PER perm.',
         shortDesc: 'Aumenta permanentemente +1 PER al usarlo.',
       },
       scroll_vitality: {
         name: 'Pergamino de Vitalidad',
+        slotLabel: '+HP',
         shortTag: '+1 HP máx.',
         shortDesc: 'Aumenta +1 HP máximo y cura +1 HP.',
       },
       scroll_mana: {
         name: 'Pergamino de Maná',
+        slotLabel: '+MP',
         shortTag: '+1 MP máx.',
         shortDesc: 'Aumenta +1 MP máximo y restaura +1 MP.',
       },
@@ -1338,11 +1358,13 @@ const IN_GAME_EN: InGameTranslations = {
     tutorialDesc: 'Opens the illustrated guide for colors, controls, perception, and classes.',
     audioTitle: 'Audio',
     audioMuted: 'Muted',
+    audioMuteLabel: 'Mute audio',
+    audioUnmuteLabel: 'Unmute audio',
     audioMuteAll: 'Mute all',
     audioUnmuteAll: 'Unmute all',
     audioMusic: 'Music',
     audioSfx: 'Effects',
-    audioDesc: 'Adjust music and sound effects volume.',
+    audioDesc: 'Mute or unmute music and sound effects with one tap.',
     exitTitleSp: 'Leave expedition',
     exitTitleMp: 'Leave match',
     exitConfirmTitle: 'Leave the dungeon?',
@@ -1487,76 +1509,91 @@ const IN_GAME_EN: InGameTranslations = {
     items: {
       arcane_shield: {
         name: 'Arcane Shield',
+        slotLabel: 'Shield',
         shortTag: '+1 Shield',
         shortDesc: 'Adds +1 blue shield that absorbs damage and blocks Curse/Drain.',
       },
       magic_pouch: {
         name: 'Magic Pouch',
+        slotLabel: 'Pouch',
         shortTag: '+1 Slot',
         shortDesc: 'Permanently expands inventory capacity by 1.',
       },
       health_potion: {
         name: 'Health Potion',
+        slotLabel: 'HP Pot',
         shortTag: '+2 HP',
         shortDesc: 'Instantly restores +2 HP.',
       },
       mana_potion: {
         name: 'Mana Potion',
+        slotLabel: 'MP Pot',
         shortTag: '+2 MP',
         shortDesc: 'Instantly restores +2 MP.',
       },
       radar_scroll: {
         name: 'Radar Scroll',
+        slotLabel: 'Radar',
         shortTag: 'Nearby Radar',
         shortDesc: 'Reveals traps and monsters on adjacent tiles.',
       },
       power_elixir: {
         name: 'Elixir of Power',
+        slotLabel: 'Power',
         shortTag: '+1 PWR · 1 floor',
         shortDesc: 'Grants +1 PWR for the entire current floor.',
       },
       clarity_elixir: {
         name: 'Elixir of Clarity',
+        slotLabel: 'Clarity',
         shortTag: '+2 PER · 1 floor',
         shortDesc: 'Grants +2 PER for this floor and scans around you.',
       },
       cleanse_elixir: {
         name: 'Cleanse Elixir',
+        slotLabel: 'Cleanse',
         shortTag: 'Self Cleanse',
         shortDesc: 'Self-use: instantly removes active Curse and Blindness from you.',
       },
       venom_vial: {
         name: 'Venom Vial',
+        slotLabel: 'Venom',
         shortTag: '-2 PWR · range 2',
         shortDesc: 'Permanently reduces a revealed or shadow monster’s Power by -2 (min 1) up to 2 tiles away.',
       },
       arcane_blessing_scroll: {
         name: 'Scroll of Arcane Blessing',
+        slotLabel: 'Shield',
         shortTag: '+1 Shield',
         shortDesc: 'Grants +1 Arcane Shield on use, absorbing damage and blocking debuffs.',
       },
       phoenix_scroll: {
         name: 'Phoenix Feather',
+        slotLabel: 'Revive',
         shortTag: 'Revive',
         shortDesc: 'Prevents death or revives a fallen ally with 3 HP & 3 MP.',
       },
       scroll_power: {
         name: 'Scroll of Power',
+        slotLabel: '+PWR',
         shortTag: '+1 PWR perm.',
         shortDesc: 'Permanently increases Power by +1.',
       },
       scroll_perception: {
         name: 'Scroll of Perception',
+        slotLabel: '+PER',
         shortTag: '+1 PER perm.',
         shortDesc: 'Permanently increases Perception by +1.',
       },
       scroll_vitality: {
         name: 'Scroll of Vitality',
+        slotLabel: '+HP',
         shortTag: '+1 Max HP',
         shortDesc: 'Increases Max HP by +1 and heals +1 HP.',
       },
       scroll_mana: {
         name: 'Scroll of Mana',
+        slotLabel: '+MP',
         shortTag: '+1 Max MP',
         shortDesc: 'Increases Max MP by +1 and restores +1 MP.',
       },
