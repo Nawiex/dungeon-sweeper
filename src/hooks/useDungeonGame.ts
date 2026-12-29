@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '../i18n/I18nProvider';
 import { getOrInitHeroName, saveHeroName } from '../utils/playerNameStorage';
+import { setTutorialFloorDismissed } from '../utils/tutorialStorage';
 import {
   COMBAT_BALANCE,
   DEFAULT_EXPEDITION_LENGTH,
@@ -16,9 +17,12 @@ import {
   confirmExitPortal,
   continueEndlessMode,
   createFloor,
+  createTutorialFloor,
+  TUTORIAL_FLOOR_COORDS,
   disableDevice,
   drinkMagicWell,
   dropInventorySlot,
+  enforceTutorialFloorSafeguards,
   getClericHealTargets,
   getCrushingBlowTargets,
   getDisarmableTileIds,
@@ -27,11 +31,13 @@ import {
   getJobAbility,
   getJobDefinition,
   getRuneSealTargets,
+  getTutorialFloorStep,
   getVenomVialTargets,
   getWarriorStunTargets,
   isInBounds,
   isTileActiveTrap,
   isTileLivingMonster,
+  isTutorialHazardBlockedMove,
   moveHeroByDelta,
   turnHeroFacing,
   useInventorySlot,
@@ -46,6 +52,7 @@ import type {
   JobId,
   LevelUpChoice,
   MonsterVisualId,
+  TutorialStepSnapshot,
 } from '../engine';
 import type { RunTelemetryPayload } from '../engine/netProtocol';
 import { sendRunTelemetry } from '../net/runTelemetry';
@@ -190,7 +197,13 @@ export interface UseDungeonGameResult {
   isExitConfirmOpen: boolean;
   isPortalSealedModalOpen: boolean;
   magicWellPrompt: { coord: Coord; hp: number; mana: number } | null;
+  isTutorialFloor: boolean;
+  tutorialStep: TutorialStepSnapshot | null;
+  isTutorialCompleteOpen: boolean;
   openSetupFromMenu: () => void;
+  startTutorialFloor: () => void;
+  skipTutorialFloor: (destination: 'setup' | 'menu') => void;
+  handleInspectMonster: (coord: Coord) => void;
   returnToMenu: () => void;
   openTutorial: () => void;
   closeTutorial: () => void;
@@ -245,6 +258,10 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
     mana: number;
   } | null>(null);
   const [isDeathMinimized, setIsDeathMinimized] = useState<boolean>(false);
+  const [isTutorialCompleteOpen, setIsTutorialCompleteOpen] = useState<boolean>(false);
+  const [tutorialGolemInspected, setTutorialGolemInspected] = useState<boolean>(false);
+  const tutorialGolemInspectedRef = useRef(tutorialGolemInspected);
+  tutorialGolemInspectedRef.current = tutorialGolemInspected;
   const [ghostSpectatePos, setGhostSpectatePos] = useState<Coord | null>(null);
   const [lastHeroName, setLastHeroName] = useState<string>(() => getOrInitHeroName());
   const [lastJob, setLastJob] = useState<JobId>(INITIAL_PLAYER_STATS.defaultJob);
@@ -298,6 +315,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
   const reportSpRun = useCallback((requestedOutcome: RunTelemetryPayload['outcome']) => {
     const startedAt = runStartedAtRef.current;
     if (startedAt === null || runReportedRef.current) return;
+    if (spStateRef.current.floor === 0) return;
 
     runReportedRef.current = true;
     const snapshot = spStateRef.current;
@@ -369,9 +387,16 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
   }, [clearSpBuffer, stopSpAutoAdvanceTimers]);
 
   const isCombatAnimating = combatSequence !== null;
+  const isTutorialFloor = state.floor === 0;
+  const tutorialStep = useMemo<TutorialStepSnapshot | null>(
+    () => (isTutorialFloor ? getTutorialFloorStep(state, tutorialGolemInspected) : null),
+    [isTutorialFloor, state, tutorialGolemInspected],
+  );
+
   const isGameInputPaused =
     screen !== 'playing' ||
     isTutorialOpen ||
+    isTutorialCompleteOpen ||
     isCombatAnimating ||
     isExitConfirmOpen ||
     isPortalSealedModalOpen ||
@@ -1328,10 +1353,99 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
       setIsPortalSealedModalOpen(false);
       setMagicWellPrompt(null);
       setIsDeathMinimized(false);
+      setIsTutorialCompleteOpen(false);
+      setTutorialGolemInspected(false);
       setGhostSpectatePos(null);
       setScreen('playing');
     },
     [clearCombatLock, reportSpRun],
+  );
+
+  const startTutorialFloor = useCallback(() => {
+    audioSystem.unlockFromUserGesture();
+    audioSystem.playMusic('bgm_exploration');
+    clearCombatLock();
+    clearSpInputQueue();
+    // Explicitly exclude Floor 0 from run telemetry
+    runStartedAtRef.current = null;
+    runReportedRef.current = true;
+    const cleanName = lastHeroName.trim() || getOrInitHeroName();
+    setState(createTutorialFloor(cleanName));
+    setArmedAction(null);
+    setFeedbacks([]);
+    setToasts([]);
+    setFloorBanner(null);
+    setEdgeHint(null);
+    setSealedBlockedTileId(null);
+    setIsLogDrawerOpen(false);
+    setIsLevelUpModalOpen(false);
+    setIsExitConfirmOpen(false);
+    setIsPortalSealedModalOpen(false);
+    setMagicWellPrompt(null);
+    setIsDeathMinimized(false);
+    setIsTutorialCompleteOpen(false);
+    setTutorialGolemInspected(false);
+    setGhostSpectatePos(null);
+    setScreen('playing');
+  }, [clearCombatLock, clearSpInputQueue, lastHeroName]);
+
+  const skipTutorialFloor = useCallback(
+    (destination: 'setup' | 'menu') => {
+      setTutorialFloorDismissed(true);
+      clearCombatLock();
+      clearSpInputQueue();
+      setArmedAction(null);
+      setFeedbacks([]);
+      setToasts([]);
+      setFloorBanner(null);
+      setEdgeHint(null);
+      setIsLogDrawerOpen(false);
+      setIsLevelUpModalOpen(false);
+      setIsExitConfirmOpen(false);
+      setIsPortalSealedModalOpen(false);
+      setMagicWellPrompt(null);
+      setIsDeathMinimized(false);
+      setIsTutorialCompleteOpen(false);
+      setTutorialGolemInspected(false);
+      setGhostSpectatePos(null);
+      setScreen(destination);
+    },
+    [clearCombatLock, clearSpInputQueue],
+  );
+
+  const handleInspectMonster = useCallback((coord: Coord) => {
+    const curr = spStateRef.current;
+    if (curr.floor !== 0) return;
+    if (
+      coord.row === TUTORIAL_FLOOR_COORDS.golem.row &&
+      coord.col === TUTORIAL_FLOOR_COORDS.golem.col &&
+      curr.grid[coord.row]?.[coord.col]?.monster?.revealLevel === 'full'
+    ) {
+      setTutorialGolemInspected(true);
+    }
+  }, []);
+
+  const applyTutorialSafeguards = useCallback(
+    (rawNext: GameState): GameState => {
+      if (rawNext.floor !== 0) return rawNext;
+      const guarded = enforceTutorialFloorSafeguards(rawNext, tutorialGolemInspectedRef.current);
+      if (guarded.replenishedLockpicks) {
+        pushFeedback(
+          guarded.state.hero.position,
+          tRef.current.tutorialFloor.replenishLockpicks,
+          'gold',
+        );
+      }
+      if (guarded.replenishedMana) {
+        pushFeedback(
+          guarded.state.hero.position,
+          tRef.current.tutorialFloor.replenishMana,
+          'cyan',
+        );
+      }
+      return guarded.state;
+    },
+    [pushFeedback],
   );
 
   const handleContinueEndless = useCallback(() => {
@@ -1358,6 +1472,12 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
     setIsExitConfirmOpen(false);
     setArmedAction(null);
     clearSpInputQueue();
+    if (spStateRef.current.floor === 0) {
+      setTutorialFloorDismissed(true);
+      audioSystem.playSfx('floor_complete');
+      setIsTutorialCompleteOpen(true);
+      return;
+    }
     setState((prev) => {
       const next = confirmExitPortal(prev);
       processEvents(next);
@@ -1509,7 +1629,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
             setArmedAction(null);
           }
           processEvents(next);
-          return next;
+          return applyTutorialSafeguards(next);
         });
         return;
       }
@@ -1519,7 +1639,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
           const next = disableDevice(prev, coord);
           setArmedAction(null);
           processEvents(next);
-          return next;
+          return applyTutorialSafeguards(next);
         });
         return;
       }
@@ -1564,10 +1684,10 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
       setState((prev) => {
         const next = disableDevice(prev, coord);
         processEvents(next);
-        return next;
+        return applyTutorialSafeguards(next);
       });
     },
-    [processEvents, pushFeedback],
+    [applyTutorialSafeguards, processEvents, pushFeedback],
   );
 
   const handleTileRightClick = useCallback(
@@ -1580,10 +1700,10 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
       setState((prev) => {
         const next = castRuneSeal(prev, coord);
         processEvents(next);
-        return next;
+        return applyTutorialSafeguards(next);
       });
     },
-    [processEvents],
+    [applyTutorialSafeguards, processEvents],
   );
 
   const handleDirectDisarmTile = useCallback(
@@ -1593,10 +1713,10 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
       setState((prev) => {
         const next = disableDevice(prev, coord);
         processEvents(next);
-        return next;
+        return applyTutorialSafeguards(next);
       });
     },
-    [processEvents],
+    [applyTutorialSafeguards, processEvents],
   );
 
   const handleRemoveSealTile = useCallback(
@@ -1751,12 +1871,29 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
       lastMoveTimeRef.current = performance.now();
       setArmedAction(null);
       setState((prev) => {
+        if (prev.floor === 0) {
+          const hazard = isTutorialHazardBlockedMove(prev, dir.dRow, dir.dCol);
+          if (hazard === 'trap') {
+            audioSystem.playSfx('action_blocked');
+            pushFeedback(prev.hero.position, tRef.current.tutorialFloor.guardTrapWarn, 'warning');
+            pushToast('⚠', tRef.current.tutorialFloor.guardTrapWarn, 'curse');
+            stopSpAutoAdvanceTimers();
+            return prev;
+          }
+          if (hazard === 'golem') {
+            audioSystem.playSfx('action_blocked');
+            pushFeedback(prev.hero.position, tRef.current.tutorialFloor.guardGolemWarn, 'danger');
+            pushToast('⚠', tRef.current.tutorialFloor.guardGolemWarn, 'curse');
+            stopSpAutoAdvanceTimers();
+            return prev;
+          }
+        }
         const next = moveHeroByDelta(prev, dir.dRow, dir.dCol);
         processEvents(next);
-        return next;
+        return applyTutorialSafeguards(next);
       });
     },
-    [processEvents],
+    [applyTutorialSafeguards, processEvents, pushFeedback, pushToast, stopSpAutoAdvanceTimers],
   );
 
   const scheduleSpAutoRepeatTick = useCallback(() => {
@@ -2156,7 +2293,13 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
     isExitConfirmOpen,
     isPortalSealedModalOpen,
     magicWellPrompt,
+    isTutorialFloor,
+    tutorialStep,
+    isTutorialCompleteOpen,
     openSetupFromMenu,
+    startTutorialFloor,
+    skipTutorialFloor,
+    handleInspectMonster,
     returnToMenu,
     openTutorial,
     closeTutorial,

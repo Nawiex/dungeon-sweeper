@@ -225,6 +225,17 @@ export {
 } from './systems/progressionSystem';
 export { computeRadarSignals, resolveSignalColor } from './systems/radarSystem';
 export { MAX_CLIENT_LOG_ENTRIES, applyStateDelta } from './systems/stateDelta';
+export {
+  TUTORIAL_FLOOR_COORDS,
+  createTutorialFloor,
+  enforceTutorialFloorSafeguards,
+  getTutorialFloorStep,
+  isTutorialHazardBlockedMove,
+} from './systems/tutorialFloor';
+export type {
+  TutorialStepId,
+  TutorialStepSnapshot,
+} from './systems/tutorialFloor';
 export type {
   AbilityBlockReason,
   AbilityId,

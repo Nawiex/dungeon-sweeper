@@ -20,6 +20,7 @@ import {
   PROGRESSION_BALANCE,
   STARTING_SUPPLY_POOL,
   SUPPLY_RARITY_WEIGHTS,
+  TUTORIAL_FLOOR_COORDS,
   activateJobAbility,
   advanceToNextFloor,
   castRuneSeal,
@@ -49,9 +50,11 @@ import {
   createFloor,
   createMonsterInstance,
   createSeededRNG,
+  createTutorialFloor,
   disableDevice,
   drinkMagicWell,
   dropInventorySlot,
+  enforceTutorialFloorSafeguards,
   executeClericHeal,
   executePowerInfusion,
   getDisarmableTileIds,
@@ -66,6 +69,7 @@ import {
   getPermanentStatCap,
   getRuneSealRange,
   getRuneSealTargets,
+  getTutorialFloorStep,
   getUsedInventorySlots,
   getVenomVialTargets,
   getWarriorStunTargets,
@@ -76,6 +80,7 @@ import {
   isNarrowCorridorTile,
   isPermanentStatAtCap,
   isTopTierMonsterForFloor,
+  isTutorialHazardBlockedMove,
   moveHeroByDelta,
   projectGameStateForPlayer,
   rollClericBlessingOfLuck,
@@ -3747,5 +3752,154 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     mp = coopActivateAbility(mp, 'r1', 'shadow_hands', mpTrap2);
     expect(mp.grid[mpTrap2.row][mpTrap2.col].disarmed).toBe(true);
     expect(mp.party.find((m) => m.id === 'r1')!.lockpicks).toBe(1);
+  });
+
+  it('Hito 9D Floor 0 Tutorial: exact radar clues, dynamic color transitions, optional Golem bypass, and anti-softlock safeguards', () => {
+    let state = createTutorialFloor('Recluta');
+    expect(state.floor).toBe(0);
+    expect(state.hero.job).toBe('WARRIOR');
+    expect(state.hero.hp).toBe(3);
+    expect(state.hero.mana).toBe(3);
+    expect(state.hero.power).toBe(2);
+    expect(state.hero.perception).toBe(2);
+    expect(state.hero.lockpicks).toBe(3);
+
+    // Zone 1: Pure Red `1` surrounding Trap #1 (3,4)
+    for (const r of [2, 3, 4]) {
+      expect(state.grid[r][3].signals).toEqual({
+        danger: 1,
+        exit: 0,
+        powerup: 0,
+        total: 1,
+        color: 'red',
+      });
+    }
+    expect(getTutorialFloorStep(state).stepId).toBe('zone1_disarm');
+
+    // Move right to (3,3); stepping onto Trap #1 is blocked with 'trap'
+    state = moveHeroByDelta(state, 0, 1); // (3,2)
+    state = moveHeroByDelta(state, 0, 1); // (3,3)
+    expect(isTutorialHazardBlockedMove(state, 0, 1)).toBe('trap');
+
+    // Disarm Trap #1 -> all Red 1 clues disappear
+    state = disableDevice(state, TUTORIAL_FLOOR_COORDS.trap1);
+    for (const r of [2, 3, 4]) {
+      expect(state.grid[r][3].signals.total).toBe(0);
+      expect(state.grid[r][3].signals.color).toBe('none');
+    }
+    expect(getTutorialFloorStep(state).stepId).toBe('zone2_reach_orange');
+
+    // Zone 2: Advance to (3,6) showing Orange `2` (Trap #2 + Health Potion)
+    state = moveHeroByDelta(state, 0, 1); // (3,4)
+    state = moveHeroByDelta(state, 0, 1); // (3,5)
+    state = moveHeroByDelta(state, 0, 1); // (3,6)
+    expect(state.grid[3][6].signals).toEqual({
+      danger: 1,
+      exit: 0,
+      powerup: 1,
+      total: 2,
+      color: 'orange',
+    });
+    expect(getTutorialFloorStep(state).stepId).toBe('zone2_cast_rune');
+
+    // Cast Rune on Trap #2 (2,7) -> reveals & seals it
+    state = castRuneSeal(state, TUTORIAL_FLOOR_COORDS.trap2);
+    expect(state.grid[2][7].radarScanned).toBe(true);
+    expect(getTutorialFloorStep(state).stepId).toBe('zone2_disarm_trap2');
+
+    // Disarm Trap #2 -> Orange `2` transforms into Yellow `1`!
+    state = disableDevice(state, TUTORIAL_FLOOR_COORDS.trap2);
+    expect(state.grid[3][6].signals).toEqual({
+      danger: 0,
+      exit: 0,
+      powerup: 1,
+      total: 1,
+      color: 'yellow',
+    });
+    expect(getTutorialFloorStep(state).stepId).toBe('zone2_collect_loot');
+
+    // Collect Mana Potion (4,7) -> Yellow `1` clears
+    state = moveHeroByDelta(state, 0, 1); // (3,7)
+    state = moveHeroByDelta(state, 1, 0); // (4,7)
+    expect(state.grid[4][7].collected).toBe(true);
+    expect(state.hero.inventory).toContain('mana_potion');
+    expect(state.grid[3][6].signals.total).toBe(0);
+    expect(getTutorialFloorStep(state).stepId).toBe('golem_approach_shadow');
+
+    // Return to main corridor & approach optional Golem (POD 5, SIG 3, BRUTAL + CURSED)
+    state = moveHeroByDelta(state, -1, 0); // (3,7)
+    state = moveHeroByDelta(state, 0, 1); // (3,8)
+    state = moveHeroByDelta(state, 0, 1); // (3,9) -> passive perception detects Shadow '?' (3 - 2 = 1)
+    expect(state.grid[2][10].monster?.power).toBe(5);
+    expect(state.grid[2][10].monster?.stealth).toBe(3);
+    expect(state.grid[2][10].monster?.abilities).toEqual(['BRUTAL', 'CURSED']);
+    expect(state.grid[2][10].monster?.revealLevel).toBe('shadow');
+    expect(getTutorialFloorStep(state).stepId).toBe('golem_cast_rune');
+
+    // Safeguard replenishes Mana during 'golem_cast_rune' if player is at 0 MP
+    const zeroMpAtGolem = {
+      ...state,
+      hero: { ...state.hero, mana: 0 },
+    };
+    const mpRecovered = enforceTutorialFloorSafeguards(zeroMpAtGolem);
+    expect(mpRecovered.replenishedMana).toBe(true);
+    expect(mpRecovered.state.hero.mana).toBe(2);
+
+    // Cast Rune on Shadow Golem -> reveals full sprite, POD 5, BRUTAL + CURSED
+    state = castRuneSeal(state, TUTORIAL_FLOOR_COORDS.golem);
+    expect(state.grid[2][10].monster?.revealLevel).toBe('full');
+    expect(getTutorialFloorStep(state, false).stepId).toBe('golem_inspect_tooltip');
+
+    // After inspecting monster tooltip -> step advances to 'golem_bypass'
+    expect(getTutorialFloorStep(state, true).stepId).toBe('golem_bypass');
+    state = moveHeroByDelta(state, 0, 1); // (3,10)
+    expect(isTutorialHazardBlockedMove(state, -1, 0)).toBe('golem');
+
+    // Bypass Golem without fighting -> reach Zone 3 anchor (3,12) showing Purple `2` (Slime + Portal)
+    state = moveHeroByDelta(state, 0, 1); // (3,11)
+    state = moveHeroByDelta(state, 0, 1); // (3,12)
+    expect(state.grid[3][12].signals).toEqual({
+      danger: 1,
+      exit: 1,
+      powerup: 0,
+      total: 2,
+      color: 'purple',
+    });
+    expect(state.grid[3][13].monster?.revealLevel).toBe('full');
+    expect(getTutorialFloorStep(state, true).stepId).toBe('zone3_defeat_slime');
+
+    // Defeat Slime (POD 1 <= POD 2) -> Purple `2` transforms into Blue `1`!
+    state = moveHeroByDelta(state, 0, 1); // attack slime (stays on (3,12))
+    expect(state.grid[3][13].monster?.defeated).toBe(true);
+    expect(state.hero.hp).toBe(3);
+    expect(state.grid[3][12].signals).toEqual({
+      danger: 0,
+      exit: 1,
+      powerup: 0,
+      total: 1,
+      color: 'blue',
+    });
+    expect(getTutorialFloorStep(state, true).stepId).toBe('zone3_enter_portal');
+
+    // Enter Portal (4,13) cleanly without triggering Level-Up modal
+    state = moveHeroByDelta(state, 0, 1); // (3,13)
+    state = moveHeroByDelta(state, 1, 0); // (4,13) EXIT
+    expect(state.hero.position).toEqual(TUTORIAL_FLOOR_COORDS.exit);
+    const safeguarded = enforceTutorialFloorSafeguards(state);
+    expect(safeguarded.state.hero.pendingLevelUps).toBe(0);
+
+    // Safeguard replenishment check: depleted lockpicks/mana/HP auto-recover on Floor 0
+    let depleted = createTutorialFloor('Recluta');
+    depleted = {
+      ...depleted,
+      hero: { ...depleted.hero, hp: 0, lockpicks: 0, mana: 0, isGhost: true },
+      status: 'lost',
+    };
+    const recovered = enforceTutorialFloorSafeguards(depleted);
+    expect(recovered.state.status).toBe('playing');
+    expect(recovered.state.hero.isGhost).toBe(false);
+    expect(recovered.state.hero.hp).toBe(3);
+    expect(recovered.state.hero.lockpicks).toBe(2);
+    expect(recovered.replenishedLockpicks).toBe(true);
   });
 });

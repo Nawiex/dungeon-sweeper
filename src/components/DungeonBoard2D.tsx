@@ -79,6 +79,8 @@ interface DungeonBoard2DProps {
   suppressModals?: boolean;
   mapZoom?: number;
   onChangeMapZoom?: (nextZoom: number) => void;
+  tutorialHighlightCoords?: readonly Coord[];
+  onInspectMonster?: (coord: Coord) => void;
   onTileLeftClick: (coord: Coord) => void;
   onTileRightClick: (coord: Coord) => void;
   onDirectDisarmTile?: (coord: Coord) => void;
@@ -290,6 +292,8 @@ export function DungeonBoard2D({
   suppressModals = false,
   mapZoom = 1,
   onChangeMapZoom,
+  tutorialHighlightCoords,
+  onInspectMonster,
   onTileLeftClick,
   onTileRightClick,
   onDirectDisarmTile,
@@ -313,6 +317,7 @@ export function DungeonBoard2D({
   const dec = t.inGame.decisions;
   const [hoveredTileId, setHoveredTileId] = useState<string | null>(null);
   const [touchInspectedTileId, setTouchInspectedTileId] = useState<string | null>(null);
+  const [pinnedInspectTileId, setPinnedInspectTileId] = useState<string | null>(null);
   const [sealedMenuTile, setSealedMenuTile] = useState<{
     id: string;
     coord: Coord;
@@ -406,6 +411,12 @@ export function DungeonBoard2D({
   onTileLeftClickRef.current = onTileLeftClick;
   const onTileRightClickRef = useRef(onTileRightClick);
   onTileRightClickRef.current = onTileRightClick;
+  const onInspectMonsterRef = useRef(onInspectMonster);
+  onInspectMonsterRef.current = onInspectMonster;
+
+  useEffect(() => {
+    setPinnedInspectTileId(null);
+  }, [state.floor, visualHeroPosition.row, visualHeroPosition.col, armedAction, isLogOpen]);
 
   const isBoardPointerBlockedByPinch = () =>
     isPinchingRef.current ||
@@ -507,15 +518,16 @@ export function DungeonBoard2D({
     if (isBoardPointerBlockedByPinch()) {
       return;
     }
+    const tappedTile = gridRef.current[coord.row]?.[coord.col];
+    const isInspectableMonster =
+      tappedTile &&
+      tappedTile.visibility === 'revealed' &&
+      isTileLivingMonster(tappedTile) &&
+      Boolean(tappedTile.monster);
+
     if (isTouchModeRef.current && armedActionRef.current === null) {
-      const tappedTile = gridRef.current[coord.row]?.[coord.col];
       const isSealedHidden =
         Boolean(tappedTile && tappedTile.visibility === 'hidden' && tappedTile.sealed);
-      const isInspectableMonster =
-        tappedTile &&
-        tappedTile.visibility === 'revealed' &&
-        isTileLivingMonster(tappedTile) &&
-        Boolean(tappedTile.monster);
       const isInspectableTrap =
         tappedTile &&
         ((tappedTile.visibility === 'hidden' && tappedTile.radarScanned) ||
@@ -557,6 +569,9 @@ export function DungeonBoard2D({
 
       setSealedMenuTile(null);
       if (isInspectableMonster || isInspectableTrap) {
+        if (isInspectableMonster) {
+          onInspectMonsterRef.current?.(coord);
+        }
         setTouchInspectedTileId((curr) =>
           curr === tappedTile.id ? null : tappedTile.id,
         );
@@ -565,8 +580,17 @@ export function DungeonBoard2D({
       setTouchInspectedTileId(null);
       return;
     }
+
+    // Desktop PC: clicking a revealed monster with no armed power opens/pins its info tooltip cleanly
+    if (!isTouchModeRef.current && armedActionRef.current === null && isInspectableMonster && tappedTile) {
+      onInspectMonsterRef.current?.(coord);
+      setPinnedInspectTileId((curr) => (curr === tappedTile.id ? null : tappedTile.id));
+      return;
+    }
+
     setSealedMenuTile(null);
     setTouchInspectedTileId(null);
+    setPinnedInspectTileId(null);
     onTileLeftClickRef.current(coord);
   }, []);
 
@@ -598,7 +622,7 @@ export function DungeonBoard2D({
 
   const hoveredMonsterTile = useMemo(() => {
     if (isLogOpen) return null;
-    const activeId = isTouchMode ? touchInspectedTileId : hoveredTileId;
+    const activeId = isTouchMode ? touchInspectedTileId : (pinnedInspectTileId ?? hoveredTileId);
     if (!activeId) return null;
     const found = walkableTiles.find((t) => t.id === activeId);
     if (
@@ -610,7 +634,7 @@ export function DungeonBoard2D({
       return found;
     }
     return null;
-  }, [hoveredTileId, isLogOpen, isTouchMode, touchInspectedTileId, walkableTiles]);
+  }, [hoveredTileId, isLogOpen, isTouchMode, pinnedInspectTileId, touchInspectedTileId, walkableTiles]);
 
   const hoveredTrapTile = useMemo(() => {
     if (isLogOpen || hoveredMonsterTile) return null;
@@ -746,9 +770,9 @@ export function DungeonBoard2D({
       onPointerUp={handleStagePointerEnd}
       onPointerCancel={handleStagePointerEnd}
     >
-      {/* Armed Targeted Power Banner (Desktop PC; Touch Mode uses rich contextual banner in ActionDock) */}
+      {/* Armed Targeted Power Banner (Desktop PC; hidden during Floor 0 where the guided banner is active) */}
       <AnimatePresence>
-        {!isTouchMode && armedAction && !combatSequence && (
+        {!isTouchMode && armedAction && !combatSequence && !tutorialHighlightCoords?.length && (
           <motion.div
             className="armed-ability-banner is-overlay"
             initial={{ y: -14, opacity: 0 }}
@@ -1132,6 +1156,24 @@ export function DungeonBoard2D({
           />
 
           {/* Decoupled Hero 3x3 Tactical Highlight + Under-Hero Stone Veil Overlay */}
+          {tutorialHighlightCoords && tutorialHighlightCoords.length > 0 && (
+            <g pointerEvents="none">
+              {tutorialHighlightCoords.map((coord) => (
+                <rect
+                  key={`tut-hl-${coord.row}-${coord.col}`}
+                  x={coord.col * TILE_PITCH + 1}
+                  y={coord.row * TILE_PITCH + 1}
+                  width={TILE_SIZE - 2}
+                  height={TILE_SIZE - 7}
+                  rx={10}
+                  fill="rgba(253, 224, 71, 0.14)"
+                  stroke="#fde047"
+                  strokeWidth={2.6}
+                  strokeDasharray="6 3"
+                />
+              ))}
+            </g>
+          )}
           {heroOverlay3x3Tiles.length > 0 && (
             <g pointerEvents="none">
               {heroOverlay3x3Tiles.map((tile) => {

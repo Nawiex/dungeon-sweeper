@@ -13108,3 +13108,319 @@ body,
     font-size: 0.66rem;
   }
 }
+
+/* ==================== HITO 9D: INTERACTIVE FLOOR 0 TUTORIAL (FLAT ZERO-BLUR) ==================== */
+.tutorial-prompt-card,
+.tutorial-chooser-card {
+  width: min(440px, calc(100vw - 28px));
+  padding: 20px 22px;
+  border-radius: 20px;
+  background: rgba(11, 14, 38, 0.97);
+  border: 1.5px solid rgba(56, 228, 255, 0.48);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+}
+
+.tutorial-prompt-card.is-complete {
+  border-color: rgba(44, 234, 163, 0.65);
+}
+
+.tutorial-chooser-card {
+  width: min(560px, calc(100vw - 28px));
+  align-items: stretch;
+  text-align: left;
+}
+
+.tutorial-chooser-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tutorial-prompt-icon {
+  width: 54px;
+  height: 54px;
+  border-radius: 16px;
+  background: rgba(18, 26, 62, 0.95);
+  border: 1.5px solid rgba(56, 228, 255, 0.4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tutorial-complete-kicker {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(44, 234, 163, 0.16);
+  border: 1px solid rgba(44, 234, 163, 0.55);
+  color: #6effc8;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.tutorial-prompt-title {
+  margin: 0;
+  font-family: 'Outfit', sans-serif;
+  font-size: clamp(1.18rem, 2.8vw, 1.45rem);
+  font-weight: 700;
+  color: #ffffff;
+  line-height: 1.2;
+}
+
+.tutorial-prompt-desc {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.45;
+  color: #cbd5e1;
+}
+
+.tutorial-prompt-actions {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tutorial-prompt-btn {
+  width: 100%;
+  justify-content: center;
+}
+
+.tutorial-prompt-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.76rem;
+  color: #94a3b8;
+  cursor: pointer;
+  user-select: none;
+}
+
+.tutorial-chooser-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.tutorial-choice-tile {
+  appearance: none;
+  padding: 15px 14px;
+  border-radius: 14px;
+  background: rgba(18, 22, 54, 0.94);
+  border: 1.5px solid rgba(132, 148, 224, 0.32);
+  color: #e2e8f0;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.tutorial-choice-tile:hover {
+  background: rgba(26, 34, 76, 0.96);
+  border-color: rgba(103, 232, 249, 0.7);
+}
+
+.tutorial-choice-tile.is-featured {
+  background: rgba(12, 42, 68, 0.96);
+  border-color: #38e4ff;
+}
+
+.tutorial-choice-badge {
+  align-self: flex-start;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(253, 224, 71, 0.16);
+  border: 1px solid rgba(253, 224, 71, 0.55);
+  color: #fef08a;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.62rem;
+  font-weight: 700;
+}
+
+.tutorial-choice-tile strong {
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.tutorial-choice-tile p {
+  margin: 0;
+  font-size: 0.76rem;
+  line-height: 1.38;
+  color: #cbd5e1;
+}
+
+/* Compact 2-row non-blocking guided banner during Floor 0 */
+.tutorial-floor-banner {
+  position: fixed;
+  top: calc(74px * var(--hud-auto-scale, 1) + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 32;
+  width: min(32rem, calc(100vw - 24px));
+  padding: 10px 16px;
+  border-radius: 14px;
+  background: rgba(15, 20, 38, 0.94);
+  border: 1px solid rgba(250, 204, 21, 0.58);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  pointer-events: none;
+}
+
+.tutorial-banner-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.tutorial-banner-head-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tutorial-step-pill {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(250, 204, 21, 0.16);
+  border: 1px solid rgba(250, 204, 21, 0.55);
+  color: #fde047;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.64rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.tutorial-banner-title {
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.92rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.15;
+  color: #fef08a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tutorial-banner-text {
+  margin: 0;
+  font-size: 0.81rem;
+  font-weight: 500;
+  line-height: 1.38;
+  color: #f1f5f9;
+}
+
+.tutorial-skip-btn {
+  pointer-events: auto;
+  flex: 0 0 auto;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgba(34, 40, 78, 0.95);
+  border: 1px solid rgba(148, 163, 218, 0.45);
+  color: #e2e8f0;
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.7rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tutorial-skip-btn:hover {
+  border-color: #38e4ff;
+  color: #ffffff;
+}
+
+/* Bright yellow GPU-lightweight highlight ring for Rune / Lockpick during Floor 0 */
+.paw-btn.is-tutorial-highlight {
+  border: 2.5px solid #facc15 !important;
+  background: linear-gradient(
+    160deg,
+    rgba(110, 82, 16, 0.94),
+    rgba(42, 34, 24, 0.95)
+  ) !important;
+}
+
+.paw-tutorial-ring {
+  position: absolute;
+  inset: -6px;
+  border-radius: 999px;
+  border: 2.5px solid #fde047;
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: pawTutorialPulse 1.35s ease-in-out infinite;
+}
+
+@keyframes pawTutorialPulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.95;
+  }
+  50% {
+    transform: scale(1.09);
+    opacity: 0.35;
+  }
+}
+
+@media (max-height: 520px) {
+  .tutorial-prompt-card,
+  .tutorial-chooser-card {
+    padding: 14px 16px;
+    gap: 8px;
+  }
+
+  .tutorial-floor-banner {
+    top: 64px;
+    left: 242px;
+    right: max(10px, env(safe-area-inset-right));
+    transform: none;
+    width: auto;
+    max-width: 548px;
+    padding: 6px 10px;
+    gap: 3px;
+  }
+
+  .tutorial-banner-title {
+    font-size: 0.76rem;
+  }
+
+  .tutorial-banner-text {
+    font-size: 0.68rem;
+    line-height: 1.28;
+  }
+
+  .tutorial-step-pill {
+    font-size: 0.58rem;
+    padding: 1.5px 6px;
+  }
+
+  .tutorial-skip-btn {
+    padding: 3px 8px;
+    font-size: 0.62rem;
+  }
+
+  .monster-board-tooltip,
+  .trap-board-tooltip {
+    z-index: 36;
+    left: 10px;
+    bottom: 8px;
+    width: min(280px, calc(100vw - 24px));
+    padding: 7px 9px;
+    gap: 4px;
+    font-size: 0.72rem;
+  }
+}

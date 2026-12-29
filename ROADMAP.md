@@ -257,7 +257,13 @@
 
 ---
 
-### Hito 9D: Biomas y Ambientaciones *(Siguiente)*
+### Hito 9D: Piso 0 (Tutorial Interactivo) *(Completado)*
+- [x] **Mapa Fijo Determinista (`tutorialFloor.ts`):** `6 × 15` en `/src/engine` con héroe predefinido (**Guerrero**, `HP 3/3`, `MP 3/3`, `POD 2`, `PER 2`, `3 Ganzúas`) cubriendo **Paso 1** (`1` Rojo → desarmar Trampa #1), **Paso 2** (`2` Naranja → Runa `1 MP` → desarmar Trampa #2 → `1` Amarillo → recoger Poción de Maná), **Paso 3** (Gólem opcional `POD 5 / SIG 3 / BRUTAL + CURSED`: acercarse → Sombra `?` → Runa → clic/tap para inspeccionar su ficha y rodearlo por el pasillo seguro), y **Paso 4** (`2` Morado → Slime `POD 1 / SIG 1` revelado completo → `1` Azul → Portal).
+- [x] **Flujo, Persistencia y Protecciones Anti-Bloqueo (`TutorialFloorOverlays.tsx`, `tutorialStorage.ts`, `useDungeonGame.ts`):** Modal de primera expedición al entrar a Un Jugador (`tutorialFloorDismissed` en `localStorage`), selector dual desde **Cómo Jugar** en Menú (**Piso 0 Interactivo** vs **Guía Visual 7 slides**), banner superior compacto PC/Móvil (`Paso X/11`) con botón **Saltar Tutorial**, inspección por clic/tap en PC y móvil, reposición automática de ganzúas/MP/HP, exclusión de telemetría y 100% bilingüe (`ES | EN`).
+
+---
+
+### Hito 9E: Biomas y Ambientaciones *(Siguiente)*
 - [ ] Campañas/biomas con ambientación propia (Castillo Embrujado, Pantano, Bosque de las Hadas) usando `FloorConfig` / `FloorModifiers`.
 
 ---

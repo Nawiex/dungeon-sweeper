@@ -6,6 +6,7 @@ import type {
   JobId,
   MonsterTrait,
   TrapVariant,
+  TutorialStepId,
 } from '../engine';
 
 export type Language = 'es' | 'en';
@@ -618,6 +619,32 @@ export interface Translations {
   jobs: Record<JobId, LocalizedJobCopy>;
   inGame: InGameTranslations;
   tutorial: TutorialTranslations;
+  tutorialFloor: {
+    promptTitle: string;
+    promptDesc: string;
+    playFloor0Btn: string;
+    skipToFloor1Btn: string;
+    dontShowAgain: string;
+    chooserTitle: string;
+    chooserInteractiveTitle: string;
+    chooserInteractiveBadge: string;
+    chooserInteractiveDesc: string;
+    chooserSlidesTitle: string;
+    chooserSlidesDesc: string;
+    floorBadge: string;
+    skipBtn: string;
+    stepProgress: (step: number, total: number) => string;
+    guardTrapWarn: string;
+    guardGolemWarn: string;
+    replenishLockpicks: string;
+    replenishMana: string;
+    completeKicker: string;
+    completeTitle: string;
+    completeDesc: string;
+    startRealRunBtn: string;
+    backToMenuBtn: string;
+    steps: Record<TutorialStepId, { title: string; pc: string; touch: string }>;
+  };
 }
 
 const ABILITIES_ES: Record<AbilityId, LocalizedAbilityCopy> = {
@@ -2298,6 +2325,92 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     },
     inGame: IN_GAME_ES,
     tutorial: TUTORIAL_ES,
+    tutorialFloor: {
+      promptTitle: '¿Es tu primera expedición?',
+      promptDesc:
+        'Aprende los colores del radar, las ganzúas, la Runa y el combate en un breve Piso 0 guiado.',
+      playFloor0Btn: 'Jugar Piso 0 (1 min)',
+      skipToFloor1Btn: 'Ya sé jugar, ir al Piso 1',
+      dontShowAgain: 'No volver a mostrar este aviso',
+      chooserTitle: '¿Cómo quieres aprender?',
+      chooserInteractiveTitle: 'Piso 0 Interactivo',
+      chooserInteractiveBadge: 'Recomendado · 1 min',
+      chooserInteractiveDesc:
+        'Aprende jugando paso a paso en una mazmorra de práctica segura.',
+      chooserSlidesTitle: 'Guía Visual (7 slides)',
+      chooserSlidesDesc:
+        'Repasa reglas, mezcla de colores, clases y habilidades ilustradas.',
+      floorBadge: 'PISO 00 · TUTORIAL',
+      skipBtn: 'Saltar',
+      stepProgress: (step, total) => `Paso ${step} de ${total}`,
+      guardTrapWarn: '¡Trampa! Desármala con la Ganzúa en lugar de pisarla.',
+      guardGolemWarn: 'Es demasiado fuerte para ti ahora mismo. ¡Rodéalo por el pasillo seguro!',
+      replenishLockpicks: '+2 Ganzúas de práctica',
+      replenishMana: '+2 MP de práctica',
+      completeKicker: 'PISO 0 COMPLETADO',
+      completeTitle: '¡Entrenamiento Completado!',
+      completeDesc:
+        'Ya sabes leer los colores del radar, usar ganzúas, lanzar la Runa y elegir tus batallas. ¡Es hora de bajar al Piso 1!',
+      startRealRunBtn: 'Iniciar Expedición (Piso 1)',
+      backToMenuBtn: 'Volver al Menú',
+      steps: {
+        zone1_disarm: {
+          title: 'Peligro cercano',
+          pc: 'Ese 1 rojo avisa que hay una trampa al lado. Usa la Ganzúa en la casilla marcada para desarmarla.',
+          touch: 'Ese 1 rojo avisa que hay una trampa al lado. Usa la Ganzúa en la casilla marcada para desarmarla.',
+        },
+        zone2_reach_orange: {
+          title: 'Camino despejado',
+          pc: '¡Listo! Las pistas rojas desaparecieron. Avanza a la derecha por el pasillo.',
+          touch: '¡Listo! Las pistas rojas desaparecieron. Avanza a la derecha con la cruceta.',
+        },
+        zone2_cast_rune: {
+          title: 'Mezcla naranja',
+          pc: 'El 2 naranja combina peligro y botín. Usa la Runa en una casilla marcada para ver qué esconde sin arriesgarte.',
+          touch: 'El 2 naranja combina peligro y botín. Usa la Runa en una casilla marcada para ver qué esconde sin arriesgarte.',
+        },
+        zone2_disarm_trap2: {
+          title: '¡Trampa descubierta!',
+          pc: 'Desármala con la Ganzúa y observa cómo el 2 naranja se vuelve 1 amarillo.',
+          touch: 'Desármala con la Ganzúa y observa cómo el 2 naranja se vuelve 1 amarillo.',
+        },
+        zone2_collect_loot: {
+          title: 'Solo queda el botín',
+          pc: 'El 1 amarillo solo señala un objeto. Camina sobre la casilla para recogerlo.',
+          touch: 'El 1 amarillo solo señala un objeto. Camina sobre la casilla para recogerlo.',
+        },
+        golem_approach_shadow: {
+          title: 'Explora el desvío',
+          pc: 'Acércate a la sala lateral. Al pasar cerca de enemigos ocultos, tu Percepción intenta detectarlos sola.',
+          touch: 'Acércate a la sala lateral. Al pasar cerca de enemigos ocultos, tu Percepción intenta detectarlos sola.',
+        },
+        golem_cast_rune: {
+          title: 'Una sombra acecha',
+          pc: 'Detectaste algo oculto (?), pero no sabes qué tan fuerte es. Lánzale la Runa para revelarlo por completo.',
+          touch: 'Detectaste algo oculto (?), pero no sabes qué tan fuerte es. Lánzale la Runa para revelarlo por completo.',
+        },
+        golem_inspect_tooltip: {
+          title: 'Evalúa antes de pelear',
+          pc: 'Haz clic en el monstruo para ver su poder, sus habilidades y qué pasaría si lo atacas.',
+          touch: 'Toca al monstruo para ver su poder, sus habilidades y qué pasaría si lo atacas.',
+        },
+        golem_bypass: {
+          title: 'Elige tus batallas',
+          pc: 'Es demasiado fuerte y sus golpes te maldicen. No hace falta matar a todos ni desarmar cada trampa: rodéalo y sigue adelante (solo pierdes su XP).',
+          touch: 'Es demasiado fuerte y sus golpes te maldicen. No hace falta matar a todos ni desarmar cada trampa: rodéalo y sigue adelante (solo pierdes su XP).',
+        },
+        zone3_defeat_slime: {
+          title: 'Mezcla morada',
+          pc: 'El 2 morado combina peligro y salida. Este Slime es más débil que tú: camina hacia él para vencerlo sin daño.',
+          touch: 'El 2 morado combina peligro y salida. Este Slime es más débil que tú: camina hacia él para vencerlo sin daño.',
+        },
+        zone3_enter_portal: {
+          title: '¡Portal despejado!',
+          pc: 'Sin el monstruo, el número pasó a 1 azul. Entra al Portal para terminar el entrenamiento.',
+          touch: 'Sin el monstruo, el número pasó a 1 azul. Entra al Portal para terminar el entrenamiento.',
+        },
+      },
+    },
   },
   en: {
     langCode: 'en',
@@ -2439,6 +2552,92 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     },
     inGame: IN_GAME_EN,
     tutorial: TUTORIAL_EN,
+    tutorialFloor: {
+      promptTitle: 'First expedition?',
+      promptDesc:
+        'Learn radar colors, lockpicks, the Rune, and combat in a quick guided Floor 0.',
+      playFloor0Btn: 'Play Floor 0 (1 min)',
+      skipToFloor1Btn: 'Skip to Floor 1',
+      dontShowAgain: "Don't show this again",
+      chooserTitle: 'How would you like to learn?',
+      chooserInteractiveTitle: 'Interactive Floor 0',
+      chooserInteractiveBadge: 'Recommended · 1 min',
+      chooserInteractiveDesc:
+        'Learn step-by-step inside a safe guided practice dungeon.',
+      chooserSlidesTitle: 'Visual Guide (7 slides)',
+      chooserSlidesDesc:
+        'Browse illustrated rules, color mixes, classes, and skills.',
+      floorBadge: 'FLOOR 00 · TUTORIAL',
+      skipBtn: 'Skip',
+      stepProgress: (step, total) => `Step ${step} of ${total}`,
+      guardTrapWarn: 'Trap! Disarm it with your Lockpick instead of stepping on it.',
+      guardGolemWarn: 'It is too strong right now. Walk around it along the safe path!',
+      replenishLockpicks: '+2 Practice Lockpicks',
+      replenishMana: '+2 Practice MP',
+      completeKicker: 'FLOOR 0 COMPLETED',
+      completeTitle: 'Training Complete!',
+      completeDesc:
+        'You now know how to read radar colors, use lockpicks, cast the Rune, and pick your battles. Time to enter Floor 1!',
+      startRealRunBtn: 'Start Expedition (Floor 1)',
+      backToMenuBtn: 'Back to Menu',
+      steps: {
+        zone1_disarm: {
+          title: 'Danger nearby',
+          pc: 'That red 1 warns of a trap next to it. Use your Lockpick on the highlighted tile to disarm it.',
+          touch: 'That red 1 warns of a trap next to it. Use your Lockpick on the highlighted tile to disarm it.',
+        },
+        zone2_reach_orange: {
+          title: 'Path clear',
+          pc: 'Nice! The red clues are gone. Move right along the corridor.',
+          touch: 'Nice! The red clues are gone. Move right with the D-Pad.',
+        },
+        zone2_cast_rune: {
+          title: 'Orange mix',
+          pc: 'An orange 2 means danger and loot nearby. Cast the Rune on a marked tile to peek safely.',
+          touch: 'An orange 2 means danger and loot nearby. Cast the Rune on a marked tile to peek safely.',
+        },
+        zone2_disarm_trap2: {
+          title: 'Trap spotted!',
+          pc: 'Disarm it with your Lockpick and watch the orange 2 turn into a yellow 1.',
+          touch: 'Disarm it with your Lockpick and watch the orange 2 turn into a yellow 1.',
+        },
+        zone2_collect_loot: {
+          title: 'Loot ahead',
+          pc: 'A yellow 1 only marks loot. Step onto the tile to pick it up.',
+          touch: 'A yellow 1 only marks loot. Step onto the tile to pick it up.',
+        },
+        golem_approach_shadow: {
+          title: 'Check the side room',
+          pc: 'Walk near the side path. Your Perception automatically tries to spot hidden enemies nearby.',
+          touch: 'Walk near the side path. Your Perception automatically tries to spot hidden enemies nearby.',
+        },
+        golem_cast_rune: {
+          title: 'A shadow lurks',
+          pc: "You sensed something hidden (?), but can't tell how strong it is. Cast the Rune to reveal it fully.",
+          touch: "You sensed something hidden (?), but can't tell how strong it is. Cast the Rune to reveal it fully.",
+        },
+        golem_inspect_tooltip: {
+          title: 'Scout before fighting',
+          pc: 'Click the monster to inspect its power, traits, and combat outcome.',
+          touch: 'Tap the monster to inspect its power, traits, and combat outcome.',
+        },
+        golem_bypass: {
+          title: 'Pick your battles',
+          pc: "It's too strong and its hits will curse you. You don't have to clear every monster or trap—walk around it and keep going (you only skip its XP).",
+          touch: "It's too strong and its hits will curse you. You don't have to clear every monster or trap—walk around it and keep going (you only skip its XP).",
+        },
+        zone3_defeat_slime: {
+          title: 'Purple mix',
+          pc: 'A purple 2 means danger and the exit nearby. This Slime is weaker than you—walk into it for a clean win.',
+          touch: 'A purple 2 means danger and the exit nearby. This Slime is weaker than you—walk into it for a clean win.',
+        },
+        zone3_enter_portal: {
+          title: 'Exit clear!',
+          pc: 'With the monster gone, the clue turned into a blue 1. Enter the Portal to finish training.',
+          touch: 'With the monster gone, the clue turned into a blue 1. Enter the Portal to finish training.',
+        },
+      },
+    },
   },
 };
 

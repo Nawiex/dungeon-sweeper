@@ -16,6 +16,7 @@ interface ActionDockProps {
   isTouchMode?: boolean;
   isLevelUpModalOpen?: boolean;
   isLogOpen?: boolean;
+  tutorialHighlightAction?: 'disable_device' | 'rune_seal' | null;
   onToggleRuneSeal: () => void;
   onToggleDisarmMode: () => void;
   onTriggerAbility: (abilityId: AbilityId) => void;
@@ -309,6 +310,7 @@ export function ActionDock({
   isTouchMode = false,
   isLevelUpModalOpen = false,
   isLogOpen = false,
+  tutorialHighlightAction = null,
   onToggleRuneSeal,
   onToggleDisarmMode,
   onTriggerAbility,
@@ -325,6 +327,9 @@ export function ActionDock({
   const ab1Copy = jobCopy.abilities[ability1.id];
   const passiveCopy = jobCopy.abilities[passive.id];
   const ultCopy = jobCopy.abilities[ultimate.id];
+
+  const isRuneTutorialHighlight = tutorialHighlightAction === 'rune_seal';
+  const isDisarmTutorialHighlight = tutorialHighlightAction === 'disable_device';
 
   const showKeyHints = !isTouchMode;
 
@@ -696,7 +701,7 @@ export function ActionDock({
               type="button"
               className={`paw-btn is-central-rune ${isRuneArmed ? 'is-active-mode' : ''} ${
                 !canCastRune ? 'is-no-mana' : ''
-              }`}
+              } ${isRuneTutorialHighlight ? 'is-tutorial-highlight' : ''}`}
               disabled={!isTouchMode && !canCastRune && !isRuneArmed}
               aria-disabled={isTouchMode ? !canCastRune && !isRuneArmed : undefined}
               {...makeTouchPointerProps(runeInspectCard)}
@@ -715,6 +720,7 @@ export function ActionDock({
               aria-pressed={isRuneArmed}
               aria-label={dk.runeTitle}
             >
+              {isRuneTutorialHighlight && <span className="paw-tutorial-ring" aria-hidden="true" />}
               {showKeyHints && (
                 <span className="paw-mouse-hint is-right" aria-hidden="true">
                   <MouseHintIcon side="right" />
@@ -744,7 +750,7 @@ export function ActionDock({
               type="button"
               className={`paw-btn is-sat-disarm ${isDisarmArmed ? 'is-armed' : ''} ${
                 hero.lockpicks <= 0 ? 'is-empty-resource' : ''
-              }`}
+              } ${isDisarmTutorialHighlight ? 'is-tutorial-highlight' : ''}`}
               disabled={!isTouchMode && (disabled || (!canDisarm && !isDisarmArmed))}
               aria-disabled={isTouchMode ? disabled || (!canDisarm && !isDisarmArmed) : undefined}
               animate={lockpickPulse > 0 ? { scale: [1, 1.1, 1] } : undefined}
@@ -764,6 +770,7 @@ export function ActionDock({
               aria-pressed={isDisarmArmed}
               aria-label={dk.disarmTitle}
             >
+              {isDisarmTutorialHighlight && <span className="paw-tutorial-ring" aria-hidden="true" />}
               {showKeyHints && (
                 <span className="paw-mouse-hint is-left" aria-hidden="true">
                   <MouseHintIcon side="left" />

@@ -17,7 +17,14 @@ import { PartyPanelOverlay } from './components/PartyPanelOverlay';
 import { PhoenixTargetModal } from './components/PhoenixTargetModal';
 import { PortraitRotateOverlay } from './components/PortraitRotateOverlay';
 import { RunLogPanel, TopRightControls } from './components/RunLogPanel';
+import {
+  FirstExpeditionModal,
+  HowToPlayChooserModal,
+  TutorialCompleteModal,
+  TutorialFloorBanner,
+} from './components/TutorialFloorOverlays';
 import { TutorialModal } from './components/TutorialModal';
+import { isTutorialFloorDismissed, setTutorialFloorDismissed } from './utils/tutorialStorage';
 import { useCoopGameBridge } from './hooks/useCoopGameBridge';
 import { useDungeonGame } from './hooks/useDungeonGame';
 import { useHudScale } from './hooks/useHudScale';
@@ -351,6 +358,8 @@ export function App() {
   const mobileDisplay = useMobileDisplay();
   const [manualTouchOverride, setManualTouchOverride] = useState<boolean | null>(null);
   const [initialTouch] = useState<boolean>(() => detectRealMobileDevice());
+  const [isFirstExpPromptOpen, setIsFirstExpPromptOpen] = useState<boolean>(false);
+  const [isHowToPlayChooserOpen, setIsHowToPlayChooserOpen] = useState<boolean>(false);
 
   const isTouchMode = manualTouchOverride ?? (mobileDisplay.isRealMobile || initialTouch);
 
@@ -409,7 +418,13 @@ export function App() {
     isExitConfirmOpen,
     isPortalSealedModalOpen,
     magicWellPrompt,
+    isTutorialFloor,
+    tutorialStep,
+    isTutorialCompleteOpen,
     openSetupFromMenu,
+    startTutorialFloor,
+    skipTutorialFloor,
+    handleInspectMonster,
     returnToMenu,
     openTutorial,
     closeTutorial,
@@ -453,8 +468,16 @@ export function App() {
   // Fullscreen is strictly opt-in via the explicit top-right toggle button (never auto-triggered on menu navigation)
   const handleMenuSinglePlayer = useCallback(() => {
     mp.closeMultiplayer();
+    if (!isTutorialFloorDismissed()) {
+      setIsFirstExpPromptOpen(true);
+      return;
+    }
     openSetupFromMenu();
   }, [mp.closeMultiplayer, openSetupFromMenu]);
+
+  const handleMenuOpenTutorial = useCallback(() => {
+    setIsHowToPlayChooserOpen(true);
+  }, []);
 
   const handleMenuMultiplayer = useCallback(() => {
     mp.openMultiplayerMenu();
@@ -546,6 +569,8 @@ export function App() {
             lowPerfMode={mobileDisplay.isRealMobile || isTouchMode}
             mapZoom={uiPrefs.mapZoom}
             onChangeMapZoom={uiPrefs.setMapZoom}
+            tutorialHighlightCoords={isTutorialFloor ? tutorialStep?.highlightCoords : undefined}
+            onInspectMonster={handleInspectMonster}
             onTileLeftClick={handleTileLeftClick}
             onTileRightClick={handleTileRightClick}
             onDirectDisarmTile={handleDirectDisarmTile}
@@ -625,6 +650,14 @@ export function App() {
                 visualHeroPosition={visualHeroPosition}
               />
 
+              {isTutorialFloor && tutorialStep && !isTutorialCompleteOpen && (
+                <TutorialFloorBanner
+                  step={tutorialStep}
+                  isTouchMode={isTouchMode}
+                  onSkip={() => skipTutorialFloor('setup')}
+                />
+              )}
+
               <EphemeralToastFeed toasts={toasts} />
 
               <RunLogPanel
@@ -695,6 +728,11 @@ export function App() {
                 isTouchMode={isTouchMode}
                 isLevelUpModalOpen={isLevelUpModalOpen}
                 isLogOpen={isLogDrawerOpen}
+                tutorialHighlightAction={
+                  isTutorialFloor && !isTutorialCompleteOpen
+                    ? (tutorialStep?.highlightAction ?? null)
+                    : null
+                }
                 onToggleRuneSeal={handleToggleRuneSeal}
                 onToggleDisarmMode={handleToggleDisarmMode}
                 onTriggerAbility={handleTriggerAbility}
@@ -711,7 +749,7 @@ export function App() {
           <MainMenu
             onSinglePlayer={handleMenuSinglePlayer}
             onMultiplayer={handleMenuMultiplayer}
-            onOpenTutorial={openTutorial}
+            onOpenTutorial={handleMenuOpenTutorial}
             reconnectableRoom={mp.reconnectableRoom}
             onReconnectRoom={mp.reconnectToRoom}
           />
@@ -735,6 +773,52 @@ export function App() {
       {/* Multiplayer LAN Menu / Create / Join / Lobby / Starting Items */}
       <AnimatePresence>
         {isMultiplayerOpen && <MultiplayerScreens mp={mp} />}
+      </AnimatePresence>
+
+      {/* First-Time Single Player Prompt -> Floor 0 Interactive vs Floor 1 */}
+      <AnimatePresence>
+        {isFirstExpPromptOpen && (
+          <FirstExpeditionModal
+            onPlayFloor0={(dontShow) => {
+              if (dontShow) setTutorialFloorDismissed(true);
+              setIsFirstExpPromptOpen(false);
+              startTutorialFloor();
+            }}
+            onSkipToFloor1={(dontShow) => {
+              if (dontShow) setTutorialFloorDismissed(true);
+              setIsFirstExpPromptOpen(false);
+              openSetupFromMenu();
+            }}
+            onClose={() => setIsFirstExpPromptOpen(false)}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* Main Menu How to Play Chooser -> Interactive Floor 0 vs 7-Slide Visual Guide */}
+      <AnimatePresence>
+        {isHowToPlayChooserOpen && (
+          <HowToPlayChooserModal
+            onSelectInteractive={() => {
+              setIsHowToPlayChooserOpen(false);
+              startTutorialFloor();
+            }}
+            onSelectSlides={() => {
+              setIsHowToPlayChooserOpen(false);
+              openTutorial();
+            }}
+            onClose={() => setIsHowToPlayChooserOpen(false)}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* Floor 0 Completion Modal */}
+      <AnimatePresence>
+        {isTutorialFloor && isTutorialCompleteOpen && (
+          <TutorialCompleteModal
+            onStartFloor1={() => skipTutorialFloor('setup')}
+            onBackToMenu={() => skipTutorialFloor('menu')}
+          />
+        )}
       </AnimatePresence>
 
       {/* Visual Illustrated Tutorial Modal */}

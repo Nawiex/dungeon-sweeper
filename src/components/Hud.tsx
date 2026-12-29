@@ -35,9 +35,12 @@ export function Hud({
   const zoomPct = Math.round(mapZoom * 100);
   const targetFloors = EXPEDITION_LENGTH_CONFIG[expeditionLength].totalFloors;
   const paddedFloor = String(floor).padStart(2, '0');
-  const floorLabel = infiniteMode
-    ? `${h.floorWord} ${paddedFloor} ${h.endlessSuffix}`
-    : `${h.floorWord} ${paddedFloor}/${String(targetFloors).padStart(2, '0')}`;
+  const floorLabel =
+    floor === 0
+      ? t.tutorialFloor.floorBadge
+      : infiniteMode
+        ? `${h.floorWord} ${paddedFloor} ${h.endlessSuffix}`
+        : `${h.floorWord} ${paddedFloor}/${String(targetFloors).padStart(2, '0')}`;
   const [mixesOpen, setMixesOpen] = useState(false);
   const mixesWrapRef = useRef<HTMLDivElement | null>(null);
 
