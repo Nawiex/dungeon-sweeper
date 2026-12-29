@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { HUD_SIZE_MULTIPLIERS } from './useUiPreferences';
+import type { HudSizePreset } from './useUiPreferences';
 
 function computeHudScale(): number {
   if (typeof window === 'undefined') return 1;
@@ -21,20 +23,26 @@ function computeHudScale(): number {
 }
 
 /**
- * Hito 8C Global HUD Auto-Scaling Hook:
- * Dynamically updates CSS custom property `--hud-scale` on `:root` according to viewport size.
- * Scales ONLY HUD overlays (Hero Card, Top Bar, Inventory, Patita de Gato) without deforming
- * the 2D dungeon board canvas/SVG.
+ * Hito 8C + Hito 9C Global HUD Auto-Scaling Hook:
+ * Dynamically updates CSS custom properties on `:root` according to viewport size
+ * multiplied by the user-configured HUD size preset (`S: 0.82x`, `M: 1.0x`, `L: 1.15x`).
+ * Scales ONLY HUD overlays without deforming the 2D dungeon board canvas/SVG.
  */
-export function useHudScale(): number {
-  const [hudScale, setHudScale] = useState<number>(() => computeHudScale());
+export function useHudScale(hudSize: HudSizePreset = 'md'): number {
+  const [hudScale, setHudScale] = useState<number>(() =>
+    Number((computeHudScale() * HUD_SIZE_MULTIPLIERS[hudSize]).toFixed(3)),
+  );
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof document === 'undefined') return undefined;
 
     const applyScale = () => {
-      const next = computeHudScale();
+      const autoScale = computeHudScale();
+      const userScale = HUD_SIZE_MULTIPLIERS[hudSize];
+      const next = Number((autoScale * userScale).toFixed(3));
       setHudScale(next);
+      document.documentElement.style.setProperty('--hud-auto-scale', String(autoScale));
+      document.documentElement.style.setProperty('--hud-user-scale', String(userScale));
       document.documentElement.style.setProperty('--hud-scale', String(next));
     };
 
@@ -45,7 +53,7 @@ export function useHudScale(): number {
       window.removeEventListener('resize', applyScale);
       window.removeEventListener('orientationchange', applyScale);
     };
-  }, []);
+  }, [hudSize]);
 
   return hudScale;
 }

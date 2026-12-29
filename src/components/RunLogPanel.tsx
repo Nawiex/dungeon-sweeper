@@ -2,6 +2,8 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useRef, useState } from 'react';
 import { audioSystem } from '../engine';
 import type { AudioSettings, LogCategory, RunLogEntry } from '../engine';
+import { MAP_ZOOM_MAX, MAP_ZOOM_MIN } from '../hooks/useUiPreferences';
+import type { HudSizePreset } from '../hooks/useUiPreferences';
 import { useI18n } from '../i18n/I18nProvider';
 import { GameTooltip } from './GameTooltip';
 
@@ -10,11 +12,19 @@ interface TopRightControlsProps {
   isLogOpen: boolean;
   isMultiplayer?: boolean;
   isTouchMode?: boolean;
-  isRealMobile?: boolean;
   isFullscreen?: boolean;
+  hudSize: HudSizePreset;
+  heroCardCompact: boolean;
+  mapZoom: number;
+  onChangeHudSize: (size: HudSizePreset) => void;
+  onChangeHeroCardCompact: (compact: boolean) => void;
+  onZoomIn: () => void;
+  onZoomOut: () => void;
+  onResetMapZoom: () => void;
   onToggleTouchMode?: () => void;
   onToggleFullscreen?: () => void;
   onToggleLog: () => void;
+  onCloseLog?: () => void;
   onOpenTutorial: () => void;
   onRestart: () => void;
 }
@@ -219,41 +229,94 @@ export function QuickMuteButton({
   );
 }
 
+function SettingsGearIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.05"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="3.2" />
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+    </svg>
+  );
+}
+
 /**
- * Top-right floating toolbar with unified monochrome linear SVG icons,
- * right-aligned tooltips (never clipped), subtle divider, and LogOut door button with confirmation.
+ * Clean 4-button top-right floating toolbar:
+ * 1. Bitácora (+ count)  2. 1-Tap Mute/Unmute  3. Ajustes (⚙)  |  4. Salir (🚪)
  */
 export function TopRightControls({
   logCount,
   isLogOpen,
   isMultiplayer = false,
   isTouchMode = false,
-  isRealMobile = false,
   isFullscreen = false,
+  hudSize,
+  heroCardCompact,
+  mapZoom,
+  onChangeHudSize,
+  onChangeHeroCardCompact,
+  onZoomIn,
+  onZoomOut,
+  onResetMapZoom,
   onToggleTouchMode,
   onToggleFullscreen,
   onToggleLog,
+  onCloseLog,
   onOpenTutorial,
   onRestart,
 }: TopRightControlsProps) {
-  const { t } = useI18n();
+  const { lang, setLang, t } = useI18n();
   const tb = t.inGame.toolbar;
+  const st = t.inGame.settings;
+  const [audio, setAudio] = useState<AudioSettings>(() => audioSystem.getSettings());
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isExitConfirmOpen, setIsExitConfirmOpen] = useState(false);
+  const settingsRef = useRef<HTMLDivElement | null>(null);
   const exitRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!isExitConfirmOpen) return undefined;
+    return audioSystem.subscribe(setAudio);
+  }, []);
+
+  useEffect(() => {
+    if (!isSettingsOpen && !isExitConfirmOpen) return undefined;
     const handleOutside = (event: PointerEvent) => {
+      if (settingsRef.current && !settingsRef.current.contains(event.target as Node)) {
+        setIsSettingsOpen(false);
+      }
       if (exitRef.current && !exitRef.current.contains(event.target as Node)) {
         setIsExitConfirmOpen(false);
       }
     };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsSettingsOpen(false);
+        setIsExitConfirmOpen(false);
+      }
+    };
     window.addEventListener('pointerdown', handleOutside);
-    return () => window.removeEventListener('pointerdown', handleOutside);
-  }, [isExitConfirmOpen]);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', handleOutside);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isExitConfirmOpen, isSettingsOpen]);
+
+  const zoomPct = Math.round(mapZoom * 100);
+  const canZoomOut = mapZoom > MAP_ZOOM_MIN + 0.005;
+  const canZoomIn = mapZoom < MAP_ZOOM_MAX - 0.005;
 
   return (
     <div className="top-right-toolbar" aria-label={tb.logTitle}>
+      {/* 1. Bitácora (+ event counter) */}
       <GameTooltip
         title={tb.logTitle}
         category="action"
@@ -261,12 +324,16 @@ export function TopRightControls({
         description={tb.logTooltipDesc}
         placement="bottom"
         alignRight
-        disabled={isTouchMode}
+        disabled={isTouchMode || isSettingsOpen}
       >
         <button
           type="button"
           className={`tr-btn is-log-toggle ${isLogOpen ? 'is-active' : ''}`}
-          onClick={onToggleLog}
+          onClick={() => {
+            setIsSettingsOpen(false);
+            setIsExitConfirmOpen(false);
+            onToggleLog();
+          }}
           aria-expanded={isLogOpen}
           aria-label={tb.logTitle}
         >
@@ -276,66 +343,273 @@ export function TopRightControls({
         </button>
       </GameTooltip>
 
-      {isRealMobile && onToggleFullscreen && (
-        <button
-          type="button"
-          className={`tr-btn is-icon-only is-fullscreen-toggle ${isFullscreen ? 'is-active' : ''}`}
-          onClick={onToggleFullscreen}
-          aria-pressed={isFullscreen}
-          aria-label="Fullscreen"
-        >
-          <FullscreenLinearIcon active={isFullscreen} />
-        </button>
-      )}
+      {/* 2. 1-Tap Global Mute / Unmute Toggle (persists in localStorage) */}
+      <QuickMuteButton variant="hud" disabledTooltip={isTouchMode || isSettingsOpen} />
 
-      {onToggleTouchMode && (
+      {/* 3. Settings Popover (⚙) */}
+      <div className="audio-control-anchor" ref={settingsRef}>
         <GameTooltip
-          title={tb.touchTitle}
+          title={st.btnTitle}
           category="action"
-          badge={isTouchMode ? tb.touchActive : tb.touchPc}
-          description={tb.touchDesc}
+          description={st.btnDesc}
           placement="bottom"
           alignRight
-          disabled={isTouchMode}
+          disabled={isSettingsOpen || isTouchMode}
         >
           <button
             type="button"
-            className={`tr-btn is-icon-only is-touch-toggle ${isTouchMode ? 'is-active' : ''}`}
-            onClick={onToggleTouchMode}
-            aria-pressed={isTouchMode}
-            aria-label={tb.touchTitle}
+            className={`tr-btn is-icon-only is-settings-toggle ${isSettingsOpen ? 'is-active' : ''}`}
+            onClick={() => {
+              setIsExitConfirmOpen(false);
+              setIsSettingsOpen((prev) => {
+                const next = !prev;
+                if (next) onCloseLog?.();
+                return next;
+              });
+            }}
+            aria-expanded={isSettingsOpen}
+            aria-label={st.btnTitle}
           >
-            <TouchDeviceIcon />
+            <SettingsGearIcon />
           </button>
         </GameTooltip>
-      )}
 
-      <GameTooltip
-        title={tb.tutorialTitle}
-        category="action"
-        badge={t.menu.tutorial}
-        description={tb.tutorialDesc}
-        placement="bottom"
-        alignRight
-        disabled={isTouchMode}
-      >
-        <button
-          type="button"
-          className="tr-btn is-icon-only"
-          onClick={onOpenTutorial}
-          aria-label={tb.tutorialTitle}
-        >
-          <span className="tr-q-glyph">?</span>
-        </button>
-      </GameTooltip>
+        <AnimatePresence>
+          {isSettingsOpen && (
+            <motion.div
+              className="settings-popover-card"
+              role="dialog"
+              aria-label={st.title}
+              initial={{ opacity: 0, y: -6, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -4, scale: 0.96 }}
+              transition={{ duration: 0.13 }}
+            >
+              <div className="settings-popover-head">
+                <span className="settings-popover-title">{st.title}</span>
+                <button
+                  type="button"
+                  className="log-close-btn"
+                  onClick={() => setIsSettingsOpen(false)}
+                  aria-label={tb.cancel}
+                >
+                  ✕
+                </button>
+              </div>
 
-      {/* 1-Tap Global Mute / Unmute Toggle (persists in localStorage) */}
-      <QuickMuteButton variant="hud" disabledTooltip={isTouchMode} />
+              <div className="settings-popover-body">
+                {/* Column 1: View & HUD + Audio */}
+                <div className="settings-col-main">
+                  <div className="settings-block">
+                    <span className="settings-section-label">{st.sectionViewHud}</span>
 
-      {/* Subtle vertical divider separating harmless utilities from Exit Dungeon */}
+                    <div className="settings-row">
+                      <span className="settings-row-label">{st.hudSizeLabel}</span>
+                      <div className="settings-segmented" role="group" aria-label={st.hudSizeLabel}>
+                        {(['sm', 'md', 'lg'] as const).map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            className={`settings-seg-btn ${hudSize === preset ? 'is-active' : ''}`}
+                            aria-pressed={hudSize === preset}
+                            onClick={() => onChangeHudSize(preset)}
+                          >
+                            {preset === 'sm' ? 'S' : preset === 'md' ? 'M' : 'L'}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="settings-row">
+                      <span className="settings-row-label">{st.mapZoomLabel}</span>
+                      <div className="settings-zoom-controls">
+                        <button
+                          type="button"
+                          className="settings-step-btn"
+                          onClick={onZoomOut}
+                          disabled={!canZoomOut}
+                          aria-label="Zoom out"
+                        >
+                          −
+                        </button>
+                        <span className="settings-zoom-val">{zoomPct}%</span>
+                        <button
+                          type="button"
+                          className="settings-step-btn"
+                          onClick={onZoomIn}
+                          disabled={!canZoomIn}
+                          aria-label="Zoom in"
+                        >
+                          +
+                        </button>
+                        <button
+                          type="button"
+                          className="settings-reset-btn"
+                          onClick={onResetMapZoom}
+                          disabled={zoomPct === 100}
+                        >
+                          {st.resetBtn}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="settings-row">
+                      <span className="settings-row-label">{st.heroCardLabel}</span>
+                      <div className="settings-segmented" role="group" aria-label={st.heroCardLabel}>
+                        <button
+                          type="button"
+                          className={`settings-seg-btn ${!heroCardCompact ? 'is-active' : ''}`}
+                          aria-pressed={!heroCardCompact}
+                          onClick={() => onChangeHeroCardCompact(false)}
+                        >
+                          {st.heroCardFull}
+                        </button>
+                        <button
+                          type="button"
+                          className={`settings-seg-btn ${heroCardCompact ? 'is-active' : ''}`}
+                          aria-pressed={heroCardCompact}
+                          onClick={() => onChangeHeroCardCompact(true)}
+                        >
+                          {st.heroCardMini}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="settings-block">
+                    <span className="settings-section-label">{st.sectionAudio}</span>
+
+                    <div className="settings-audio-row">
+                      <div className="settings-audio-top">
+                        <span className="settings-row-label">{tb.audioMusic}</span>
+                        <span className="audio-ch-pct">
+                          {audio.musicMuted ? '0%' : `${Math.round(audio.musicVolume * 100)}%`}
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        value={audio.musicMuted ? 0 : Math.round(audio.musicVolume * 100)}
+                        onChange={(e) => {
+                          const v = Number(e.target.value) / 100;
+                          if (audio.musicMuted && v > 0) audioSystem.toggleMusicMute();
+                          audioSystem.setMusicVolume(v);
+                        }}
+                        className="audio-slider settings-slider"
+                        aria-label={tb.audioMusic}
+                      />
+                    </div>
+
+                    <div className="settings-audio-row">
+                      <div className="settings-audio-top">
+                        <span className="settings-row-label">{tb.audioSfx}</span>
+                        <span className="audio-ch-pct">
+                          {audio.sfxMuted ? '0%' : `${Math.round(audio.sfxVolume * 100)}%`}
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        value={audio.sfxMuted ? 0 : Math.round(audio.sfxVolume * 100)}
+                        onChange={(e) => {
+                          const v = Number(e.target.value) / 100;
+                          if (audio.sfxMuted && v > 0) audioSystem.toggleSfxMute();
+                          audioSystem.setSfxVolume(v);
+                        }}
+                        onMouseUp={() => audioSystem.playSfx('power_cast')}
+                        className="audio-slider is-sfx settings-slider"
+                        aria-label={tb.audioSfx}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Column 2: Controls, Language & Help */}
+                <div className="settings-col-side">
+                  <div className="settings-block">
+                    <span className="settings-section-label">{st.sectionControls}</span>
+
+                    <div className="settings-row">
+                      <span className="settings-row-label">{st.languageLabel}</span>
+                      <div className="settings-segmented" role="group" aria-label={st.languageLabel}>
+                        <button
+                          type="button"
+                          className={`settings-seg-btn ${lang === 'es' ? 'is-active' : ''}`}
+                          aria-pressed={lang === 'es'}
+                          onClick={() => setLang('es')}
+                        >
+                          ES
+                        </button>
+                        <button
+                          type="button"
+                          className={`settings-seg-btn ${lang === 'en' ? 'is-active' : ''}`}
+                          aria-pressed={lang === 'en'}
+                          onClick={() => setLang('en')}
+                        >
+                          EN
+                        </button>
+                      </div>
+                    </div>
+
+                    {onToggleTouchMode && (
+                      <button
+                        type="button"
+                        className={`settings-toggle-btn ${isTouchMode ? 'is-active' : ''}`}
+                        aria-pressed={isTouchMode}
+                        onClick={onToggleTouchMode}
+                      >
+                        <span className="settings-toggle-left">
+                          <TouchDeviceIcon />
+                          <span>{st.touchModeLabel}</span>
+                        </span>
+                        <span className="settings-state-pill">
+                          {isTouchMode ? st.stateOn : st.stateOff}
+                        </span>
+                      </button>
+                    )}
+
+                    {onToggleFullscreen && (
+                      <button
+                        type="button"
+                        className={`settings-toggle-btn ${isFullscreen ? 'is-active' : ''}`}
+                        aria-pressed={isFullscreen}
+                        onClick={onToggleFullscreen}
+                      >
+                        <span className="settings-toggle-left">
+                          <FullscreenLinearIcon active={isFullscreen} />
+                          <span>{st.fullscreenLabel}</span>
+                        </span>
+                        <span className="settings-state-pill">
+                          {isFullscreen ? st.stateOn : st.stateOff}
+                        </span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      className="settings-tutorial-btn"
+                      onClick={() => {
+                        setIsSettingsOpen(false);
+                        onOpenTutorial();
+                      }}
+                    >
+                      <span className="settings-q-badge" aria-hidden="true">?</span>
+                      <span>{st.tutorialBtn}</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+
+      {/* Subtle vertical divider separating utilities from Exit Dungeon */}
       <span className="tr-divider" aria-hidden="true" />
 
-      {/* Exit Dungeon Button (Door-with-Arrow SVG + red subtle border + confirmation popover) */}
+      {/* 4. Exit Dungeon Button (Door-with-Arrow SVG + red subtle border + confirmation popover) */}
       <div className="audio-control-anchor" ref={exitRef}>
         <GameTooltip
           title={isMultiplayer ? tb.exitTitleMp : tb.exitTitleSp}
@@ -343,12 +617,13 @@ export function TopRightControls({
           description={isMultiplayer ? tb.exitTooltipMp : tb.exitTooltipSp}
           placement="bottom"
           alignRight
-          disabled={isExitConfirmOpen || isTouchMode}
+          disabled={isExitConfirmOpen || isTouchMode || isSettingsOpen}
         >
           <button
             type="button"
             className={`tr-btn is-icon-only is-exit-door ${isExitConfirmOpen ? 'is-active' : ''}`}
             onClick={() => {
+              setIsSettingsOpen(false);
               setIsExitConfirmOpen((prev) => !prev);
             }}
             aria-expanded={isExitConfirmOpen}

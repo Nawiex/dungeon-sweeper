@@ -250,7 +250,14 @@
 
 ---
 
-### Hito 9C: Biomas y Ambientaciones *(Siguiente)*
+### Hito 9C: HUD Configurable, Zoom Táctil/Rueda del Mapa y Menú de Ajustes (`⚙`) *(Completado)*
+- [x] **Zoom del Mapa (`0.55x` – `1.40x`, `DungeonBoard2D.tsx`, `Hud.tsx`, `useUiPreferences.ts`):** Pinch-to-Zoom con 2 dedos (Pointer Events, bloqueando clics/inspección mientras pellizcas) en móvil + rueda del mouse en PC (respetando scroll de Bitácora/modales), aplicado vía `transform: scale(...)` GPU sin re-renderizar casillas ni escalar el HUD, más píldora rápida `XX% · ↺` para resetear al `100%` y persistencia en `localStorage`.
+- [x] **Tamaño de HUD (`S / M / L`) + Tarjeta de Héroe Colapsable (`Completa / Mini`):** Multiplicador global (`0.82x / 1.0x / 1.15x`) sobre `--hud-scale` sin deformar el tablero, y botón `▾/▴` para alternar la tarjeta superior izquierda entre **Completa** y **Mini** (HP+Escudo, MP, Nivel, `POD`, `PER` y estados activos), persistidos en `localStorage`.
+- [x] **Barra Superior Derecha Limpia (4 botones) + Popover de Ajustes (`⚙`) (`RunLogPanel.tsx`, `translations.ts`):** `Bitácora`, `Mute/Unmute`, `Ajustes (⚙)` y `Salir (🚪)`. Popover de Ajustes en 2 columnas en móvil horizontal (`max-height: 520px`, sin scroll ni `backdrop-blur`) con **Vista y HUD** (`S/M/L`, Zoom `−/+/Reset`, Tarjeta `Completa/Mini`), **Controles e Idioma** (`ES/EN` en vivo, Modo Táctil, Pantalla Completa, Cómo Jugar `?`) y **Audio** (sliders BGM y SFX).
+
+---
+
+### Hito 9D: Biomas y Ambientaciones *(Siguiente)*
 - [ ] Campañas/biomas con ambientación propia (Castillo Embrujado, Pantano, Bosque de las Hadas) usando `FloorConfig` / `FloorModifiers`.
 
 ---

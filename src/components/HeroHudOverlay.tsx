@@ -18,8 +18,28 @@ interface HeroHudOverlayProps {
   hero: HeroState;
   manaPulse: number;
   isFloorRewardPending?: boolean;
+  isCompact?: boolean;
+  onToggleCompact?: () => void;
   onOpenLevelUp: () => void;
   onCancelShadowCloak?: () => void;
+}
+
+function CollapseChevronIcon({ collapsed }: { collapsed: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      width="12"
+      height="12"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {collapsed ? <polyline points="4 6 8 10 12 6" /> : <polyline points="4 10 8 6 12 10" />}
+    </svg>
+  );
 }
 
 function JobHeroPortrait({ jobId, jobName }: { jobId: JobId; jobName: string }) {
@@ -50,6 +70,8 @@ export function HeroHudOverlay({
   hero,
   manaPulse,
   isFloorRewardPending = false,
+  isCompact = false,
+  onToggleCompact,
   onOpenLevelUp,
   onCancelShadowCloak,
 }: HeroHudOverlayProps) {
@@ -66,6 +88,121 @@ export function HeroHudOverlay({
   const hpFillPct = totalVitalCap > 0 ? Math.round((hero.hp / totalVitalCap) * 100) : 0;
   const shieldFillPct = totalVitalCap > 0 ? Math.round((hero.shield / totalVitalCap) * 100) : 0;
   const manaPct = hero.maxMana > 0 ? Math.round((hero.mana / hero.maxMana) * 100) : 0;
+
+  if (isCompact) {
+    return (
+      <aside className="hud-hero-overlay is-compact-mini" aria-label={hero.name}>
+        <div className="hud-mini-vitals-row">
+          <span
+            className={`hud-mini-lvl-badge is-${hero.job.toLowerCase()} ${
+              hero.isGhost ? 'is-ghost' : ''
+            }`}
+          >
+            {hero.isGhost ? hh.ghostTag : `${t.levelPrefix.toUpperCase()} ${hero.level}`}
+          </span>
+
+          <div className="hud-mini-bars">
+            <div className="hud-bar-track is-hp is-mini">
+              <motion.div
+                className="hud-bar-fill is-hp"
+                initial={false}
+                animate={{ width: `${hpFillPct}%` }}
+                transition={{ type: 'spring', stiffness: 320, damping: 28 }}
+              />
+              {hero.shield > 0 && (
+                <motion.div
+                  className="hud-bar-fill is-shield"
+                  initial={false}
+                  animate={{ width: `${shieldFillPct}%` }}
+                  transition={{ type: 'spring', stiffness: 320, damping: 28 }}
+                />
+              )}
+              <span className="hud-bar-value">
+                HP {hero.hp}/{hero.maxHp}
+                {hero.shield > 0 && <em className="hud-shield-inline"> +{hero.shield}</em>}
+              </span>
+            </div>
+
+            <div className="hud-bar-track is-mp is-mini">
+              <motion.div
+                className="hud-bar-fill is-mp"
+                initial={false}
+                animate={{ width: `${manaPct}%` }}
+                transition={{ type: 'spring', stiffness: 320, damping: 28 }}
+              />
+              <span className="hud-bar-value">
+                MP {hero.mana}/{hero.maxMana}
+              </span>
+            </div>
+          </div>
+
+          {onToggleCompact && (
+            <button
+              type="button"
+              className="hud-hero-collapse-btn"
+              onClick={onToggleCompact}
+              aria-label={hh.expandCardAria}
+              title={hh.expandCardAria}
+            >
+              <CollapseChevronIcon collapsed />
+            </button>
+          )}
+        </div>
+
+        <div className="hud-mini-stats-row">
+          <div
+            className={`hud-mini-stat-chip is-power ${totalTempPower > 0 ? 'is-buffed' : ''} ${
+              hero.isCursed ? 'is-cursed-stat' : ''
+            }`}
+          >
+            <span>{t.inGame.powerShort}</span>
+            <strong>{effectivePower}</strong>
+          </div>
+          <div
+            className={`hud-mini-stat-chip is-perception ${
+              totalTempPerception > 0 ? 'is-buffed-cyan' : ''
+            } ${hero.isBlinded ? 'is-blinded-stat' : ''}`}
+          >
+            <span>PER</span>
+            <strong>{effectivePerception}</strong>
+          </div>
+          {hero.isCursed && !hero.isGhost && (
+            <span className="hud-mini-status-pill is-cursed" title={hh.curseTitle}>
+              −2 {t.inGame.powerShort}
+            </span>
+          )}
+          {hero.isBlinded && !hero.isGhost && (
+            <span className="hud-mini-status-pill is-blinded" title={hh.blindTitle}>
+              −2 PER
+            </span>
+          )}
+          {hero.shadowCloakActive && !hero.isGhost && (
+            <button
+              type="button"
+              className="hud-mini-status-pill is-cloak"
+              onClick={onCancelShadowCloak}
+              title={hh.shadowCloakDesc}
+            >
+              {hero.shadowCloakCharges}
+            </button>
+          )}
+        </div>
+
+        {hero.pendingLevelUps > 0 && !isFloorRewardPending && (
+          <button
+            type="button"
+            className="hud-levelup-cta is-flat-levelup"
+            onClick={onOpenLevelUp}
+          >
+            <span>★ {hh.levelUpBtn}</span>
+            {hero.pendingLevelUps > 1 && (
+              <span className="hud-levelup-badge">×{hero.pendingLevelUps}</span>
+            )}
+          </button>
+        )}
+      </aside>
+    );
+  }
 
   return (
     <aside className="hud-hero-overlay" aria-label={hero.name}>
@@ -85,6 +222,17 @@ export function HeroHudOverlay({
               {hero.name}
             </h2>
             <span className={`hud-job-tag is-${hero.job.toLowerCase()}`}>{jobCopy.name}</span>
+            {onToggleCompact && (
+              <button
+                type="button"
+                className="hud-hero-collapse-btn"
+                onClick={onToggleCompact}
+                aria-label={hh.collapseCardAria}
+                title={hh.collapseCardAria}
+              >
+                <CollapseChevronIcon collapsed={false} />
+              </button>
+            )}
           </div>
 
           {/* XP Bar */}

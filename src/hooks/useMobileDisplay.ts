@@ -53,6 +53,7 @@ export interface MobileDisplayState {
   isFullscreen: boolean;
   requestMobileFullscreenAndLandscape: () => void;
   toggleMobileFullscreen: () => void;
+  toggleFullscreen: () => void;
 }
 
 /**
@@ -165,6 +166,43 @@ export function useMobileDisplay(): MobileDisplayState {
     requestMobileFullscreenAndLandscape();
   }, [requestMobileFullscreenAndLandscape]);
 
+  const toggleFullscreen = useCallback(() => {
+    if (typeof document === 'undefined') return;
+
+    if (detectFullscreen()) {
+      const doc = document as FullscreenDocument;
+      try {
+        if (doc.exitFullscreen) {
+          void doc.exitFullscreen().catch(() => {});
+        } else if (doc.webkitExitFullscreen) {
+          void doc.webkitExitFullscreen();
+        }
+      } catch {
+        // Silently ignored
+      }
+      return;
+    }
+
+    if (detectRealMobileDevice()) {
+      requestMobileFullscreenAndLandscape();
+      return;
+    }
+
+    const rootEl = document.documentElement as FullscreenElement;
+    try {
+      const req = rootEl.requestFullscreen
+        ? rootEl.requestFullscreen()
+        : rootEl.webkitRequestFullscreen
+          ? rootEl.webkitRequestFullscreen()
+          : null;
+      if (req && typeof (req as Promise<void>).catch === 'function') {
+        void (req as Promise<void>).catch(() => {});
+      }
+    } catch {
+      // Silently ignored
+    }
+  }, [requestMobileFullscreenAndLandscape]);
+
   return {
     isRealMobile,
     isPortrait,
@@ -172,5 +210,6 @@ export function useMobileDisplay(): MobileDisplayState {
     isFullscreen,
     requestMobileFullscreenAndLandscape,
     toggleMobileFullscreen,
+    toggleFullscreen,
   };
 }

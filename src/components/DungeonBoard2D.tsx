@@ -1,6 +1,8 @@
 import { AnimatePresence, motion, useAnimationControls } from 'framer-motion';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
+import { clampMapZoom } from '../hooks/useUiPreferences';
 import {
   COMBAT_BALANCE,
   MOVEMENT_BALANCE,
@@ -75,6 +77,8 @@ interface DungeonBoard2DProps {
   isPortalSealedModalOpen?: boolean;
   magicWellPrompt?: { coord: Coord; hp: number; mana: number } | null;
   suppressModals?: boolean;
+  mapZoom?: number;
+  onChangeMapZoom?: (nextZoom: number) => void;
   onTileLeftClick: (coord: Coord) => void;
   onTileRightClick: (coord: Coord) => void;
   onDirectDisarmTile?: (coord: Coord) => void;
@@ -284,6 +288,8 @@ export function DungeonBoard2D({
   isPortalSealedModalOpen = false,
   magicWellPrompt = null,
   suppressModals = false,
+  mapZoom = 1,
+  onChangeMapZoom,
   onTileLeftClick,
   onTileRightClick,
   onDirectDisarmTile,
@@ -313,8 +319,25 @@ export function DungeonBoard2D({
     screenX: number;
     screenY: number;
   } | null>(null);
+  const stageFrameRef = useRef<HTMLElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
+  const zoomGroupRef = useRef<SVGGElement | null>(null);
   const sealedMenuRef = useRef<HTMLDivElement | null>(null);
+  // Hito 9C: 2-finger pinch-to-zoom & wheel zoom refs (0 re-renders on live pinch!)
+  const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinchStartRef = useRef<{ dist: number; zoom: number } | null>(null);
+  const isPinchingRef = useRef(false);
+  const suppressTileInputUntilRef = useRef(0);
+  const liveZoomRef = useRef(mapZoom);
+  const onChangeMapZoomRef = useRef(onChangeMapZoom);
+  onChangeMapZoomRef.current = onChangeMapZoom;
+
+  useEffect(() => {
+    liveZoomRef.current = mapZoom;
+    if (zoomGroupRef.current) {
+      zoomGroupRef.current.style.transform = `scale(${mapZoom})`;
+    }
+  }, [mapZoom]);
   // Hotfix: 350ms anti-ghost-click guard whenever a step-triggered modal (Portal / Sealed Portal / Magic Well) mounts
   const stepModalOpenedAtRef = useRef<number>(0);
   const isStepModalOpen =
@@ -381,11 +404,109 @@ export function DungeonBoard2D({
   armedActionRef.current = armedAction;
   const onTileLeftClickRef = useRef(onTileLeftClick);
   onTileLeftClickRef.current = onTileLeftClick;
+  const onTileRightClickRef = useRef(onTileRightClick);
+  onTileRightClickRef.current = onTileRightClick;
+
+  const isBoardPointerBlockedByPinch = () =>
+    isPinchingRef.current ||
+    activePointersRef.current.size >= 2 ||
+    performance.now() < suppressTileInputUntilRef.current;
+
+  const handleStagePointerDown = useCallback((event: ReactPointerEvent<HTMLElement>) => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    activePointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (activePointersRef.current.size === 2) {
+      const [p1, p2] = Array.from(activePointersRef.current.values());
+      const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      if (dist > 4) {
+        pinchStartRef.current = { dist, zoom: liveZoomRef.current };
+        isPinchingRef.current = true;
+        setSealedMenuTile(null);
+        setTouchInspectedTileId(null);
+      }
+    }
+  }, []);
+
+  const handleStagePointerMove = useCallback((event: ReactPointerEvent<HTMLElement>) => {
+    if (!activePointersRef.current.has(event.pointerId)) return;
+    activePointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (activePointersRef.current.size >= 2 && pinchStartRef.current) {
+      const [p1, p2] = Array.from(activePointersRef.current.values());
+      const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      if (dist <= 4) return;
+      const next = clampMapZoom(
+        pinchStartRef.current.zoom * (dist / pinchStartRef.current.dist),
+      );
+      if (Math.abs(next - liveZoomRef.current) >= 0.005) {
+        liveZoomRef.current = next;
+        if (zoomGroupRef.current) {
+          zoomGroupRef.current.style.transform = `scale(${next})`;
+        }
+        if (Math.abs(next - mapZoom) >= 0.01) {
+          onChangeMapZoomRef.current?.(next);
+        }
+      }
+    }
+  }, [mapZoom]);
+
+  const handleStagePointerEnd = useCallback((event: ReactPointerEvent<HTMLElement>) => {
+    activePointersRef.current.delete(event.pointerId);
+    if (isPinchingRef.current) {
+      suppressTileInputUntilRef.current = performance.now() + 340;
+    }
+    if (activePointersRef.current.size < 2) {
+      pinchStartRef.current = null;
+    }
+    if (activePointersRef.current.size === 0) {
+      isPinchingRef.current = false;
+    }
+  }, []);
+
+  // Desktop mouse wheel zoom (respects scrolling inside Bitácora, Settings, and modals)
+  const wheelBlocked =
+    suppressModals ||
+    isLogOpen ||
+    isLevelUpModalOpen ||
+    isExitConfirmOpen ||
+    isPortalSealedModalOpen ||
+    magicWellPrompt !== null ||
+    state.status !== 'playing';
+
+  useEffect(() => {
+    const el = stageFrameRef.current;
+    if (!el) return undefined;
+    const handleWheel = (event: WheelEvent) => {
+      if (wheelBlocked || !onChangeMapZoomRef.current) return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target?.closest(
+          '.log-drawer-overlay, .settings-popover-card, .overlay-backdrop, .modal-fullscreen-backdrop, [role="dialog"]',
+        )
+      ) {
+        return;
+      }
+      event.preventDefault();
+      const step = event.deltaY < 0 ? 0.08 : -0.08;
+      const next = clampMapZoom(liveZoomRef.current + step);
+      if (next !== liveZoomRef.current) {
+        liveZoomRef.current = next;
+        if (zoomGroupRef.current) {
+          zoomGroupRef.current.style.transform = `scale(${next})`;
+        }
+        onChangeMapZoomRef.current(next);
+      }
+    };
+    el.addEventListener('wheel', handleWheel, { passive: false });
+    return () => el.removeEventListener('wheel', handleWheel);
+  }, [wheelBlocked]);
 
   // Hito 8F Neutral Touch Mode:
   // - Tapping a hidden SEALED tile opens the contextual `Quitar Sello` / `Desarmar` popover right above the tile
   // - Tapping a revealed monster or revealed scanned trap inspects it; tapping anything else dismisses it
   const handleBoardTileLeftClick = useCallback((coord: Coord) => {
+    if (isBoardPointerBlockedByPinch()) {
+      return;
+    }
     if (isTouchModeRef.current && armedActionRef.current === null) {
       const tappedTile = gridRef.current[coord.row]?.[coord.col];
       const isSealedHidden =
@@ -410,8 +531,9 @@ export function DungeonBoard2D({
         const svg = svgRef.current;
         if (svg) {
           const pt = svg.createSVGPoint();
-          pt.x = coord.col * TILE_PITCH + TILE_SIZE / 2 - heroCenterRef.current.x;
-          pt.y = coord.row * TILE_PITCH - heroCenterRef.current.y;
+          const z = liveZoomRef.current;
+          pt.x = (coord.col * TILE_PITCH + TILE_SIZE / 2 - heroCenterRef.current.x) * z;
+          pt.y = (coord.row * TILE_PITCH - heroCenterRef.current.y) * z;
           const ctm = svg.getScreenCTM();
           if (ctm) {
             const screenPt = pt.matrixTransform(ctm);
@@ -446,6 +568,13 @@ export function DungeonBoard2D({
     setSealedMenuTile(null);
     setTouchInspectedTileId(null);
     onTileLeftClickRef.current(coord);
+  }, []);
+
+  const handleBoardTileRightClick = useCallback((coord: Coord) => {
+    if (isBoardPointerBlockedByPinch()) {
+      return;
+    }
+    onTileRightClickRef.current(coord);
   }, []);
 
   useEffect(() => {
@@ -607,10 +736,15 @@ export function DungeonBoard2D({
 
   return (
     <motion.section
+      ref={stageFrameRef}
       className="stage-frame is-fullscreen"
       animate={shakeControls}
       aria-label="Tablero cenital 2D del dungeon"
       onContextMenu={(e) => e.preventDefault()}
+      onPointerDown={handleStagePointerDown}
+      onPointerMove={handleStagePointerMove}
+      onPointerUp={handleStagePointerEnd}
+      onPointerCancel={handleStagePointerEnd}
     >
       {/* Armed Targeted Power Banner (Desktop PC; Touch Mode uses rich contextual banner in ActionDock) */}
       <AnimatePresence>
@@ -945,6 +1079,16 @@ export function DungeonBoard2D({
           </filter>
         </defs>
 
+        {/* GPU-accelerated map zoom group centered on (0,0) — ZERO re-renders of DungeonTilesLayer */}
+        <g
+          ref={zoomGroupRef}
+          className="stage-zoom-group"
+          style={{
+            transform: `scale(${mapZoom})`,
+            transformOrigin: '0px 0px',
+            willChange: 'transform',
+          }}
+        >
         {/* Smooth GPU-accelerated 2D top-down camera centered on visualHeroPosition */}
         <motion.g
           initial={false}
@@ -984,7 +1128,7 @@ export function DungeonBoard2D({
             onHoverStart={handleTileHoverStart}
             onHoverEnd={handleTileHoverEnd}
             onLeftClick={handleBoardTileLeftClick}
-            onRightClick={onTileRightClick}
+            onRightClick={handleBoardTileRightClick}
           />
 
           {/* Decoupled Hero 3x3 Tactical Highlight + Under-Hero Stone Veil Overlay */}
@@ -1537,6 +1681,7 @@ export function DungeonBoard2D({
             })}
           </AnimatePresence>
         </motion.g>
+        </g>
       </svg>
 
       {/* Mobile Touch Sealed-Tile Contextual Popover (Quitar Sello + Desarmar) */}

@@ -25,9 +25,12 @@ import { useI18n } from './i18n/I18nProvider';
 import { detectRealMobileDevice, useMobileDisplay } from './hooks/useMobileDisplay';
 import { useMultiplayerLobby } from './hooks/useMultiplayerLobby';
 import type { UseMultiplayerLobbyResult } from './hooks/useMultiplayerLobby';
+import { useUiPreferences } from './hooks/useUiPreferences';
+import type { UseUiPreferencesResult } from './hooks/useUiPreferences';
 
 interface CoopDungeonSessionProps {
   mp: UseMultiplayerLobbyResult;
+  uiPrefs: UseUiPreferencesResult;
   isTutorialOpen: boolean;
   isLogDrawerOpen: boolean;
   isTouchMode: boolean;
@@ -42,6 +45,7 @@ interface CoopDungeonSessionProps {
 
 function CoopDungeonSession({
   mp,
+  uiPrefs,
   isTutorialOpen,
   isLogDrawerOpen,
   isTouchMode,
@@ -141,6 +145,8 @@ function CoopDungeonSession({
         magicWellPrompt={coop.magicWellPrompt}
         isTouchMode={isTouchMode}
         lowPerfMode={isRealMobile || isTouchMode}
+        mapZoom={uiPrefs.mapZoom}
+        onChangeMapZoom={uiPrefs.setMapZoom}
         onTileLeftClick={coop.handleTileLeftClick}
         onTileRightClick={coop.handleTileRightClick}
         onDirectDisarmTile={coop.handleDirectDisarmTile}
@@ -171,6 +177,8 @@ function CoopDungeonSession({
                 isFloorRewardPending={
                   state.status === 'floor_cleared' || state.status === 'starting_supply'
                 }
+                isCompact={uiPrefs.heroCardCompact}
+                onToggleCompact={uiPrefs.toggleHeroCardCompact}
                 onOpenLevelUp={coop.openLevelUpModal}
                 onCancelShadowCloak={() => coop.handleTriggerAbility('rogue_shadow_cloak')}
               />
@@ -190,6 +198,8 @@ function CoopDungeonSession({
               floorMechanics={state.floorMechanics}
               isMultiplayer
               pingMs={mp.pingMs}
+              mapZoom={uiPrefs.mapZoom}
+              onResetMapZoom={uiPrefs.resetMapZoom}
             />
           </div>
 
@@ -199,11 +209,19 @@ function CoopDungeonSession({
               isLogOpen={isLogDrawerOpen}
               isMultiplayer
               isTouchMode={isTouchMode}
-              isRealMobile={isRealMobile}
               isFullscreen={isFullscreen}
+              hudSize={uiPrefs.hudSize}
+              heroCardCompact={uiPrefs.heroCardCompact}
+              mapZoom={uiPrefs.mapZoom}
+              onChangeHudSize={uiPrefs.setHudSize}
+              onChangeHeroCardCompact={uiPrefs.setHeroCardCompact}
+              onZoomIn={uiPrefs.zoomIn}
+              onZoomOut={uiPrefs.zoomOut}
+              onResetMapZoom={uiPrefs.resetMapZoom}
               onToggleTouchMode={onToggleTouchMode}
               onToggleFullscreen={onToggleFullscreen}
               onToggleLog={onToggleLog}
+              onCloseLog={onCloseLog}
               onOpenTutorial={onOpenTutorial}
               onRestart={mp.abandonMatch}
             />
@@ -328,7 +346,8 @@ function CoopDungeonSession({
 
 export function App() {
   const { t } = useI18n();
-  useHudScale();
+  const uiPrefs = useUiPreferences();
+  useHudScale(uiPrefs.hudSize);
   const mobileDisplay = useMobileDisplay();
   const [manualTouchOverride, setManualTouchOverride] = useState<boolean | null>(null);
   const [initialTouch] = useState<boolean>(() => detectRealMobileDevice());
@@ -473,13 +492,14 @@ export function App() {
       {isCoopInGame && (
         <CoopDungeonSession
           mp={mp}
+          uiPrefs={uiPrefs}
           isTutorialOpen={isTutorialOpen}
           isLogDrawerOpen={isLogDrawerOpen}
           isTouchMode={isTouchMode}
           isRealMobile={mobileDisplay.isRealMobile}
           isFullscreen={mobileDisplay.isFullscreen}
           onToggleTouchMode={toggleTouchMode}
-          onToggleFullscreen={mobileDisplay.toggleMobileFullscreen}
+          onToggleFullscreen={mobileDisplay.toggleFullscreen}
           onToggleLog={toggleLogDrawer}
           onCloseLog={closeLogDrawer}
           onOpenTutorial={openTutorial}
@@ -524,6 +544,8 @@ export function App() {
             suppressModals={screen !== 'playing'}
             isTouchMode={isTouchMode}
             lowPerfMode={mobileDisplay.isRealMobile || isTouchMode}
+            mapZoom={uiPrefs.mapZoom}
+            onChangeMapZoom={uiPrefs.setMapZoom}
             onTileLeftClick={handleTileLeftClick}
             onTileRightClick={handleTileRightClick}
             onDirectDisarmTile={handleDirectDisarmTile}
@@ -555,6 +577,8 @@ export function App() {
                     isFloorRewardPending={
                       state.status === 'floor_cleared' || state.status === 'starting_supply'
                     }
+                    isCompact={uiPrefs.heroCardCompact}
+                    onToggleCompact={uiPrefs.toggleHeroCardCompact}
                     onOpenLevelUp={openLevelUpModal}
                     onCancelShadowCloak={() => handleTriggerAbility('rogue_shadow_cloak')}
                   />
@@ -566,6 +590,8 @@ export function App() {
                     expeditionLength={state.expeditionLength}
                     infiniteMode={state.infiniteMode}
                     floorMechanics={state.floorMechanics}
+                    mapZoom={uiPrefs.mapZoom}
+                    onResetMapZoom={uiPrefs.resetMapZoom}
                   />
                 </div>
 
@@ -574,11 +600,19 @@ export function App() {
                     logCount={state.logs.length}
                     isLogOpen={isLogDrawerOpen}
                     isTouchMode={isTouchMode}
-                    isRealMobile={mobileDisplay.isRealMobile}
                     isFullscreen={mobileDisplay.isFullscreen}
+                    hudSize={uiPrefs.hudSize}
+                    heroCardCompact={uiPrefs.heroCardCompact}
+                    mapZoom={uiPrefs.mapZoom}
+                    onChangeHudSize={uiPrefs.setHudSize}
+                    onChangeHeroCardCompact={uiPrefs.setHeroCardCompact}
+                    onZoomIn={uiPrefs.zoomIn}
+                    onZoomOut={uiPrefs.zoomOut}
+                    onResetMapZoom={uiPrefs.resetMapZoom}
                     onToggleTouchMode={toggleTouchMode}
-                    onToggleFullscreen={mobileDisplay.toggleMobileFullscreen}
+                    onToggleFullscreen={mobileDisplay.toggleFullscreen}
                     onToggleLog={toggleLogDrawer}
+                    onCloseLog={closeLogDrawer}
                     onOpenTutorial={openTutorial}
                     onRestart={openNewRunModal}
                   />

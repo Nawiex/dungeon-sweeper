@@ -5401,7 +5401,7 @@ body,
   top: 0;
   left: 0;
   right: 0;
-  z-index: 22;
+  z-index: 46;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -5435,6 +5435,8 @@ body,
 .hud-top-right-slot {
   flex: 0 0 auto;
   pointer-events: auto;
+  position: relative;
+  z-index: 2;
 }
 
 /* Reset legacy fixed coordinates when inside .hud-top-bar so slots can NEVER collide */
@@ -10524,7 +10526,7 @@ body,
     height: 246px !important;
     right: 26px !important;
     bottom: 26px !important;
-    transform: scale(clamp(0.96, var(--hud-scale), 1.04)) !important;
+    transform: scale(calc(clamp(0.96, var(--hud-auto-scale, 1), 1.04) * var(--hud-user-scale, 1))) !important;
     transform-origin: bottom right;
   }
 
@@ -12589,5 +12591,520 @@ body,
   .mp-utility-bar .lang-pill-btn {
     padding: 4px 9px;
     font-size: 0.7rem;
+  }
+}
+
+/* ==================== HITO 9C: CONFIGURABLE HUD (S/M/L), MINI HERO, MAP ZOOM & SETTINGS (⚙) ==================== */
+.stage-frame.is-fullscreen,
+.stage-svg.is-fullscreen {
+  touch-action: none;
+}
+
+.hud-zoom-reset-pill {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: rgba(12, 26, 48, 0.92);
+  border: 1.5px solid rgba(56, 228, 255, 0.56);
+  color: #7ae7ff;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.7rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.hud-zoom-reset-pill:hover {
+  background: rgba(18, 48, 78, 0.96);
+  border-color: #99f3ff;
+  color: #ffffff;
+}
+
+/* Collapsible Hero Card (Full / Mini) */
+.hud-hero-collapse-btn {
+  appearance: none;
+  margin-left: auto;
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 7px;
+  background: rgba(20, 26, 62, 0.88);
+  border: 1px solid rgba(132, 148, 224, 0.34);
+  color: #cbd5e1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.hud-hero-collapse-btn:hover {
+  background: rgba(34, 46, 98, 0.96);
+  border-color: rgba(56, 228, 255, 0.65);
+  color: #ffffff;
+}
+
+.hud-hero-overlay.is-compact-mini {
+  padding: 6px 8px;
+  gap: 5px;
+  border-radius: 13px;
+  width: auto !important;
+  min-width: 196px;
+  max-width: 268px;
+}
+
+.hud-mini-vitals-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hud-mini-lvl-badge {
+  flex: 0 0 auto;
+  padding: 2px 6px;
+  border-radius: 7px;
+  background: rgba(30, 36, 78, 0.95);
+  border: 1.5px solid rgba(129, 140, 248, 0.55);
+  color: #e0e7ff;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.62rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.hud-mini-lvl-badge.is-warrior { border-color: #fb7185; color: #ffe4e6; }
+.hud-mini-lvl-badge.is-rogue { border-color: #34d399; color: #d1fae5; }
+.hud-mini-lvl-badge.is-mage { border-color: #c084fc; color: #f3e8ff; }
+.hud-mini-lvl-badge.is-cleric { border-color: #fde047; color: #fef9c3; }
+.hud-mini-lvl-badge.is-ghost { border-color: #94a3b8; color: #cbd5e1; }
+
+.hud-mini-bars {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 108px;
+}
+
+.hud-bar-track.is-mini {
+  height: 13px;
+}
+
+.hud-bar-track.is-mini .hud-bar-value {
+  font-size: 0.58rem;
+}
+
+.hud-mini-stats-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.hud-mini-stat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 7px;
+  background: rgba(16, 20, 48, 0.92);
+  border: 1px solid rgba(132, 148, 224, 0.3);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.62rem;
+  color: #cbd5e1;
+}
+
+.hud-mini-stat-chip strong {
+  font-size: 0.72rem;
+  color: #ffffff;
+}
+
+.hud-mini-stat-chip.is-power.is-buffed { border-color: #fb7185; }
+.hud-mini-stat-chip.is-power.is-cursed-stat { border-color: #c084fc; color: #e9d5ff; }
+.hud-mini-stat-chip.is-perception.is-buffed-cyan { border-color: #38e4ff; }
+.hud-mini-stat-chip.is-perception.is-blinded-stat { border-color: #fb923c; color: #fed7aa; }
+
+.hud-mini-status-pill {
+  appearance: none;
+  padding: 1.5px 6px;
+  border-radius: 6px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.58rem;
+  font-weight: 700;
+  border: 1px solid transparent;
+}
+
+.hud-mini-status-pill.is-cursed {
+  background: rgba(68, 18, 98, 0.92);
+  border-color: #4ade80;
+  color: #e9d5ff;
+}
+
+.hud-mini-status-pill.is-blinded {
+  background: rgba(102, 42, 12, 0.92);
+  border-color: #fb923c;
+  color: #fed7aa;
+}
+
+.hud-mini-status-pill.is-cloak {
+  background: rgba(15, 38, 42, 0.95);
+  border-color: #6ee7b7;
+  color: #a7f3d0;
+  cursor: pointer;
+}
+
+/* Settings Popover (⚙) — Flat zero-blur panel */
+.settings-popover-card {
+  position: absolute;
+  top: 46px;
+  right: 0;
+  z-index: 45;
+  width: 296px;
+  max-width: calc(100vw - 24px);
+  padding: 12px 13px;
+  border-radius: 16px;
+  background: rgba(11, 14, 38, 0.97);
+  border: 1.5px solid rgba(103, 232, 249, 0.48);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.settings-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(132, 148, 224, 0.22);
+}
+
+.settings-popover-title {
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.86rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #7ae7ff;
+}
+
+.settings-popover-body {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+.settings-col-main,
+.settings-col-side {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.settings-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 9px;
+  border-radius: 12px;
+  background: rgba(18, 22, 54, 0.82);
+  border: 1px solid rgba(132, 148, 224, 0.2);
+}
+
+.settings-section-label {
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #93a6d8;
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.settings-row-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #e2e8f0;
+  white-space: nowrap;
+}
+
+.settings-segmented {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 9px;
+  background: rgba(9, 12, 30, 0.94);
+  border: 1px solid rgba(132, 148, 224, 0.3);
+  gap: 2px;
+}
+
+.settings-seg-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: #9fb0db;
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 4px 8px;
+  border-radius: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.settings-seg-btn:hover {
+  color: #ffffff;
+}
+
+.settings-seg-btn.is-active {
+  background: rgba(18, 122, 152, 0.92);
+  color: #ffffff;
+}
+
+.settings-zoom-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.settings-step-btn {
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 7px;
+  background: rgba(10, 14, 34, 0.95);
+  border: 1px solid rgba(132, 148, 224, 0.35);
+  color: #e2e8f0;
+  font-size: 0.88rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.settings-step-btn:hover:not(:disabled) {
+  border-color: #38e4ff;
+  color: #ffffff;
+}
+
+.settings-step-btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.settings-zoom-val {
+  min-width: 38px;
+  text-align: center;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #7ae7ff;
+}
+
+.settings-reset-btn {
+  appearance: none;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 7px;
+  background: rgba(24, 30, 68, 0.94);
+  border: 1px solid rgba(132, 148, 224, 0.35);
+  color: #cbd5e1;
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.64rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.settings-reset-btn:hover:not(:disabled) {
+  border-color: #38e4ff;
+  color: #ffffff;
+}
+
+.settings-reset-btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.settings-toggle-btn,
+.settings-tutorial-btn {
+  appearance: none;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  background: rgba(10, 14, 34, 0.92);
+  border: 1px solid rgba(132, 148, 224, 0.3);
+  color: #e2e8f0;
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.settings-toggle-btn:hover,
+.settings-tutorial-btn:hover {
+  border-color: rgba(56, 228, 255, 0.6);
+  background: rgba(20, 32, 68, 0.96);
+}
+
+.settings-toggle-btn.is-active {
+  border-color: rgba(56, 228, 255, 0.72);
+  background: rgba(16, 48, 76, 0.95);
+  color: #ffffff;
+}
+
+.settings-toggle-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.settings-state-pill {
+  padding: 1.5px 6px;
+  border-radius: 999px;
+  background: rgba(30, 36, 72, 0.95);
+  color: #94a3b8;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.6rem;
+  font-weight: 700;
+}
+
+.settings-toggle-btn.is-active .settings-state-pill {
+  background: rgba(56, 228, 255, 0.22);
+  color: #7ae7ff;
+}
+
+.settings-tutorial-btn {
+  justify-content: flex-start;
+  border-color: rgba(167, 139, 250, 0.45);
+  color: #e9d5ff;
+}
+
+.settings-q-badge {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: rgba(139, 92, 246, 0.28);
+  border: 1px solid rgba(192, 132, 252, 0.65);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #f3e8ff;
+}
+
+.settings-audio-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.settings-audio-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.settings-slider {
+  width: 100%;
+  height: 6px;
+  margin: 0;
+}
+
+/* Mobile Landscape (max-height: 520px): 2-Column Zero-Scroll Settings Popover & S/M/L HUD Scaling */
+@media (max-height: 520px) {
+  .hud-top-left-slot {
+    transform: scale(var(--hud-user-scale, 1));
+    transform-origin: top left;
+  }
+
+  .hud-top-center-slot {
+    transform: scale(var(--hud-user-scale, 1));
+    transform-origin: top center;
+  }
+
+  .hud-top-right-slot {
+    transform: scale(var(--hud-user-scale, 1));
+    transform-origin: top right;
+  }
+
+  .bottom-center-overlay {
+    transform: translateX(-50%) scale(var(--hud-user-scale, 1));
+    transform-origin: bottom center;
+  }
+
+  .settings-popover-card {
+    position: absolute;
+    top: 44px;
+    right: -48px;
+    width: min(540px, calc(100vw - 20px));
+    padding: 9px 11px;
+    gap: 7px;
+  }
+
+  .settings-popover-head {
+    padding-bottom: 4px;
+  }
+
+  .settings-popover-body {
+    grid-template-columns: 1.05fr 0.95fr;
+    gap: 8px;
+    align-items: start;
+  }
+
+  .settings-col-main,
+  .settings-col-side {
+    gap: 7px;
+  }
+
+  .settings-block {
+    padding: 6px 8px;
+    gap: 5px;
+  }
+
+  .settings-row-label {
+    font-size: 0.66rem;
+  }
+
+  .settings-seg-btn {
+    padding: 3px 6px;
+    font-size: 0.62rem;
+  }
+
+  .settings-step-btn,
+  .settings-reset-btn {
+    height: 21px;
+    font-size: 0.62rem;
+  }
+
+  .settings-step-btn {
+    width: 21px;
+  }
+
+  .settings-toggle-btn,
+  .settings-tutorial-btn {
+    padding: 5px 7px;
+    font-size: 0.66rem;
   }
 }

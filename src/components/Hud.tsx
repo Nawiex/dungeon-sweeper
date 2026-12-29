@@ -11,6 +11,8 @@ interface HudProps {
   floorMechanics?: FloorMechanicsState;
   isMultiplayer?: boolean;
   pingMs?: number | null;
+  mapZoom?: number;
+  onResetMapZoom?: () => void;
 }
 
 /**
@@ -25,9 +27,12 @@ export function Hud({
   floorMechanics,
   isMultiplayer = false,
   pingMs = null,
+  mapZoom = 1,
+  onResetMapZoom,
 }: HudProps) {
   const { t } = useI18n();
   const h = t.inGame.hud;
+  const zoomPct = Math.round(mapZoom * 100);
   const targetFloors = EXPEDITION_LENGTH_CONFIG[expeditionLength].totalFloors;
   const paddedFloor = String(floor).padStart(2, '0');
   const floorLabel = infiniteMode
@@ -199,6 +204,19 @@ export function Hud({
             <span className="hud-ping-dot" aria-hidden="true" />
             <span>{pingMs !== null ? `${pingMs} ms` : '-- ms'}</span>
           </div>
+        )}
+
+        {zoomPct !== 100 && onResetMapZoom && (
+          <button
+            type="button"
+            className="hud-zoom-reset-pill"
+            onClick={onResetMapZoom}
+            title={h.zoomResetTooltip}
+            aria-label={`${zoomPct}% — ${h.zoomResetTooltip}`}
+          >
+            <span>{zoomPct}%</span>
+            <span aria-hidden="true">· ↺</span>
+          </button>
         )}
       </div>
 

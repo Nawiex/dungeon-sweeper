@@ -160,6 +160,7 @@ export interface InGameTranslations {
     portalRevealed: string;
     secretOpen: string;
     pingTitle: string;
+    zoomResetTooltip: string;
     legendDesktop: { red: string; yellow: string; blue: string };
     legendMobile: { red: string; yellow: string; blue: string };
     mixesBtn: string;
@@ -235,6 +236,28 @@ export interface InGameTranslations {
     shadowCloakBadge: (name: string, charges: number) => string;
     shadowCloakCharges: (charges: number) => string;
     shadowCloakDesc: string;
+    collapseCardAria: string;
+    expandCardAria: string;
+  };
+  settings: {
+    btnTitle: string;
+    btnDesc: string;
+    title: string;
+    sectionViewHud: string;
+    hudSizeLabel: string;
+    mapZoomLabel: string;
+    resetBtn: string;
+    heroCardLabel: string;
+    heroCardFull: string;
+    heroCardMini: string;
+    sectionControls: string;
+    languageLabel: string;
+    touchModeLabel: string;
+    fullscreenLabel: string;
+    tutorialBtn: string;
+    stateOn: string;
+    stateOff: string;
+    sectionAudio: string;
   };
   partyPanel: {
     ariaLabel: string;
@@ -770,6 +793,7 @@ const IN_GAME_ES: InGameTranslations = {
     portalRevealed: 'Portal revelado',
     secretOpen: 'Pasaje abierto',
     pingTitle: 'Latencia de red',
+    zoomResetTooltip: 'Restablecer zoom al 100%',
     legendDesktop: {
       red: 'Monstruos / Trampas',
       yellow: 'Ítems / Pozos',
@@ -860,6 +884,28 @@ const IN_GAME_ES: InGameTranslations = {
     shadowCloakBadge: (name, charges) => `${name} · ${charges}`,
     shadowCloakCharges: (charges) => `${charges} ${charges === 1 ? 'carga' : 'cargas'}`,
     shadowCloakDesc: 'Toca para cancelar la Capa de Sombras sin recuperar Maná.',
+    collapseCardAria: 'Contraer tarjeta de héroe',
+    expandCardAria: 'Expandir tarjeta de héroe',
+  },
+  settings: {
+    btnTitle: 'Ajustes',
+    btnDesc: 'Configura tamaño del HUD, zoom del mapa, controles, idioma y audio.',
+    title: 'Ajustes',
+    sectionViewHud: 'Vista y HUD',
+    hudSizeLabel: 'Tamaño HUD',
+    mapZoomLabel: 'Zoom del Mapa',
+    resetBtn: 'Reset',
+    heroCardLabel: 'Tarjeta de Héroe',
+    heroCardFull: 'Completa',
+    heroCardMini: 'Mini',
+    sectionControls: 'Controles e Idioma',
+    languageLabel: 'Idioma',
+    touchModeLabel: 'Modo Táctil',
+    fullscreenLabel: 'Pantalla Completa',
+    tutorialBtn: 'Cómo Jugar',
+    stateOn: 'Activo',
+    stateOff: 'Inactivo',
+    sectionAudio: 'Audio',
   },
   partyPanel: {
     ariaLabel: 'Estado del equipo',
@@ -1326,6 +1372,7 @@ const IN_GAME_EN: InGameTranslations = {
     portalRevealed: 'Portal revealed',
     secretOpen: 'Secret open',
     pingTitle: 'Network latency',
+    zoomResetTooltip: 'Reset map zoom to 100%',
     legendDesktop: {
       red: 'Monsters / Traps',
       yellow: 'Items / Wells',
@@ -1416,6 +1463,28 @@ const IN_GAME_EN: InGameTranslations = {
     shadowCloakBadge: (name, charges) => `${name} · ${charges}`,
     shadowCloakCharges: (charges) => `${charges} ${charges === 1 ? 'charge' : 'charges'}`,
     shadowCloakDesc: 'Tap to cancel Cloak of Shadows without refunding Mana.',
+    collapseCardAria: 'Collapse hero card',
+    expandCardAria: 'Expand hero card',
+  },
+  settings: {
+    btnTitle: 'Settings',
+    btnDesc: 'Configure HUD size, map zoom, controls, language, and audio.',
+    title: 'Settings',
+    sectionViewHud: 'View & HUD',
+    hudSizeLabel: 'HUD Size',
+    mapZoomLabel: 'Map Zoom',
+    resetBtn: 'Reset',
+    heroCardLabel: 'Hero Card',
+    heroCardFull: 'Full',
+    heroCardMini: 'Mini',
+    sectionControls: 'Controls & Language',
+    languageLabel: 'Language',
+    touchModeLabel: 'Touch Mode',
+    fullscreenLabel: 'Fullscreen',
+    tutorialBtn: 'How to Play',
+    stateOn: 'On',
+    stateOff: 'Off',
+    sectionAudio: 'Audio',
   },
   partyPanel: {
     ariaLabel: 'Party status',
