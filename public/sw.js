@@ -2,7 +2,7 @@
  * - Never intercepts Socket.io, WebSockets, cross-origin requests, or non-GET calls.
  * - Uses network-first strategy so deployments and updates take effect immediately.
  */
-const CACHE_NAME = 'dungeon-sweeper-v8b';
+const CACHE_NAME = 'dungeon-sweeper-v0.14.16';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(self.skipWaiting());

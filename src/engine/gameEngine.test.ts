@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { TRANSLATIONS } from '../i18n/translations';
 import {
   ALL_BIOME_IDS,
+  ASSET_VERSION,
   AUDIO_MANIFEST,
   BOSS_BALANCE,
   BOSS_CATALOG,
@@ -12,6 +13,10 @@ import {
   MINIBOSS_CATALOG,
   MONSTER_SPRITE_MANIFEST,
   MULTITILE_BALANCE,
+  getAudioPath,
+  getHeroPortraitPath,
+  getHeroSpritePath,
+  getMonsterSpritePath,
   getMultiTilePerimeterCoords,
   getRemainingFlanksCount,
   isMultiTileCoreVulnerable,
@@ -5557,5 +5562,46 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     expect(bytes.subarray(0, 4).toString('ascii')).toBe('RIFF');
     expect(bytes.subarray(8, 12).toString('ascii')).toBe('WAVE');
     expect(bytes.length).toBeGreaterThan(2000);
+  });
+
+  it('cache-busting: asset getters append ?v=<ASSET_VERSION>, vercel.json revalidates sprites/audio, and sw.js bumps cache & claims clients', () => {
+    const pkg = JSON.parse(
+      readFileSync(resolve(process.cwd(), 'package.json'), 'utf8'),
+    ) as { version: string };
+    expect(ASSET_VERSION).toBe(pkg.version);
+    const expectedQuery = `?v=${encodeURIComponent(ASSET_VERSION)}`;
+    expect(getHeroSpritePath('WARRIOR')).toBe(`${HERO_SPRITE_MANIFEST.WARRIOR}${expectedQuery}`);
+    expect(getHeroPortraitPath('MAGE')).toBe(`${HERO_PORTRAIT_MANIFEST.MAGE}${expectedQuery}`);
+    expect(getMonsterSpritePath('slime')).toBe(`${MONSTER_SPRITE_MANIFEST.slime}${expectedQuery}`);
+    expect(getAudioPath('coin_gain')).toBe(`${AUDIO_MANIFEST.coin_gain}${expectedQuery}`);
+
+    const vercelConfig = JSON.parse(
+      readFileSync(resolve(process.cwd(), 'vercel.json'), 'utf8'),
+    ) as {
+      headers: Array<{ source: string; headers: Array<{ key: string; value: string }> }>;
+    };
+    const spritesRule = vercelConfig.headers.find((h) => h.source === '/assets/sprites/(.*)');
+    const audioRule = vercelConfig.headers.find((h) => h.source === '/assets/audio/(.*)');
+    const bundleRule = vercelConfig.headers.find((h) =>
+      h.source === '/assets/(?!sprites/|audio/)(.*)',
+    );
+    expect(spritesRule?.headers[0]).toEqual({
+      key: 'Cache-Control',
+      value: 'public, max-age=0, must-revalidate',
+    });
+    expect(audioRule?.headers[0]).toEqual({
+      key: 'Cache-Control',
+      value: 'public, max-age=0, must-revalidate',
+    });
+    expect(bundleRule?.headers[0]).toEqual({
+      key: 'Cache-Control',
+      value: 'public, max-age=31536000, immutable',
+    });
+
+    const swSource = readFileSync(resolve(process.cwd(), 'public/sw.js'), 'utf8');
+    expect(swSource).toContain(`dungeon-sweeper-v${pkg.version}`);
+    expect(swSource).toContain('self.skipWaiting()');
+    expect(swSource).toContain('self.clients.claim()');
+    expect(swSource).toContain('caches.delete');
   });
 });

@@ -1,4 +1,18 @@
 import type { JobId, MonsterVisualId } from '../types';
+import { APP_VERSION } from './version';
+
+export const ASSET_VERSION: string = APP_VERSION;
+
+/**
+ * Appends `?v=<ASSET_VERSION>` to static replaceable asset URLs so browsers, CDNs,
+ * and the PWA Service Worker always fetch fresh sprites & audio after a version bump.
+ */
+export function withAssetVersion(path: string): string {
+  if (!path || path.startsWith('data:')) return path;
+  if (/[?&]v=/.test(path)) return path;
+  const sep = path.includes('?') ? '&' : '?';
+  return `${path}${sep}v=${encodeURIComponent(ASSET_VERSION)}`;
+}
 
 export type SoundEffectId =
   | 'disarm_success'
@@ -145,17 +159,17 @@ export const AUDIO_MANIFEST: Record<AudioAssetId, string> = {
 };
 
 export function getHeroSpritePath(jobId: JobId): string {
-  return HERO_SPRITE_MANIFEST[jobId] ?? FALLBACK_SPRITE_DATA_URI;
+  return withAssetVersion(HERO_SPRITE_MANIFEST[jobId] ?? FALLBACK_SPRITE_DATA_URI);
 }
 
 export function getHeroPortraitPath(jobId: JobId): string {
-  return HERO_PORTRAIT_MANIFEST[jobId] ?? FALLBACK_SPRITE_DATA_URI;
+  return withAssetVersion(HERO_PORTRAIT_MANIFEST[jobId] ?? FALLBACK_SPRITE_DATA_URI);
 }
 
 export function getMonsterSpritePath(visualId: MonsterVisualId): string {
-  return MONSTER_SPRITE_MANIFEST[visualId] ?? FALLBACK_SPRITE_DATA_URI;
+  return withAssetVersion(MONSTER_SPRITE_MANIFEST[visualId] ?? FALLBACK_SPRITE_DATA_URI);
 }
 
 export function getAudioPath(soundId: AudioAssetId): string {
-  return AUDIO_MANIFEST[soundId];
+  return withAssetVersion(AUDIO_MANIFEST[soundId]);
 }

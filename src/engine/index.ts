@@ -1,4 +1,5 @@
 export {
+  ASSET_VERSION,
   AUDIO_MANIFEST,
   FALLBACK_SPRITE_DATA_URI,
   HERO_PORTRAIT_MANIFEST,
@@ -8,6 +9,7 @@ export {
   getHeroPortraitPath,
   getHeroSpritePath,
   getMonsterSpritePath,
+  withAssetVersion,
 } from './config/assetManifest';
 export type {
   AudioAssetId,
