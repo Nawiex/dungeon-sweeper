@@ -49,6 +49,7 @@ export function applyStateDelta(
   let nextParty: HeroState[] = prev.party;
   let nextHero: HeroState = prev.hero;
   let nextCampfireChoices = prev.campfireChoices;
+  let nextShopOffers = prev.shopOffers;
 
   const hasPlayerUpdates = delta.playersDelta.length > 0;
   const hasRemovedPlayers = Boolean(delta.removedPlayerIds && delta.removedPlayerIds.length > 0);
@@ -81,6 +82,7 @@ export function applyStateDelta(
     nextHero = nextParty.find((m) => m.id === localHeroId) ?? nextParty[0] ?? prev.hero;
     nextCampfireChoices =
       nextHero.campfireChoices.length > 0 ? nextHero.campfireChoices : prev.campfireChoices;
+    nextShopOffers = nextHero.shopInventory ?? prev.shopOffers;
   }
 
   // 3. Incremental Logs Append (preserve reference when logsDelta is empty; cap at 150)
@@ -108,6 +110,7 @@ export function applyStateDelta(
     party: nextParty,
     hero: nextHero,
     campfireChoices: nextCampfireChoices,
+    shopOffers: nextShopOffers,
     logs: nextLogs,
     nextLogId,
     status: meta.status ?? prev.status,
@@ -119,6 +122,7 @@ export function applyStateDelta(
     floorMechanics: meta.floorMechanics ?? prev.floorMechanics,
     runStats: meta.runStats ?? prev.runStats,
     lastFloorClearXp: meta.lastFloorClearXp ?? prev.lastFloorClearXp,
+    lastFloorClearGold: meta.lastFloorClearGold ?? prev.lastFloorClearGold,
     lastProcessedMoveSeq:
       meta.lastProcessedMoveSeq !== undefined
         ? meta.lastProcessedMoveSeq

@@ -4,7 +4,9 @@ import {
   MONSTER_CATALOG,
   applyStateDelta,
   coopActivateAbility,
+  coopBuyShopOffer,
   coopMovePlayer,
+  coopSellInventoryItem,
   createCoopFloor,
   createMonsterInstance,
 } from '../src/engine/index';
@@ -102,7 +104,7 @@ describe('RoomManager — Hito 6A (LAN Rooms, Lobby, Reconnection & Memory Clean
     expect(onRunFinished).toHaveBeenCalledTimes(1);
     expect(onRunFinished).toHaveBeenCalledWith(
       expect.objectContaining({
-        appVersion: '0.9.0',
+        appVersion: '0.11.0',
         mode: 'MP',
         expedition_length: 'MEDIUM',
         player_count: 1,
@@ -957,5 +959,189 @@ describe('RoomManager — Hito 6A (LAN Rooms, Lobby, Reconnection & Memory Clean
     });
 
     manager.disposeAll();
+  });
+
+  it('Hito 10A: syncs gold, Runic Equipment tiers, and Shop buy/sell via state_delta', () => {
+    const floor = createCoopFloor(
+      2,
+      [
+        { id: 'p1', name: 'Hero', job: 'WARRIOR' },
+        { id: 'p2', name: 'Ally', job: 'MAGE' },
+      ],
+      10200,
+    );
+    const shopReady = {
+      ...floor,
+      status: 'floor_cleared' as const,
+      party: floor.party.map((h) =>
+        h.id === 'p1'
+          ? {
+              ...h,
+              gold: 10,
+              inventory: ['power_elixir' as const],
+              shopInventory: [
+                {
+                  offerId: 'mp-o1',
+                  kind: 'consumable' as const,
+                  itemId: 'runic_sword' as const,
+                  price: 20,
+                  sold: false,
+                },
+              ],
+            }
+          : h,
+      ),
+    };
+    const cache = sanitizeGridForClient(shopReady.grid);
+    const client = sanitizeStateForPlayer(
+      shopReady,
+      'p1',
+      cache.map((r) => r.slice()),
+    );
+    expect(client.hero.gold).toBe(10);
+
+    // Sell power_elixir (+14 gold -> 24 gold), then buy runic_sword (-20 gold -> 4 gold)
+    const afterSell = coopSellInventoryItem(shopReady, 'p1', 0);
+    const sellDelta = computeGameStateDelta(shopReady, afterSell, cache, 2);
+    const clientAfterSell = applyStateDelta(client, sellDelta!, 'p1');
+    expect(clientAfterSell.hero.gold).toBe(24);
+    expect(clientAfterSell.hero.inventory).toHaveLength(0);
+
+    const afterBuy = coopBuyShopOffer(afterSell, 'p1', 'mp-o1');
+    const buyDelta = computeGameStateDelta(afterSell, afterBuy, cache, 3);
+    const clientAfterBuy = applyStateDelta(clientAfterSell, buyDelta!, 'p1');
+    expect(clientAfterBuy.hero.gold).toBe(4);
+    expect(clientAfterBuy.hero.inventory).toContain('runic_sword');
+    expect(clientAfterBuy.shopOffers[0].sold).toBe(true);
+  });
+
+  it('Hito 10B: strips roomId on hidden tiles, hides unopened SECRET rooms, and propagates room-aura POWER drop via state_delta', () => {
+    const raw = createCoopFloor(
+      4,
+      [
+        { id: 'p1', name: 'Mage', job: 'MAGE' },
+        { id: 'p2', name: 'Ally', job: 'WARRIOR' },
+      ],
+      10900,
+      undefined,
+      { modifiers: { secretSwitch: true, secretRoomType: 'full' } },
+    );
+
+    const san = sanitizeStateForPlayer(raw, 'p1');
+    // Hidden non-VOID tiles must never leak roomId
+    for (const row of san.grid) {
+      for (const tile of row) {
+        if (tile.visibility === 'hidden') {
+          expect(tile.roomId).toBeUndefined();
+        }
+      }
+    }
+    // Any unopened SECRET room must be excluded from sanitized rooms array
+    const unopenedSecretIds = new Set(
+      raw.rooms
+        .filter((r) => {
+          if (r.role !== 'SECRET') return false;
+          for (let rr = r.row; rr < r.row + r.height; rr += 1) {
+            for (let cc = r.col; cc < r.col + r.width; cc += 1) {
+              if (raw.grid[rr][cc].category !== 'VOID') return false;
+            }
+          }
+          return true;
+        })
+        .map((r) => r.roomId),
+    );
+    for (const r of san.rooms) {
+      expect(unopenedSecretIds.has(r.roomId)).toBe(false);
+    }
+
+    // Verify state_delta propagates live COMMANDER aura drop to sibling monster tile
+    // Clear any pre-existing monsters in the test room so only our COMMANDER + ally exist there
+    const room = raw.rooms.find((r) => r.role !== 'SECRET' && r.role !== 'START')!;
+    for (let rr = room.row; rr < room.row + room.height; rr += 1) {
+      for (let cc = room.col; cc < room.col + room.width; cc += 1) {
+        const existing = raw.grid[rr][cc];
+        if (existing.monster) {
+          raw.grid[rr][cc] = {
+            ...existing,
+            category: 'EMPTY',
+            dangerSubtype: undefined,
+            monster: undefined,
+          };
+        }
+      }
+    }
+    const aPos = { row: room.row, col: room.col };
+    const bPos = { row: room.row, col: room.col + 1 };
+    const p1Pos = { row: room.row + 1, col: room.col };
+    const cmdInst = {
+      definitionId: 'runic_skeleton',
+      name: 'Esqueleto Rúnico',
+      tier: 2 as const,
+      power: 3,
+      basePower: 3,
+      stealth: 1,
+      baseStealth: 1,
+      permanentWeakening: 0,
+      affixPowerBonus: 0,
+      commanderPowerBonus: 0,
+      avatarPowerBonus: 0,
+      ambusherStealthBonus: 0,
+      damage: 1,
+      xpReward: 6,
+      visualId: 'skeleton' as const,
+      idleAnimation: 'beast' as const,
+      animationType: 'breathe' as const,
+      abilities: ['COMMANDER' as const],
+      revealLevel: 'full' as const,
+      defeated: false,
+    };
+    const allyInst = {
+      ...cmdInst,
+      definitionId: 'slime_indigo',
+      name: 'Slime Índigo',
+      tier: 1 as const,
+      power: 2,
+      basePower: 1,
+      commanderPowerBonus: 1,
+      visualId: 'slime' as const,
+      abilities: [],
+    };
+    raw.grid[aPos.row][aPos.col] = {
+      ...raw.grid[aPos.row][aPos.col],
+      category: 'DANGER',
+      dangerSubtype: 'MONSTER',
+      roomId: room.roomId,
+      visibility: 'revealed',
+      monster: cmdInst,
+    };
+    raw.grid[bPos.row][bPos.col] = {
+      ...raw.grid[bPos.row][bPos.col],
+      category: 'DANGER',
+      dangerSubtype: 'MONSTER',
+      roomId: room.roomId,
+      visibility: 'revealed',
+      monster: allyInst,
+    };
+    raw.party = raw.party.map((h) =>
+      h.id === 'p1'
+        ? { ...h, position: p1Pos, level: 5, mana: 5, maxMana: 5, power: 10 }
+        : h,
+    );
+
+    const cache = sanitizeGridForClient(raw.grid);
+    const client = sanitizeStateForPlayer(
+      raw,
+      'p1',
+      cache.map((r) => r.slice()),
+    );
+    expect(client.grid[bPos.row][bPos.col].monster!.power).toBe(2);
+
+    const afterDispel = coopActivateAbility(raw, 'p1', 'mage_dispel', aPos);
+    const delta = computeGameStateDelta(raw, afterDispel, cache, 2);
+    expect(delta).not.toBeNull();
+    const clientAfter = applyStateDelta(client, delta!, 'p1');
+    expect(clientAfter.grid[aPos.row][aPos.col].monster!.abilities).toEqual([]);
+    expect(clientAfter.grid[bPos.row][bPos.col].monster!.power).toBe(1);
+    expect(clientAfter.grid[bPos.row][bPos.col].monster!.commanderPowerBonus).toBe(0);
   });
 });

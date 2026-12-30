@@ -746,6 +746,56 @@ export function appendEventsToLog(
         break;
       }
 
+      case 'gold_collected': {
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'loot',
+            `Recogiste una bolsa de oro: +${event.amount} oro (total ${event.totalGold}).`,
+          ),
+        );
+        break;
+      }
+
+      case 'equipment_upgraded': {
+        const roman = event.newTier === 1 ? 'I' : event.newTier === 2 ? 'II' : 'III';
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'loot',
+            `⚔ ${event.itemName} mejorado a Tier ${roman} (+${event.newTier} al tope de atributo).`,
+          ),
+        );
+        break;
+      }
+
+      case 'shop_bought': {
+        const reviveNote = event.ghostPhoenixQueued ? ' (se consumirá para revivirte al descender)' : '';
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'loot',
+            `Tienda: compraste ${event.label} por ${event.price} oro${reviveNote}.`,
+          ),
+        );
+        break;
+      }
+
+      case 'shop_sold': {
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'loot',
+            `Tienda: vendiste ${event.itemName} por +${event.goldEarned} oro (total ${event.totalGold}).`,
+          ),
+        );
+        break;
+      }
+
       case 'expedition_completed': {
         added.push(
           makeEntry(

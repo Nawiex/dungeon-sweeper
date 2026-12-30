@@ -3,6 +3,7 @@ import {
   DEFAULT_EXPEDITION_LENGTH,
   DUNGEON_BALANCE,
   EXPEDITION_LENGTH_CONFIG,
+  GOLD_BALANCE,
   INVENTORY_BALANCE,
   JOB_BALANCE,
   MANA_BALANCE,
@@ -46,8 +47,10 @@ import {
   applyWarriorVigorOnFloorClear,
   canRogueAlchemyPoison,
   deltaToFacing,
+  executeBanishScroll,
   executeClericHeal,
   executeCrushingBlow,
+  executeDispelScroll,
   executeMageAntimagicShield,
   executeMageDispel,
   executePowerInfusion,
@@ -62,8 +65,10 @@ import {
 import {
   applyDamageToHero,
   getEffectivePerception,
+  getMonsterKillGold,
   resolveMonsterCombat,
 } from './combatSystem';
+import { recalculateRoomAffixAuras } from './roomAffixSystem';
 import { generateOrganicDungeon } from './dungeonGenerator';
 import {
   destroyRitualAltarInGrid,
@@ -86,7 +91,18 @@ import {
   inspectShadowMonsterWithRuneSeal,
   runPerceptionDetection,
 } from './perceptionSystem';
-import { applyLevelUpChoiceDetailed, getFloorClearXp, grantXp } from './progressionSystem';
+import {
+  applyLevelUpChoiceDetailed,
+  createEmptyEquipment,
+  getFloorClearXp,
+  grantXp,
+} from './progressionSystem';
+import {
+  applyPendingShopPhoenixRevive,
+  buyShopOfferForHero,
+  rollShopOffers,
+  sellInventorySlotInShopForHero,
+} from './shopSystem';
 import { computeRadarSignals } from './radarSystem';
 
 export interface CoopPlayerInit {
@@ -252,7 +268,13 @@ function evaluateCoordinatedExit(
   grid: Tile[][],
   party: HeroState[],
   events: GameEvent[],
-): { party: HeroState[]; floorCleared: boolean; expeditionVictory: boolean; floorClearXp: number } {
+): {
+  party: HeroState[];
+  floorCleared: boolean;
+  expeditionVictory: boolean;
+  floorClearXp: number;
+  floorClearGold: number;
+} {
   const exitTile = grid[state.exitCoord.row]?.[state.exitCoord.col];
   const exitRevealed = Boolean(exitTile && exitTile.visibility === 'revealed');
 
@@ -271,11 +293,18 @@ function evaluateCoordinatedExit(
     livingSynced.every((m) => m.atExitPortal);
 
   if (!allLivingInsidePortal) {
-    return { party: syncedParty, floorCleared: false, expeditionVictory: false, floorClearXp: 0 };
+    return {
+      party: syncedParty,
+      floorCleared: false,
+      expeditionVictory: false,
+      floorClearXp: 0,
+      floorClearGold: 0,
+    };
   }
 
-  // Floor completed cooperatively!
+  // Floor completed cooperatively! ALL players (including Ghosts!) earn floorClearGold to save for Phoenix Feather.
   const floorClearXp = getFloorClearXp(state.floor);
+  const floorClearGold = GOLD_BALANCE.getFloorClearGold(state.floor);
   let afterXp = grantSharedPartyXp(syncedParty, floorClearXp, state.playerCount, events);
 
   let totalVigor = 0;
@@ -283,18 +312,20 @@ function evaluateCoordinatedExit(
   const baseSeed = state.config.seed ^ ((state.turn + 1) * 2654435761);
 
   afterXp = afterXp.map((member, idx) => {
-    let next = member;
+    let next: HeroState = { ...member, gold: member.gold + floorClearGold };
     if (!next.isGhost) {
       const vigor = applyWarriorVigorOnFloorClear(next);
       totalVigor += vigor.healed;
       next = vigor.hero;
-
     }
 
     const rng = createSeededRNG(baseSeed + idx * 7919);
     const choices = rollCampfireChoices(rng, hasDeadAlly, state.floor + 1);
+    const shopInventory = rollShopOffers(rng, state.floor + 1, next);
     return {
       ...next,
+      shopInventory,
+      shopReady: false,
       campfireChoices: choices,
       campfirePicked: false,
     };
@@ -305,6 +336,7 @@ function evaluateCoordinatedExit(
     floor: state.floor,
     at: state.exitCoord,
     xpGained: floorClearXp,
+    goldGained: floorClearGold,
     warriorVigorHealed: totalVigor,
     mageSiphonMana: 0,
   });
@@ -320,7 +352,7 @@ function evaluateCoordinatedExit(
     });
   }
 
-  return { party: afterXp, floorCleared: true, expeditionVictory, floorClearXp };
+  return { party: afterXp, floorCleared: true, expeditionVictory, floorClearXp, floorClearGold };
 }
 
 /**
@@ -393,6 +425,10 @@ export function createCoopFloor(
           shadowCloakActive: false,
           shadowCloakCharges: 0,
           atExitPortal: false,
+          equipment: prev.equipment ?? createEmptyEquipment(),
+          shopInventory: [],
+          shopReady: false,
+          pendingPhoenixShopRevive: false,
           campfireChoices: [],
           campfirePicked: false,
           pendingLevelUpLevels: [...prev.pendingLevelUpLevels],
@@ -486,7 +522,9 @@ export function createCoopFloor(
     playerCount: party.length,
     status: 'playing',
     campfireChoices: [],
+    shopOffers: [],
     lastFloorClearXp: 0,
+    lastFloorClearGold: 0,
     runStats,
     turn,
     events,
@@ -504,6 +542,7 @@ export function projectGameStateForPlayer(state: GameState, playerId: string): G
   return {
     ...state,
     hero: local,
+    shopOffers: local.shopInventory ?? [],
     campfireChoices:
       local.campfireChoices.length > 0 ? local.campfireChoices : state.campfireChoices,
   };
@@ -578,6 +617,7 @@ function resolveCoopStepOntoTile(
       tile.visibility = 'revealed';
       tile.sealed = false;
       tile.justUnlocked = false;
+      const combatAuraRes = recalculateRoomAffixAuras(nextGrid, tile.roomId);
       computeRadarSignals(nextGrid);
       nextRunStats.monstersDefeated += 1;
 
@@ -625,11 +665,13 @@ function resolveCoopStepOntoTile(
         });
       }
 
+      const goldGained = getMonsterKillGold(monster);
       const updatedActor: HeroState = {
         ...actor,
         position: combat.advanceIntoTile ? { ...target } : { ...from },
         facing: nextFacing,
         steps: actor.steps + 1,
+        gold: actor.gold + goldGained,
         shield: Math.max(0, actor.shield - combat.shieldAbsorbed),
         mana: Math.max(0, actor.mana - combat.manaDrained),
         isCursed: actor.isCursed || combat.cursedApplied,
@@ -646,6 +688,7 @@ function resolveCoopStepOntoTile(
         visualId: monster.visualId,
         tier: monster.tier,
         xpGained: combat.xpGained,
+        goldGained,
         manaDrained: combat.manaDrained > 0 ? combat.manaDrained : undefined,
         cursedApplied: combat.cursedApplied ? true : undefined,
         blindedApplied: combat.blindedApplied ? true : undefined,
@@ -672,21 +715,26 @@ function resolveCoopStepOntoTile(
       }
 
       const finalActor = party.find((m) => m.id === actor.id) ?? updatedActor;
-      const detected = runPerceptionDetection(
-        nextGrid,
-        finalActor.position,
-        getEffectivePerception(finalActor),
-      );
-      for (const d of detected) {
-        events.push({
-          type: 'monster_detected',
-          heroId: finalActor.id,
-          source: 'passive',
-          at: d.at,
-          level: d.level,
-          monsterName: d.monsterName,
-          power: d.power,
-        });
+      const heroesToScan = combatAuraRes.stealthDropped
+        ? party.filter((m) => !m.isGhost)
+        : [finalActor];
+      for (const h of heroesToScan) {
+        const detected = runPerceptionDetection(
+          nextGrid,
+          h.position,
+          getEffectivePerception(h),
+        );
+        for (const d of detected) {
+          events.push({
+            type: 'monster_detected',
+            heroId: h.id,
+            source: 'passive',
+            at: d.at,
+            level: d.level,
+            monsterName: d.monsterName,
+            power: d.power,
+          });
+        }
       }
 
       return commitCoopState(
@@ -710,8 +758,11 @@ function resolveCoopStepOntoTile(
     monster.power = combat.newMonsterPower;
     if (combat.powerLost > 0 && monster.bossBasePower !== undefined) {
       monster.bossBasePower = Math.max(1, monster.bossBasePower - combat.powerLost);
+    } else if (combat.powerLost > 0) {
+      monster.permanentWeakening = (monster.permanentWeakening ?? 0) + combat.powerLost;
     }
     monster.abilities = combat.remainingTraits;
+    recalculateRoomAffixAuras(nextGrid, tile.roomId);
 
     let damagedActor: HeroState = {
       ...combat.damage.hero,
@@ -913,6 +964,7 @@ function resolveCoopStepOntoTile(
         party: exitCheck.party,
         runStats: nextRunStats,
         lastFloorClearXp: exitCheck.floorCleared ? exitCheck.floorClearXp : state.lastFloorClearXp,
+      lastFloorClearGold: exitCheck.floorCleared ? exitCheck.floorClearGold : state.lastFloorClearGold,
         status: exitCheck.expeditionVictory
           ? 'expedition_victory'
           : exitCheck.floorCleared
@@ -1136,6 +1188,7 @@ function resolveCoopStepOntoTile(
       tile.specialFeature = { ...tile.specialFeature, activated: true };
       tile.collected = true;
       const opened = openSecretGroupInGrid(nextGrid, groupId);
+      recalculateRoomAffixAuras(nextGrid);
       nextMechanics = {
         ...state.floorMechanics,
         secretPassageOpened: true,
@@ -1210,9 +1263,28 @@ function resolveCoopStepOntoTile(
     events.push({ type: 'hero_moved', from, to: target, revealedCoords: newlyRevealed });
     let pickedUp = false;
 
-    if (tile.powerup.kind === 'lockpicks') {
+    const treasureGold = GOLD_BALANCE.yellowTreasureBonusGold(state.floor);
+
+    if (tile.powerup.kind === 'gold') {
       const amount = tile.powerup.amount;
-      nextActor = { ...nextActor, lockpicks: nextActor.lockpicks + amount };
+      nextActor = { ...nextActor, gold: nextActor.gold + amount };
+      tile.collected = true;
+      pickedUp = true;
+      computeRadarSignals(nextGrid);
+      events.push({
+        type: 'gold_collected',
+        heroId: nextActor.id,
+        at: target,
+        amount,
+        totalGold: nextActor.gold,
+      });
+    } else if (tile.powerup.kind === 'lockpicks') {
+      const amount = tile.powerup.amount;
+      nextActor = {
+        ...nextActor,
+        lockpicks: nextActor.lockpicks + amount,
+        gold: nextActor.gold + treasureGold,
+      };
       tile.collected = true;
       pickedUp = true;
       computeRadarSignals(nextGrid);
@@ -1222,6 +1294,7 @@ function resolveCoopStepOntoTile(
         at: target,
         amount,
         totalLockpicks: nextActor.lockpicks,
+        goldGained: treasureGold,
       });
     } else if (tile.powerup.kind === 'passive') {
       const def = getItemDefinition(tile.powerup.itemId);
@@ -1264,7 +1337,10 @@ function resolveCoopStepOntoTile(
           });
         }
       } else {
-        nextActor = applyPassiveItem(nextActor, tile.powerup.itemId);
+        nextActor = {
+          ...applyPassiveItem(nextActor, tile.powerup.itemId),
+          gold: nextActor.gold + treasureGold,
+        };
         tile.collected = true;
         pickedUp = true;
         computeRadarSignals(nextGrid);
@@ -1275,13 +1351,14 @@ function resolveCoopStepOntoTile(
           itemId: tile.powerup.itemId,
           itemName: def.name,
           shortTag: def.shortTag,
+          goldGained: treasureGold,
         });
       }
     } else {
       const def = getItemDefinition(tile.powerup.itemId);
       const added = addConsumableToInventory(nextActor, tile.powerup.itemId);
       if (added.added) {
-        nextActor = added.hero;
+        nextActor = { ...added.hero, gold: added.hero.gold + treasureGold };
         tile.collected = true;
         pickedUp = true;
         computeRadarSignals(nextGrid);
@@ -1291,6 +1368,7 @@ function resolveCoopStepOntoTile(
           at: target,
           itemId: tile.powerup.itemId,
           itemName: def.name,
+          goldGained: treasureGold,
         });
       } else {
         events.push({ type: 'inventory_full', heroId: nextActor.id, at: target, itemName: def.name });
@@ -1354,6 +1432,7 @@ function resolveCoopStepOntoTile(
         grid: nextGrid,
         party: exitCheck.party,
         lastFloorClearXp: exitCheck.floorCleared ? exitCheck.floorClearXp : state.lastFloorClearXp,
+      lastFloorClearGold: exitCheck.floorCleared ? exitCheck.floorClearGold : state.lastFloorClearGold,
         status: exitCheck.expeditionVictory
           ? 'expedition_victory'
           : exitCheck.floorCleared
@@ -1422,6 +1501,7 @@ function resolveCoopStepOntoTile(
       grid: nextGrid,
       party: exitCheck.party,
       lastFloorClearXp: exitCheck.floorCleared ? exitCheck.floorClearXp : state.lastFloorClearXp,
+      lastFloorClearGold: exitCheck.floorCleared ? exitCheck.floorClearGold : state.lastFloorClearGold,
       status: exitCheck.expeditionVictory
         ? 'expedition_victory'
         : exitCheck.floorCleared
@@ -1582,6 +1662,7 @@ export function coopConfirmExitPortal(state: GameState, playerId: string): GameS
     {
       party: exitCheck.party,
       lastFloorClearXp: exitCheck.floorCleared ? exitCheck.floorClearXp : state.lastFloorClearXp,
+      lastFloorClearGold: exitCheck.floorCleared ? exitCheck.floorClearGold : state.lastFloorClearGold,
       status: exitCheck.expeditionVictory
         ? 'expedition_victory'
         : exitCheck.floorCleared
@@ -1685,6 +1766,12 @@ function executeCoopDisableDeviceInternal(
     }
 
     const xpGained = getTrapDisarmXp(updatedActor, state.floor, tile.trapVariant);
+    const trapGoldGained =
+      GOLD_BALANCE.trapDisarmGoldBase +
+      (tile.trapVariant && tile.trapVariant !== 'NORMAL'
+        ? GOLD_BALANCE.specialTrapDisarmGoldBonus
+        : 0);
+    updatedActor = { ...updatedActor, gold: updatedActor.gold + trapGoldGained };
     let party = replaceHeroInParty(state.party, updatedActor);
     const events: GameEvent[] = [
       {
@@ -1692,6 +1779,7 @@ function executeCoopDisableDeviceInternal(
         heroId: updatedActor.id,
         at: target,
         xpGained,
+        goldGained: trapGoldGained,
         remainingLockpicks: updatedActor.lockpicks,
         viaShadowHands,
       },
@@ -2025,7 +2113,29 @@ export function coopActivateAbility(
           stunEvents.push({ type: 'passive_objective_proc', ...proc });
         }
       }
+      const stunAuraRes = recalculateRoomAffixAuras(nextGrid, expelledTile?.roomId);
       computeRadarSignals(nextGrid);
+      if (stunAuraRes.stealthDropped) {
+        for (const member of party) {
+          if (member.isGhost) continue;
+          const detected = runPerceptionDetection(
+            nextGrid,
+            member.position,
+            getEffectivePerception(member),
+          );
+          for (const d of detected) {
+            stunEvents.push({
+              type: 'monster_detected',
+              heroId: member.id,
+              source: 'passive',
+              at: d.at,
+              level: d.level,
+              monsterName: d.monsterName,
+              power: d.power,
+            });
+          }
+        }
+      }
       return commitCoopState(
         state,
         res.hero,
@@ -2083,7 +2193,10 @@ export function coopActivateAbility(
   // Mage Lv 2: Disipar 5x5 (strip monster traits / purify cursed trap / cleanse hero Curse)
   if (abilityId === 'mage_dispel' && target) {
     const nextGrid = cloneGrid(state.grid);
-    const res = executeMageDispel(actor, state.party, nextGrid, target);
+    const dispelRng = createSeededRNG(
+      state.config.seed ^ ((state.turn + 1) * 2654435761) ^ (target.row * 31 + target.col),
+    );
+    const res = executeMageDispel(actor, state.party, nextGrid, target, dispelRng);
     if (!res.ok) {
       return commitCoopState(state, actor, {}, [
         {
@@ -2096,23 +2209,48 @@ export function coopActivateAbility(
         },
       ]);
     }
+    const dispelEvents: GameEvent[] = [
+      {
+        type: 'ability_used',
+        heroId: actor.id,
+        abilityId,
+        abilityName: ability.name,
+        at: target,
+        detail: res.detail,
+        dispelTarget: res.targetKind,
+        dispelledTrait: res.dispelledTrait,
+        roomAuraWeakened: res.roomAuraWeakened,
+        revertedTraps: res.revertedTraps,
+        targetHeroId: res.targetHeroId,
+        targetHeroName: res.targetHeroName,
+      },
+    ];
+    if (res.stealthDropped) {
+      for (const member of res.party) {
+        if (member.isGhost) continue;
+        const detected = runPerceptionDetection(
+          nextGrid,
+          member.position,
+          getEffectivePerception(member),
+        );
+        for (const d of detected) {
+          dispelEvents.push({
+            type: 'monster_detected',
+            heroId: member.id,
+            source: 'passive',
+            at: d.at,
+            level: d.level,
+            monsterName: d.monsterName,
+            power: d.power,
+          });
+        }
+      }
+    }
     return commitCoopState(
       state,
       res.hero,
       { grid: nextGrid, party: res.party, turn: state.turn + 1 },
-      [
-        {
-          type: 'ability_used',
-          heroId: actor.id,
-          abilityId,
-          abilityName: ability.name,
-          at: target,
-          detail: res.detail,
-          dispelTarget: res.targetKind,
-          targetHeroId: res.targetHeroId,
-          targetHeroName: res.targetHeroName,
-        },
-      ],
+      dispelEvents,
     );
   }
 
@@ -2242,6 +2380,7 @@ export function coopUseInventorySlot(
   slotIndex: number,
   targetHeroId?: string,
   targetCoord?: Coord,
+  statChoice?: LevelUpChoice,
 ): GameState {
   if (state.status !== 'playing') return state;
   const actor = state.party.find((m) => m.id === playerId);
@@ -2249,6 +2388,171 @@ export function coopUseInventorySlot(
 
   const itemId = actor.inventory[slotIndex];
   if (!itemId) return state;
+
+  if (itemId === 'dispel_scroll') {
+    const def = getItemDefinition('dispel_scroll');
+    if (!targetCoord) {
+      return {
+        ...state,
+        events: [
+          {
+            type: 'consumable_blocked',
+            heroId: actor.id,
+            at: actor.position,
+            reason: 'no_dispel_targets',
+            itemName: def.name,
+          },
+        ],
+      };
+    }
+    const nextGrid = cloneGrid(state.grid);
+    const dispelRng = createSeededRNG(
+      state.config.seed ^ ((state.turn + 1) * 2654435761) ^ (targetCoord.row * 31 + targetCoord.col),
+    );
+    const res = executeDispelScroll(actor, state.party, nextGrid, targetCoord, dispelRng);
+    if (!res.ok) {
+      return {
+        ...state,
+        events: [
+          {
+            type: 'consumable_blocked',
+            heroId: actor.id,
+            at: targetCoord,
+            reason: 'invalid_target',
+            itemName: def.name,
+          },
+        ],
+      };
+    }
+    const updatedActor: HeroState = {
+      ...res.hero,
+      inventory: sanitizeInventory(res.hero.inventory.filter((_, idx) => idx !== slotIndex)),
+    };
+    const nextParty = res.party.map((m) => (m.id === updatedActor.id ? updatedActor : m));
+    const scrollEvents: GameEvent[] = [
+      {
+        type: 'consumable_used',
+        heroId: updatedActor.id,
+        at: targetCoord,
+        itemId: 'dispel_scroll',
+        itemName: def.name,
+        detail: res.detail,
+        cleanseTarget: res.targetKind,
+        dispelledTrait: res.dispelledTrait,
+        roomAuraWeakened: res.roomAuraWeakened,
+        revertedTraps: res.revertedTraps,
+        targetHeroId: res.targetHeroId,
+        targetHeroName: res.targetHeroName,
+      },
+    ];
+    if (res.stealthDropped) {
+      for (const member of nextParty) {
+        if (member.isGhost) continue;
+        const detected = runPerceptionDetection(
+          nextGrid,
+          member.position,
+          getEffectivePerception(member),
+        );
+        for (const d of detected) {
+          scrollEvents.push({
+            type: 'monster_detected',
+            heroId: member.id,
+            source: 'passive',
+            at: d.at,
+            level: d.level,
+            monsterName: d.monsterName,
+            power: d.power,
+          });
+        }
+      }
+    }
+    return commitCoopState(
+      state,
+      updatedActor,
+      { grid: nextGrid, party: nextParty, turn: state.turn + 1 },
+      scrollEvents,
+    );
+  }
+
+  if (itemId === 'banish_scroll') {
+    const def = getItemDefinition('banish_scroll');
+    if (!targetCoord) {
+      return {
+        ...state,
+        events: [
+          {
+            type: 'consumable_blocked',
+            heroId: actor.id,
+            at: actor.position,
+            reason: 'no_banish_targets',
+            itemName: def.name,
+          },
+        ],
+      };
+    }
+    const nextGrid = cloneGrid(state.grid);
+    const res = executeBanishScroll(actor, nextGrid, targetCoord);
+    if (!res.ok) {
+      return {
+        ...state,
+        events: [
+          {
+            type: 'consumable_blocked',
+            heroId: actor.id,
+            at: targetCoord,
+            reason: res.reason === 'boss_immune' ? 'boss_immune' : 'no_banish_targets',
+            itemName: def.name,
+          },
+        ],
+      };
+    }
+    const banishAuraRes = recalculateRoomAffixAuras(nextGrid, nextGrid[targetCoord.row]?.[targetCoord.col]?.roomId);
+    computeRadarSignals(nextGrid);
+    const updatedActor: HeroState = {
+      ...actor,
+      inventory: sanitizeInventory(actor.inventory.filter((_, idx) => idx !== slotIndex)),
+    };
+    const nextParty = replaceHeroInParty(state.party, updatedActor);
+    const banishEvents: GameEvent[] = [
+      {
+        type: 'consumable_used',
+        heroId: updatedActor.id,
+        at: targetCoord,
+        itemId: 'banish_scroll',
+        itemName: def.name,
+        detail: `${res.monsterName} desterrado (0 XP)`,
+        expelledVisualId: res.monsterVisualId,
+        banishedMonsterName: res.monsterName,
+      },
+    ];
+    if (banishAuraRes.stealthDropped) {
+      for (const member of nextParty) {
+        if (member.isGhost) continue;
+        const detected = runPerceptionDetection(
+          nextGrid,
+          member.position,
+          getEffectivePerception(member),
+        );
+        for (const d of detected) {
+          banishEvents.push({
+            type: 'monster_detected',
+            heroId: member.id,
+            source: 'passive',
+            at: d.at,
+            level: d.level,
+            monsterName: d.monsterName,
+            power: d.power,
+          });
+        }
+      }
+    }
+    return commitCoopState(
+      state,
+      updatedActor,
+      { grid: nextGrid, party: nextParty, turn: state.turn + 1 },
+      banishEvents,
+    );
+  }
 
   if (
     targetCoord &&
@@ -2451,7 +2755,7 @@ export function coopUseInventorySlot(
   }
 
   const nextGrid = cloneGrid(state.grid);
-  const result = useConsumableFromSlot(actor, nextGrid, slotIndex);
+  const result = useConsumableFromSlot(actor, nextGrid, slotIndex, statChoice);
   if (!result.used) {
     return {
       ...state,
@@ -2479,6 +2783,19 @@ export function coopUseInventorySlot(
       itemName: result.itemName,
       detail: result.detail,
     },
+    ...(result.upgradedEquipment
+      ? [
+          {
+            type: 'equipment_upgraded' as const,
+            heroId: actor.id,
+            at: actor.position,
+            slot: result.upgradedEquipment.slot,
+            itemId: result.itemId,
+            itemName: result.itemName,
+            newTier: result.upgradedEquipment.newTier,
+          },
+        ]
+      : []),
     ...(result.detected ?? []).map((d) => ({
       type: 'monster_detected' as const,
       at: d.at,
@@ -2580,6 +2897,141 @@ export function coopChooseLevelUp(
   }
 
   return commitCoopState(state, nextActor, { grid: nextGrid, party }, events);
+}
+
+function advanceCoopPartyFromShop(
+  logged: GameState,
+  nextFloorSeed?: number,
+): GameState {
+  const revivedParty = logged.party.map((m) => applyPendingShopPhoenixRevive(m).hero);
+  return createCoopFloor(
+    logged.floor + 1,
+    revivedParty.map((m) => ({ id: m.id, name: m.name, job: m.job })),
+    nextFloorSeed,
+    {
+      party: revivedParty,
+      runStats: logged.runStats,
+      logs: logged.logs,
+      nextLogId: logged.nextLogId,
+      turn: logged.turn,
+    },
+    undefined,
+    logged.expeditionLength,
+    logged.infiniteMode,
+  );
+}
+
+/**
+ * Hito 10A MP: Authoritatively buys a Shop offer for a specific player (works for Ghosts buying Phoenix Feather!).
+ */
+export function coopBuyShopOffer(
+  state: GameState,
+  playerId: string,
+  offerId: string,
+): GameState {
+  if (state.status !== 'floor_cleared') return state;
+  const actor = state.party.find((m) => m.id === playerId);
+  if (!actor) return state;
+
+  const res = buyShopOfferForHero(actor, offerId);
+  if (!res.ok) {
+    return {
+      ...state,
+      events: [{ type: 'shop_blocked', heroId: actor.id, reason: res.reason }],
+    };
+  }
+  const nextParty = replaceHeroInParty(state.party, res.hero);
+  return commitCoopState(
+    state,
+    res.hero,
+    { party: nextParty },
+    [
+      {
+        type: 'shop_bought',
+        heroId: res.hero.id,
+        offerId: res.offer.offerId,
+        label: `${actor.name}: ${res.label}`,
+        price: res.price,
+        remainingGold: res.hero.gold,
+        ghostPhoenixQueued: res.ghostPhoenixQueued ? true : undefined,
+      },
+    ],
+  );
+}
+
+/**
+ * Hito 10A MP: Authoritatively sells an inventory slot inside the Merchant Shop (Ghosts included!).
+ */
+export function coopSellInventoryItem(
+  state: GameState,
+  playerId: string,
+  slotIndex: number,
+): GameState {
+  if (state.status !== 'floor_cleared') return state;
+  const actor = state.party.find((m) => m.id === playerId);
+  if (!actor) return state;
+
+  const res = sellInventorySlotInShopForHero(actor, slotIndex);
+  if (!res.ok) {
+    return {
+      ...state,
+      events: [
+        {
+          type: 'shop_blocked',
+          heroId: actor.id,
+          reason: res.reason === 'shop_ready_locked' ? 'shop_ready_locked' : 'not_in_shop',
+        },
+      ],
+    };
+  }
+  const nextParty = replaceHeroInParty(state.party, res.hero);
+  return commitCoopState(
+    state,
+    res.hero,
+    { party: nextParty },
+    [
+      {
+        type: 'shop_sold',
+        heroId: res.hero.id,
+        itemId: res.itemId,
+        itemName: `${actor.name}: ${res.itemName}`,
+        goldEarned: res.goldEarned,
+        totalGold: res.hero.gold,
+      },
+    ],
+  );
+}
+
+/**
+ * Hito 10A MP: Marks a player Ready in the Merchant Shop; once all connected players are ready,
+ * revives any Ghost who purchased a Phoenix Feather and generates the next floor.
+ */
+export function coopFinishShop(
+  state: GameState,
+  playerId: string,
+  requiredPlayerIds?: readonly string[],
+  nextFloorSeed?: number,
+): GameState {
+  if (state.status !== 'floor_cleared') return state;
+  const actor = state.party.find((m) => m.id === playerId);
+  if (!actor || actor.shopReady) return state;
+
+  const updatedActor: HeroState = { ...actor, shopReady: true, campfirePicked: true };
+  const nextParty = replaceHeroInParty(state.party, updatedActor);
+  const logged = commitCoopState(state, updatedActor, { party: nextParty }, []);
+
+  const checkIds =
+    requiredPlayerIds && requiredPlayerIds.length > 0
+      ? new Set(requiredPlayerIds)
+      : new Set(logged.party.map((m) => m.id));
+  const allReady = logged.party
+    .filter((m) => checkIds.has(m.id))
+    .every((m) => m.shopReady || m.campfirePicked);
+
+  if (!allReady) {
+    return logged;
+  }
+  return advanceCoopPartyFromShop(logged, nextFloorSeed);
 }
 
 /**
@@ -2767,23 +3219,9 @@ export function coopRemovePlayer(
       events,
     );
 
-    const allPicked = logged.party.every((m) => m.campfirePicked);
+    const allPicked = logged.party.every((m) => m.shopReady || m.campfirePicked);
     if (allPicked) {
-      return createCoopFloor(
-        logged.floor + 1,
-        logged.party.map((m) => ({ id: m.id, name: m.name, job: m.job })),
-        nextFloorSeed,
-        {
-          party: logged.party,
-          runStats: logged.runStats,
-          logs: logged.logs,
-          nextLogId: logged.nextLogId,
-          turn: logged.turn,
-        },
-        undefined,
-        logged.expeditionLength,
-        logged.infiniteMode,
-      );
+      return advanceCoopPartyFromShop(logged, nextFloorSeed);
     }
 
     return logged;

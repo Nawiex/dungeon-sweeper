@@ -2,6 +2,7 @@ import {
   DEFAULT_EXPEDITION_LENGTH,
   INITIAL_PLAYER_STATS,
   coopActivateAbility,
+  coopBuyShopOffer,
   coopCastRuneSeal,
   coopChooseCampfireSupply,
   coopChooseLevelUp,
@@ -10,8 +11,10 @@ import {
   coopDisableDevice,
   coopDrinkMagicWell,
   coopDropInventorySlot,
+  coopFinishShop,
   coopMovePlayer,
   coopRemovePlayer,
+  coopSellInventoryItem,
   coopTurnPlayer,
   coopUseInventorySlot,
   createCoopFloor,
@@ -955,10 +958,32 @@ export class RoomManager {
     slotIndex: number,
     targetHeroId?: string,
     targetCoord?: Coord,
+    statChoice?: LevelUpChoice,
   ): boolean {
     return this.mutateGame(roomId, sessionId, (state) =>
-      coopUseInventorySlot(state, sessionId, slotIndex, targetHeroId, targetCoord),
+      coopUseInventorySlot(state, sessionId, slotIndex, targetHeroId, targetCoord, statChoice),
     );
+  }
+
+  public gameShopBuy(roomId: string, sessionId: string, offerId: string): boolean {
+    return this.mutateGame(roomId, sessionId, (state) =>
+      coopBuyShopOffer(state, sessionId, offerId),
+    );
+  }
+
+  public gameShopSell(roomId: string, sessionId: string, slotIndex: number): boolean {
+    return this.mutateGame(roomId, sessionId, (state) =>
+      coopSellInventoryItem(state, sessionId, slotIndex),
+    );
+  }
+
+  public gameShopReady(roomId: string, sessionId: string): boolean {
+    return this.mutateGame(roomId, sessionId, (state, room) => {
+      const connectedIds = room.players
+        .filter((p) => p.connected)
+        .map((p) => p.sessionId);
+      return coopFinishShop(state, sessionId, connectedIds);
+    });
   }
 
   public gameDropItem(roomId: string, sessionId: string, slotIndex: number): boolean {

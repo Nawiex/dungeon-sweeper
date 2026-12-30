@@ -36,6 +36,7 @@ export interface GameStateMetaDelta {
   floorMechanics?: FloorMechanicsState;
   runStats?: RunStats;
   lastFloorClearXp?: number;
+  lastFloorClearGold?: number;
   lastProcessedMoveSeq?: number;
   events: GameEvent[];
 }
@@ -219,6 +220,7 @@ export interface ClientToServerEvents {
     slotIndex: number;
     targetHeroId?: string;
     targetCoord?: Coord;
+    statChoice?: LevelUpChoice;
   }) => void;
   'game:drop_item': (payload: {
     roomId: string;
@@ -234,6 +236,21 @@ export interface ClientToServerEvents {
     roomId: string;
     sessionId: string;
     supplyId: CampfireSupplyId;
+  }) => void;
+  /** Hito 10A: Between-floor Merchant Shop actions. */
+  'game:shop_buy': (payload: {
+    roomId: string;
+    sessionId: string;
+    offerId: string;
+  }) => void;
+  'game:shop_sell': (payload: {
+    roomId: string;
+    sessionId: string;
+    slotIndex: number;
+  }) => void;
+  'game:shop_ready': (payload: {
+    roomId: string;
+    sessionId: string;
   }) => void;
   /** Hito 8F: Confirms entering the EXIT portal after standing on it (anti-accident). */
   'game:confirm_exit': (payload: {

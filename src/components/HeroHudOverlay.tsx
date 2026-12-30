@@ -14,6 +14,8 @@ import type { HeroState, JobId } from '../engine';
 import { useI18n } from '../i18n/I18nProvider';
 import { GameTooltip } from './GameTooltip';
 
+const ROMAN_TIER: Record<number, string> = { 1: 'I', 2: 'II', 3: 'III' };
+
 interface HeroHudOverlayProps {
   hero: HeroState;
   manaPulse: number;
@@ -468,6 +470,42 @@ export function HeroHudOverlay({
           </div>
         </GameTooltip>
       </div>
+
+      {/* Compact Runic Equipment Tier Strip (shown when >= 1 piece equipped) */}
+      {((hero.equipment?.sword ?? 0) > 0 ||
+        (hero.equipment?.lenses ?? 0) > 0 ||
+        (hero.equipment?.armor ?? 0) > 0 ||
+        (hero.equipment?.crown ?? 0) > 0) && (
+        <GameTooltip
+          title={hh.equipmentTitle}
+          category="item"
+          description={hh.equipmentDesc}
+          placement="right"
+        >
+          <div className="hud-equip-strip" aria-label={hh.equipmentTitle}>
+            {(hero.equipment?.sword ?? 0) > 0 && (
+              <span className="hud-equip-pill is-sword">
+                {hh.equipmentSlots.sword} {ROMAN_TIER[hero.equipment.sword]}
+              </span>
+            )}
+            {(hero.equipment?.lenses ?? 0) > 0 && (
+              <span className="hud-equip-pill is-lenses">
+                {hh.equipmentSlots.lenses} {ROMAN_TIER[hero.equipment.lenses]}
+              </span>
+            )}
+            {(hero.equipment?.armor ?? 0) > 0 && (
+              <span className="hud-equip-pill is-armor">
+                {hh.equipmentSlots.armor} {ROMAN_TIER[hero.equipment.armor]}
+              </span>
+            )}
+            {(hero.equipment?.crown ?? 0) > 0 && (
+              <span className="hud-equip-pill is-crown">
+                {hh.equipmentSlots.crown} {ROMAN_TIER[hero.equipment.crown]}
+              </span>
+            )}
+          </div>
+        </GameTooltip>
+      )}
 
       {/* Active Curse Status Badge (cleansable via Magic Well, Mage Dispel, or floor descent) */}
       {hero.isCursed && !hero.isGhost && (

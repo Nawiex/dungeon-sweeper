@@ -1,14 +1,44 @@
-import { COMBAT_BALANCE, PROGRESSION_BALANCE } from '../config/balance';
+import {
+  AFFIX_BALANCE,
+  COMBAT_BALANCE,
+  GOLD_BALANCE,
+  PROGRESSION_BALANCE,
+} from '../config/balance';
 import type { HeroState, TileMonsterInstance } from '../types';
 
 /**
  * Total XP granted for defeating `monster` on `floor`:
- * `base (tier * 3) + floor * MONSTER_FLOOR_XP_BONUS_PER_FLOOR + activeTraits * MONSTER_TRAIT_XP_BONUS`.
+ * `base (tier * 3) + floor * MONSTER_FLOOR_XP_BONUS_PER_FLOOR + trait/affix bonuses`.
+ * `ELITE` grants `+4 XP`, `CHAMPION` grants `+8 XP`, and other active traits/auras grant `+3 XP` each.
  */
 export function getMonsterKillXp(monster: TileMonsterInstance, floor = 1): number {
   const floorBonus = Math.max(1, floor) * PROGRESSION_BALANCE.MONSTER_FLOOR_XP_BONUS_PER_FLOOR;
-  const traitBonus = monster.abilities.length * PROGRESSION_BALANCE.MONSTER_TRAIT_XP_BONUS;
+  let traitBonus = 0;
+  for (const trait of monster.abilities) {
+    if (trait === 'CHAMPION') {
+      traitBonus += AFFIX_BALANCE.championXpBonus;
+    } else if (trait === 'ELITE') {
+      traitBonus += AFFIX_BALANCE.eliteXpBonus;
+    } else {
+      traitBonus += PROGRESSION_BALANCE.MONSTER_TRAIT_XP_BONUS;
+    }
+  }
   return monster.xpReward + floorBonus + traitBonus;
+}
+
+/**
+ * Total gold granted for defeating `monster`:
+ * `baseTierGold * bossMultiplier * elite/championMultiplier`.
+ */
+export function getMonsterKillGold(monster: TileMonsterInstance): number {
+  const baseGold = GOLD_BALANCE.monsterKillGoldByTier[monster.tier] ?? 6;
+  const bossMult = monster.isBoss ? GOLD_BALANCE.bossKillGoldMultiplier : 1;
+  const affixMult = monster.abilities.includes('CHAMPION')
+    ? AFFIX_BALANCE.championGoldMultiplier
+    : monster.abilities.includes('ELITE')
+      ? AFFIX_BALANCE.eliteGoldMultiplier
+      : 1;
+  return Math.round(baseGold * bossMult * affixMult);
 }
 
 /**

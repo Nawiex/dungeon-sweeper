@@ -700,6 +700,13 @@ function PowerupIcon2D({
           <path d="M8 0 L17 0 M13 0 L13 4 M16 0 L16 3" stroke="#fef08a" strokeWidth="2.4" strokeLinecap="round" />
         </g>
       )}
+      {payload.kind === 'gold' && (
+        <g>
+          <circle cx="0" cy="0" r="10.5" fill="#f59e0b" stroke="#fef08a" strokeWidth="2" />
+          <circle cx="0" cy="0" r="6.5" fill="none" stroke="#b45309" strokeWidth="1.5" />
+          <path d="M0 -4.5 V4.5 M-2.6 -1.8 C-2.6 -3.5 2.6 -3.5 2.6 -1.6 C2.6 0 -2.6 0 -2.6 1.8 C-2.6 3.5 2.6 3.5 2.6 1.8" stroke="#fef9c3" strokeWidth="1.7" strokeLinecap="round" />
+        </g>
+      )}
       {payload.kind === 'passive' && payload.itemId === 'arcane_shield' && (
         <path d="M0 -10 L9 -6 L8 3 C7 7, 3.5 9.5, 0 11 C-3.5 9.5, -7 7, -8 3 L-9 -6 Z" fill="#38bdf8" stroke="#e0f2fe" strokeWidth="1.8" />
       )}
@@ -826,14 +833,9 @@ function PowerupIcon2D({
           payload.itemId === 'scroll_vitality' ||
           payload.itemId === 'scroll_mana') && (
           <g>
-            <rect
-              x="-9"
-              y="-10"
-              width="18"
-              height="20"
-              rx="4"
-              fill="#fef3c7"
-              stroke={
+            <polygon
+              points="0,-11 9.5,-3 6,10.5 -6,10.5 -9.5,-3"
+              fill={
                 payload.itemId === 'scroll_power'
                   ? '#ff4d79'
                   : payload.itemId === 'scroll_perception'
@@ -842,13 +844,74 @@ function PowerupIcon2D({
                       ? '#2ceaa3'
                       : '#a855f7'
               }
-              strokeWidth="2.2"
+              stroke="#ffffff"
+              strokeWidth="1.7"
+              strokeLinejoin="round"
             />
-            <path d="M-6 -6 H6 M-6 6 H6" stroke="#c084fc" strokeWidth="1.5" strokeLinecap="round" />
-            <polygon
-              points="0,-4.5 1.8,-1.2 5.2,-0.6 2.6,1.6 3.3,5 0,3.2 -3.3,5 -2.6,1.6 -5.2,-0.6 -1.8,-1.2"
-              fill="#f59e0b"
-            />
+            <polygon points="0,-11 4.5,-3 0,10.5 -4.5,-3" fill="#ffffff" opacity="0.25" />
+          </g>
+        )}
+      {payload.kind === 'consumable' && payload.itemId === 'kings_gem' && (
+        <g>
+          <path d="M-5 -10 L-2.5 -7 L0 -12 L2.5 -7 L5 -10 L4 -6 H-4 Z" fill="#fde047" />
+          <polygon points="0,-6.5 9.5,0 0,10.5 -9.5,0" fill="#f59e0b" stroke="#fef08a" strokeWidth="1.8" strokeLinejoin="round" />
+          <polygon points="0,-6.5 4.8,0 0,10.5 -4.8,0" fill="#fde047" />
+        </g>
+      )}
+      {payload.kind === 'consumable' &&
+        (payload.itemId === 'recovery_potion' ||
+          payload.itemId === 'dispel_scroll' ||
+          payload.itemId === 'banish_scroll' ||
+          payload.itemId === 'runic_sword' ||
+          payload.itemId === 'arcane_lenses' ||
+          payload.itemId === 'runic_armor' ||
+          payload.itemId === 'magic_crown') && (
+          <g>
+            {payload.itemId === 'recovery_potion' && (
+              <>
+                <circle cx="0" cy="1.5" r="8.5" fill="#0f172a" stroke="#fde047" strokeWidth="1.8" />
+                <path d="M0 -7 A8.5 8.5 0 0 0 0 10 Z" fill="#ff3b6b" />
+                <path d="M0 -7 A8.5 8.5 0 0 1 0 10 Z" fill="#38bdf8" />
+                <path d="M0 -2.5 V5.5 M-4 1.5 H4" stroke="#fff" strokeWidth="1.9" strokeLinecap="round" />
+              </>
+            )}
+            {payload.itemId === 'dispel_scroll' && (
+              <>
+                <rect x="-8" y="-9.5" width="16" height="19" rx="3.5" fill="#fef3c7" stroke="#c084fc" strokeWidth="2" />
+                <path d="M0 -5 L2 -1 L6 0.5 L2 2 L0 6 L-2 2 L-6 0.5 L-2 -1 Z" fill="#9333ea" />
+              </>
+            )}
+            {payload.itemId === 'banish_scroll' && (
+              <>
+                <rect x="-8" y="-9.5" width="16" height="19" rx="3.5" fill="#fef3c7" stroke="#f97316" strokeWidth="2" />
+                <path d="M-3.5 3.5 L3.5 -3.5 M-1 -3.5 H3.5 V1" stroke="#c2410c" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" />
+              </>
+            )}
+            {payload.itemId === 'runic_sword' && (
+              <>
+                <path d="M6 -9 L9.5 -9 L9.5 -5.5 L-1 5 L-4.5 1.5 Z" fill="#ff4d79" stroke="#ffe4e6" strokeWidth="1.4" />
+                <path d="M-6 -0.5 L1.5 7 M-3 3.5 L-8 8.5" stroke="#fde047" strokeWidth="2.4" strokeLinecap="round" />
+              </>
+            )}
+            {payload.itemId === 'arcane_lenses' && (
+              <>
+                <circle cx="-5" cy="1" r="4.8" fill="rgba(56,228,255,0.28)" stroke="#38e4ff" strokeWidth="2" />
+                <circle cx="5" cy="1" r="4.8" fill="rgba(56,228,255,0.28)" stroke="#38e4ff" strokeWidth="2" />
+                <path d="M-10 0 L-7 -5 M10 0 L7 -5" stroke="#fde047" strokeWidth="1.7" strokeLinecap="round" />
+              </>
+            )}
+            {payload.itemId === 'runic_armor' && (
+              <>
+                <path d="M-6 -8 H6 L9 -3 L6 -1 V9 H-6 V-1 L-9 -3 Z" fill="#059669" stroke="#6ee7b7" strokeWidth="1.7" />
+                <polygon points="0,-3 3,1 0,5 -3,1" fill="#2ceaa3" />
+              </>
+            )}
+            {payload.itemId === 'magic_crown' && (
+              <>
+                <path d="M-9 5 L-7 -6 L-2 -1.5 L0 -8 L2 -1.5 L7 -6 L9 5 Z" fill="#9333ea" stroke="#fde047" strokeWidth="1.7" strokeLinejoin="round" />
+                <rect x="-8" y="5" width="16" height="3.2" rx="1.2" fill="#f59e0b" />
+              </>
+            )}
           </g>
         )}
     </>
@@ -1532,6 +1595,7 @@ function arePowerupsEqual(a?: PowerupPayload, b?: PowerupPayload): boolean {
   if (a === b) return true;
   if (!a || !b || a.kind !== b.kind) return false;
   if (a.kind === 'lockpicks' && b.kind === 'lockpicks') return a.amount === b.amount;
+  if (a.kind === 'gold' && b.kind === 'gold') return a.amount === b.amount;
   if (a.kind === 'passive' && b.kind === 'passive') return a.itemId === b.itemId;
   if (a.kind === 'consumable' && b.kind === 'consumable') return a.itemId === b.itemId;
   return false;

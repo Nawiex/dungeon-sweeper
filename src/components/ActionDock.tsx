@@ -6,7 +6,13 @@ import type { AbilityId, HeroState } from '../engine';
 import { useI18n } from '../i18n/I18nProvider';
 import { GameTooltip } from './GameTooltip';
 
-export type ArmedActionId = AbilityId | 'rune_seal' | 'disable_device' | 'venom_vial';
+export type ArmedActionId =
+  | AbilityId
+  | 'rune_seal'
+  | 'disable_device'
+  | 'venom_vial'
+  | 'dispel_scroll'
+  | 'banish_scroll';
 
 interface ActionDockProps {
   hero: HeroState;
@@ -380,7 +386,9 @@ export function ActionDock({
       armedAction &&
       armedAction !== 'rune_seal' &&
       armedAction !== 'disable_device' &&
-      armedAction !== 'venom_vial'
+      armedAction !== 'venom_vial' &&
+      armedAction !== 'dispel_scroll' &&
+      armedAction !== 'banish_scroll'
     ) {
       dismissNewBadge(armedAction);
     }
@@ -582,6 +590,26 @@ export function ActionDock({
         effect: copy.shortDesc,
         instruction: dk.tapHighlighted,
         tone: 'cyan' as const,
+      };
+    }
+    if (armedAction === 'dispel_scroll') {
+      const copy = t.inGame.inventory.items.dispel_scroll;
+      return {
+        title: copy.name,
+        costBadge: copy.shortTag,
+        effect: copy.shortDesc,
+        instruction: dk.tapHighlighted,
+        tone: 'violet' as const,
+      };
+    }
+    if (armedAction === 'banish_scroll') {
+      const copy = t.inGame.inventory.items.banish_scroll;
+      return {
+        title: copy.name,
+        costBadge: copy.shortTag,
+        effect: copy.shortDesc,
+        instruction: dk.tapHighlighted,
+        tone: 'gold' as const,
       };
     }
     if (armedAction) {

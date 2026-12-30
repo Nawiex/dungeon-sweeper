@@ -8,6 +8,27 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 > 2. `CHANGELOG.md` (registro histórico completo)
 > 3. `src/data/changelog.ts` (resumen bilingüe `ES | EN` de las últimas 3–4 versiones mostradas en el modal de Novedades)
 
+## [0.11.0] - 2026-12-30
+
+### Added
+- **Arquitectura Formal de Salas Amplias (`Room`):** Cada casilla de sala almacena `roomId` (`null` en pasillos) y `state.rooms` formaliza `bounds`, `role` (`START`, `NORMAL`, `TREASURE`, `SECRET`, `MINIBOSS`, `BOSS`), `connectedRoomIds`, `entrances` y campos extensibles para Biomas (Hito 10C). Salas regulares ampliadas (`4×4`–`6×6`), salas `MINIBOSS` (`5×5`–`6×6`) y arenas de `BOSS` (`7×7`–`9×9`) con al menos `2–3` entradas en lados distintos.
+- **6 Nuevos Affixes de Monstruos (`roomAffixSystem.ts`):** Bufos individuales mutuamente excluyentes (`ELITE` `+1 POD`, `CHAMPION` `+2 POD` con XP y Oro extra) y 4 auras de sala dinámicas (`COMMANDER` `+1 POD` a aliados, `AMBUSHER` `+1 SIG` a aliados, `TRAPMASTER` mejora trampas `NORMAL` a variantes especiales y `AVATAR` `+1 POD` por otro monstruo vivo en la sala).
+- **Recálculo en Vivo e Integración con `DISPEL`:** Al matar, desterrar, aturdir o disipar un líder de sala o aliado, las estadísticas y trampas de la sala se actualizan al instante (re-ejecutando Percepción si bajó el sigilo por `AMBUSHER` y revirtiendo trampas de `TRAPMASTER`), sincronizado vía `state_delta` y con Anti-MapHack sobre `roomId` ocultos y salas `SECRET`.
+- **Visuales Planos y Sandbox DEV:** Coronas/anillos planos (`ELITE` cian-plata, `CHAMPION` dorado), badges SVG para los 4 affixes de aura, pill de `POD` dorada cuando el monstruo recibe bufos, desglose en vivo de `POD`/`SIG` en el tooltip (`ES | EN`) y preset `?test=affixes` (`Sala de Affixes`).
+
+## [0.10.0] - 2026-12-29
+
+### Added
+- **Economía de Oro (`GOLD`):** Cada héroe inicia con `20` de oro y gana oro derrotando monstruos (escala por Tier y Boss), desarmando trampas, recogiendo bolsas/tesoros amarillos y recibiendo el bono de fin de piso (incluidos Fantasmas caídos en Multiplayer).
+- **Tienda entre Pisos (`ShopOverlay`):** Reemplaza el modal 1-de-3 al completar un piso por un mercader personal con 6 ofertas (atenuando los ítems que no alcanzan con el oro actual y habilitándolos en vivo al vender). Permite vender ítems del inventario (Clic Der en PC o botón `Vender` en PC/Móvil al `50%`). Los Fantasmas tienen una `Pluma de Fénix` garantizada para revivir automáticamente al descender.
+- **Gemas de Stat y `Gema del Rey`:** Los antiguos pergaminos de stat se convierten en Gemas (misma rareza que la Pluma de Fénix) y se añade la legendaria `Gema del Rey` para elegir qué stat permanente subir (`POD`, `PER`, `HP Máx`, `MP Máx`).
+- **Equipo Rúnico de Tope (`Tier I → II → III`):** `Espada Rúnica` (`POD`), `Lentes Arcanos` (`PER`), `Armadura Rúnica` (`HP`) y `Corona Mágica` (`MP`) elevan el tope máximo de su atributo en `+1 / +2 / +3` y se filtran de la Tienda/botín al alcanzar Tier III.
+- **3 Nuevos Consumibles:** `Pergamino de Dispel` (`5×5`), `Pergamino de Destierro` (`3×3`, `0 XP`, inmune en Bosses) y `Poción de Recuperación` (`+2 HP / +2 MP`).
+
+### Changed
+- **Buff de Ganzúas:** `5` ganzúas iniciales (antes `3`), drops de `2–3` (antes `1–2`), recarga de `Estuche de Ganzúas` a `+3` y conversión de `Bolsa Mágica` al tope `8/8` a `+2` ganzúas.
+- **Rework de `DISPEL` (1 Rasgo al Azar):** Tanto la habilidad del Mago como el `Pergamino de Dispel` eliminan exactamente `1` rasgo/affix al azar de un monstruo (en lugar de todos), dejando la base lista para futuros affixes.
+
 ## [0.9.0] - 2026-12-29
 
 ### Added

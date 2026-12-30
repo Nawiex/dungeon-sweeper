@@ -12,22 +12,34 @@ interface MonsterSpriteProps {
   isStunTarget?: boolean;
 }
 
-/** High-contrast mini SVG icon for bottom-left trait/guardian/boss badge (replaces tiny `-M`/`2×` text). */
+/** High-contrast mini SVG icon for bottom-left trait/affix/guardian/boss badge (replaces tiny `-M`/`2×` text). */
 function TraitMiniBadge({ kind, x }: { kind: MonsterTrait | 'GUARDIAN' | 'BOSS'; x: number }) {
   const palette =
     kind === 'BOSS'
       ? { bg: '#3b0718', stroke: '#fde047' }
-      : kind === 'GUARDIAN'
-        ? { bg: '#082f49', stroke: '#38e4ff' }
-        : kind === 'CURSED'
-          ? { bg: '#1c1033', stroke: '#4ade80' }
-          : kind === 'BLINDING'
-            ? { bg: '#2b1608', stroke: '#fb923c' }
-            : kind === 'MANA_DRAIN'
-              ? { bg: '#2e1065', stroke: '#c084fc' }
-              : kind === 'ARMORED'
-                ? { bg: '#1e293b', stroke: '#cbd5e1' }
-                : { bg: '#580a22', stroke: '#ff3366' };
+      : kind === 'CHAMPION'
+        ? { bg: '#451a03', stroke: '#fbbf24' }
+        : kind === 'ELITE'
+          ? { bg: '#083344', stroke: '#67e8f9' }
+          : kind === 'COMMANDER'
+            ? { bg: '#4c0519', stroke: '#fb7185' }
+            : kind === 'AMBUSHER'
+              ? { bg: '#1e1b4b', stroke: '#818cf8' }
+              : kind === 'TRAPMASTER'
+                ? { bg: '#431407', stroke: '#fb923c' }
+                : kind === 'AVATAR'
+                  ? { bg: '#042f2e', stroke: '#2dd4bf' }
+                  : kind === 'GUARDIAN'
+                    ? { bg: '#082f49', stroke: '#38e4ff' }
+                    : kind === 'CURSED'
+                      ? { bg: '#1c1033', stroke: '#4ade80' }
+                      : kind === 'BLINDING'
+                        ? { bg: '#2b1608', stroke: '#fb923c' }
+                        : kind === 'MANA_DRAIN'
+                          ? { bg: '#2e1065', stroke: '#c084fc' }
+                          : kind === 'ARMORED'
+                            ? { bg: '#1e293b', stroke: '#cbd5e1' }
+                            : { bg: '#580a22', stroke: '#ff3366' };
 
   return (
     <g transform={`translate(${x}, 42)`}>
@@ -82,6 +94,73 @@ function TraitMiniBadge({ kind, x }: { kind: MonsterTrait | 'GUARDIAN' | 'BOSS';
           <line x1="3.2" y1="10.8" x2="10.8" y2="3.2" stroke="#fdba74" strokeWidth="1.4" strokeLinecap="round" />
         </g>
       )}
+      {kind === 'ELITE' && (
+        /* Crisp cyan-silver star diamond */
+        <polygon
+          points="7,2.4 8.5,5.4 11.6,7 8.5,8.6 7,11.6 5.5,8.6 2.4,7 5.5,5.4"
+          fill="#67e8f9"
+          stroke="#f8fafc"
+          strokeWidth="0.7"
+          strokeLinejoin="round"
+        />
+      )}
+      {kind === 'CHAMPION' && (
+        /* Crisp gold champion crown */
+        <path
+          d="M2.6 10 L3.6 4.2 L7 6.8 L10.4 4.2 L11.4 10 Z"
+          fill="#fbbf24"
+          stroke="#fef3c7"
+          strokeWidth="0.75"
+          strokeLinejoin="round"
+        />
+      )}
+      {kind === 'COMMANDER' && (
+        /* Upward crimson-gold command chevrons (+PWR aura) */
+        <g stroke="#fda4af" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" fill="none">
+          <path d="M3.6 7.4 L7 3.8 L10.4 7.4" />
+          <path d="M4.2 10.4 L7 7.4 L9.8 10.4" stroke="#fde047" strokeWidth="1.35" />
+        </g>
+      )}
+      {kind === 'AMBUSHER' && (
+        /* Cloak shadow hood (+STEALTH aura) */
+        <g>
+          <path
+            d="M3.2 10.4 C3.4 6, 4.8 3.2 7 3 C9.2 3.2 10.6 6 10.8 10.4 Z"
+            fill="#4338ca"
+            stroke="#c7d2fe"
+            strokeWidth="0.9"
+            strokeLinejoin="round"
+          />
+          <circle cx="5.6" cy="7.2" r="1" fill="#e0e7ff" />
+          <circle cx="8.4" cy="7.2" r="1" fill="#e0e7ff" />
+        </g>
+      )}
+      {kind === 'TRAPMASTER' && (
+        /* Gear spike trap icon (upgrades room traps) */
+        <g>
+          <polygon
+            points="7,2.4 8.6,4.2 11,4.4 10.2,6.8 11.4,9 9,9.6 7,11.6 5,9.6 2.6,9 3.8,6.8 3,4.4 5.4,4.2"
+            fill="#f97316"
+            stroke="#ffedd5"
+            strokeWidth="0.65"
+            strokeLinejoin="round"
+          />
+          <circle cx="7" cy="7" r="1.6" fill="#431407" />
+        </g>
+      )}
+      {kind === 'AVATAR' && (
+        /* Linked teal unity ring (+PWR per room ally) */
+        <g>
+          <polygon
+            points="7,2.6 10.8,5.6 9.4,10.4 4.6,10.4 3.2,5.6"
+            fill="#0f766e"
+            stroke="#99f6e4"
+            strokeWidth="1"
+            strokeLinejoin="round"
+          />
+          <circle cx="7" cy="7" r="1.8" fill="#5eead4" />
+        </g>
+      )}
       {kind === 'GUARDIAN' && (
         /* Blue crown / seal crest */
         <path
@@ -130,11 +209,18 @@ export function MonsterSprite({
   const isTargeted = isCrushingTarget || isStunTarget;
   const isBoss = Boolean(monster.isBoss);
   const isGuardian = Boolean(monster.isGuardian);
+  const isChampion = monster.abilities.includes('CHAMPION');
+  const isElite = !isChampion && monster.abilities.includes('ELITE');
   const hasCursed = monster.abilities.includes('CURSED');
   const hasBlinding = monster.abilities.includes('BLINDING');
   const hasDrain = monster.abilities.includes('MANA_DRAIN');
   const hasArmor = monster.abilities.includes('ARMORED');
   const hasBrutal = monster.abilities.includes('BRUTAL');
+  const isPowerBuffedByAffix =
+    (monster.affixPowerBonus ?? 0) +
+      (monster.commanderPowerBonus ?? 0) +
+      (monster.avatarPowerBonus ?? 0) >
+    0;
 
   if (monster.revealLevel === 'shadow') {
     return (
@@ -276,35 +362,43 @@ export function MonsterSprite({
   // Primary & secondary ring accents under the sprite (no blur)
   const primaryRingColor = isBoss
     ? '#fde047'
-    : isGuardian
-      ? '#38e4ff'
-      : hasCursed
-        ? '#4ade80'
-        : hasBlinding
-          ? '#fb923c'
-          : hasBrutal
-            ? '#ff3366'
-            : hasDrain
-              ? '#a855f7'
-              : hasArmor
-                ? '#cbd5e1'
-                : null;
+    : isChampion
+      ? '#fbbf24'
+      : isElite
+        ? '#67e8f9'
+        : isGuardian
+          ? '#38e4ff'
+          : hasCursed
+            ? '#4ade80'
+            : hasBlinding
+              ? '#fb923c'
+              : hasBrutal
+                ? '#ff3366'
+                : hasDrain
+                  ? '#a855f7'
+                  : hasArmor
+                    ? '#cbd5e1'
+                    : null;
 
   const primaryRingFill = isBoss
     ? 'rgba(136, 19, 55, 0.34)'
-    : isGuardian
-      ? 'rgba(14, 165, 233, 0.24)'
-      : hasCursed
-        ? 'rgba(46, 16, 101, 0.34)'
-        : hasBlinding
-          ? 'rgba(124, 45, 18, 0.3)'
-          : hasBrutal
-            ? 'rgba(255, 51, 102, 0.16)'
-            : hasDrain
-              ? 'rgba(168, 85, 247, 0.2)'
-              : hasArmor
-                ? 'rgba(148, 163, 184, 0.18)'
-                : 'none';
+    : isChampion
+      ? 'rgba(120, 53, 15, 0.28)'
+      : isElite
+        ? 'rgba(8, 51, 68, 0.26)'
+        : isGuardian
+          ? 'rgba(14, 165, 233, 0.24)'
+          : hasCursed
+            ? 'rgba(46, 16, 101, 0.34)'
+            : hasBlinding
+              ? 'rgba(124, 45, 18, 0.3)'
+              : hasBrutal
+                ? 'rgba(255, 51, 102, 0.16)'
+                : hasDrain
+                  ? 'rgba(168, 85, 247, 0.2)'
+                  : hasArmor
+                    ? 'rgba(148, 163, 184, 0.18)'
+                    : 'none';
 
   return (
     <motion.g
@@ -427,14 +521,43 @@ export function MonsterSprite({
         />
       </g>
 
-      {/* Layer 2: High-contrast mini SVG icons in bottom-left corner */}
+      {/* Top-left flat crown/star accent for CHAMPION (gold) / ELITE (cyan-silver) */}
+      {!isBoss && isChampion && (
+        <g transform="translate(3, 3)">
+          <circle cx="8" cy="8" r="8" fill="#451a03" stroke="#fbbf24" strokeWidth="1.6" />
+          <path
+            d="M3.6 11 L4.6 5.2 L8 7.8 L11.4 5.2 L12.4 11 Z"
+            fill="#fbbf24"
+            stroke="#fef3c7"
+            strokeWidth="0.7"
+            strokeLinejoin="round"
+          />
+        </g>
+      )}
+      {!isBoss && isElite && (
+        <g transform="translate(3, 3)">
+          <circle cx="8" cy="8" r="7.5" fill="#083344" stroke="#67e8f9" strokeWidth="1.5" />
+          <polygon
+            points="8,3 9.5,6.2 12.8,8 9.5,9.8 8,13 6.5,9.8 3.2,8 6.5,6.2"
+            fill="#67e8f9"
+            stroke="#f8fafc"
+            strokeWidth="0.65"
+            strokeLinejoin="round"
+          />
+        </g>
+      )}
+
+      {/* Layer 2: High-contrast mini SVG icons in bottom-left corner (max 3 neatly packed) */}
       {!isStunTarget &&
         badgeKinds.length > 0 &&
-        badgeKinds.map((kind, idx) => (
-          <TraitMiniBadge key={kind} kind={kind} x={3 + idx * 15.5} />
-        ))}
+        badgeKinds
+          .filter((k) => k !== 'ELITE' && k !== 'CHAMPION')
+          .slice(0, 3)
+          .map((kind, idx) => (
+            <TraitMiniBadge key={kind} kind={kind} x={3 + idx * 15.5} />
+          ))}
 
-      {/* Deterministic POWER badge (top-right) */}
+      {/* Deterministic POWER badge (top-right; crisp gold fill/border when buffed by affixes/auras) */}
       <motion.g
         key={`pwr-${monster.power}`}
         initial={{ scale: 1.35 }}
@@ -449,8 +572,8 @@ export function MonsterSprite({
             width="25"
             height="20"
             rx="7"
-            fill={canDefeat ? '#064e3b' : '#580a22'}
-            stroke={canDefeat ? '#2ceaa3' : '#ff3b6b'}
+            fill={isPowerBuffedByAffix ? '#451a03' : canDefeat ? '#064e3b' : '#580a22'}
+            stroke={isPowerBuffedByAffix ? '#fbbf24' : canDefeat ? '#2ceaa3' : '#ff3b6b'}
             strokeWidth="2"
           />
           <text
@@ -460,7 +583,7 @@ export function MonsterSprite({
             fontFamily="'JetBrains Mono', monospace"
             fontWeight="700"
             fontSize="12"
-            fill={canDefeat ? '#86efac' : '#ffd1dc'}
+            fill={isPowerBuffedByAffix ? '#fde047' : canDefeat ? '#86efac' : '#ffd1dc'}
           >
             {monster.power}
           </text>

@@ -16,6 +16,16 @@ interface InventoryBarProps {
   onDropSlot?: (slotIndex: number) => void;
 }
 
+export function GoldCoinIcon({ size = 16 }: { size?: number }) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" aria-hidden="true">
+      <circle cx="12" cy="12" r="9.5" fill="#f59e0b" stroke="#fef08a" strokeWidth="1.9" />
+      <circle cx="12" cy="12" r="6" fill="none" stroke="#b45309" strokeWidth="1.5" />
+      <path d="M12 8.2 V15.8 M9.5 10.6 C9.5 9.2 14.5 9.2 14.5 10.8 C14.5 12.2 9.5 12.1 9.5 13.7 C9.5 15.1 14.5 15.1 14.5 13.6" stroke="#fef9c3" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 export function ConsumableGlyph({
   itemId,
   size = 28,
@@ -23,6 +33,92 @@ export function ConsumableGlyph({
   itemId: ConsumableItemId;
   size?: number;
 }) {
+  if (itemId === 'recovery_potion') {
+    return (
+      <svg viewBox="0 0 32 32" width={size} height={size} fill="none" aria-hidden="true">
+        <rect x="12" y="4" width="8" height="4.5" rx="1.8" fill="#fef08a" />
+        <path d="M13 8.5 L19 8.5 L20 11.5 L12 11.5 Z" fill="#cbd5e1" />
+        <circle cx="16" cy="20" r="9" fill="#0f172a" stroke="#fde047" strokeWidth="1.8" />
+        <path d="M16 11 A9 9 0 0 0 16 29 Z" fill="#ff3b6b" />
+        <path d="M16 11 A9 9 0 0 1 16 29 Z" fill="#38bdf8" />
+        <path d="M16 16 V24 M12 20 H20" stroke="#ffffff" strokeWidth="2.1" strokeLinecap="round" />
+      </svg>
+    );
+  }
+
+  if (itemId === 'dispel_scroll') {
+    return (
+      <svg viewBox="0 0 32 32" width={size} height={size} fill="none" aria-hidden="true">
+        <rect x="6" y="5" width="20" height="22" rx="4.5" fill="#fef3c7" stroke="#c084fc" strokeWidth="2.1" />
+        <path d="M10 9 H22 M10 23 H22" stroke="#7e22ce" strokeWidth="1.5" strokeLinecap="round" opacity="0.65" />
+        <path d="M16 10.5 L18 14.5 L22 16 L18 17.5 L16 21.5 L14 17.5 L10 16 L14 14.5 Z" fill="#9333ea" stroke="#38e4ff" strokeWidth="1.1" strokeLinejoin="round" />
+      </svg>
+    );
+  }
+
+  if (itemId === 'banish_scroll') {
+    return (
+      <svg viewBox="0 0 32 32" width={size} height={size} fill="none" aria-hidden="true">
+        <rect x="6" y="5" width="20" height="22" rx="4.5" fill="#fef3c7" stroke="#f97316" strokeWidth="2.1" />
+        <circle cx="16" cy="16" r="6" fill="rgba(249, 115, 22, 0.22)" stroke="#ea580c" strokeWidth="1.7" />
+        <path d="M12.5 19.5 L19.5 12.5 M15 12.5 H19.5 V17" stroke="#c2410c" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    );
+  }
+
+  if (itemId === 'kings_gem') {
+    return (
+      <svg viewBox="0 0 32 32" width={size} height={size} fill="none" aria-hidden="true">
+        <path d="M10 9 L13 12 L16 7 L19 12 L22 9 L21 13 H11 Z" fill="#fde047" stroke="#b45309" strokeWidth="1.2" strokeLinejoin="round" />
+        <polygon points="16,12.5 25,18.5 16,28 7,18.5" fill="#f59e0b" stroke="#fef08a" strokeWidth="1.8" strokeLinejoin="round" />
+        <polygon points="16,12.5 21,18.5 16,28 11,18.5" fill="#fde047" />
+        <polygon points="16,14 19,18.5 16,22.5 13,18.5" fill="#ffffff" opacity="0.72" />
+      </svg>
+    );
+  }
+
+  if (itemId === 'runic_sword') {
+    return (
+      <svg viewBox="0 0 32 32" width={size} height={size} fill="none" aria-hidden="true">
+        <path d="M23 5 L27 5 L27 9 L15 21 L11 17 Z" fill="#ff4d79" stroke="#ffe4e6" strokeWidth="1.6" strokeLinejoin="round" />
+        <path d="M9 15 L17 23" stroke="#fde047" strokeWidth="2.8" strokeLinecap="round" />
+        <path d="M12.5 19.5 L7.5 24.5" stroke="#f59e0b" strokeWidth="2.8" strokeLinecap="round" />
+        <circle cx="6.5" cy="25.5" r="2.2" fill="#fde047" />
+      </svg>
+    );
+  }
+
+  if (itemId === 'arcane_lenses') {
+    return (
+      <svg viewBox="0 0 32 32" width={size} height={size} fill="none" aria-hidden="true">
+        <circle cx="10.5" cy="17.5" r="6" fill="rgba(56, 228, 255, 0.25)" stroke="#38e4ff" strokeWidth="2.2" />
+        <circle cx="21.5" cy="17.5" r="6" fill="rgba(56, 228, 255, 0.25)" stroke="#38e4ff" strokeWidth="2.2" />
+        <path d="M16.5 17.5 Q16 14 15.5 17.5" stroke="#e0f2fe" strokeWidth="2.2" />
+        <path d="M4.5 16 L7.5 10.5 M27.5 16 L24.5 10.5" stroke="#fde047" strokeWidth="1.9" strokeLinecap="round" />
+        <circle cx="9" cy="16" r="1.4" fill="#ffffff" />
+        <circle cx="20" cy="16" r="1.4" fill="#ffffff" />
+      </svg>
+    );
+  }
+
+  if (itemId === 'runic_armor') {
+    return (
+      <svg viewBox="0 0 32 32" width={size} height={size} fill="none" aria-hidden="true">
+        <path d="M9 7 L13 5 H19 L23 7 L27 12 L23 15 L21 13 V26 H11 V13 L9 15 L5 12 Z" fill="#059669" stroke="#6ee7b7" strokeWidth="1.8" strokeLinejoin="round" />
+        <polygon points="16,11.5 19.5,16 16,20.5 12.5,16" fill="#2ceaa3" stroke="#ecfdf5" strokeWidth="1.2" />
+      </svg>
+    );
+  }
+
+  if (itemId === 'magic_crown') {
+    return (
+      <svg viewBox="0 0 32 32" width={size} height={size} fill="none" aria-hidden="true">
+        <path d="M5 23 L7 10 L13 15.5 L16 8 L19 15.5 L25 10 L27 23 Z" fill="#9333ea" stroke="#fde047" strokeWidth="1.9" strokeLinejoin="round" />
+        <rect x="6" y="23" width="20" height="4" rx="1.5" fill="#f59e0b" stroke="#fef08a" strokeWidth="1.3" />
+        <circle cx="16" cy="17.5" r="2.2" fill="#38e4ff" />
+      </svg>
+    );
+  }
   if (itemId === 'health_potion') {
     return (
       <svg viewBox="0 0 32 32" width={size} height={size} fill="none" aria-hidden="true">
@@ -215,29 +311,27 @@ export function ConsumableGlyph({
           : itemId === 'scroll_vitality'
             ? '#2ceaa3'
             : '#c084fc';
+    const highlight =
+      itemId === 'scroll_power'
+        ? '#ffe4e6'
+        : itemId === 'scroll_perception'
+          ? '#e0f2fe'
+          : itemId === 'scroll_vitality'
+            ? '#d1fae5'
+            : '#f3e8ff';
     return (
       <svg viewBox="0 0 32 32" width={size} height={size} fill="none" aria-hidden="true">
-        <rect
-          x="6"
-          y="5"
-          width="20"
-          height="22"
-          rx="4.5"
-          fill="#fef3c7"
-          stroke={accent}
-          strokeWidth="2.2"
-        />
-        <path
-          d="M10 9.5 H22 M10 22.5 H22"
-          stroke={accent}
-          strokeWidth="1.6"
-          strokeLinecap="round"
-          opacity="0.7"
-        />
+        {/* Faceted Stat Gem */}
         <polygon
-          points="16,11 18,14.5 21.8,15.2 19,17.8 19.8,21.5 16,19.6 12.2,21.5 13,17.8 10.2,15.2 14,14.5"
+          points="16,4 26,12 22,27 10,27 6,12"
           fill={accent}
+          stroke={highlight}
+          strokeWidth="1.8"
+          strokeLinejoin="round"
         />
+        <polygon points="16,4 21,12 16,27 11,12" fill="#ffffff" opacity="0.24" />
+        <polygon points="11,12 21,12 16,18" fill={highlight} opacity="0.7" />
+        <path d="M16 4 V12 M6 12 H26" stroke={highlight} strokeWidth="1.1" opacity="0.6" />
       </svg>
     );
   }
@@ -279,6 +373,7 @@ export function InventoryBar({
 }: InventoryBarProps) {
   const { t } = useI18n();
   const inv = t.inGame.inventory;
+  const hh = t.inGame.heroHud;
   const slots = Array.from({ length: hero.inventorySlots }, (_, idx) => hero.inventory[idx] ?? null);
   const [openSlotIdx, setOpenSlotIdx] = useState<number | null>(null);
   const barRef = useRef<HTMLDivElement | null>(null);
@@ -311,14 +406,32 @@ export function InventoryBar({
   }, [isLogOpen]);
 
   return (
-    <div
-      ref={barRef}
-      className={`inventory-bar-shell is-overlay ${isTouchMode ? 'is-touch-inv' : ''} ${
-        isReadOnly ? 'is-readonly-inv' : ''
-      }`}
-      aria-label="Inventory"
-    >
-      <div className="inventory-slots-row">
+    <div ref={barRef} className={`inventory-dock-row ${isTouchMode ? 'is-touch-inv' : ''}`}>
+      {/* Compact Gold badge directly left of Inventory Bar */}
+      <GameTooltip
+        title={hh.goldTitle}
+        category="stat"
+        badge={String(hero.gold)}
+        description={hh.goldDesc}
+        placement="top"
+        disabled={isTouchMode}
+      >
+        <div
+          className={`inv-gold-dock-pill ${isTouchMode ? 'is-touch' : ''}`}
+          aria-label={`${hh.goldTitle}: ${hero.gold}`}
+        >
+          <GoldCoinIcon size={isTouchMode ? 17 : 20} />
+          <span className="inv-gold-dock-val">{hero.gold}</span>
+        </div>
+      </GameTooltip>
+
+      <div
+        className={`inventory-bar-shell is-overlay ${isTouchMode ? 'is-touch-inv' : ''} ${
+          isReadOnly ? 'is-readonly-inv' : ''
+        }`}
+        aria-label="Inventory"
+      >
+        <div className="inventory-slots-row">
         {slots.map((itemId, idx) => {
           const def = itemId ? getItemDefinition(itemId) : null;
           const itemCopy = itemId ? inv.items[itemId] : null;
@@ -436,6 +549,7 @@ export function InventoryBar({
             </div>
           );
         })}
+      </div>
       </div>
     </div>
   );

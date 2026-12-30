@@ -5,7 +5,7 @@ import {
   FLOOR_MECHANICS_BALANCE,
   MULTIPLAYER_SCALING,
 } from '../config/balance';
-import { PERMANENT_SCROLL_ITEM_IDS } from '../data/items';
+import { PERMANENT_SCROLL_ITEM_IDS, RUNIC_EQUIPMENT_ITEM_IDS } from '../data/items';
 import {
   MONSTERS_BY_TIER,
   createMonsterInstance,
@@ -202,7 +202,17 @@ export function rollMagicWellHeal(
  */
 export function rollPermanentStatScroll(
   rng: SeededRNG,
+  floor = 1,
 ): Extract<PowerupPayload, { kind: 'consumable' }> {
+  const roll = rng.next();
+  // Hito 10A: Secret rooms roll King's Gem (very rare on Floor 3+), Runic Equipment (Floor 2+), or Stat Gems
+  if (floor >= 3 && roll < 0.12) {
+    return { kind: 'consumable', itemId: 'kings_gem' };
+  }
+  if (floor >= 2 && roll < 0.30) {
+    const equipId = RUNIC_EQUIPMENT_ITEM_IDS[rng.nextInt(RUNIC_EQUIPMENT_ITEM_IDS.length)];
+    return { kind: 'consumable', itemId: equipId };
+  }
   const itemId = PERMANENT_SCROLL_ITEM_IDS[rng.nextInt(PERMANENT_SCROLL_ITEM_IDS.length)];
   return {
     kind: 'consumable',
@@ -252,6 +262,7 @@ export function createSealGuardianInstance(
   return {
     ...base,
     stealth: reducedStealth,
+    baseStealth: reducedStealth,
     isGuardian: true,
     holdsSeal: true,
   };

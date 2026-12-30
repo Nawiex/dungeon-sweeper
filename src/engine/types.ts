@@ -169,7 +169,18 @@ export type MonsterTier = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
 export type MonsterRevealLevel = 'hidden' | 'shadow' | 'full';
 
-export type MonsterTrait = 'BRUTAL' | 'ARMORED' | 'MANA_DRAIN' | 'CURSED' | 'BLINDING';
+export type MonsterTrait =
+  | 'BRUTAL'
+  | 'ARMORED'
+  | 'MANA_DRAIN'
+  | 'CURSED'
+  | 'BLINDING'
+  | 'ELITE'
+  | 'CHAMPION'
+  | 'COMMANDER'
+  | 'AMBUSHER'
+  | 'TRAPMASTER'
+  | 'AVATAR';
 
 export type TileVisibility = 'hidden' | 'revealed';
 
@@ -266,6 +277,20 @@ export interface TileMonsterInstance {
   altarMinionPowerBonus?: number;
   /** Trait currently applied to a regular floor monster by an active Minor Trait Ritual Altar. */
   altarMinionTrait?: MonsterTrait;
+  /** Hito 10B: Base species POWER before individual/room affixes & permanent weakening. */
+  basePower?: number;
+  /** Hito 10B: Base species STEALTH before room Ambusher aura. */
+  baseStealth?: number;
+  /** Hito 10B: Cumulative permanent POWER loss (combat bounce, Crushing Blow, Venom Vial). */
+  permanentWeakening?: number;
+  /** Hito 10B: Individual affix POWER bonus (+1 ELITE or +2 CHAMPION). */
+  affixPowerBonus?: number;
+  /** Hito 10B: Room aura POWER bonus (+1 from living COMMANDER ally in same roomId). */
+  commanderPowerBonus?: number;
+  /** Hito 10B: Avatar self POWER bonus (+1 per other living monster in same roomId). */
+  avatarPowerBonus?: number;
+  /** Hito 10B: Room aura STEALTH bonus (+1 from living AMBUSHER ally in same roomId). */
+  ambusherStealthBonus?: number;
 }
 
 export type PassiveItemId = 'arcane_shield' | 'magic_pouch';
@@ -276,36 +301,77 @@ export type PermanentScrollItemId =
   | 'scroll_vitality'
   | 'scroll_mana';
 
+export type StatGemItemId = PermanentScrollItemId;
+
+export type EquipmentSlotId = 'sword' | 'lenses' | 'armor' | 'crown';
+
+export type EquipmentTier = 0 | 1 | 2 | 3;
+
+export interface HeroEquipmentState {
+  sword: EquipmentTier;
+  lenses: EquipmentTier;
+  armor: EquipmentTier;
+  crown: EquipmentTier;
+}
+
+export type RunicEquipmentItemId =
+  | 'runic_sword'
+  | 'arcane_lenses'
+  | 'runic_armor'
+  | 'magic_crown';
+
+export type ShopOfferKind = 'consumable' | 'lockpicks' | 'rest_heal' | 'magic_pouch';
+
+export interface ShopOffer {
+  offerId: string;
+  kind: ShopOfferKind;
+  itemId?: ConsumableItemId;
+  lockpicksAmount?: number;
+  price: number;
+  sold: boolean;
+  isGhostPhoenixGuarantee?: boolean;
+}
+
 export type ConsumableItemId =
   | 'health_potion'
   | 'mana_potion'
+  | 'recovery_potion'
   | 'radar_scroll'
   | 'power_elixir'
   | 'clarity_elixir'
   | 'cleanse_elixir'
+  | 'dispel_scroll'
+  | 'banish_scroll'
   | 'venom_vial'
   | 'arcane_blessing_scroll'
   | 'phoenix_scroll'
+  | 'kings_gem'
+  | RunicEquipmentItemId
   | PermanentScrollItemId;
 
 export type ItemId = PassiveItemId | ConsumableItemId;
 
 export type ItemKind = 'passive' | 'consumable';
 
-export type ItemRarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'secret';
+export type ItemRarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary' | 'secret';
 
 export type ItemEffect =
   | { type: 'add_shield'; amount: number }
   | { type: 'add_inventory_slot'; amount: number }
   | { type: 'heal_hp'; amount: number }
   | { type: 'restore_mana'; amount: number }
+  | { type: 'recover_hp_mana'; hpAmount: number; manaAmount: number }
   | { type: 'radar_scan'; radius: number }
   | { type: 'temp_power_floor'; amount: number }
   | { type: 'temp_perception_floor'; amount: number }
   | { type: 'cleanse_self' }
+  | { type: 'dispel_scroll'; radius: number }
+  | { type: 'banish_monster'; radius: number }
   | { type: 'venom_weaken'; radius: number; powerReduction: number }
   | { type: 'phoenix_revive'; reviveHp: number; reviveMana: number }
-  | { type: 'permanent_stat'; stat: LevelUpChoice; amount: number };
+  | { type: 'permanent_stat'; stat: LevelUpChoice; amount: number }
+  | { type: 'kings_gem_choice'; amount: number }
+  | { type: 'upgrade_equipment'; slot: EquipmentSlotId };
 
 export interface ItemDefinition {
   id: ItemId;
@@ -319,6 +385,7 @@ export interface ItemDefinition {
 
 export type PowerupPayload =
   | { kind: 'lockpicks'; amount: number }
+  | { kind: 'gold'; amount: number }
   | { kind: 'passive'; itemId: PassiveItemId }
   | { kind: 'consumable'; itemId: ConsumableItemId };
 
@@ -342,6 +409,10 @@ export interface Tile {
   secretAnnex?: SecretAnnexCell;
   /** Parche 9A.1: Persistent cyan-gold highlight glow on newly unlocked secret passage tiles until entered/revealed. */
   justUnlocked?: boolean;
+  /** Hito 10B: Formal room identifier (`'room-0'`, etc.) for interior room tiles; `null` for corridors; `undefined` for VOID. */
+  roomId?: string | null;
+  /** Hito 10B: True when a NORMAL trap was temporarily upgraded by a living TRAPMASTER in the same room. */
+  trapmasterUpgraded?: boolean;
   /** Hito 6B: Player-dropped consumable item (separate entity that NEVER affects yellow radar counts). */
   droppedItem?: ConsumableItemId;
   visibility: TileVisibility;
@@ -355,14 +426,39 @@ export interface Tile {
   signals: TileSignals;
 }
 
+export type RoomRole = 'START' | 'NORMAL' | 'TREASURE' | 'SECRET' | 'MINIBOSS' | 'BOSS';
+
+export interface RoomBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export interface RoomRect {
   id: number;
+  /** Hito 10B: Formal string room ID matching `tile.roomId`. */
+  roomId: string;
   row: number;
   col: number;
   height: number;
   width: number;
   center: Coord;
+  /** Hito 10B: Normalized top-left bounds `{ x: col, y: row, width, height }`. */
+  bounds: RoomBounds;
+  /** Hito 10B: Structural role assigned during dungeon generation. */
+  role: RoomRole;
+  /** Hito 10B: Room IDs directly connected via corridor graph edges. */
+  connectedRoomIds: string[];
+  /** Hito 10B: Corridor access coordinates (`roomId === null`) orthogonally bordering this room. */
+  entrances: Coord[];
+  /** Reserved extensible field for Hito 10C Biomes. */
+  biomeEffect?: string | null;
+  /** Reserved extensible field for Hito 10C Biomes. */
+  effectActive?: boolean;
 }
+
+export type Room = RoomRect;
 
 export type LevelUpChoice = 'power' | 'perception' | 'vitality' | 'mana';
 
@@ -449,6 +545,16 @@ export interface HeroState {
   shadowCloakCharges: number;
   /** Hito 6B MP: True while living hero is standing on or adjacent to the EXIT portal ready to descend. */
   atExitPortal: boolean;
+  /** Hito 10A: Personal gold currency earned from combat, traps, treasures, and floor clears. */
+  gold: number;
+  /** Hito 10A: Equipped Runic Gear raising permanent stat caps (+1 per tier, max Tier III). */
+  equipment: HeroEquipmentState;
+  /** Hito 10A: Personal between-floor Merchant Shop stock (rolled per player on floor clear). */
+  shopInventory: ShopOffer[];
+  /** Hito 10A: True once the player clicked Ready to descend from the Shop. */
+  shopReady: boolean;
+  /** Hito 10A MP: True when a Ghost bought a guaranteed Phoenix Feather in the Shop to auto-revive next floor. */
+  pendingPhoenixShopRevive?: boolean;
   /** Hito 6B MP: Individual between-floor Campfire choices and pick state. */
   campfireChoices: CampfireSupplyOption[];
   campfirePicked: boolean;
@@ -479,6 +585,8 @@ export interface DungeonConfig {
   floorConfig?: FloorConfig;
   /** When true (all living heroes already at MAX_INVENTORY_SLOTS = 8), excludes Magic Pouch from yellow floor loot. */
   excludeMagicPouch?: boolean;
+  /** Hito 10A: Equipment slots already at Tier III across all living heroes (filtered from yellow floor loot). */
+  maxedEquipmentSlots?: EquipmentSlotId[];
   /** Selected expedition duration ('SHORT' = 5, 'MEDIUM' = 10, 'LONG' = 15). Defaults to 'MEDIUM'. */
   expeditionLength?: ExpeditionLength;
   /** True once the player(s) beat the final milestone floor and chose to continue in Endless Mode. */
@@ -548,6 +656,7 @@ export type GameEvent =
       visualId: MonsterVisualId;
       tier: MonsterTier;
       xpGained: number;
+      goldGained?: number;
       manaDrained?: number;
       cursedApplied?: boolean;
       blindedApplied?: boolean;
@@ -596,6 +705,7 @@ export type GameEvent =
       heroId?: string;
       at: Coord;
       xpGained: number;
+      goldGained?: number;
       remainingLockpicks: number;
       viaShadowHands?: boolean;
     }
@@ -632,7 +742,8 @@ export type GameEvent =
   | { type: 'rune_seal_blocked'; heroId?: string; at: Coord; reason: 'out_of_range' }
   | { type: 'seal_removed'; heroId?: string; at: Coord }
   | { type: 'mana_insufficient'; heroId?: string; at: Coord; required: number; current: number }
-  | { type: 'lockpicks_collected'; heroId?: string; at: Coord; amount: number; totalLockpicks: number }
+  | { type: 'lockpicks_collected'; heroId?: string; at: Coord; amount: number; totalLockpicks: number; goldGained?: number }
+  | { type: 'gold_collected'; heroId?: string; at: Coord; amount: number; totalGold: number }
   | {
       type: 'passive_collected';
       heroId?: string;
@@ -640,6 +751,7 @@ export type GameEvent =
       itemId: PassiveItemId;
       itemName: string;
       shortTag: string;
+      goldGained?: number;
     }
   | {
       type: 'magic_pouch_left_for_party';
@@ -659,6 +771,7 @@ export type GameEvent =
       at: Coord;
       itemId: ConsumableItemId;
       itemName: string;
+      goldGained?: number;
     }
   | {
       type: 'cleric_luck_triggered';
@@ -683,6 +796,52 @@ export type GameEvent =
       venomNewPower?: number;
       venomMonsterName?: string;
       improvisedPoison?: boolean;
+      /** Present when `itemId === 'dispel_scroll'` strips 1 random trait from a monster. */
+      dispelledTrait?: MonsterTrait;
+      /** Present when `DISPEL` weakens room auras or reverts TRAPMASTER traps. */
+      roomAuraWeakened?: boolean;
+      revertedTraps?: number;
+      /** Present when `itemId === 'banish_scroll'` expels a monster (0 XP). */
+      expelledVisualId?: MonsterVisualId;
+      banishedMonsterName?: string;
+    }
+  | {
+      type: 'equipment_upgraded';
+      heroId?: string;
+      at: Coord;
+      slot: EquipmentSlotId;
+      itemId: ConsumableItemId;
+      itemName: string;
+      newTier: EquipmentTier;
+    }
+  | {
+      type: 'shop_bought';
+      heroId?: string;
+      offerId: string;
+      label: string;
+      price: number;
+      remainingGold: number;
+      ghostPhoenixQueued?: boolean;
+    }
+  | {
+      type: 'shop_sold';
+      heroId?: string;
+      itemId: ConsumableItemId;
+      itemName: string;
+      goldEarned: number;
+      totalGold: number;
+    }
+  | {
+      type: 'shop_blocked';
+      heroId?: string;
+      reason:
+        | 'insufficient_gold'
+        | 'inventory_full'
+        | 'already_sold'
+        | 'equipment_max_tier'
+        | 'max_inventory_slots'
+        | 'shop_ready_locked'
+        | 'not_in_shop';
     }
   | {
       type: 'consumable_blocked';
@@ -692,12 +851,18 @@ export type GameEvent =
         | 'empty_slot'
         | 'full_hp'
         | 'full_mana'
+        | 'full_hp_and_mana'
         | 'max_shield'
         | 'already_active'
         | 'no_fallen_allies'
         | 'no_cleanse_targets'
         | 'no_status_ailments'
         | 'no_venom_targets'
+        | 'no_dispel_targets'
+        | 'no_banish_targets'
+        | 'boss_immune'
+        | 'equipment_max_tier'
+        | 'missing_stat_choice'
         | 'stat_cap_reached'
         | 'invalid_target'
         | 'level_up_pending'
@@ -760,6 +925,9 @@ export type GameEvent =
       detail: string;
       expelledVisualId?: MonsterVisualId;
       dispelTarget?: 'monster' | 'hero' | 'trap';
+      dispelledTrait?: MonsterTrait;
+      roomAuraWeakened?: boolean;
+      revertedTraps?: number;
       targetHeroId?: string;
       targetHeroName?: string;
     }
@@ -864,6 +1032,7 @@ export type GameEvent =
       floor: number;
       at: Coord;
       xpGained: number;
+      goldGained?: number;
       warriorVigorHealed: number;
       mageSiphonMana: number;
     }
@@ -886,7 +1055,10 @@ export interface GameState {
   playerCount: number;
   status: GameStatus;
   campfireChoices: CampfireSupplyOption[];
+  /** Hito 10A: Local hero's current Merchant Shop stock during `floor_cleared`. */
+  shopOffers: ShopOffer[];
   lastFloorClearXp: number;
+  lastFloorClearGold: number;
   runStats: RunStats;
   turn: number;
   events: GameEvent[];

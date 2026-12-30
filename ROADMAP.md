@@ -269,5 +269,21 @@
 
 ---
 
+### Hito 10A: Economía de Oro, Tienda entre Pisos, Gemas, Equipo Rúnico y Rework de `DISPEL` *(Completado — v0.10.0)*
+- [x] **Economía de Oro (`GOLD_BALANCE`):** `20` oro inicial, recompensas por monstruo (escala por Tier y Boss), trampa desarmada, tesoros/bolsas amarillas y bono de fin de piso (incluidos Fantasmas caídos en MP), visible en Tarjeta de Héroe (Full y Mini) y en la Tienda.
+- [x] **Buff de Ganzúas:** `5` ganzúas iniciales (`STARTING_LOCKPICKS = 5`), drops de `2–3` y `Estuche de Ganzúas` `+3`.
+- [x] **Tienda entre Pisos (`ShopOverlay.tsx`, `shopSystem.ts`):** Reemplaza el modal 1-de-3 al completar un piso; muestra las 6 ofertas (atenuando no comprables hasta vender), venta al `50%` (Clic Der en PC o botón `Vender` en PC/Móvil), `Listo` coordinado en MP y `Pluma de Fénix` garantizada para revivir Fantasmas al descender.
+- [x] **Gemas de Stat, `Gema del Rey` y Equipo Rúnico (`Tier I → III`):** Scrolls convertidos a Gemas, legendaria `Gema del Rey` (`KingsGemModal.tsx`), y `Espada Rúnica`, `Lentes Arcanos`, `Armadura Rúnica` y `Corona Mágica` elevando en `+1/+2/+3` los topes permanentes por nivel.
+- [x] **Nuevos Consumibles y Rework de `DISPEL`:** `Pergamino de Dispel` (`5×5`), `Pergamino de Destierro` (`3×3`, `0 XP`), `Poción de Recuperación` (`+2 HP / +2 MP`), y `DISPEL` eliminando exactamente `1` rasgo/affix al azar.
+
+---
+
+### Hito 10B: Arquitectura Formal de Salas Amplias (`Room`) y 6 Nuevos Affixes *(Completado — v0.11.0)*
+- [x] **Salas Formales Ampliadas (`dungeonGenerator.ts`, `balance.ts`, `types.ts`):** `tile.roomId` (`null` en pasillos), `Room` formal (`roomId`, `bounds`, `role`, `connectedRoomIds`, `entrances`, `biomeEffect`, `effectActive`), regulares `4×4`–`6×6`, `MINIBOSS` `5×5`–`6×6` y arena `BOSS` `7×7`–`9×9` con `>= 2–3` entradas en lados distintos.
+- [x] **6 Nuevos Affixes Dinámicos (`roomAffixSystem.ts`, `monsters.ts`, `combatSystem.ts`, `abilitySystem.ts`):** `ELITE`, `CHAMPION` (mutuamente excluyentes, bonus XP/Oro), `COMMANDER`, `AMBUSHER`, `TRAPMASTER` y `AVATAR` con recálculo inmediato en muerte, destierro, `Stun` y `DISPEL` (incluyendo re-evaluación de Percepción y reversión de trampas).
+- [x] **Seguridad MP, UI y Sandbox DEV (`security.ts`, `MonsterSprite.tsx`, `DungeonBoard2D.tsx`, `translations.ts`, `DevSandbox.tsx`):** Anti-MapHack sobre `roomId` en casillas ocultas y salas `SECRET`, `state_delta` sincronizando auras, coronas/anillos/badges SVG planos, desglose `POD`/`SIG` en tooltip y preset `?test=affixes`.
+
+---
+
 ### Hito 7B: Despliegue en la Nube (Vercel + Render) *(Actual)*
 - [ ] Publicación del frontend en Vercel y del servidor autoritativo en Render/Koyeb con monitoreo continuo.

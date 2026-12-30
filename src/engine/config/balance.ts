@@ -2,12 +2,16 @@ import type {
   CampfireSupplyId,
   CampfireSupplyOption,
   ConsumableItemId,
+  EquipmentSlotId,
+  EquipmentTier,
   ExpeditionLength,
   ItemRarity,
   JobId,
+  LevelUpChoice,
   MonsterTier,
   MonsterTrait,
   PassiveItemId,
+  ShopOfferKind,
 } from '../types';
 
 /**
@@ -28,6 +32,8 @@ export const DEFAULT_HERO_NAMES: readonly string[] = [
   'Sera',
 ];
 
+export const STARTING_LOCKPICKS = 5;
+
 export const INITIAL_PLAYER_STATS = {
   defaultId: 'player-1',
   defaultName: 'Kaelen',
@@ -39,10 +45,47 @@ export const INITIAL_PLAYER_STATS = {
   maxMana: 3,
   power: 1,
   perception: 1,
-  lockpicks: 3,
+  lockpicks: STARTING_LOCKPICKS,
+  gold: 20,
   level: 1,
   xp: 0,
   inventorySlots: 4,
+} as const;
+
+export const GOLD_BALANCE = {
+  STARTING_GOLD: 20,
+  monsterKillGoldByTier: {
+    1: 6,
+    2: 12,
+    3: 18,
+    4: 26,
+    5: 36,
+    6: 48,
+    7: 60,
+  } as Record<MonsterTier, number>,
+  bossKillGoldMultiplier: 2.5,
+  trapDisarmGoldBase: 4,
+  specialTrapDisarmGoldBonus: 2,
+  yellowTreasureBonusGold: (floor: number): number => 4 + Math.floor(Math.max(1, floor) * 1.5),
+  goldPouchBase: 14,
+  goldPouchPerFloor: 4,
+  FLOOR_CLEAR_GOLD_BASE: 14,
+  FLOOR_CLEAR_GOLD_PER_FLOOR: 6,
+  getFloorClearGold: (floor: number): number =>
+    GOLD_BALANCE.FLOOR_CLEAR_GOLD_BASE +
+    Math.max(1, floor) * GOLD_BALANCE.FLOOR_CLEAR_GOLD_PER_FLOOR,
+  SELL_PRICE_RATIO: 0.5,
+} as const;
+
+export const EQUIPMENT_BALANCE = {
+  MAX_TIER: 3 as EquipmentTier,
+  CAP_BONUS_PER_TIER: 1,
+  SLOT_TO_STAT: {
+    sword: 'power',
+    lenses: 'perception',
+    armor: 'vitality',
+    crown: 'mana',
+  } as Record<EquipmentSlotId, LevelUpChoice>,
 } as const;
 
 export const MOVEMENT_BALANCE = {
@@ -235,14 +278,21 @@ export const INVENTORY_BALANCE = {
   /** Vial de Veneno: Chebyshev targeting radius (`2` => 5x5, configurable to `1` => 3x3) and permanent -POWER reduction. */
   VENOM_VIAL_RANGE: 2,
   VENOM_VIAL_POWER_REDUCTION: JOB_BALANCE.ROGUE_ALCHEMY_POISON_POWER,
+  /** Pergamino de Dispel: Chebyshev targeting radius (`2` => 5x5). */
+  DISPEL_SCROLL_RANGE: 2,
+  /** Pergamino de Destierro: Chebyshev targeting radius (`1` => 3x3). */
+  BANISH_SCROLL_RANGE: 1,
+  /** Poción de Recuperación: restores HP and MP simultaneously. */
+  RECOVERY_POTION_HP: 2,
+  RECOVERY_POTION_MANA: 2,
   /** Bonus granted when converting a Magic Pouch at 8/8 max slots (SP or full 8/8 party). */
-  magicPouchMaxedBonusLockpicks: 1,
+  magicPouchMaxedBonusLockpicks: 2,
   magicPouchMaxedBonusMana: 1,
 } as const;
 
 export interface WeightedLootEntry {
-  kind: 'lockpicks' | 'passive' | 'consumable';
-  id: 'lockpicks' | PassiveItemId | ConsumableItemId;
+  kind: 'lockpicks' | 'gold' | 'passive' | 'consumable';
+  id: 'lockpicks' | 'gold_pouch' | PassiveItemId | ConsumableItemId;
   rarity: Exclude<ItemRarity, 'secret'>;
   weight: number;
   minFloor?: number;
@@ -250,29 +300,117 @@ export interface WeightedLootEntry {
 
 /**
  * Weighted rarity table controlling yellow floor loot drops and Cleric Luck rolls:
- * - Common (18–22): Health Potion, Mana Potion, Lockpicks
- * - Uncommon (9–12): Radar Scroll, Scroll of Arcane Blessing, Clarity Elixir, Venom Vial
- * - Rare (5–7): Power Elixir, Cleanse Elixir (Floor 2+ only), Magic Pouch (filtered at 8/8 cap)
- * - Epic (2–3): Phoenix Feather
- * - Secret Treasure (Permanent Stat Scrolls) stays strictly outside this table.
+ * - Common (16–20): Health Potion, Mana Potion, Lockpicks, Gold Pouch
+ * - Uncommon (9–11): Radar Scroll, Arcane Blessing, Dispel Scroll, Clarity Elixir, Venom Vial
+ * - Rare (6): Power Elixir, Recovery Potion, Cleanse Elixir (Floor 2+), Magic Pouch (filtered at 8/8 cap)
+ * - Epic (1–3): Phoenix Feather, Banish Scroll, Stat Gems (Floor 2+), Runic Equipment (Floor 2+)
+ * - Legendary (1): King's Gem (Floor 4+)
  */
 export const ITEM_LOOT_WEIGHTS: readonly WeightedLootEntry[] = [
-  // Common (weight 20 each)
+  // Common
   { kind: 'consumable', id: 'health_potion', rarity: 'common', weight: 20 },
   { kind: 'consumable', id: 'mana_potion', rarity: 'common', weight: 20 },
   { kind: 'lockpicks', id: 'lockpicks', rarity: 'common', weight: 20 },
-  // Uncommon (weight 9–11 each)
+  { kind: 'gold', id: 'gold_pouch', rarity: 'common', weight: 16 },
+  // Uncommon
   { kind: 'consumable', id: 'radar_scroll', rarity: 'uncommon', weight: 11 },
   { kind: 'consumable', id: 'arcane_blessing_scroll', rarity: 'uncommon', weight: 11 },
+  { kind: 'consumable', id: 'dispel_scroll', rarity: 'uncommon', weight: 11, minFloor: 2 },
   { kind: 'consumable', id: 'clarity_elixir', rarity: 'uncommon', weight: 10 },
   { kind: 'consumable', id: 'venom_vial', rarity: 'uncommon', weight: 9 },
-  // Rare (weight 6 each)
+  // Rare
   { kind: 'consumable', id: 'power_elixir', rarity: 'rare', weight: 6 },
+  { kind: 'consumable', id: 'recovery_potion', rarity: 'rare', weight: 6, minFloor: 2 },
   { kind: 'consumable', id: 'cleanse_elixir', rarity: 'rare', weight: 6, minFloor: 2 },
   { kind: 'passive', id: 'magic_pouch', rarity: 'rare', weight: 6 },
-  // Epic (weight 3)
+  // Epic
   { kind: 'consumable', id: 'phoenix_scroll', rarity: 'epic', weight: 3 },
+  { kind: 'consumable', id: 'banish_scroll', rarity: 'epic', weight: 3, minFloor: 2 },
+  { kind: 'consumable', id: 'scroll_power', rarity: 'epic', weight: 1, minFloor: 2 },
+  { kind: 'consumable', id: 'scroll_perception', rarity: 'epic', weight: 1, minFloor: 2 },
+  { kind: 'consumable', id: 'scroll_vitality', rarity: 'epic', weight: 1, minFloor: 2 },
+  { kind: 'consumable', id: 'scroll_mana', rarity: 'epic', weight: 1, minFloor: 2 },
+  { kind: 'consumable', id: 'runic_sword', rarity: 'epic', weight: 1, minFloor: 2 },
+  { kind: 'consumable', id: 'arcane_lenses', rarity: 'epic', weight: 1, minFloor: 2 },
+  { kind: 'consumable', id: 'runic_armor', rarity: 'epic', weight: 1, minFloor: 2 },
+  { kind: 'consumable', id: 'magic_crown', rarity: 'epic', weight: 1, minFloor: 2 },
+  // Legendary
+  { kind: 'consumable', id: 'kings_gem', rarity: 'legendary', weight: 1, minFloor: 4 },
 ];
+
+export interface ShopCatalogEntry {
+  kind: ShopOfferKind;
+  itemId?: ConsumableItemId;
+  lockpicksAmount?: number;
+  price: number;
+  minFloor: number;
+  weight: number;
+  tierBucket: 'common' | 'uncommon' | 'rare_epic';
+}
+
+export const SHOP_BALANCE = {
+  OFFER_COUNT: 6,
+  LOCKPICK_BUNDLE_AMOUNT: 3,
+  REST_HEAL_HP: 2,
+  REST_HEAL_MANA: 2,
+  SERVICE_PRICES: {
+    lockpicks: 14,
+    rest_heal: 16,
+    magic_pouch: 42,
+  },
+  ITEM_PRICES: {
+    health_potion: 14,
+    mana_potion: 14,
+    recovery_potion: 26,
+    radar_scroll: 18,
+    arcane_blessing_scroll: 22,
+    dispel_scroll: 22,
+    clarity_elixir: 20,
+    venom_vial: 20,
+    power_elixir: 28,
+    cleanse_elixir: 24,
+    banish_scroll: 38,
+    phoenix_scroll: 40,
+    scroll_power: 44,
+    scroll_perception: 44,
+    scroll_vitality: 44,
+    scroll_mana: 44,
+    runic_sword: 46,
+    arcane_lenses: 46,
+    runic_armor: 46,
+    magic_crown: 46,
+    kings_gem: 68,
+  } as Record<ConsumableItemId, number>,
+  CATALOG: [
+    // Common bucket
+    { kind: 'consumable', itemId: 'health_potion', price: 14, minFloor: 1, weight: 22, tierBucket: 'common' },
+    { kind: 'consumable', itemId: 'mana_potion', price: 14, minFloor: 1, weight: 22, tierBucket: 'common' },
+    { kind: 'lockpicks', lockpicksAmount: 3, price: 14, minFloor: 1, weight: 20, tierBucket: 'common' },
+    { kind: 'rest_heal', price: 16, minFloor: 1, weight: 16, tierBucket: 'common' },
+    // Uncommon bucket
+    { kind: 'consumable', itemId: 'radar_scroll', price: 18, minFloor: 1, weight: 14, tierBucket: 'uncommon' },
+    { kind: 'consumable', itemId: 'clarity_elixir', price: 20, minFloor: 1, weight: 13, tierBucket: 'uncommon' },
+    { kind: 'consumable', itemId: 'venom_vial', price: 20, minFloor: 1, weight: 13, tierBucket: 'uncommon' },
+    { kind: 'consumable', itemId: 'arcane_blessing_scroll', price: 22, minFloor: 1, weight: 14, tierBucket: 'uncommon' },
+    { kind: 'consumable', itemId: 'dispel_scroll', price: 22, minFloor: 2, weight: 13, tierBucket: 'uncommon' },
+    { kind: 'consumable', itemId: 'cleanse_elixir', price: 24, minFloor: 2, weight: 10, tierBucket: 'uncommon' },
+    // Rare / Epic / Legendary bucket
+    { kind: 'consumable', itemId: 'recovery_potion', price: 26, minFloor: 2, weight: 12, tierBucket: 'rare_epic' },
+    { kind: 'consumable', itemId: 'power_elixir', price: 28, minFloor: 1, weight: 12, tierBucket: 'rare_epic' },
+    { kind: 'magic_pouch', price: 42, minFloor: 2, weight: 8, tierBucket: 'rare_epic' },
+    { kind: 'consumable', itemId: 'banish_scroll', price: 38, minFloor: 2, weight: 7, tierBucket: 'rare_epic' },
+    { kind: 'consumable', itemId: 'phoenix_scroll', price: 40, minFloor: 2, weight: 7, tierBucket: 'rare_epic' },
+    { kind: 'consumable', itemId: 'scroll_power', price: 44, minFloor: 3, weight: 5, tierBucket: 'rare_epic' },
+    { kind: 'consumable', itemId: 'scroll_perception', price: 44, minFloor: 3, weight: 5, tierBucket: 'rare_epic' },
+    { kind: 'consumable', itemId: 'scroll_vitality', price: 44, minFloor: 3, weight: 5, tierBucket: 'rare_epic' },
+    { kind: 'consumable', itemId: 'scroll_mana', price: 44, minFloor: 3, weight: 5, tierBucket: 'rare_epic' },
+    { kind: 'consumable', itemId: 'runic_sword', price: 46, minFloor: 2, weight: 6, tierBucket: 'rare_epic' },
+    { kind: 'consumable', itemId: 'arcane_lenses', price: 46, minFloor: 2, weight: 6, tierBucket: 'rare_epic' },
+    { kind: 'consumable', itemId: 'runic_armor', price: 46, minFloor: 2, weight: 6, tierBucket: 'rare_epic' },
+    { kind: 'consumable', itemId: 'magic_crown', price: 46, minFloor: 2, weight: 6, tierBucket: 'rare_epic' },
+    { kind: 'consumable', itemId: 'kings_gem', price: 68, minFloor: 4, weight: 3, tierBucket: 'rare_epic' },
+  ] as readonly ShopCatalogEntry[],
+} as const;
 
 /** Rarity weights for Campfire / Starting Supply choices (aligned with ITEM_LOOT_WEIGHTS). */
 export const SUPPLY_RARITY_WEIGHTS: Record<CampfireSupplyId, { weight: number; minFloor?: number }> = {
@@ -372,7 +510,7 @@ export const MULTIPLAYER_SCALING = {
   /** Required XP multiplier by player count. */
   xpMultiplier: MP_XP_MULTIPLIER,
   /** Performance & visual readability caps for 2–4P horizontal expansion. */
-  maxCoopGridSize: 28,
+  maxCoopGridSize: 30,
   maxCoopRooms: 10,
   maxCoopDangerDensity: 0.36,
   maxCoopPowerups: 14,
@@ -449,7 +587,10 @@ export function computeScaledDungeonParams(floor: number, playerCount: number): 
   // - Room count scales directly by mapScale
   // - Danger density adjusts by (entityScale / mapScale) so total monsters & traps scale by entityScale
   // - Powerups scale directly by entityScale
-  const gridSize = Math.min(gridCap, Math.round(spGridSize * Math.sqrt(mapScale)));
+  const rawGridSize = Math.min(gridCap, Math.round(spGridSize * Math.sqrt(mapScale)));
+  const gridSize = BOSS_BALANCE.isBossFloor(safeFloor)
+    ? Math.max(ROOM_BALANCE.bossFloorMinGridSize, rawGridSize)
+    : rawGridSize;
   const roomCount = Math.max(
     DUNGEON_BALANCE.minRooms,
     Math.min(roomCap, Math.round(spRoomCount * mapScale)),
@@ -486,8 +627,8 @@ export const CAMPFIRE_SUPPLY_POOL: readonly CampfireSupplyOption[] = [
   {
     id: 'add_2_lockpicks',
     name: 'Estuche de Ganzúas',
-    shortTag: '+2 Ganzúas',
-    description: 'Añade 2 ganzúas para desarmar trampas con seguridad.',
+    shortTag: '+3 Ganzúas',
+    description: 'Añade 3 ganzúas para desarmar trampas con seguridad.',
   },
   {
     id: 'give_arcane_blessing_scroll',
@@ -542,8 +683,8 @@ export const STARTING_SUPPLY_POOL: readonly CampfireSupplyOption[] = [
   {
     id: 'add_2_lockpicks',
     name: 'Estuche de Ganzúas',
-    shortTag: '+2 Ganzúas',
-    description: 'Empieza con 2 ganzúas extra para desarmar trampas con seguridad.',
+    shortTag: '+3 Ganzúas',
+    description: 'Empieza con 3 ganzúas extra para desarmar trampas con seguridad.',
   },
   {
     id: 'give_arcane_blessing_scroll',
@@ -632,11 +773,60 @@ export const BOSS_BALANCE = {
   minorAltarTraitPool: ['ARMORED', 'CURSED', 'BLINDING'] as readonly MonsterTrait[],
 } as const;
 
+export const ROOM_BALANCE = {
+  regularMinSize: 4,
+  regularMaxSize: 6,
+  fallbackMinSize: 3,
+  minibossMinSize: 5,
+  minibossMaxSize: 6,
+  isMinibossFloor: (floor: number): boolean =>
+    floor >= 3 &&
+    !BOSS_BALANCE.isBossFloor(floor) &&
+    (floor % 5 === 3 || (floor >= 7 && floor % 5 === 2)),
+  bossMinSize: 7,
+  bossMaxSize: 9,
+  bossMinDistinctSideEntrances: 2,
+  bossTargetDistinctSideEntrances: 3,
+  bossFloorMinGridSize: 20,
+} as const;
+
+export const AFFIX_BALANCE = {
+  elitePowerBonus: 1,
+  eliteXpBonus: 4,
+  eliteGoldMultiplier: 1.5,
+  championPowerBonus: 2,
+  championXpBonus: 8,
+  championGoldMultiplier: 2.0,
+  commanderAuraPowerBonus: 1,
+  ambusherAuraStealthBonus: 1,
+  avatarPowerPerAlly: 1,
+  trapmasterVariants: ['DEADLY', 'DRAIN', 'CURSED', 'BLINDING'] as const,
+  individualMinFloor: 2,
+  championMinFloor: 3,
+  roomAuraMinFloor: 2,
+  advancedRoomAuraMinFloor: 3,
+  mpSpawnMultiplier: 1.35,
+  getIndividualAffixChance: (floor: number, playerCount = 1): number => {
+    if (floor < AFFIX_BALANCE.individualMinFloor) return 0;
+    const base = Math.min(0.42, 0.14 + (floor - 2) * 0.05);
+    return Math.min(0.65, base * (playerCount > 1 ? AFFIX_BALANCE.mpSpawnMultiplier : 1));
+  },
+  getChampionShare: (floor: number): number => {
+    if (floor < AFFIX_BALANCE.championMinFloor) return 0;
+    return Math.min(0.45, 0.22 + (floor - 3) * 0.04);
+  },
+  getRoomAuraChance: (floor: number, playerCount = 1): number => {
+    if (floor < AFFIX_BALANCE.roomAuraMinFloor) return 0;
+    const base = Math.min(0.5, 0.18 + (floor - 2) * 0.06);
+    return Math.min(0.7, base * (playerCount > 1 ? AFFIX_BALANCE.mpSpawnMultiplier : 1));
+  },
+} as const;
+
 export const DUNGEON_BALANCE = {
-  baseGridSize: 16,
-  maxGridSize: 20,
-  minRooms: 3,
-  maxRooms: 5,
+  baseGridSize: 18,
+  maxGridSize: 24,
+  minRooms: 4,
+  maxRooms: 6,
   extraLoopCorridors: 2,
   /** Maximum monster POWER allowed along the guaranteed BFS critical path to EXIT (supports Tier 1–7). */
   maxCriticalPathMonsterPower: (floor: number): number => {
@@ -661,8 +851,8 @@ export const DUNGEON_BALANCE = {
     passive: 0.34,
     consumable: 0.34,
   },
-  lockpickBundleMin: 1,
-  lockpickBundleMax: 2,
+  lockpickBundleMin: 2,
+  lockpickBundleMax: 3,
   /**
    * Mixed progressive Tier distribution table by floor bracket (Tiers 1–7):
    * Always retains manageable lower/mid tiers alongside controlled high-tier elites.

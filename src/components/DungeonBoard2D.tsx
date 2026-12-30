@@ -89,6 +89,9 @@ interface DungeonBoard2DProps {
   onCloseLevelUp?: () => void;
   onChooseStartingSupply: (supplyId: CampfireSupplyId) => void;
   onChooseCampfire: (supplyId: CampfireSupplyId) => void;
+  onBuyShopOffer?: (offerId: string) => void;
+  onSellShopSlot?: (slotIndex: number) => void;
+  onFinishShop?: () => void;
   onContinueEndless?: () => void;
   onConfirmExit?: () => void;
   onCancelExit?: () => void;
@@ -302,6 +305,9 @@ export function DungeonBoard2D({
   onCloseLevelUp,
   onChooseStartingSupply,
   onChooseCampfire,
+  onBuyShopOffer,
+  onSellShopSlot,
+  onFinishShop,
   onContinueEndless,
   onConfirmExit,
   onCancelExit,
@@ -942,22 +948,64 @@ export function DungeonBoard2D({
                       </span>
                     </div>
 
-                    {/* Boss Altar Power / Stealth Breakdown */}
-                    {isBossMon && (bossPowerBonus > 0 || bossStealthBonus > 0) && (
-                      <div className="mt-boss-breakdown">
-                        {bossPowerBonus > 0 && (
-                          <span>
-                            {t.inGame.powerShort} {mon.power} (
-                            {mc.bossPowerBreakdown(bossBasePower, bossPowerBonus, bossPowerCount)})
-                          </span>
-                        )}
-                        {bossStealthBonus > 0 && (
-                          <span>
-                            {mc.bossStealthBreakdown(bossBaseStealth, bossStealthBonus)}
-                          </span>
-                        )}
-                      </div>
-                    )}
+                    {/* Boss Altar or Room Affix Power / Stealth Breakdown */}
+                    {(() => {
+                      if (isBossMon && (bossPowerBonus > 0 || bossStealthBonus > 0)) {
+                        return (
+                          <div className="mt-boss-breakdown">
+                            {bossPowerBonus > 0 && (
+                              <span>
+                                {t.inGame.powerShort} {mon.power} (
+                                {mc.bossPowerBreakdown(bossBasePower, bossPowerBonus, bossPowerCount)})
+                              </span>
+                            )}
+                            {bossStealthBonus > 0 && (
+                              <span>
+                                {mc.bossStealthBreakdown(bossBaseStealth, bossStealthBonus)}
+                              </span>
+                            )}
+                          </div>
+                        );
+                      }
+                      const mBasePwr = mon.basePower ?? mon.power;
+                      const mBaseStl = mon.baseStealth ?? mon.stealth;
+                      const mAffixPwr = mon.affixPowerBonus ?? 0;
+                      const mCmdPwr = mon.commanderPowerBonus ?? 0;
+                      const mAvatarPwr = mon.avatarPowerBonus ?? 0;
+                      const mAltarPwr = mon.altarMinionPowerBonus ?? 0;
+                      const mWeak = mon.permanentWeakening ?? 0;
+                      const mAmbStl = mon.ambusherStealthBonus ?? 0;
+                      const hasPwrParts =
+                        mAffixPwr > 0 || mCmdPwr > 0 || mAvatarPwr > 0 || mAltarPwr > 0 || mWeak > 0;
+                      const hasStlParts = mAmbStl > 0;
+                      if (!hasPwrParts && !hasStlParts) return null;
+                      const pwrParts: string[] = [`${mc.breakdown.base} ${mBasePwr}`];
+                      if (mAffixPwr > 0) {
+                        const label = mon.abilities.includes('CHAMPION')
+                          ? mc.breakdown.champion
+                          : mc.breakdown.elite;
+                        pwrParts.push(`+ ${mAffixPwr} ${label}`);
+                      }
+                      if (mCmdPwr > 0) pwrParts.push(`+ ${mCmdPwr} ${mc.breakdown.commander}`);
+                      if (mAvatarPwr > 0) pwrParts.push(`+ ${mAvatarPwr} ${mc.breakdown.avatar}`);
+                      if (mAltarPwr > 0) pwrParts.push(`+ ${mAltarPwr} ${mc.breakdown.altar}`);
+                      if (mWeak > 0) pwrParts.push(`− ${mWeak} ${mc.breakdown.weakened}`);
+                      return (
+                        <div className="mt-boss-breakdown mt-affix-breakdown">
+                          {hasPwrParts && (
+                            <span>
+                              {t.inGame.powerShort} {mon.power} ({pwrParts.join(' ')})
+                            </span>
+                          )}
+                          {hasStlParts && (
+                            <span>
+                              {mc.stealthChip(mon.stealth)} ({mc.breakdown.base} {mBaseStl} + {mAmbStl}{' '}
+                              {mc.breakdown.ambusher})
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })()}
 
                     {/* Block 2: Dominant Combat Verdict Banner (integrates DRAIN & CURSED warnings cleanly) */}
                     <div className={`mt-verdict-banner ${verdictClass}`}>{verdictText}</div>
@@ -2059,9 +2107,13 @@ export function DungeonBoard2D({
                 <FloorOverlay
                   state={state}
                   isMultiplayer={isMultiplayer}
+                  isTouchMode={isTouchMode}
                   isHost={isHost}
                   onChooseStartingSupply={onChooseStartingSupply}
                   onChooseCampfire={onChooseCampfire}
+                  onBuyShopOffer={onBuyShopOffer}
+                  onSellShopSlot={onSellShopSlot}
+                  onFinishShop={onFinishShop}
                   onContinueEndless={onContinueEndless}
                   onMinimizeDeath={onMinimizeDeath}
                   onRestartRun={onRestartRun}

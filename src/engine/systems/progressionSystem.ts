@@ -1,10 +1,37 @@
 import {
+  EQUIPMENT_BALANCE,
   INITIAL_PLAYER_STATS,
   MULTIPLAYER_SCALING,
   PROGRESSION_BALANCE,
 } from '../config/balance';
 import { getJobDefinition } from '../data/jobs';
-import type { HeroState, JobAbilityDefinition, JobId, LevelUpChoice } from '../types';
+import type {
+  HeroEquipmentState,
+  HeroState,
+  JobAbilityDefinition,
+  JobId,
+  LevelUpChoice,
+} from '../types';
+
+export function createEmptyEquipment(): HeroEquipmentState {
+  return { sword: 0, lenses: 0, armor: 0, crown: 0 };
+}
+
+export function getEquipmentCapBonus(
+  equipment: HeroEquipmentState | undefined,
+  stat: LevelUpChoice,
+): number {
+  if (!equipment) return 0;
+  const tier =
+    stat === 'power'
+      ? equipment.sword
+      : stat === 'perception'
+        ? equipment.lenses
+        : stat === 'vitality'
+          ? equipment.armor
+          : equipment.crown;
+  return Math.max(0, Math.min(EQUIPMENT_BALANCE.MAX_TIER, tier)) * EQUIPMENT_BALANCE.CAP_BONUS_PER_TIER;
+}
 
 /**
  * Returns the starting base value of a permanent stat for a given class (`job`).
@@ -25,12 +52,21 @@ export function getHeroBaseStat(job: JobId, stat: LevelUpChoice): number {
 
 /**
  * Deterministic permanent attribute cap for a hero at `level`:
- * `cap(stat) = baseInicialClase(stat) + Math.ceil(level / 2)`
+ * `cap(stat) = baseInicialClase(stat) + Math.ceil(level / 2) + equipmentBonus(0..3)`
  * Temporary floor buffs (Elixirs, Power Infusion) ALWAYS ignore this cap.
  */
-export function getPermanentStatCap(job: JobId, level: number, stat: LevelUpChoice): number {
+export function getPermanentStatCap(
+  job: JobId,
+  level: number,
+  stat: LevelUpChoice,
+  equipment?: HeroEquipmentState,
+): number {
   const safeLevel = Math.max(1, Math.floor(level));
-  return getHeroBaseStat(job, stat) + Math.ceil(safeLevel / 2);
+  return (
+    getHeroBaseStat(job, stat) +
+    Math.ceil(safeLevel / 2) +
+    getEquipmentCapBonus(equipment, stat)
+  );
 }
 
 /**
@@ -67,7 +103,7 @@ export function isPermanentStatAtCap(
   stat: LevelUpChoice,
   atLevel?: number,
 ): boolean {
-  const cap = getPermanentStatCap(hero.job, atLevel ?? hero.level, stat);
+  const cap = getPermanentStatCap(hero.job, atLevel ?? hero.level, stat, hero.equipment);
   return getCurrentPermanentStat(hero, stat) >= cap;
 }
 

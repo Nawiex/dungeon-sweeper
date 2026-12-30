@@ -18,6 +18,50 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '0.11.0',
+    date: '2026-12-30',
+    title: {
+      es: 'Salas Amplias y 6 Nuevos Affixes',
+      en: 'Spacious Rooms & 6 New Affixes',
+    },
+    items: {
+      es: [
+        'Salas formales ampliadas (4×4–6×6, Miniboss 5×5–6×6, Boss 7×7–9×9 con múltiples entradas).',
+        '6 nuevos affixes: Élite, Campeón, Comandante, Emboscador, Maestro Trampero y Avatar.',
+        'Auras de sala dinámicas que se recalculan al instante al derrotar, desterrar o usar Dispel.',
+        'Coronas/anillos planos, badges SVG, desglose de POD/SIG en tooltip y sandbox ?test=affixes.',
+      ],
+      en: [
+        'Formal enlarged rooms (4×4–6×6, Miniboss 5×5–6×6, Boss 7×7–9×9 with multi-side entrances).',
+        '6 new affixes: Elite, Champion, Commander, Ambusher, Trapmaster, and Avatar.',
+        'Dynamic room auras recalculated live on kill, banish, stun, or Dispel.',
+        'Flat crowns/rings, SVG badges, live PWR/STL breakdown tooltips, and ?test=affixes sandbox.',
+      ],
+    },
+  },
+  {
+    version: '0.10.0',
+    date: '2026-12-29',
+    title: {
+      es: 'Oro, Tienda, Gemas y Equipo Rúnico',
+      en: 'Gold, Shop, Gems & Runic Gear',
+    },
+    items: {
+      es: [
+        'Economía de Oro (20 inicial) por monstruos, trampas, tesoros y fin de piso (incluidos Fantasmas).',
+        'Tienda entre pisos con 6 ofertas, venta de ítems al 50% y Pluma de Fénix garantizada si moriste.',
+        'Gemas de Stat, Gema del Rey (elige stat), Equipo Rúnico Tier I–III (eleva topes) y 3 nuevos consumibles.',
+        'Buff de ganzúas (5 iniciales, drops 2–3) y rework de Disipar (elimina 1 rasgo al azar).',
+      ],
+      en: [
+        'Gold economy (20 starting) from monsters, traps, treasures, and floor clears (including Ghosts).',
+        'Between-floor Shop with 6 offers, 50% item selling, and guaranteed Phoenix Feather for Ghosts.',
+        "Stat Gems, King's Gem (choose stat), Tier I–III Runic Gear (raises caps), and 3 new consumables.",
+        'Lockpick buff (5 starting, 2–3 drops) and Dispel rework (removes 1 random trait).',
+      ],
+    },
+  },
+  {
     version: '0.9.0',
     date: '2026-12-29',
     title: {
@@ -58,48 +102,6 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
         'Expedition length selector (Short / Medium / Long).',
         'Magic Wells, Sealed/Hidden Portals, Secret Rooms, and Guardian monsters.',
         '3/5/7 progression, trap variants, and new items (Venom, Phoenix, Arcane Blessing).',
-      ],
-    },
-  },
-  {
-    version: '0.7.0',
-    date: '2026-12-18',
-    title: {
-      es: 'Móvil, PWA e Idioma ES | EN',
-      en: 'Mobile, PWA & ES | EN Language',
-    },
-    items: {
-      es: [
-        'Controles táctiles con cruceta, clúster Patita de Gato y modo neutro.',
-        'Runa de Exploración determinista por capas y toasts efímeros.',
-        'Confirmaciones anti-accidente en Portal, Pozos y suministros.',
-        'Soporte bilingüe completo (ES | EN) y PWA instalable.',
-      ],
-      en: [
-        'Touch controls with D-Pad, radial action cluster, and neutral mode.',
-        'Layered deterministic Exploration Rune and ephemeral toasts.',
-        'Anti-accident confirmations for Portals, Magic Wells, and supplies.',
-        'Full bilingual support (ES | EN) and installable PWA.',
-      ],
-    },
-  },
-  {
-    version: '0.6.0',
-    date: '2026-12-12',
-    title: {
-      es: 'Web, Delta Sync y Seguridad',
-      en: 'Web Deploy, Delta Sync & Security',
-    },
-    items: {
-      es: [
-        'Actualizaciones parciales (state_delta) y structural sharing.',
-        'Sanitización anti-maphack, salas privadas y rate limiting en servidor.',
-        'Reconexión de 60 s, indicador de ping (ms) y telemetría opcional.',
-      ],
-      en: [
-        'Lightweight state_delta updates with structural sharing.',
-        'Anti-maphack sanitization, private rooms, and server rate limiting.',
-        '60s reconnect window, ping indicator (ms), and optional telemetry.',
       ],
     },
   },

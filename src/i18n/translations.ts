@@ -1,6 +1,7 @@
 import type {
   AbilityId,
   CampfireSupplyId,
+  EquipmentSlotId,
   ExpeditionLength,
   ItemId,
   JobId,
@@ -239,6 +240,12 @@ export interface InGameTranslations {
     shadowCloakDesc: string;
     collapseCardAria: string;
     expandCardAria: string;
+    goldLabel: string;
+    goldTitle: string;
+    goldDesc: string;
+    equipmentTitle: string;
+    equipmentDesc: string;
+    equipmentSlots: Record<EquipmentSlotId, string>;
   };
   settings: {
     btnTitle: string;
@@ -288,7 +295,18 @@ export interface InGameTranslations {
     antimagicShieldCast: string;
     noStatusAilments: string;
     noVenomTargets: string;
+    noDispelTargets: string;
+    noBanishTargets: string;
+    fullHpAndMana: string;
+    equipmentMaxTier: string;
     bossesImmuneToStun: string;
+    goldCollected: (amount: number) => string;
+    equipmentUpgraded: (name: string, tier: string) => string;
+    dispelRemovedTrait: (trait: string) => string;
+    dispelWeakenedRoom: (trait: string) => string;
+    banishExpelled: (name: string) => string;
+    shopBought: (label: string, price: number) => string;
+    shopSold: (name: string, gold: number) => string;
     venomApplied: (name: string, loss: number, newPower: number, improvised?: boolean) => string;
     statCapReached: (nextLvl: number) => string;
     curseApplied: string;
@@ -365,7 +383,9 @@ export interface InGameTranslations {
       | 'shadow_hands'
       | 'mage_dispel'
       | 'cleric_heal'
-      | 'venom_vial',
+      | 'venom_vial'
+      | 'dispel_scroll'
+      | 'banish_scroll',
       string
     >;
     runeFarSightBanner: string;
@@ -408,6 +428,16 @@ export interface InGameTranslations {
     damageChip: (dmg: number) => string;
     stealthChip: (stl: number) => string;
     names: Record<string, string>;
+    breakdown: {
+      base: string;
+      elite: string;
+      champion: string;
+      commander: string;
+      avatar: string;
+      ambusher: string;
+      altar: string;
+      weakened: string;
+    };
     traits: Record<MonsterTrait, { name: string; desc: string }>;
   };
   trapCard: {
@@ -429,6 +459,40 @@ export interface InGameTranslations {
     mpChoosing: string;
     mpReady: string;
     items: Record<CampfireSupplyId, LocalizedSupplyCopy>;
+  };
+  shop: {
+    eyebrow: (floor: number) => string;
+    title: string;
+    greetings: string[];
+    nextFloorBonus: (xp: number, gold: number) => string;
+    goldBadge: (gold: number) => string;
+    readyBtn: (nextFloor: number) => string;
+    waitingTitle: string;
+    readyTag: string;
+    shoppingTag: string;
+    soldBadge: string;
+    ghostPhoenixBadge: string;
+    ghostBanner: string;
+    ghostReviveQueued: (nextFloor: number) => string;
+    buyBtn: string;
+    unaffordable: string;
+    invFull: string;
+    invTitle: (used: number, max: number) => string;
+    invEmpty: string;
+    sellBtn: (gold: number) => string;
+    sellHintPc: string;
+    sellHintTouch: string;
+    services: {
+      lockpicks: { name: string; shortTag: string; desc: string };
+      rest_heal: { name: string; shortTag: string; desc: string };
+      magic_pouch: { name: string; shortTag: string; desc: string };
+    };
+  };
+  kingsGem: {
+    title: string;
+    subtitle: string;
+    cappedLabel: string;
+    cancelBtn: string;
   };
   decisions: {
     portalTitle: (nextFloor: number) => string;
@@ -694,9 +758,9 @@ const ABILITIES_ES: Record<AbilityId, LocalizedAbilityCopy> = {
   },
   mage_dispel: {
     name: 'Disipar',
-    shortDesc: 'Elimina rasgos de monstruos, trampas especiales o Maldición a distancia',
+    shortDesc: 'Elimina 1 rasgo al azar, trampa especial o Maldición',
     tooltipDesc:
-      'Elimina los rasgos de un monstruo o convierte cualquier trampa especial (Letal, Drenaje o Maldita) en Normal hasta a 2 casillas.\nTambién limpia cualquier Maldición activa sobre ti o un aliado.',
+      'Elimina 1 rasgo al azar de un monstruo o convierte cualquier trampa especial (Letal, Drenaje, Maldita o Cegadora) en Normal hasta a 2 casillas.\nTambién limpia Maldición y Ceguera sobre ti o un aliado.',
   },
   mage_far_sight: {
     name: 'Runa Arcana',
@@ -769,9 +833,9 @@ const ABILITIES_EN: Record<AbilityId, LocalizedAbilityCopy> = {
   },
   mage_dispel: {
     name: 'Dispel',
-    shortDesc: 'Strips monster traits, special traps, or Curse at range',
+    shortDesc: 'Removes 1 random trait, special trap, or Curse',
     tooltipDesc:
-      'Removes all traits from a monster or turns any revealed special trap (Deadly, Drain, Cursed) into a Normal trap up to 2 tiles away.\nAlso cleanses any active Curse from yourself or an ally.',
+      'Removes 1 random trait from a monster or turns any revealed special trap (Deadly, Drain, Cursed, or Blinding) into a Normal trap up to 2 tiles away.\nAlso cleanses Curse and Blindness from yourself or an ally.',
   },
   mage_far_sight: {
     name: 'Arcane Rune',
@@ -921,6 +985,17 @@ const IN_GAME_ES: InGameTranslations = {
     shadowCloakDesc: 'Toca para cancelar la Capa de Sombras sin recuperar Maná.',
     collapseCardAria: 'Contraer tarjeta de héroe',
     expandCardAria: 'Expandir tarjeta de héroe',
+    goldLabel: 'ORO',
+    goldTitle: 'Oro',
+    goldDesc: 'Se gana derrotando monstruos, desarmando trampas, abriendo tesoros y completando pisos.\nÚsalo en la Tienda entre pisos.',
+    equipmentTitle: 'Equipo Rúnico',
+    equipmentDesc: 'Cada nivel de equipo (I / II / III) eleva en +1 el límite máximo de ese atributo.',
+    equipmentSlots: {
+      sword: 'Espada',
+      lenses: 'Lentes',
+      armor: 'Armadura',
+      crown: 'Corona',
+    },
   },
   settings: {
     btnTitle: 'Ajustes',
@@ -970,7 +1045,18 @@ const IN_GAME_ES: InGameTranslations = {
     antimagicShieldCast: 'Escudo Antimágico: todo el equipo protegido',
     noStatusAilments: 'No tienes Maldición ni Ceguera activa',
     noVenomTargets: 'No hay monstruos debilitables cerca (POD > 1 o Sombríos)',
+    noDispelTargets: 'No hay objetivos válidos para Dispel en 5×5',
+    noBanishTargets: 'No hay monstruos desterrables en 3×3',
+    fullHpAndMana: 'Tu HP y MP ya están al máximo',
+    equipmentMaxTier: 'Ese equipo ya alcanzó el Tier III (máximo)',
     bossesImmuneToStun: 'Los Bosses son inmunes a Aturdir',
+    goldCollected: (amount) => `Bolsa de oro: +${amount} oro`,
+    equipmentUpgraded: (name, tier) => `${name} → Tier ${tier} (+1 tope)`,
+    dispelRemovedTrait: (trait) => `Dispel eliminó ${trait}`,
+    dispelWeakenedRoom: (trait) => `Dispel eliminó ${trait} · ¡Aura de sala debilitada!`,
+    banishExpelled: (name) => `${name} desterrado (0 XP)`,
+    shopBought: (label, price) => `Compraste ${label} (-${price} oro)`,
+    shopSold: (name, gold) => `Vendiste ${name} (+${gold} oro)`,
     venomApplied: (name, loss, newPower, improvised = false) =>
       `${improvised ? 'Veneno improvisado' : 'Vial de Veneno'}: ${name} -${loss} POD (ahora ${newPower})`,
     statCapReached: (nextLvl) => `Tope alcanzado para tu nivel actual (sube en Nv ${nextLvl})`,
@@ -1098,29 +1184,77 @@ const IN_GAME_ES: InGameTranslations = {
         shortTag: 'Revive',
         shortDesc: 'Evita tu muerte o revive a un aliado caído con 3 HP y 3 MP.',
       },
+      recovery_potion: {
+        name: 'Poción de Recuperación',
+        slotLabel: 'Recup.',
+        shortTag: '+2 HP / +2 MP',
+        shortDesc: 'Restaura +2 HP y +2 MP al instante.',
+      },
+      dispel_scroll: {
+        name: 'Pergamino de Dispel',
+        slotLabel: 'Dispel',
+        shortTag: 'Dispel 5×5',
+        shortDesc: 'Elimina 1 rasgo al azar de un monstruo, purifica una trampa especial o limpia estados.',
+      },
+      banish_scroll: {
+        name: 'Pergamino de Destierro',
+        slotLabel: 'Destierro',
+        shortTag: 'Destierro 3×3',
+        shortDesc: 'Expulsa a un monstruo adyacente (0 XP) y recalcula el radar. No afecta Bosses.',
+      },
       scroll_power: {
-        name: 'Pergamino de Poder',
-        slotLabel: '+FZA',
+        name: 'Gema de Poder',
+        slotLabel: 'Gema POD',
         shortTag: '+1 POD perm.',
-        shortDesc: 'Aumenta permanentemente +1 POD al usarlo.',
+        shortDesc: 'Gema épica: aumenta permanentemente +1 POD (respeta tope).',
       },
       scroll_perception: {
-        name: 'Pergamino de Percepción',
-        slotLabel: '+PER',
+        name: 'Gema de Percepción',
+        slotLabel: 'Gema PER',
         shortTag: '+1 PER perm.',
-        shortDesc: 'Aumenta permanentemente +1 PER al usarlo.',
+        shortDesc: 'Gema épica: aumenta permanentemente +1 PER (respeta tope).',
       },
       scroll_vitality: {
-        name: 'Pergamino de Vitalidad',
-        slotLabel: '+HP',
+        name: 'Gema de Vitalidad',
+        slotLabel: 'Gema HP',
         shortTag: '+1 HP máx.',
-        shortDesc: 'Aumenta +1 HP máximo y cura +1 HP.',
+        shortDesc: 'Gema épica: aumenta +1 HP máximo y cura +1 HP.',
       },
       scroll_mana: {
-        name: 'Pergamino de Maná',
-        slotLabel: '+MP',
+        name: 'Gema de Maná',
+        slotLabel: 'Gema MP',
         shortTag: '+1 MP máx.',
-        shortDesc: 'Aumenta +1 MP máximo y restaura +1 MP.',
+        shortDesc: 'Gema épica: aumenta +1 MP máximo y restaura +1 MP.',
+      },
+      kings_gem: {
+        name: 'Gema del Rey',
+        slotLabel: 'Gema Rey',
+        shortTag: '+1 Elegir',
+        shortDesc: 'Legendaria: elige qué atributo permanente (POD, PER, HP o MP) subir en +1.',
+      },
+      runic_sword: {
+        name: 'Espada Rúnica',
+        slotLabel: 'Espada',
+        shortTag: 'Tope POD +1',
+        shortDesc: 'Equipo rúnico: sube +1 el tope máximo de POD (Tier I → III).',
+      },
+      arcane_lenses: {
+        name: 'Lentes Arcanos',
+        slotLabel: 'Lentes',
+        shortTag: 'Tope PER +1',
+        shortDesc: 'Equipo rúnico: sube +1 el tope máximo de PER (Tier I → III).',
+      },
+      runic_armor: {
+        name: 'Armadura Rúnica',
+        slotLabel: 'Armadura',
+        shortTag: 'Tope HP +1',
+        shortDesc: 'Equipo rúnico: sube +1 el tope máximo de HP (Tier I → III).',
+      },
+      magic_crown: {
+        name: 'Corona Mágica',
+        slotLabel: 'Corona',
+        shortTag: 'Tope MP +1',
+        shortDesc: 'Equipo rúnico: sube +1 el tope máximo de MP (Tier I → III).',
       },
     },
   },
@@ -1155,11 +1289,15 @@ const IN_GAME_ES: InGameTranslations = {
       shadow_hands:
         'Manos de Sombra (1 MP) — Clic Izq en una casilla oculta adyacente sin gastar ganzúa (Esc / Clic Der cancelar)',
       mage_dispel:
-        'Disipar (1 MP) — Clic Izq en un monstruo con rasgos, trampa especial revelada o héroe maldito a distancia (Esc / Clic Der cancelar)',
+        'Disipar (1 MP) — Clic Izq en un monstruo (quita 1 rasgo al azar), trampa especial o héroe maldito en 5×5 (Esc / Clic Der cancelar)',
       cleric_heal:
         'Curar (1 MP, +2 HP) — Clic sobre tu héroe o un aliado adyacente (Esc / Clic Der cancelar)',
       venom_vial:
         'Vial de Veneno (alcance 2, -2 POD) — Clic Izq en un monstruo revelado (POD > 1) o sombrío (Esc / Clic Der cancelar)',
+      dispel_scroll:
+        'Pergamino de Dispel — Clic Izq en un monstruo (quita 1 rasgo al azar), trampa especial o héroe maldito en 5×5 (Esc / Clic Der cancelar)',
+      banish_scroll:
+        'Pergamino de Destierro — Clic Izq en un monstruo adyacente (3×3) para expulsarlo (0 XP) (Esc / Clic Der cancelar)',
     },
     runeFarSightBanner:
       'Runa Arcana (1 MP) — Clic Izq en cualquier casilla resaltada para revelar a distancia (Esc / Clic Der cancelar)',
@@ -1222,6 +1360,16 @@ const IN_GAME_ES: InGameTranslations = {
       boss_shadow_stalker: 'Acechador de las Sombras',
       boss_abyss_sovereign: 'Soberano del Abismo',
     },
+    breakdown: {
+      base: 'Base',
+      elite: 'Élite',
+      champion: 'Campeón',
+      commander: 'Comandante',
+      avatar: 'Avatar',
+      ambusher: 'Emboscador',
+      altar: 'Altar',
+      weakened: 'Debilitado',
+    },
     traits: {
       BRUTAL: { name: 'Brutal', desc: 'Inflige 2 HP de daño si pierdes el choque.' },
       ARMORED: { name: 'Armadura', desc: 'Bloquea el primer -1 POD al rebotar y se rompe.' },
@@ -1231,6 +1379,12 @@ const IN_GAME_ES: InGameTranslations = {
       },
       CURSED: { name: 'Maldito', desc: 'Al vencerlo aplica Maldición (-2 POD el resto del piso).' },
       BLINDING: { name: 'Cegador', desc: 'Al combatirlo aplica Ceguera (-2 PER el resto del piso, mín. 0).' },
+      ELITE: { name: 'Élite', desc: '+1 POD y mayor recompensa de XP y Oro.' },
+      CHAMPION: { name: 'Campeón', desc: '+2 POD y gran recompensa de XP y Oro.' },
+      COMMANDER: { name: 'Comandante', desc: 'Aura de sala: +1 POD a los demás monstruos de esta sala.' },
+      AMBUSHER: { name: 'Emboscador', desc: 'Aura de sala: +1 SIG a los demás monstruos de esta sala.' },
+      TRAPMASTER: { name: 'M. Trampero', desc: 'Aura de sala: mejora las trampas normales de esta sala.' },
+      AVATAR: { name: 'Avatar', desc: '+1 POD por cada otro monstruo vivo en esta sala.' },
     },
   },
   trapCard: {
@@ -1279,7 +1433,7 @@ const IN_GAME_ES: InGameTranslations = {
     mpReady: '✓ Listo',
     items: {
       heal_2_hp: { name: 'Descanso Reparador', shortTag: '+2 HP · +2 MP', destination: 'instant' },
-      add_2_lockpicks: { name: 'Estuche de Ganzúas', shortTag: '+2 Ganzúas', destination: 'instant' },
+      add_2_lockpicks: { name: 'Estuche de Ganzúas', shortTag: '+3 Ganzúas', destination: 'instant' },
       give_arcane_blessing_scroll: {
         name: 'Pergamino de Bendición Arcana',
         shortTag: '+1 Escudo',
@@ -1294,6 +1448,46 @@ const IN_GAME_ES: InGameTranslations = {
       give_venom_vial: { name: 'Vial de Veneno', shortTag: '-2 POD · alcance 2', destination: 'inventory' },
       give_phoenix_scroll: { name: 'Pluma de Fénix', shortTag: 'Revive', destination: 'inventory' },
     },
+  },
+  shop: {
+    eyebrow: (floor) => `PISO ${String(floor).padStart(2, '0')} COMPLETADO · MERCADER`,
+    title: 'Tienda de la Expedición',
+    greetings: [
+      '¿Qué vas a llevar hoy, aventurero?',
+      '¡Oro fresco, pociones frescas!',
+      '¡Si no te alcanza, véndeme tus chucherías!',
+      'Trato hecho: sin devoluciones.',
+    ],
+    nextFloorBonus: (xp, gold) => `+${xp} XP · +${gold} Oro`,
+    goldBadge: (gold) => `${gold} Oro`,
+    readyBtn: (nextFloor) => `Listo · Piso ${String(nextFloor).padStart(2, '0')} →`,
+    waitingTitle: 'Esperando al resto del equipo...',
+    readyTag: 'Listo',
+    shoppingTag: 'Comprando',
+    soldBadge: 'Vendido',
+    ghostPhoenixBadge: 'SALVAVIDAS',
+    ghostBanner: 'Estás en Modo Fantasma: vende ítems o ahorra para comprar la Pluma de Fénix y revivir al bajar.',
+    ghostReviveQueued: (nextFloor) =>
+      `✓ Pluma de Fénix comprada: revivirás (3 HP / 3 MP) al iniciar el Piso ${String(nextFloor).padStart(2, '0')}.`,
+    buyBtn: 'Comprar',
+    unaffordable: 'Oro insuf.',
+    invFull: 'Inv. lleno',
+    invTitle: (used, max) => `Tu Inventario (${used}/${max})`,
+    invEmpty: 'Sin ítems para vender',
+    sellBtn: (gold) => `Vender (+${gold} Oro)`,
+    sellHintPc: 'Clic Der o selecciona para vender (50%)',
+    sellHintTouch: 'Toca un ítem para vender (50%)',
+    services: {
+      lockpicks: { name: 'Estuche de Ganzúas', shortTag: '+3 Ganzúas', desc: 'Añade 3 ganzúas al instante.' },
+      rest_heal: { name: 'Descanso del Mercader', shortTag: '+2 HP · +2 MP', desc: 'Recupera +2 HP y +2 MP al instante.' },
+      magic_pouch: { name: 'Bolsa Mágica', shortTag: '+1 Espacio', desc: 'Expande +1 espacio de inventario (máx. 8).' },
+    },
+  },
+  kingsGem: {
+    title: 'Gema del Rey',
+    subtitle: 'Elige qué atributo permanente subir en +1',
+    cappedLabel: 'Tope',
+    cancelBtn: 'Cancelar',
   },
   decisions: {
     portalTitle: (nextFloor) => `¿Descender al Piso ${String(nextFloor).padStart(2, '0')}?`,
@@ -1500,6 +1694,17 @@ const IN_GAME_EN: InGameTranslations = {
     shadowCloakDesc: 'Tap to cancel Cloak of Shadows without refunding Mana.',
     collapseCardAria: 'Collapse hero card',
     expandCardAria: 'Expand hero card',
+    goldLabel: 'GOLD',
+    goldTitle: 'Gold',
+    goldDesc: 'Earned from monsters, traps, treasures, and floor clears.\nSpend it at the Merchant Shop between floors.',
+    equipmentTitle: 'Runic Equipment',
+    equipmentDesc: 'Each gear tier (I / II / III) raises that stat cap by +1.',
+    equipmentSlots: {
+      sword: 'Sword',
+      lenses: 'Lenses',
+      armor: 'Armor',
+      crown: 'Crown',
+    },
   },
   settings: {
     btnTitle: 'Settings',
@@ -1549,7 +1754,18 @@ const IN_GAME_EN: InGameTranslations = {
     antimagicShieldCast: 'Antimagic Shield: party shielded',
     noStatusAilments: 'You have no active Curse or Blindness',
     noVenomTargets: 'No monsters to weaken nearby (PWR > 1 or Shadow)',
+    noDispelTargets: 'No valid Dispel targets within 5×5',
+    noBanishTargets: 'No monsters to banish within 3×3',
+    fullHpAndMana: 'Your HP and MP are already full',
+    equipmentMaxTier: 'That gear is already at max Tier III',
     bossesImmuneToStun: 'Bosses are immune to Stun',
+    goldCollected: (amount) => `Gold pouch: +${amount} gold`,
+    equipmentUpgraded: (name, tier) => `${name} → Tier ${tier} (+1 cap)`,
+    dispelRemovedTrait: (trait) => `Dispel removed ${trait}`,
+    dispelWeakenedRoom: (trait) => `Dispel removed ${trait} · Room aura weakened!`,
+    banishExpelled: (name) => `${name} banished (0 XP)`,
+    shopBought: (label, price) => `Bought ${label} (-${price} gold)`,
+    shopSold: (name, gold) => `Sold ${name} (+${gold} gold)`,
     venomApplied: (name, loss, newPower, improvised = false) =>
       `${improvised ? 'Improvised Poison' : 'Venom Vial'}: ${name} -${loss} PWR (now ${newPower})`,
     statCapReached: (nextLvl) => `Cap reached for your current level (raises at Lv ${nextLvl})`,
@@ -1677,29 +1893,77 @@ const IN_GAME_EN: InGameTranslations = {
         shortTag: 'Revive',
         shortDesc: 'Prevents death or revives a fallen ally with 3 HP & 3 MP.',
       },
+      recovery_potion: {
+        name: 'Recovery Potion',
+        slotLabel: 'Recov.',
+        shortTag: '+2 HP / +2 MP',
+        shortDesc: 'Restores +2 HP and +2 MP instantly.',
+      },
+      dispel_scroll: {
+        name: 'Scroll of Dispel',
+        slotLabel: 'Dispel',
+        shortTag: 'Dispel 5×5',
+        shortDesc: 'Removes 1 random trait from a monster, purifies a special trap, or cleanses ailments.',
+      },
+      banish_scroll: {
+        name: 'Scroll of Banish',
+        slotLabel: 'Banish',
+        shortTag: 'Banish 3×3',
+        shortDesc: 'Expels an adjacent monster (0 XP) and updates radar. Bosses are immune.',
+      },
       scroll_power: {
-        name: 'Scroll of Power',
-        slotLabel: '+PWR',
+        name: 'Power Gem',
+        slotLabel: 'PWR Gem',
         shortTag: '+1 PWR perm.',
-        shortDesc: 'Permanently increases Power by +1.',
+        shortDesc: 'Epic gem: permanently increases Power by +1 (respects cap).',
       },
       scroll_perception: {
-        name: 'Scroll of Perception',
-        slotLabel: '+PER',
+        name: 'Perception Gem',
+        slotLabel: 'PER Gem',
         shortTag: '+1 PER perm.',
-        shortDesc: 'Permanently increases Perception by +1.',
+        shortDesc: 'Epic gem: permanently increases Perception by +1 (respects cap).',
       },
       scroll_vitality: {
-        name: 'Scroll of Vitality',
-        slotLabel: '+HP',
+        name: 'Vitality Gem',
+        slotLabel: 'HP Gem',
         shortTag: '+1 Max HP',
-        shortDesc: 'Increases Max HP by +1 and heals +1 HP.',
+        shortDesc: 'Epic gem: increases Max HP by +1 and heals +1 HP.',
       },
       scroll_mana: {
-        name: 'Scroll of Mana',
-        slotLabel: '+MP',
+        name: 'Mana Gem',
+        slotLabel: 'MP Gem',
         shortTag: '+1 Max MP',
-        shortDesc: 'Increases Max MP by +1 and restores +1 MP.',
+        shortDesc: 'Epic gem: increases Max MP by +1 and restores +1 MP.',
+      },
+      kings_gem: {
+        name: "King's Gem",
+        slotLabel: 'King Gem',
+        shortTag: '+1 Choose',
+        shortDesc: 'Legendary: choose which permanent stat (PWR, PER, HP, or MP) to raise by +1.',
+      },
+      runic_sword: {
+        name: 'Runic Sword',
+        slotLabel: 'Sword',
+        shortTag: 'PWR Cap +1',
+        shortDesc: 'Runic gear: raises max PWR cap by +1 (Tier I → III).',
+      },
+      arcane_lenses: {
+        name: 'Arcane Lenses',
+        slotLabel: 'Lenses',
+        shortTag: 'PER Cap +1',
+        shortDesc: 'Runic gear: raises max PER cap by +1 (Tier I → III).',
+      },
+      runic_armor: {
+        name: 'Runic Armor',
+        slotLabel: 'Armor',
+        shortTag: 'HP Cap +1',
+        shortDesc: 'Runic gear: raises max HP cap by +1 (Tier I → III).',
+      },
+      magic_crown: {
+        name: 'Magic Crown',
+        slotLabel: 'Crown',
+        shortTag: 'MP Cap +1',
+        shortDesc: 'Runic gear: raises max MP cap by +1 (Tier I → III).',
       },
     },
   },
@@ -1734,11 +1998,15 @@ const IN_GAME_EN: InGameTranslations = {
       shadow_hands:
         'Shadow Hands (1 MP) — Left-click an adjacent hidden tile without spending lockpicks (Esc / Right-click cancel)',
       mage_dispel:
-        'Dispel (1 MP) — Left-click a monster with traits, special revealed trap, or cursed hero at range (Esc / Right-click cancel)',
+        'Dispel (1 MP) — Left-click a monster (removes 1 random trait), special trap, or cursed hero in 5×5 (Esc / Right-click cancel)',
       cleric_heal:
         'Heal (1 MP, +2 HP) — Click your hero or an adjacent ally (Esc / Right-click cancel)',
       venom_vial:
         'Venom Vial (range 2, -2 PWR) — Left-click a revealed (PWR > 1) or shadow monster (Esc / Right-click cancel)',
+      dispel_scroll:
+        'Scroll of Dispel — Left-click a monster (removes 1 random trait), special trap, or cursed hero in 5×5 (Esc / Right-click cancel)',
+      banish_scroll:
+        'Scroll of Banish — Left-click an adjacent monster (3×3) to expel it (0 XP) (Esc / Right-click cancel)',
     },
     runeFarSightBanner:
       'Arcane Rune (1 MP) — Left-click any highlighted tile to reveal at range (Esc / Right-click cancel)',
@@ -1801,6 +2069,16 @@ const IN_GAME_EN: InGameTranslations = {
       boss_shadow_stalker: 'Shadow Stalker',
       boss_abyss_sovereign: 'Abyss Sovereign',
     },
+    breakdown: {
+      base: 'Base',
+      elite: 'Elite',
+      champion: 'Champion',
+      commander: 'Commander',
+      avatar: 'Avatar',
+      ambusher: 'Ambusher',
+      altar: 'Altar',
+      weakened: 'Weakened',
+    },
     traits: {
       BRUTAL: { name: 'Brutal', desc: 'Deals 2 HP damage if you lose the clash.' },
       ARMORED: { name: 'Armored', desc: 'Blocks the first -1 PWR weaken and breaks.' },
@@ -1810,6 +2088,12 @@ const IN_GAME_EN: InGameTranslations = {
       },
       CURSED: { name: 'Cursed', desc: 'Defeating it inflicts Curse (-2 PWR for the rest of the floor).' },
       BLINDING: { name: 'Blinding', desc: 'Fighting it inflicts Blinded (-2 PER for the rest of the floor, min 0).' },
+      ELITE: { name: 'Elite', desc: '+1 PWR and bonus XP & Gold reward.' },
+      CHAMPION: { name: 'Champion', desc: '+2 PWR and major XP & Gold reward.' },
+      COMMANDER: { name: 'Commander', desc: 'Room aura: +1 PWR to all other monsters in this room.' },
+      AMBUSHER: { name: 'Ambusher', desc: 'Room aura: +1 STL to all other monsters in this room.' },
+      TRAPMASTER: { name: 'Trapmaster', desc: 'Room aura: upgrades normal traps in this room.' },
+      AVATAR: { name: 'Avatar', desc: '+1 PWR per other living monster in this room.' },
     },
   },
   trapCard: {
@@ -1858,7 +2142,7 @@ const IN_GAME_EN: InGameTranslations = {
     mpReady: '✓ Ready',
     items: {
       heal_2_hp: { name: 'Restorative Rest', shortTag: '+2 HP · +2 MP', destination: 'instant' },
-      add_2_lockpicks: { name: 'Lockpick Kit', shortTag: '+2 Lockpicks', destination: 'instant' },
+      add_2_lockpicks: { name: 'Lockpick Kit', shortTag: '+3 Lockpicks', destination: 'instant' },
       give_arcane_blessing_scroll: {
         name: 'Scroll of Arcane Blessing',
         shortTag: '+1 Shield',
@@ -1873,6 +2157,46 @@ const IN_GAME_EN: InGameTranslations = {
       give_venom_vial: { name: 'Venom Vial', shortTag: '-2 PWR · range 2', destination: 'inventory' },
       give_phoenix_scroll: { name: 'Phoenix Feather', shortTag: 'Revive', destination: 'inventory' },
     },
+  },
+  shop: {
+    eyebrow: (floor) => `FLOOR ${String(floor).padStart(2, '0')} CLEARED · MERCHANT`,
+    title: 'Expedition Shop',
+    greetings: [
+      "What'll it be today, adventurer?",
+      'Fresh gold, fresh potions!',
+      'Short on coin? Sell me your spares!',
+      'Fair prices—no refunds!',
+    ],
+    nextFloorBonus: (xp, gold) => `+${xp} XP · +${gold} Gold`,
+    goldBadge: (gold) => `${gold} Gold`,
+    readyBtn: (nextFloor) => `Ready · Floor ${String(nextFloor).padStart(2, '0')} →`,
+    waitingTitle: 'Waiting for party...',
+    readyTag: 'Ready',
+    shoppingTag: 'Shopping',
+    soldBadge: 'Sold',
+    ghostPhoenixBadge: 'LIFELINE',
+    ghostBanner: 'You are in Ghost Mode: sell items or save up for the Phoenix Feather to revive on descent.',
+    ghostReviveQueued: (nextFloor) =>
+      `✓ Phoenix Feather bought: you will revive (3 HP / 3 MP) entering Floor ${String(nextFloor).padStart(2, '0')}.`,
+    buyBtn: 'Buy',
+    unaffordable: 'Low gold',
+    invFull: 'Bag full',
+    invTitle: (used, max) => `Your Inventory (${used}/${max})`,
+    invEmpty: 'No items to sell',
+    sellBtn: (gold) => `Sell (+${gold} Gold)`,
+    sellHintPc: 'Right-click or select to sell (50%)',
+    sellHintTouch: 'Tap an item to sell (50%)',
+    services: {
+      lockpicks: { name: 'Lockpick Kit', shortTag: '+3 Lockpicks', desc: 'Adds 3 lockpicks instantly.' },
+      rest_heal: { name: "Merchant's Rest", shortTag: '+2 HP · +2 MP', desc: 'Restores +2 HP and +2 MP instantly.' },
+      magic_pouch: { name: 'Magic Pouch', shortTag: '+1 Slot', desc: 'Expands inventory by +1 slot (max 8).' },
+    },
+  },
+  kingsGem: {
+    title: "King's Gem",
+    subtitle: 'Choose which permanent stat to raise by +1',
+    cappedLabel: 'Cap',
+    cancelBtn: 'Cancel',
   },
   decisions: {
     portalTitle: (nextFloor) => `Descend to Floor ${String(nextFloor).padStart(2, '0')}?`,

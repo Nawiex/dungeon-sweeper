@@ -16,14 +16,17 @@ export type {
 } from './config/assetManifest';
 export { APP_VERSION } from './config/version';
 export {
+  AFFIX_BALANCE,
   BOSS_BALANCE,
   CAMPFIRE_SUPPLY_POOL,
   COMBAT_BALANCE,
   DEFAULT_EXPEDITION_LENGTH,
   DEFAULT_HERO_NAMES,
   DUNGEON_BALANCE,
+  EQUIPMENT_BALANCE,
   EXPEDITION_LENGTH_CONFIG,
   FLOOR_MECHANICS_BALANCE,
+  GOLD_BALANCE,
   INITIAL_PLAYER_STATS,
   INVENTORY_BALANCE,
   ITEM_LOOT_WEIGHTS,
@@ -39,6 +42,9 @@ export {
   PHOENIX_BALANCE,
   PHOENIX_CAMPFIRE_SUPPLY,
   PROGRESSION_BALANCE,
+  ROOM_BALANCE,
+  SHOP_BALANCE,
+  STARTING_LOCKPICKS,
   STARTING_SUPPLY_POOL,
   SUPPLY_RARITY_WEIGHTS,
   computeScaledDungeonParams,
@@ -55,6 +61,8 @@ export {
   ITEM_CATALOG,
   PASSIVE_ITEM_IDS,
   PERMANENT_SCROLL_ITEM_IDS,
+  RUNIC_EQUIPMENT_ITEM_IDS,
+  STAT_GEM_ITEM_IDS,
   getItemDefinition,
 } from './data/items';
 export {
@@ -72,10 +80,14 @@ export {
   createBossInstance,
   createMonsterInstance,
   getBossArchetypeForFloor,
+  rollMonsterAffixes,
   rollProceduralMonsterTraits,
 } from './data/monsters';
 export type { BossAltarSpec, BossArchetype } from './data/monsters';
 export {
+  buyShopOffer,
+  finishShopAndDescend,
+  sellInventoryItemInShop,
   activateJobAbility,
   advanceToNextFloor,
   castRuneSeal,
@@ -123,13 +135,17 @@ export {
   applyWarriorVigorOnFloorClear,
   canRogueAlchemyPoison,
   deltaToFacing,
+  executeBanishScroll,
   executeClericHeal,
   executeCrushingBlow,
+  executeDispelEffect,
+  executeDispelScroll,
   executeMageAntimagicShield,
   executeMageDispel,
   executePowerInfusion,
   executeVenomVial,
   executeWarriorStun,
+  getDispellableMonsterTraits,
   getClericHealTargetTileIds,
   getCrushingBlowTargetIds,
   getDispelTargetIds,
@@ -149,9 +165,22 @@ export {
   applyDamageToHero,
   getEffectivePerception,
   getEffectivePower,
+  getMonsterKillGold,
   getMonsterKillXp,
   resolveMonsterCombat,
 } from './systems/combatSystem';
+export {
+  INDIVIDUAL_AFFIXES,
+  NEW_MONSTER_AFFIXES,
+  ROOM_AURA_AFFIXES,
+  getEffectiveMonsterPower,
+  getEffectiveMonsterStealth,
+  getMonsterStatBreakdown,
+  isIndividualAffix,
+  isRoomAuraAffix,
+  recalculateRoomAffixAuras,
+} from './systems/roomAffixSystem';
+export type { MonsterStatBreakdown, RoomAuraRecalcResult } from './systems/roomAffixSystem';
 export {
   coopActivateAbility,
   coopCastRuneSeal,
@@ -167,6 +196,9 @@ export {
   coopTurnPlayer,
   coopUseInventorySlot,
   createCoopFloor,
+  coopBuyShopOffer,
+  coopSellInventoryItem,
+  coopFinishShop,
   projectGameStateForPlayer,
 } from './systems/coopEngine';
 export type { CoopCarryOverData, CoopPlayerInit } from './systems/coopEngine';
@@ -213,9 +245,20 @@ export {
   runPerceptionDetection,
 } from './systems/perceptionSystem';
 export {
+  applyPendingShopPhoenixRevive,
+  buyShopOfferForHero,
+  getItemSellPrice,
+  getItemShopPrice,
+  rollShopOffers,
+  sellInventorySlotInShopForHero,
+} from './systems/shopSystem';
+export type { ShopBuyBlockReason, ShopBuyResult, ShopSellResult } from './systems/shopSystem';
+export {
   applyLevelUpChoice,
   applyLevelUpChoiceDetailed,
+  createEmptyEquipment,
   getCurrentPermanentStat,
+  getEquipmentCapBonus,
   getFloorClearXp,
   getHeroBaseStat,
   getNextStatCapRaiseLevel,
@@ -250,6 +293,8 @@ export type {
   DangerSubtype,
   DisarmBlockReason,
   DungeonConfig,
+  EquipmentSlotId,
+  EquipmentTier,
   ExpeditionLength,
   FloorConfig,
   FloorMechanicsState,
@@ -257,6 +302,7 @@ export type {
   GameEvent,
   GameState,
   GameStatus,
+  HeroEquipmentState,
   HeroFacing,
   HeroState,
   ItemDefinition,
@@ -285,9 +331,13 @@ export type {
   RoomRect,
   RunLogEntry,
   RunStats,
+  RunicEquipmentItemId,
   SecretAnnexCell,
+  ShopOffer,
+  ShopOfferKind,
   SignalColor,
   SpecialFeatureState,
+  StatGemItemId,
   Tile,
   TileCategory,
   TileMonsterInstance,

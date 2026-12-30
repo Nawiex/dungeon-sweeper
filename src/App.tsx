@@ -10,6 +10,7 @@ import { HeroCreationModal } from './components/HeroCreationModal';
 import { HeroHudOverlay } from './components/HeroHudOverlay';
 import { Hud } from './components/Hud';
 import { InventoryBar } from './components/InventoryBar';
+import { KingsGemModal } from './components/KingsGemModal';
 import { MainMenu } from './components/MainMenu';
 import { MobileTouchControls } from './components/MobileTouchControls';
 import { MultiplayerScreens } from './components/MultiplayerScreens';
@@ -162,6 +163,9 @@ function CoopDungeonSession({
         onCloseLevelUp={coop.closeLevelUpModal}
         onChooseStartingSupply={() => undefined}
         onChooseCampfire={coop.handleChooseCampfire}
+        onBuyShopOffer={coop.handleBuyShopOffer}
+        onSellShopSlot={coop.handleSellShopSlot}
+        onFinishShop={coop.handleFinishShop}
         onContinueEndless={mp.isHost ? mp.sendContinueEndless : undefined}
         onConfirmExit={coop.handleConfirmExit}
         onCancelExit={coop.handleCancelExit}
@@ -242,6 +246,13 @@ function CoopDungeonSession({
         />
 
         <EphemeralToastFeed toasts={coop.toasts} />
+
+        <KingsGemModal
+          isOpen={coop.kingsGemSlot !== null}
+          hero={state.hero}
+          onChooseStat={coop.confirmKingsGemStat}
+          onClose={coop.cancelKingsGemModal}
+        />
 
         <RunLogPanel isOpen={isLogDrawerOpen} logs={state.logs} onClose={onCloseLog} />
 
@@ -454,12 +465,47 @@ export function App() {
     handleChooseLevelUp,
     handleChooseStartingSupply,
     handleChooseCampfire,
+    handleBuyShopOffer,
+    handleSellShopSlot,
+    handleFinishShop,
+    kingsGemSlot,
+    confirmKingsGemStat,
+    cancelKingsGemModal,
     handleConfirmExit,
     handleCancelExit,
     handleClosePortalSealed,
     handleDrinkMagicWell,
     handleLeaveMagicWell,
+    devSandbox,
   } = useDungeonGame(isTouchMode);
+
+  // Strictly DEV-only sandbox module (dynamic import completely tree-shaken in production builds)
+  const [devMod, setDevMod] = useState<typeof import('./dev/DevSandbox') | null>(null);
+  const [isDevSpritesOpen, setIsDevSpritesOpen] = useState(false);
+
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    let cancelled = false;
+    void import('./dev/DevSandbox').then((mod) => {
+      if (cancelled) return;
+      setDevMod(mod);
+      const param = new URLSearchParams(window.location.search).get('test');
+      if (param === 'sprites') {
+        setIsDevSpritesOpen(true);
+      } else if (
+        (param === 'shop' ||
+          param === 'shop-ghost' ||
+          param === 'levelup' ||
+          param === 'affixes') &&
+        devSandbox
+      ) {
+        devSandbox.applyPreset(param);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [devSandbox]);
 
   const mp = useMultiplayerLobby(!isTutorialOpen);
   const isMultiplayerOpen = mp.view !== 'closed';
@@ -579,6 +625,9 @@ export function App() {
             onCloseLevelUp={closeLevelUpModal}
             onChooseStartingSupply={handleChooseStartingSupply}
             onChooseCampfire={handleChooseCampfire}
+            onBuyShopOffer={handleBuyShopOffer}
+            onSellShopSlot={handleSellShopSlot}
+            onFinishShop={handleFinishShop}
             onContinueEndless={handleContinueEndless}
             onConfirmExit={handleConfirmExit}
             onCancelExit={handleCancelExit}
@@ -659,6 +708,13 @@ export function App() {
               )}
 
               <EphemeralToastFeed toasts={toasts} />
+
+              <KingsGemModal
+                isOpen={kingsGemSlot !== null}
+                hero={state.hero}
+                onChooseStat={confirmKingsGemStat}
+                onClose={cancelKingsGemModal}
+              />
 
               <RunLogPanel
                 isOpen={isLogDrawerOpen}
@@ -830,6 +886,19 @@ export function App() {
       <AnimatePresence>
         {mobileDisplay.shouldBlockPortrait && <PortraitRotateOverlay />}
       </AnimatePresence>
+
+      {/* Strictly DEV-only floating toolbar & Sprite Gallery (eliminated in prod) */}
+      {import.meta.env.DEV && devMod && devSandbox && !isMultiplayerOpen && (
+        <>
+          <devMod.DevToolbar
+            actions={devSandbox}
+            onOpenSprites={() => setIsDevSpritesOpen(true)}
+          />
+          {isDevSpritesOpen && (
+            <devMod.DevSpriteGallery onClose={() => setIsDevSpritesOpen(false)} />
+          )}
+        </>
+      )}
     </div>
   );
 }

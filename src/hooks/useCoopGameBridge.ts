@@ -213,6 +213,12 @@ export interface UseCoopGameBridgeResult {
   handleDropInventorySlot: (slotIndex: number) => void;
   handleChooseLevelUp: (choice: LevelUpChoice) => void;
   handleChooseCampfire: (supplyId: CampfireSupplyId) => void;
+  handleBuyShopOffer: (offerId: string) => void;
+  handleSellShopSlot: (slotIndex: number) => void;
+  handleFinishShop: () => void;
+  kingsGemSlot: number | null;
+  confirmKingsGemStat: (stat: LevelUpChoice) => void;
+  cancelKingsGemModal: () => void;
   handleConfirmExit: () => void;
   handleCancelExit: () => void;
   handleClosePortalSealed: () => void;
@@ -236,6 +242,8 @@ export function useCoopGameBridge({
 
   const [armedAction, setArmedAction] = useState<ArmedActionId | null>(null);
   const armedVenomSlotRef = useRef<number | null>(null);
+  const armedConsumableSlotRef = useRef<number | null>(null);
+  const [kingsGemSlot, setKingsGemSlot] = useState<number | null>(null);
   const [isLevelUpModalOpen, setIsLevelUpModalOpen] = useState(false);
   const [isExitConfirmOpen, setIsExitConfirmOpen] = useState(false);
   const [isPortalSealedModalOpen, setIsPortalSealedModalOpen] = useState(false);
@@ -975,7 +983,11 @@ export function useCoopGameBridge({
                   ? tr.dispelHero(event.targetHeroName ?? hero.name)
                   : event.dispelTarget === 'trap'
                     ? tr.dispelTrap
-                    : tr.dispelMonster(event.detail);
+                    : event.roomAuraWeakened && event.dispelledTrait
+                      ? tr.dispelWeakenedRoom(event.dispelledTrait)
+                      : event.dispelledTrait
+                        ? tr.dispelRemovedTrait(event.dispelledTrait)
+                        : tr.dispelMonster(event.detail);
               pushToast('✦', dispelText, 'power');
             }
           } else if (isLocalCaster || isLocalTarget) {
@@ -1114,6 +1126,36 @@ export function useCoopGameBridge({
           break;
         }
 
+        case 'gold_collected':
+          if (!event.heroId || event.heroId === hero.id) {
+            pushFeedback(event.at, `+${event.amount} Oro`, 'gold');
+            pushToast('🪙', tRef.current.inGame.toasts.goldCollected(event.amount), 'loot');
+          }
+          break;
+
+        case 'equipment_upgraded':
+          if (!event.heroId || event.heroId === hero.id) {
+            const roman = event.newTier === 1 ? 'I' : event.newTier === 2 ? 'II' : 'III';
+            pushFeedback(event.at, `Tier ${roman}`, 'gold');
+            pushToast('⚔', tRef.current.inGame.toasts.equipmentUpgraded(event.itemName, roman), 'power');
+          }
+          break;
+
+        case 'shop_bought':
+          if (!event.heroId || event.heroId === hero.id) {
+            audioSystem.playSfx('power_cast');
+            pushToast('🛒', tRef.current.inGame.toasts.shopBought(event.label, event.price), 'loot');
+          }
+          break;
+
+        case 'shop_sold':
+          if (!event.heroId || event.heroId === hero.id) {
+            const locItem = tRef.current.inGame.inventory.items[event.itemId]?.name ?? event.itemName;
+            audioSystem.playSfx('power_cast');
+            pushToast('🪙', tRef.current.inGame.toasts.shopSold(locItem, event.goldEarned), 'loot');
+          }
+          break;
+
         case 'lockpicks_collected':
           if (!event.heroId || event.heroId === hero.id) {
             setLockpickPulse((p) => p + 1);
@@ -1231,12 +1273,25 @@ export function useCoopGameBridge({
             const tr = tRef.current.inGame.toasts;
             if (event.reason === 'full_hp') pushToast('♥', tr.fullHp, 'consume');
             if (event.reason === 'full_mana') pushToast('♦', tr.fullMana, 'consume');
+            if (event.reason === 'full_hp_and_mana') pushToast('♥', tr.fullHpAndMana, 'consume');
             if (event.reason === 'max_shield') pushToast('🛡', tr.maxShield, 'consume');
             if (event.reason === 'no_status_ailments') {
               pushToast('🧪', tr.noStatusAilments, 'consume');
             }
             if (event.reason === 'no_venom_targets') {
               pushToast('☠', tr.noVenomTargets, 'consume');
+            }
+            if (event.reason === 'no_dispel_targets') {
+              pushToast('✦', tr.noDispelTargets, 'consume');
+            }
+            if (event.reason === 'no_banish_targets') {
+              pushToast('↗', tr.noBanishTargets, 'consume');
+            }
+            if (event.reason === 'boss_immune') {
+              pushToast('☠', tr.bossesImmuneToStun, 'consume');
+            }
+            if (event.reason === 'equipment_max_tier') {
+              pushToast('⚔', tr.equipmentMaxTier, 'consume');
             }
             if (event.reason === 'already_active') {
               pushToast('⚠', tr.alreadyActiveFloor(event.itemName ?? ''), 'consume');
@@ -1432,7 +1487,7 @@ export function useCoopGameBridge({
 
   const stunTargetIds = useMemo(
     () =>
-      state && armedAction === 'warrior_stun'
+      state && (armedAction === 'warrior_stun' || armedAction === 'banish_scroll')
         ? getWarriorStunTargets(state)
         : EMPTY_TILE_SET,
     [armedAction, state],
@@ -1442,7 +1497,9 @@ export function useCoopGameBridge({
 
   const dispelTargetIds = useMemo(
     () =>
-      state && armedAction === 'mage_dispel' ? getDispelTargets(state) : EMPTY_TILE_SET,
+      state && (armedAction === 'mage_dispel' || armedAction === 'dispel_scroll')
+        ? getDispelTargets(state)
+        : EMPTY_TILE_SET,
     [armedAction, state],
   );
 
@@ -1926,6 +1983,43 @@ export function useCoopGameBridge({
         return;
       }
 
+      if (itemId === 'kings_gem') {
+        setKingsGemSlot(slotIndex);
+        return;
+      }
+
+      if (itemId === 'dispel_scroll') {
+        if (armedAction === 'dispel_scroll' && armedConsumableSlotRef.current === slotIndex) {
+          armedConsumableSlotRef.current = null;
+          setArmedAction(null);
+          return;
+        }
+        if (getDispelTargets(state).size === 0) {
+          audioSystem.playSfx('action_blocked');
+          pushToast('✦', tRef.current.inGame.toasts.noDispelTargets, 'consume');
+          return;
+        }
+        armedConsumableSlotRef.current = slotIndex;
+        setArmedAction('dispel_scroll');
+        return;
+      }
+
+      if (itemId === 'banish_scroll') {
+        if (armedAction === 'banish_scroll' && armedConsumableSlotRef.current === slotIndex) {
+          armedConsumableSlotRef.current = null;
+          setArmedAction(null);
+          return;
+        }
+        if (getWarriorStunTargets(state).size === 0) {
+          audioSystem.playSfx('action_blocked');
+          pushToast('↗', tRef.current.inGame.toasts.noBanishTargets, 'consume');
+          return;
+        }
+        armedConsumableSlotRef.current = slotIndex;
+        setArmedAction('banish_scroll');
+        return;
+      }
+
       if (itemId === 'phoenix_scroll') {
         if (fallenAllies.length === 0) {
           audioSystem.playSfx('action_blocked');
@@ -2089,6 +2183,32 @@ export function useCoopGameBridge({
         return;
       }
 
+      if (armed === 'dispel_scroll') {
+        const slotIdx = armedConsumableSlotRef.current;
+        if (slotIdx === null || !dispelTargetIdsRef.current.has(key)) {
+          audioSystem.playSfx('action_blocked');
+          pushFeedback(coord, tRef.current.inGame.toasts.noDispelTargets, 'warning');
+          return;
+        }
+        armedConsumableSlotRef.current = null;
+        net.sendUseItem(slotIdx, undefined, coord);
+        setArmedAction(null);
+        return;
+      }
+
+      if (armed === 'banish_scroll') {
+        const slotIdx = armedConsumableSlotRef.current;
+        if (slotIdx === null || !stunTargetIdsRef.current.has(key)) {
+          audioSystem.playSfx('action_blocked');
+          pushFeedback(coord, tRef.current.inGame.toasts.noBanishTargets, 'warning');
+          return;
+        }
+        armedConsumableSlotRef.current = null;
+        net.sendUseItem(slotIdx, undefined, coord);
+        setArmedAction(null);
+        return;
+      }
+
       if (armed === 'venom_vial') {
         const slotIdx = armedVenomSlotRef.current;
         if (slotIdx === null || !venomTargetIdsRef.current.has(key)) {
@@ -2205,6 +2325,38 @@ export function useCoopGameBridge({
     },
     [mp],
   );
+
+  const handleBuyShopOffer = useCallback(
+    (offerId: string) => {
+      mp.sendShopBuy(offerId);
+    },
+    [mp],
+  );
+
+  const handleSellShopSlot = useCallback(
+    (slotIndex: number) => {
+      mp.sendShopSell(slotIndex);
+    },
+    [mp],
+  );
+
+  const handleFinishShop = useCallback(() => {
+    setKingsGemSlot(null);
+    mp.sendShopReady();
+  }, [mp]);
+
+  const confirmKingsGemStat = useCallback(
+    (stat: LevelUpChoice) => {
+      if (kingsGemSlot === null) return;
+      mp.sendUseItem(kingsGemSlot, undefined, undefined, stat);
+      setKingsGemSlot(null);
+    },
+    [kingsGemSlot, mp],
+  );
+
+  const cancelKingsGemModal = useCallback(() => {
+    setKingsGemSlot(null);
+  }, []);
 
   const handleChooseCampfire = useCallback(
     (supplyId: CampfireSupplyId) => {
@@ -2574,6 +2726,12 @@ export function useCoopGameBridge({
     handleDropInventorySlot,
     handleChooseLevelUp,
     handleChooseCampfire,
+    handleBuyShopOffer,
+    handleSellShopSlot,
+    handleFinishShop,
+    kingsGemSlot,
+    confirmKingsGemStat,
+    cancelKingsGemModal,
     handleConfirmExit,
     handleCancelExit,
     handleClosePortalSealed,

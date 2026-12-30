@@ -79,10 +79,18 @@ export interface UseMultiplayerLobbyResult {
   sendDisarm: (target: Coord) => void;
   sendRuneSeal: (target: Coord) => void;
   sendAbility: (abilityId: AbilityId, target?: Coord, targetHeroId?: string) => void;
-  sendUseItem: (slotIndex: number, targetHeroId?: string, targetCoord?: Coord) => void;
+  sendUseItem: (
+    slotIndex: number,
+    targetHeroId?: string,
+    targetCoord?: Coord,
+    statChoice?: LevelUpChoice,
+  ) => void;
   sendDropItem: (slotIndex: number) => void;
   sendLevelUp: (choice: LevelUpChoice) => void;
   sendCampfirePick: (supplyId: CampfireSupplyId) => void;
+  sendShopBuy: (offerId: string) => void;
+  sendShopSell: (slotIndex: number) => void;
+  sendShopReady: () => void;
   sendConfirmExit: () => void;
   sendDrinkMagicWell: (coord: Coord) => void;
   sendContinueEndless: () => void;
@@ -566,7 +574,12 @@ export function useMultiplayerLobby(enabled: boolean): UseMultiplayerLobbyResult
   );
 
   const sendUseItem = useCallback(
-    (slotIndex: number, targetHeroId?: string, targetCoord?: Coord) => {
+    (
+      slotIndex: number,
+      targetHeroId?: string,
+      targetCoord?: Coord,
+      statChoice?: LevelUpChoice,
+    ) => {
       if (!currentRoom) return;
       getGameSocket().emit('game:use_item', {
         roomId: currentRoom.id,
@@ -574,6 +587,7 @@ export function useMultiplayerLobby(enabled: boolean): UseMultiplayerLobbyResult
         slotIndex,
         targetHeroId,
         targetCoord,
+        statChoice,
       });
     },
     [currentRoom, sessionId],
@@ -610,6 +624,38 @@ export function useMultiplayerLobby(enabled: boolean): UseMultiplayerLobbyResult
     },
     [currentRoom, sessionId],
   );
+
+  const sendShopBuy = useCallback(
+    (offerId: string) => {
+      if (!currentRoom) return;
+      getGameSocket().emit('game:shop_buy', {
+        roomId: currentRoom.id,
+        sessionId,
+        offerId,
+      });
+    },
+    [currentRoom, sessionId],
+  );
+
+  const sendShopSell = useCallback(
+    (slotIndex: number) => {
+      if (!currentRoom) return;
+      getGameSocket().emit('game:shop_sell', {
+        roomId: currentRoom.id,
+        sessionId,
+        slotIndex,
+      });
+    },
+    [currentRoom, sessionId],
+  );
+
+  const sendShopReady = useCallback(() => {
+    if (!currentRoom) return;
+    getGameSocket().emit('game:shop_ready', {
+      roomId: currentRoom.id,
+      sessionId,
+    });
+  }, [currentRoom, sessionId]);
 
   const sendConfirmExit = useCallback(() => {
     if (!currentRoom) return;
@@ -757,6 +803,9 @@ export function useMultiplayerLobby(enabled: boolean): UseMultiplayerLobbyResult
     sendDropItem,
     sendLevelUp,
     sendCampfirePick,
+    sendShopBuy,
+    sendShopSell,
+    sendShopReady,
     sendConfirmExit,
     sendDrinkMagicWell,
     sendContinueEndless,

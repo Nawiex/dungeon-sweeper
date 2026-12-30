@@ -1,4 +1,9 @@
-import { BOSS_BALANCE, COMBAT_BALANCE, PROGRESSION_BALANCE } from '../config/balance';
+import {
+  AFFIX_BALANCE,
+  BOSS_BALANCE,
+  COMBAT_BALANCE,
+  PROGRESSION_BALANCE,
+} from '../config/balance';
 import type { SeededRNG } from '../rng';
 import type {
   MonsterDefinition,
@@ -45,6 +50,42 @@ export const MONSTER_TRAIT_META: Record<MonsterTrait, MonsterTraitMeta> = {
     name: 'Cegador',
     shortTag: '👁✕',
     description: `Al combatirlo aplica Ceguera (-${COMBAT_BALANCE.BLIND_PERCEPTION_PENALTY} PER efectiva el resto del piso, mín. 0).`,
+  },
+  ELITE: {
+    id: 'ELITE',
+    name: 'Élite',
+    shortTag: '★',
+    description: `+${AFFIX_BALANCE.elitePowerBonus} POD y mayor recompensa de XP y Oro.`,
+  },
+  CHAMPION: {
+    id: 'CHAMPION',
+    name: 'Campeón',
+    shortTag: '♛',
+    description: `+${AFFIX_BALANCE.championPowerBonus} POD y gran recompensa de XP y Oro.`,
+  },
+  COMMANDER: {
+    id: 'COMMANDER',
+    name: 'Comandante',
+    shortTag: '▲',
+    description: `Aura de sala: +${AFFIX_BALANCE.commanderAuraPowerBonus} POD a los demás monstruos de esta sala.`,
+  },
+  AMBUSHER: {
+    id: 'AMBUSHER',
+    name: 'Emboscador',
+    shortTag: '◈',
+    description: `Aura de sala: +${AFFIX_BALANCE.ambusherAuraStealthBonus} SIG a los demás monstruos de esta sala.`,
+  },
+  TRAPMASTER: {
+    id: 'TRAPMASTER',
+    name: 'Maestro Trampero',
+    shortTag: '⚙',
+    description: 'Aura de sala: mejora las trampas normales de esta sala a variantes especiales.',
+  },
+  AVATAR: {
+    id: 'AVATAR',
+    name: 'Avatar',
+    shortTag: '✦',
+    description: `Gana +${AFFIX_BALANCE.avatarPowerPerAlly} POD por cada otro monstruo vivo en esta sala.`,
   },
 };
 
@@ -321,10 +362,57 @@ export function rollProceduralMonsterTraits(
   return chosen;
 }
 
+/**
+ * Hito 10B: Rolls individual (`ELITE` or `CHAMPION`, mutually exclusive) and room-aura
+ * (`COMMANDER`, `AMBUSHER`, `TRAPMASTER`, `AVATAR`) affixes for a non-boss monster.
+ */
+export function rollMonsterAffixes(
+  _tier: MonsterTier,
+  floor: number,
+  playerCount: number,
+  inRoom: boolean,
+  existingRoomAuras: ReadonlySet<MonsterTrait> | null,
+  rng: SeededRNG,
+): MonsterTrait[] {
+  const result: MonsterTrait[] = [];
+
+  // 1. Individual buff (ELITE vs CHAMPION strictly mutually exclusive)
+  const indChance = AFFIX_BALANCE.getIndividualAffixChance(floor, playerCount);
+  if (indChance > 0 && rng.next() < indChance) {
+    const champShare = AFFIX_BALANCE.getChampionShare(floor);
+    if (champShare > 0 && rng.next() < champShare) {
+      result.push('CHAMPION');
+    } else {
+      result.push('ELITE');
+    }
+  }
+
+  // 2. Room aura (only inside formal rooms, never in narrow corridors)
+  if (inRoom) {
+    const auraChance = AFFIX_BALANCE.getRoomAuraChance(floor, playerCount);
+    if (auraChance > 0 && rng.next() < auraChance) {
+      const pool: MonsterTrait[] =
+        floor >= AFFIX_BALANCE.advancedRoomAuraMinFloor
+          ? ['COMMANDER', 'AMBUSHER', 'TRAPMASTER', 'AVATAR']
+          : ['COMMANDER', 'AMBUSHER'];
+      const available = existingRoomAuras
+        ? pool.filter((a) => !existingRoomAuras.has(a))
+        : pool;
+      if (available.length > 0) {
+        const chosen = available[rng.nextInt(available.length)];
+        result.push(chosen);
+      }
+    }
+  }
+
+  return result;
+}
+
 export function createMonsterInstance(
   definition: MonsterDefinition,
   proceduralTraits?: readonly MonsterTrait[],
 ): TileMonsterInstance {
+  const abilities = proceduralTraits ? [...proceduralTraits] : [...definition.abilities];
   return {
     definitionId: definition.id,
     name: definition.name,
@@ -336,9 +424,17 @@ export function createMonsterInstance(
     visualId: definition.visualId,
     idleAnimation: definition.idleAnimation,
     animationType: definition.animationType,
-    abilities: proceduralTraits ? [...proceduralTraits] : [...definition.abilities],
+    abilities,
     revealLevel: 'hidden',
     defeated: false,
+    hasSpecialTraits: abilities.length > 0,
+    basePower: definition.power,
+    baseStealth: definition.stealth,
+    permanentWeakening: 0,
+    affixPowerBonus: 0,
+    commanderPowerBonus: 0,
+    avatarPowerBonus: 0,
+    ambusherStealthBonus: 0,
   };
 }
 

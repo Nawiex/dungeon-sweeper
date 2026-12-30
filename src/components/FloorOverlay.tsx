@@ -5,13 +5,18 @@ import type { CampfireSupplyId, GameState } from '../engine';
 import { useI18n } from '../i18n/I18nProvider';
 import { LockpickDockIcon } from './ActionDock';
 import { ConsumableGlyph } from './InventoryBar';
+import { ShopOverlay } from './ShopOverlay';
 
 interface FloorOverlayProps {
   state: GameState;
   isMultiplayer?: boolean;
+  isTouchMode?: boolean;
   isHost?: boolean;
   onChooseStartingSupply: (supplyId: CampfireSupplyId) => void;
   onChooseCampfire: (supplyId: CampfireSupplyId) => void;
+  onBuyShopOffer?: (offerId: string) => void;
+  onSellShopSlot?: (slotIndex: number) => void;
+  onFinishShop?: () => void;
   onContinueEndless?: () => void;
   onMinimizeDeath?: () => void;
   onRestartRun: () => void;
@@ -128,9 +133,13 @@ function DeathStatIcon({ kind }: { kind: 'floor' | 'level' | 'monsters' | 'traps
 export function FloorOverlay({
   state,
   isMultiplayer = false,
+  isTouchMode = false,
   isHost = true,
   onChooseStartingSupply,
   onChooseCampfire,
+  onBuyShopOffer,
+  onSellShopSlot,
+  onFinishShop,
   onContinueEndless,
   onMinimizeDeath,
   onRestartRun,
@@ -175,6 +184,20 @@ export function FloorOverlay({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [alreadyPickedMp, isCleared, isStartingSupply, onPick, selectedSupplyId, state.campfireChoices]);
+
+  // --- A0. Between-Floor Merchant Shop (Hito 10A replaces 1-of-3 floor reward) ---
+  if (isCleared && onBuyShopOffer && onSellShopSlot && onFinishShop) {
+    return (
+      <ShopOverlay
+        state={state}
+        isMultiplayer={isMultiplayer}
+        isTouchMode={isTouchMode}
+        onBuyOffer={onBuyShopOffer}
+        onSellSlot={onSellShopSlot}
+        onFinishShop={onFinishShop}
+      />
+    );
+  }
 
   // --- A. Starting Supply & Floor Reward (Unified Clean Supplies Modal) ---
   if (isStartingSupply || isCleared) {

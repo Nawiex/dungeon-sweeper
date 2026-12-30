@@ -489,6 +489,10 @@ io.on('connection', (socket) => {
     }
     const targetHeroId =
       payload?.targetHeroId !== undefined ? sanitizeSessionId(payload.targetHeroId) : undefined;
+    const statChoice =
+      payload?.statChoice !== undefined && isValidLevelUpChoice(payload.statChoice)
+        ? payload.statChoice
+        : undefined;
     if (
       roomManager.gameUseItem(
         roomId,
@@ -496,6 +500,7 @@ io.on('connection', (socket) => {
         payload.slotIndex,
         targetHeroId,
         payload?.targetCoord,
+        statChoice,
       )
     ) {
       broadcastGameStateToRoom(roomId);
@@ -528,6 +533,38 @@ io.on('connection', (socket) => {
     const sessionId = sanitizeSessionId(payload?.sessionId);
     if (!roomId || !sessionId || !isValidSupplyId(payload?.supplyId)) return;
     if (roomManager.gameCampfirePick(roomId, sessionId, payload.supplyId)) {
+      broadcastGameStateToRoom(roomId);
+    }
+  });
+
+  socket.on('game:shop_buy', (payload) => {
+    if (!checkRateLimit()) return;
+    const roomId = sanitizeRoomCode(payload?.roomId);
+    const sessionId = sanitizeSessionId(payload?.sessionId);
+    const offerId =
+      typeof payload?.offerId === 'string' ? payload.offerId.trim().slice(0, 80) : '';
+    if (!roomId || !sessionId || !offerId) return;
+    if (roomManager.gameShopBuy(roomId, sessionId, offerId)) {
+      broadcastGameStateToRoom(roomId);
+    }
+  });
+
+  socket.on('game:shop_sell', (payload) => {
+    if (!checkRateLimit()) return;
+    const roomId = sanitizeRoomCode(payload?.roomId);
+    const sessionId = sanitizeSessionId(payload?.sessionId);
+    if (!roomId || !sessionId || !isValidSlotIndex(payload?.slotIndex)) return;
+    if (roomManager.gameShopSell(roomId, sessionId, payload.slotIndex)) {
+      broadcastGameStateToRoom(roomId);
+    }
+  });
+
+  socket.on('game:shop_ready', (payload) => {
+    if (!checkRateLimit()) return;
+    const roomId = sanitizeRoomCode(payload?.roomId);
+    const sessionId = sanitizeSessionId(payload?.sessionId);
+    if (!roomId || !sessionId) return;
+    if (roomManager.gameShopReady(roomId, sessionId)) {
       broadcastGameStateToRoom(roomId);
     }
   });

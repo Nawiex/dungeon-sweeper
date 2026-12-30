@@ -1,9 +1,12 @@
 import {
+  AFFIX_BALANCE,
   BOSS_BALANCE,
   COMBAT_BALANCE,
   DUNGEON_BALANCE,
+  GOLD_BALANCE,
   ITEM_LOOT_WEIGHTS,
   MULTIPLAYER_SCALING,
+  ROOM_BALANCE,
 } from '../config/balance';
 import {
   MONSTERS_BY_TIER,
@@ -11,6 +14,7 @@ import {
   createBossInstance,
   createMonsterInstance,
   getBossArchetypeForFloor,
+  rollMonsterAffixes,
   rollProceduralMonsterTraits,
 } from '../data/monsters';
 import { coordKey, getNeighbors, isTileLivingMonster } from '../grid';
@@ -19,9 +23,11 @@ import type {
   Coord,
   FloorMechanicsState,
   MonsterTier,
+  MonsterTrait,
   PowerupPayload,
   ResolvedDungeonConfig,
   RoomRect,
+  RoomRole,
   Tile,
   TrapVariant,
 } from '../types';
@@ -33,6 +39,7 @@ import {
   validateFloorSolvability,
 } from './floorMechanicsSystem';
 import { computeRadarSignals } from './radarSystem';
+import { isRoomAuraAffix, recalculateRoomAffixAuras } from './roomAffixSystem';
 
 const RUNE_VARIANT_COUNT = 8;
 const CRACK_VARIANT_COUNT = 6;
@@ -60,12 +67,49 @@ function manhattanDistance(a: Coord, b: Coord): number {
   return Math.abs(a.row - b.row) + Math.abs(a.col - b.col);
 }
 
-function carveCell(grid: Tile[][], row: number, col: number): void {
+function carveCell(grid: Tile[][], row: number, col: number, roomId?: string | null): void {
   const size = grid.length;
   if (row < 0 || row >= size || col < 0 || col >= size) return;
-  if (grid[row][col].category === 'VOID') {
-    grid[row][col].category = 'EMPTY';
+  const tile = grid[row][col];
+  if (tile.category === 'VOID') {
+    tile.category = 'EMPTY';
+    tile.roomId = roomId !== undefined ? roomId : null;
+  } else if (roomId !== undefined && roomId !== null) {
+    tile.roomId = roomId;
   }
+}
+
+function createRoomRecord(
+  id: number,
+  row: number,
+  col: number,
+  height: number,
+  width: number,
+  role: RoomRole = 'NORMAL',
+): RoomRect {
+  return {
+    id,
+    roomId: `room-${id}`,
+    row,
+    col,
+    height,
+    width,
+    center: {
+      row: row + Math.floor(height / 2),
+      col: col + Math.floor(width / 2),
+    },
+    bounds: {
+      x: col,
+      y: row,
+      width,
+      height,
+    },
+    role,
+    connectedRoomIds: [],
+    entrances: [],
+    biomeEffect: null,
+    effectActive: false,
+  };
 }
 
 function carveCorridor(
@@ -76,10 +120,10 @@ function carveCorridor(
   horizontalFirst: boolean,
 ): void {
   const carveStamp = (r: number, c: number) => {
-    carveCell(grid, r, c);
+    carveCell(grid, r, c, null);
     if (width === 2) {
-      carveCell(grid, r, c + 1);
-      carveCell(grid, r + 1, c);
+      carveCell(grid, r, c + 1, null);
+      carveCell(grid, r + 1, c, null);
     }
   };
 
@@ -297,10 +341,19 @@ function rollWeightedLootEntry(
   floor: number,
   excludeMagicPouch: boolean,
   filterKind?: 'passive' | 'consumable',
+  maxedEquipmentSlots?: readonly string[],
 ) {
+  const maxedSet = new Set(maxedEquipmentSlots ?? []);
+  const equipIdToSlot: Record<string, string> = {
+    runic_sword: 'sword',
+    arcane_lenses: 'lenses',
+    runic_armor: 'armor',
+    magic_crown: 'crown',
+  };
   const pool = ITEM_LOOT_WEIGHTS.filter((entry) => {
     if (entry.minFloor !== undefined && floor < entry.minFloor) return false;
     if (excludeMagicPouch && entry.kind === 'passive' && entry.id === 'magic_pouch') return false;
+    if (equipIdToSlot[entry.id] && maxedSet.has(equipIdToSlot[entry.id])) return false;
     if (filterKind && entry.kind !== filterKind) return false;
     return true;
   });
@@ -319,12 +372,18 @@ function rollPowerupPayload(
   floor: number,
   excludeMagicPouch: boolean,
   filterKind?: 'passive' | 'consumable',
+  maxedEquipmentSlots?: readonly string[],
 ): PowerupPayload {
-  const chosen = rollWeightedLootEntry(rng, floor, excludeMagicPouch, filterKind);
+  const chosen = rollWeightedLootEntry(rng, floor, excludeMagicPouch, filterKind, maxedEquipmentSlots);
   if (chosen.kind === 'lockpicks') {
     const span = DUNGEON_BALANCE.lockpickBundleMax - DUNGEON_BALANCE.lockpickBundleMin + 1;
     const amount = DUNGEON_BALANCE.lockpickBundleMin + rng.nextInt(span);
     return { kind: 'lockpicks', amount };
+  }
+  if (chosen.kind === 'gold') {
+    const amount =
+      GOLD_BALANCE.goldPouchBase + Math.max(1, floor) * GOLD_BALANCE.goldPouchPerFloor;
+    return { kind: 'gold', amount };
   }
   if (chosen.kind === 'passive') {
     return { kind: 'passive', itemId: chosen.id as 'arcane_shield' | 'magic_pouch' };
@@ -478,18 +537,104 @@ export function generateOrganicDungeon(
     grid.push(rowTiles);
   }
 
-  // 2. Place varied rooms separated by padding for corridors (scaled horizontally for 1–4P)
+  // 2. Place formal enlarged rooms (Hito 10B):
+  //    - START room: 4x4 - 5x5
+  //    - BOSS arena (Floors 5, 10, 15...): 7x7 - 9x9
+  //    - MINIBOSS room (Floors 3, 7, 8, 12...): 5x5 - 6x6
+  //    - Regular rooms (NORMAL / TREASURE): 4x4 - 6x6 (fallback 3x3 only if tight)
   const roomCap =
     config.playerCount > 1 ? MULTIPLAYER_SCALING.maxCoopRooms : DUNGEON_BALANCE.maxRooms;
   const targetRooms = Math.max(DUNGEON_BALANCE.minRooms, Math.min(roomCap, config.roomCount));
   const rooms: RoomRect[] = [];
   const margin = 1;
+  const isBossFloor = BOSS_BALANCE.isBossFloor(config.floor);
+  const isMinibossFloor = ROOM_BALANCE.isMinibossFloor(config.floor);
+  let dedicatedBossRoom: RoomRect | null = null;
+  let dedicatedMinibossRoom: RoomRect | null = null;
 
+  const tryPlaceRoom = (
+    width: number,
+    height: number,
+    role: RoomRole,
+    rowRange: [number, number],
+    colRange: [number, number],
+    pad: number,
+    attempts = 160,
+  ): RoomRect | null => {
+    const clampedW = Math.min(width, size - margin * 2);
+    const clampedH = Math.min(height, size - margin * 2);
+    const minR = Math.max(margin, rowRange[0]);
+    const maxR = Math.min(size - clampedH - margin, rowRange[1]);
+    const minC = Math.max(margin, colRange[0]);
+    const maxC = Math.min(size - clampedW - margin, colRange[1]);
+    if (maxR < minR || maxC < minC) return null;
+
+    for (let attempt = 0; attempt < attempts; attempt += 1) {
+      const r = minR + rng.nextInt(maxR - minR + 1);
+      const c = minC + rng.nextInt(maxC - minC + 1);
+      const candidate = createRoomRecord(rooms.length, r, c, clampedH, clampedW, role);
+      if (!rooms.some((existing) => roomsOverlapWithPadding(existing, candidate, pad))) {
+        rooms.push(candidate);
+        return candidate;
+      }
+    }
+    return null;
+  };
+
+  // 2a. START room (top-left quadrant preferred)
+  const startSpan = 4 + rng.nextInt(2); // 4 or 5
+  const startRoom =
+    tryPlaceRoom(
+      startSpan,
+      4 + rng.nextInt(2),
+      'START',
+      [margin, Math.max(margin, Math.floor(size * 0.35))],
+      [margin, Math.max(margin, Math.floor(size * 0.35))],
+      2,
+      120,
+    ) ??
+    tryPlaceRoom(4, 4, 'START', [margin, size - 5], [margin, size - 5], 1, 80);
+
+  if (!startRoom) {
+    rooms.push(createRoomRecord(0, margin, margin, 4, 4, 'START'));
+  }
+
+  // 2b. Dedicated BOSS arena (guaranteed 7x7 to 9x9 opposite to START)
+  if (isBossFloor) {
+    const bossSizeCap = size >= 24 ? ROOM_BALANCE.bossMaxSize : size >= 22 ? 8 : ROOM_BALANCE.bossMinSize;
+    const bossSpanMin = ROOM_BALANCE.bossMinSize;
+    const bossW = bossSpanMin + rng.nextInt(Math.max(1, bossSizeCap - bossSpanMin + 1));
+    const bossH = bossSpanMin + rng.nextInt(Math.max(1, bossSizeCap - bossSpanMin + 1));
+    const farMinR = Math.max(margin, Math.floor(size * 0.35));
+    const farMinC = Math.max(margin, Math.floor(size * 0.35));
+    dedicatedBossRoom =
+      tryPlaceRoom(bossW, bossH, 'BOSS', [farMinR, size - bossH - margin], [farMinC, size - bossW - margin], 2, 220) ??
+      tryPlaceRoom(bossW, bossH, 'BOSS', [margin, size - bossH - margin], [margin, size - bossW - margin], 1, 220) ??
+      tryPlaceRoom(ROOM_BALANCE.bossMinSize, ROOM_BALANCE.bossMinSize, 'BOSS', [margin, size - 8], [margin, size - 8], 1, 260);
+  } else if (isMinibossFloor) {
+    // 2c. Dedicated MINIBOSS room (guaranteed 5x5 to 6x6 away from START)
+    const mbW = ROOM_BALANCE.minibossMinSize + rng.nextInt(ROOM_BALANCE.minibossMaxSize - ROOM_BALANCE.minibossMinSize + 1);
+    const mbH = ROOM_BALANCE.minibossMinSize + rng.nextInt(ROOM_BALANCE.minibossMaxSize - ROOM_BALANCE.minibossMinSize + 1);
+    const farMinR = Math.max(margin, Math.floor(size * 0.3));
+    const farMinC = Math.max(margin, Math.floor(size * 0.3));
+    dedicatedMinibossRoom =
+      tryPlaceRoom(mbW, mbH, 'MINIBOSS', [farMinR, size - mbH - margin], [farMinC, size - mbW - margin], 2, 180) ??
+      tryPlaceRoom(mbW, mbH, 'MINIBOSS', [margin, size - mbH - margin], [margin, size - mbW - margin], 1, 180) ??
+      tryPlaceRoom(ROOM_BALANCE.minibossMinSize, ROOM_BALANCE.minibossMinSize, 'MINIBOSS', [margin, size - 6], [margin, size - 6], 1, 200);
+  }
+
+  // 2d. Fill remaining rooms with enlarged regular dimensions (4x4 - 6x6; 3x3 fallback only if tight)
+  const regSpan = ROOM_BALANCE.regularMaxSize - ROOM_BALANCE.regularMinSize + 1;
   for (const pad of [2, 1] as const) {
-    const attempts = pad === 2 ? 260 : 140;
+    const attempts = pad === 2 ? 240 : 180;
     for (let attempt = 0; attempt < attempts && rooms.length < targetRooms; attempt += 1) {
-      const width = 3 + rng.nextInt(3);
-      const height = 3 + rng.nextInt(3);
+      const useFallback = pad === 1 && attempt > 110;
+      const width = useFallback
+        ? ROOM_BALANCE.fallbackMinSize + rng.nextInt(2)
+        : ROOM_BALANCE.regularMinSize + rng.nextInt(regSpan);
+      const height = useFallback
+        ? ROOM_BALANCE.fallbackMinSize + rng.nextInt(2)
+        : ROOM_BALANCE.regularMinSize + rng.nextInt(regSpan);
       const maxRow = size - height - margin;
       const maxCol = size - width - margin;
       if (maxRow < margin || maxCol < margin) break;
@@ -497,17 +642,7 @@ export function generateOrganicDungeon(
       const row = margin + rng.nextInt(maxRow - margin + 1);
       const col = margin + rng.nextInt(maxCol - margin + 1);
 
-      const candidate: RoomRect = {
-        id: rooms.length,
-        row,
-        col,
-        height,
-        width,
-        center: {
-          row: row + Math.floor(height / 2),
-          col: col + Math.floor(width / 2),
-        },
-      };
+      const candidate = createRoomRecord(rooms.length, row, col, height, width, 'NORMAL');
 
       if (!rooms.some((existing) => roomsOverlapWithPadding(existing, candidate, pad))) {
         rooms.push(candidate);
@@ -520,21 +655,11 @@ export function generateOrganicDungeon(
       { r: 1, c: 1, h: 4, w: 4 },
       { r: 1, c: size - 5, h: 4, w: 4 },
       { r: size - 5, c: size - 5, h: 4, w: 4 },
-      { r: size - 5, c: 1, h: 3, w: 4 },
+      { r: size - 5, c: 1, h: 4, w: 4 },
     ];
     for (const anchor of anchors) {
       if (rooms.length >= 3) break;
-      const candidate: RoomRect = {
-        id: rooms.length,
-        row: anchor.r,
-        col: anchor.c,
-        height: anchor.h,
-        width: anchor.w,
-        center: {
-          row: anchor.r + Math.floor(anchor.h / 2),
-          col: anchor.c + Math.floor(anchor.w / 2),
-        },
-      };
+      const candidate = createRoomRecord(rooms.length, anchor.r, anchor.c, anchor.h, anchor.w, 'NORMAL');
       if (!rooms.some((r) => roomsOverlapWithPadding(r, candidate, 1))) {
         rooms.push(candidate);
       }
@@ -544,7 +669,7 @@ export function generateOrganicDungeon(
   for (const room of rooms) {
     for (let r = room.row; r < room.row + room.height; r += 1) {
       for (let c = room.col; c < room.col + room.width; c += 1) {
-        carveCell(grid, r, c);
+        carveCell(grid, r, c, room.roomId);
       }
     }
   }
@@ -625,19 +750,144 @@ export function generateOrganicDungeon(
       corridorWidth,
       horizontalFirst,
     );
+    const fromId = rooms[fromIdx].roomId;
+    const toId = rooms[toIdx].roomId;
+    if (!rooms[fromIdx].connectedRoomIds.includes(toId)) {
+      rooms[fromIdx].connectedRoomIds.push(toId);
+    }
+    if (!rooms[toIdx].connectedRoomIds.includes(fromId)) {
+      rooms[toIdx].connectedRoomIds.push(fromId);
+    }
   }
 
-  // 4. Start in Room 0 center & place EXIT in the farthest room via BFS
+  const getRoomEntranceSides = (room: RoomRect): Set<'top' | 'bottom' | 'left' | 'right'> => {
+    const sides = new Set<'top' | 'bottom' | 'left' | 'right'>();
+    for (let c = room.col; c < room.col + room.width; c += 1) {
+      if (room.row - 1 >= 0 && grid[room.row - 1][c].category !== 'VOID' && grid[room.row - 1][c].roomId === null) {
+        sides.add('top');
+      }
+      if (
+        room.row + room.height < size &&
+        grid[room.row + room.height][c].category !== 'VOID' &&
+        grid[room.row + room.height][c].roomId === null
+      ) {
+        sides.add('bottom');
+      }
+    }
+    for (let r = room.row; r < room.row + room.height; r += 1) {
+      if (room.col - 1 >= 0 && grid[r][room.col - 1].category !== 'VOID' && grid[r][room.col - 1].roomId === null) {
+        sides.add('left');
+      }
+      if (
+        room.col + room.width < size &&
+        grid[r][room.col + room.width].category !== 'VOID' &&
+        grid[r][room.col + room.width].roomId === null
+      ) {
+        sides.add('right');
+      }
+    }
+    return sides;
+  };
+
+  // Guarantee Boss Arena has at least 2 (aiming for 3) corridor entrances on DISTINCT sides
+  if (dedicatedBossRoom) {
+    const bossMidRow = dedicatedBossRoom.row + Math.floor(dedicatedBossRoom.height / 2);
+    const bossMidCol = dedicatedBossRoom.col + Math.floor(dedicatedBossRoom.width / 2);
+    const rawSideAnchors: Array<{ side: 'top' | 'bottom' | 'left' | 'right'; entry: Coord }> = [
+      { side: 'top', entry: { row: dedicatedBossRoom.row - 1, col: bossMidCol } },
+      { side: 'left', entry: { row: bossMidRow, col: dedicatedBossRoom.col - 1 } },
+      { side: 'bottom', entry: { row: dedicatedBossRoom.row + dedicatedBossRoom.height, col: bossMidCol } },
+      { side: 'right', entry: { row: bossMidRow, col: dedicatedBossRoom.col + dedicatedBossRoom.width } },
+    ];
+    const sideAnchors = rawSideAnchors.filter(
+      (a) =>
+        a.entry.row >= 0 &&
+        a.entry.row < size &&
+        a.entry.col >= 0 &&
+        a.entry.col < size,
+    );
+
+    const otherRooms = rooms
+      .filter((r) => r.roomId !== dedicatedBossRoom!.roomId)
+      .sort(
+        (a, b) =>
+          manhattanDistance(a.center, dedicatedBossRoom!.center) -
+          manhattanDistance(b.center, dedicatedBossRoom!.center),
+      );
+
+    let coveredSides = getRoomEntranceSides(dedicatedBossRoom);
+    for (const anchor of sideAnchors) {
+      if (coveredSides.size >= ROOM_BALANCE.bossTargetDistinctSideEntrances) break;
+      if (coveredSides.has(anchor.side)) continue;
+      if (otherRooms.length === 0) break;
+
+      const nearestOther = otherRooms.reduce((best, r) =>
+        manhattanDistance(r.center, anchor.entry) < manhattanDistance(best.center, anchor.entry)
+          ? r
+          : best,
+      );
+      const horizontalFirst = anchor.side === 'top' || anchor.side === 'bottom';
+      carveCorridor(grid, nearestOther.center, anchor.entry, 1, horizontalFirst);
+      if (!dedicatedBossRoom.connectedRoomIds.includes(nearestOther.roomId)) {
+        dedicatedBossRoom.connectedRoomIds.push(nearestOther.roomId);
+      }
+      if (!nearestOther.connectedRoomIds.includes(dedicatedBossRoom.roomId)) {
+        nearestOther.connectedRoomIds.push(dedicatedBossRoom.roomId);
+      }
+      coveredSides = getRoomEntranceSides(dedicatedBossRoom);
+    }
+
+    // Hard guarantee: if still fewer than 2 distinct sides, carve a short stub into a corridor elbow
+    if (coveredSides.size < ROOM_BALANCE.bossMinDistinctSideEntrances && otherRooms.length > 0) {
+      for (const anchor of sideAnchors) {
+        if (coveredSides.size >= ROOM_BALANCE.bossMinDistinctSideEntrances) break;
+        if (coveredSides.has(anchor.side)) continue;
+        const target = otherRooms[0].center;
+        const horizontalFirst = anchor.side === 'left' || anchor.side === 'right';
+        carveCorridor(grid, anchor.entry, target, 1, horizontalFirst);
+        coveredSides = getRoomEntranceSides(dedicatedBossRoom);
+      }
+    }
+  }
+
+  // Populate formal `room.entrances` for every room
+  for (const room of rooms) {
+    const entranceKeys = new Set<string>();
+    const entrances: Coord[] = [];
+    const addIfEntrance = (r: number, c: number) => {
+      if (r < 0 || r >= size || c < 0 || c >= size) return;
+      const tile = grid[r][c];
+      if (tile.category === 'VOID' || tile.roomId !== null) return;
+      const key = coordKey({ row: r, col: c });
+      if (!entranceKeys.has(key)) {
+        entranceKeys.add(key);
+        entrances.push({ row: r, col: c });
+      }
+    };
+    for (let c = room.col; c < room.col + room.width; c += 1) {
+      addIfEntrance(room.row - 1, c);
+      addIfEntrance(room.row + room.height, c);
+    }
+    for (let r = room.row; r < room.row + room.height; r += 1) {
+      addIfEntrance(r, room.col - 1);
+      addIfEntrance(r, room.col + room.width);
+    }
+    room.entrances = entrances;
+  }
+
+  // 4. Start in Room 0 center & place EXIT in dedicated BOSS room (if boss floor) or farthest room via BFS
   const startCoord: Coord = { ...rooms[0].center };
   const distances = computeBfsDistances(grid, startCoord);
 
-  let farthestRoom = rooms[rooms.length - 1];
-  let bestRoomDist = -1;
-  for (let i = 1; i < rooms.length; i += 1) {
-    const dist = distances.get(coordKey(rooms[i].center)) ?? -1;
-    if (dist > bestRoomDist) {
-      bestRoomDist = dist;
-      farthestRoom = rooms[i];
+  let farthestRoom = dedicatedBossRoom ?? rooms[rooms.length - 1];
+  if (!dedicatedBossRoom) {
+    let bestRoomDist = -1;
+    for (let i = 1; i < rooms.length; i += 1) {
+      const dist = distances.get(coordKey(rooms[i].center)) ?? -1;
+      if (dist > bestRoomDist) {
+        bestRoomDist = dist;
+        farthestRoom = rooms[i];
+      }
     }
   }
 
@@ -706,7 +956,13 @@ export function generateOrganicDungeon(
   // Helper: check if sealing a candidate room + its entry barrier doors keeps EXIT & >= 70% of dungeon connected in Zone 0
   const findSealableSecretRoom = (): { room: RoomRect; doors: Coord[]; interior: Coord[] } | null => {
     const candidateRooms = rng.shuffle(
-      rooms.filter((r) => r.id !== 0 && r.id !== farthestRoom.id),
+      rooms.filter(
+        (r) =>
+          r.id !== 0 &&
+          r.id !== farthestRoom.id &&
+          r.role !== 'BOSS' &&
+          r.role !== 'MINIBOSS',
+      ),
     );
     const totalWalkableBefore = computeBfsDistances(grid, startCoord).size;
 
@@ -1404,27 +1660,52 @@ export function generateOrganicDungeon(
     }
   }
 
+  // Mark secret room role & pick a Treasure Room role for one normal room
+  if (secretRoomSealed && sealedRoomRect) {
+    sealedRoomRect.role = 'SECRET';
+  }
+  const treasureRoom = rooms.find(
+    (r) => r.role === 'NORMAL' && r.id !== 0 && r.id !== farthestRoom.id,
+  );
+  if (treasureRoom) {
+    treasureRoom.role = 'TREASURE';
+  }
+
   // Mark switch A as used for danger/powerup filtering
   void secretSwitchACoord;
   const remainingCandidates = shuffled.filter((c) => !usedSpecialKeys.has(coordKey(c)));
 
-  // 6. Place POWERUP tiles using weighted rarity table (ITEM_LOOT_WEIGHTS; respects minFloor & 8/8 Magic Pouch cap)
+  // 6. Place POWERUP tiles using weighted rarity table (ensuring TREASURE room receives at least 1 drop)
   const excludeMagicPouch = Boolean(config.excludeMagicPouch);
   const powerupTarget = Math.min(
     config.powerupCount,
     Math.max(2, Math.floor(remainingCandidates.length * 0.2)),
   );
-  const powerupCoords = remainingCandidates.slice(0, powerupTarget);
+  const treasureTile = treasureRoom
+    ? remainingCandidates.find((c) => grid[c.row][c.col].roomId === treasureRoom.roomId)
+    : undefined;
+  const orderedForPowerups = treasureTile
+    ? [treasureTile, ...remainingCandidates.filter((c) => coordKey(c) !== coordKey(treasureTile))]
+    : remainingCandidates;
+  const powerupCoords = orderedForPowerups.slice(0, powerupTarget);
+  const powerupKeySet = new Set(powerupCoords.map(coordKey));
   for (let i = 0; i < powerupCoords.length; i += 1) {
     const coord = powerupCoords[i];
     const tile = grid[coord.row][coord.col];
     tile.category = 'POWERUP';
-    tile.powerup = rollPowerupPayload(rng, config.floor, excludeMagicPouch);
+    tile.powerup = rollPowerupPayload(
+      rng,
+      config.floor,
+      excludeMagicPouch,
+      undefined,
+      config.maxedEquipmentSlots,
+    );
   }
 
   // 7. Place DANGER tiles (TRAP + tiered MONSTER) enforcing anti-softlock corridor & bottleneck rule:
   //    - Monsters with power > 1 may ONLY spawn inside rooms and NEVER in narrow 1-tile corridors.
   //    - Top-tier monsters for the floor may NEVER spawn in 1-tile corridors OR articulation points.
+  //    - Hito 10B: Roll individual (ELITE/CHAMPION) & room-aura (COMMANDER/AMBUSHER/TRAPMASTER/AVATAR) affixes!
   const floorTierWeights = DUNGEON_BALANCE.getMonsterTierWeights(config.floor);
   const topTier = getTopTierForFloor(config.floor);
   const lowestTier = getLowestTierForFloor(config.floor);
@@ -1440,7 +1721,7 @@ export function generateOrganicDungeon(
     MONSTERS_BY_TIER[lowestTier][0] ??
     tier1Power1Def;
 
-  const dangerCandidates = remainingCandidates.slice(powerupTarget);
+  const dangerCandidates = orderedForPowerups.slice(powerupTarget).filter((c) => !powerupKeySet.has(coordKey(c)));
   const totalDangerCount = Math.max(
     6,
     Math.min(
@@ -1458,7 +1739,21 @@ export function generateOrganicDungeon(
     (c) => !isOpenRoomBypassTile(grid, c, rooms, articulationKeys),
   );
 
+  const roomAurasByRoomId = new Map<string, Set<MonsterTrait>>();
+  const recordMonsterAuras = (roomId: string | null | undefined, traits: readonly MonsterTrait[]) => {
+    if (!roomId) return;
+    let set = roomAurasByRoomId.get(roomId);
+    if (!set) {
+      set = new Set<MonsterTrait>();
+      roomAurasByRoomId.set(roomId, set);
+    }
+    for (const t of traits) {
+      if (isRoomAuraAffix(t)) set.add(t);
+    }
+  };
+
   let monstersPlaced = 0;
+  let minibossLeaderPlaced = false;
 
   for (const coord of openRoomDangerCandidates) {
     const tile = grid[coord.row][coord.col];
@@ -1467,11 +1762,36 @@ export function generateOrganicDungeon(
       const tier = pickWeightedTier(config.floor, rng);
       const tierPool = MONSTERS_BY_TIER[tier];
       const def = tierPool[rng.nextInt(tierPool.length)];
-      tile.dangerSubtype = 'MONSTER';
-      tile.monster = createMonsterInstance(
-        def,
-        rollProceduralMonsterTraits(def.tier, config.floor, rng),
+      const baseTraits = rollProceduralMonsterTraits(def.tier, config.floor, rng);
+      const inRoom = tile.roomId !== null && tile.roomId !== undefined;
+      const existingAuras = tile.roomId ? (roomAurasByRoomId.get(tile.roomId) ?? null) : null;
+      const affixes = rollMonsterAffixes(
+        def.tier,
+        config.floor,
+        config.playerCount,
+        inRoom,
+        existingAuras,
+        rng,
       );
+      // Guarantee at least one affix leader in dedicated MINIBOSS room on Floor 3+
+      if (
+        dedicatedMinibossRoom &&
+        tile.roomId === dedicatedMinibossRoom.roomId &&
+        !minibossLeaderPlaced &&
+        config.floor >= AFFIX_BALANCE.roomAuraMinFloor
+      ) {
+        minibossLeaderPlaced = true;
+        if (!affixes.includes('ELITE') && !affixes.includes('CHAMPION')) {
+          affixes.push(config.floor >= AFFIX_BALANCE.championMinFloor ? 'CHAMPION' : 'ELITE');
+        }
+        if (!affixes.some(isRoomAuraAffix)) {
+          affixes.push('COMMANDER');
+        }
+      }
+      const mergedTraits = Array.from(new Set<MonsterTrait>([...baseTraits, ...affixes]));
+      recordMonsterAuras(tile.roomId, mergedTraits);
+      tile.dangerSubtype = 'MONSTER';
+      tile.monster = createMonsterInstance(def, mergedTraits);
       monstersPlaced += 1;
     } else {
       tile.dangerSubtype = 'TRAP';
@@ -1503,6 +1823,9 @@ export function generateOrganicDungeon(
     }
   }
 
+  // Sync live room aura bonuses & TRAPMASTER upgrades BEFORE critical path BFS validation
+  recalculateRoomAffixAuras(grid);
+
   // 8. BFS critical-path & Staged Solvability Anti-Softlock Validation:
   //    Ensures EXIT, Switch A, Vision Obelisk, Altars & Seal Guardians are ALL reachable without impossible monsters!
   const allowedDefs = MONSTER_CATALOG.filter((m) => m.power <= maxCriticalPower);
@@ -1524,6 +1847,10 @@ export function generateOrganicDungeon(
             continue;
           }
           if (tile.monster.isGuardian) {
+            tile.monster.basePower = maxCriticalPower;
+            tile.monster.abilities = tile.monster.abilities.filter(
+              (a) => a !== 'ELITE' && a !== 'CHAMPION' && a !== 'AVATAR',
+            );
             tile.monster.power = maxCriticalPower;
           } else {
             const isNarrow =
@@ -1536,6 +1863,7 @@ export function generateOrganicDungeon(
           }
         }
       }
+      recalculateRoomAffixAuras(grid);
     }
   }
 
@@ -1654,6 +1982,9 @@ export function generateOrganicDungeon(
       }
     }
   }
+
+  // Final sync of room affix auras & TRAPMASTER trap upgrades before computing radar signals
+  recalculateRoomAffixAuras(grid);
 
   // 9. Compute radar signals across all non-VOID tiles
   computeRadarSignals(grid);

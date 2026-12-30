@@ -5,6 +5,7 @@ import {
   CONSUMABLE_ITEM_IDS,
   DUNGEON_BALANCE,
   EXPEDITION_LENGTH_CONFIG,
+  GOLD_BALANCE,
   INVENTORY_BALANCE,
   ITEM_LOOT_WEIGHTS,
   JOB_BALANCE,
@@ -18,11 +19,15 @@ import {
   PASSIVE_ITEM_IDS,
   PHOENIX_BALANCE,
   PROGRESSION_BALANCE,
+  ROOM_BALANCE,
+  SHOP_BALANCE,
+  STARTING_LOCKPICKS,
   STARTING_SUPPLY_POOL,
   SUPPLY_RARITY_WEIGHTS,
   TUTORIAL_FLOOR_COORDS,
   activateJobAbility,
   advanceToNextFloor,
+  buyShopOffer,
   castRuneSeal,
   chooseCampfireSupply,
   chooseLevelUpUpgrade,
@@ -34,6 +39,7 @@ import {
   confirmExitPortal,
   continueEndlessMode,
   coopActivateAbility,
+  coopBuyShopOffer,
   coopCastRuneSeal,
   coopChooseCampfireSupply,
   coopChooseLevelUp,
@@ -42,7 +48,16 @@ import {
   coopDisableDevice,
   coopDrinkMagicWell,
   coopDropInventorySlot,
+  coopFinishShop,
   coopMovePlayer,
+  finishShopAndDescend,
+  getItemSellPrice,
+  getEffectiveMonsterPower,
+  getEffectiveMonsterStealth,
+  getMonsterKillGold,
+  recalculateRoomAffixAuras,
+  rollShopOffers,
+  sellInventoryItemInShop,
   coopRemovePlayer,
   coopUseInventorySlot,
   coordKey,
@@ -88,6 +103,7 @@ import {
   useInventorySlot,
   validateFloorSolvability,
 } from './index';
+import type { GameState, Tile } from './types';
 
 describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & Cleric)', () => {
   it('enforces rebalanced XP curve (quadratic to Lv 6, +25 linear tail from Lv 7+), Tier*3 monster XP (T1-T7), +2 HP Health Potion, and 4 Jobs', () => {
@@ -173,10 +189,10 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     expect(state.grid[diagTrap.row][diagTrap.col].radarScanned).toBe(true);
     expect(state.grid[diagTrap.row][diagTrap.col].sealed).toBe(true);
 
-    // Disable Device on diagonal trap inside 3x3 ALWAYS consumes 1 lockpick (3 -> 2) and grants 2 + floor(1) = 3 XP (0 Mana!)
+    // Disable Device on diagonal trap inside 3x3 ALWAYS consumes 1 lockpick (5 -> 4) and grants 2 + floor(1) = 3 XP (0 Mana!)
     state = disableDevice(state, diagTrap);
     expect(state.grid[diagTrap.row][diagTrap.col].disarmed).toBe(true);
-    expect(state.hero.lockpicks).toBe(2);
+    expect(state.hero.lockpicks).toBe(4);
     expect(state.hero.xp).toBe(3);
     expect(state.hero.mana).toBe(2);
   });
@@ -934,8 +950,8 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     for (const tile of roomMonsters) {
       const def = MONSTER_CATALOG.find((d) => d.id === tile.monster?.definitionId);
       expect(def).toBeDefined();
-      expect(tile.monster?.power).toBe(def?.power);
-      expect(tile.monster?.stealth).toBe(def?.stealth);
+      expect(tile.monster?.basePower ?? tile.monster?.power).toBe(def?.power);
+      expect(tile.monster?.baseStealth ?? tile.monster?.stealth).toBe(def?.stealth);
     }
 
     // 4. coopRemovePlayer immediately unblocks EXIT when the waiting player is inside EXIT
@@ -1677,9 +1693,11 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
       .find((t) => t.category === 'DANGER' && t.monster?.isGuardian && t.monster.holdsSeal)!;
     expect(guardianTile).toBeDefined();
 
-    // 1. Anti-punishment reduced stealth: strictly <= max(0, floor(floorAvgStealth) - 2)
+    // 1. Anti-punishment reduced base stealth: strictly <= max(0, floor(floorAvgStealth) - 2)
     const floorAvg = computeFloorAverageStealth(4, 1);
-    expect(guardianTile.monster!.stealth).toBeLessThanOrEqual(Math.max(0, Math.floor(floorAvg) - 2));
+    expect(guardianTile.monster!.baseStealth ?? guardianTile.monster!.stealth).toBeLessThanOrEqual(
+      Math.max(0, Math.floor(floorAvg) - 2),
+    );
 
     // 2. Natural Purple signal: neighbor sees both Red (`danger >= 1`) AND Blue (`exit >= 1`) without double-counting!
     const adjToGuardian = sp.grid
@@ -1967,8 +1985,8 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
             if (!t.monster.isGuardian) {
               const def = MONSTER_CATALOG.find((d) => d.id === t.monster?.definitionId);
               expect(def).toBeDefined();
-              expect(t.monster.power).toBeLessThanOrEqual(def!.power);
-              expect(t.monster.stealth).toBe(def!.stealth);
+              expect(t.monster.basePower ?? t.monster.power).toBeLessThanOrEqual(def!.power);
+              expect(t.monster.baseStealth ?? t.monster.stealth).toBe(def!.stealth);
             }
           }
         }
@@ -2517,19 +2535,21 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
   it('Parche Variantes+Tiers 6-7: procedural monster traits vary per instance of same species, Tier 1 stays common, Floor<=3 caps at 1 trait, and Floor<=5 forbids CURSED+DRAIN combo', () => {
     const speciesVariants = new Map<string, { common: number; traited: number; distinctTraits: Set<string> }>();
 
+    const classicTraitSet = new Set(['BRUTAL', 'ARMORED', 'MANA_DRAIN', 'CURSED', 'BLINDING']);
     for (const floor of [2, 4, 7]) {
       for (let i = 0; i < 20; i += 1) {
         const state = createFloor({ floor, seed: 9700 + floor * 100 + i * 7, job: 'WARRIOR' });
         for (const t of state.grid.flat()) {
           if (t.category === 'DANGER' && t.dangerSubtype === 'MONSTER' && t.monster) {
             const m = t.monster;
-            // Tier 1 is always 0 traits
+            const classicTraits = m.abilities.filter((a) => classicTraitSet.has(a));
+            // Tier 1 is always 0 classic procedural traits (Hito 10B room/individual affixes roll separately)
             if (m.tier === 1) {
-              expect(m.abilities.length).toBe(0);
+              expect(classicTraits.length).toBe(0);
             }
-            // Early floors (<= 3) cap at max 1 trait
+            // Early floors (<= 3) cap at max 1 classic procedural trait
             if (floor <= 3) {
-              expect(m.abilities.length).toBeLessThanOrEqual(1);
+              expect(classicTraits.length).toBeLessThanOrEqual(1);
             }
             // Anti-unfair combo: floors <= 5 NEVER combine CURSED + MANA_DRAIN
             if (floor <= 5) {
@@ -2662,12 +2682,12 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
 
     sp = moveHeroByDelta(sp, 0, 1);
     expect(sp.hero.inventorySlots).toBe(8);
-    expect(sp.hero.lockpicks).toBe(3);
+    expect(sp.hero.lockpicks).toBe(4);
     expect(sp.hero.mana).toBe(3);
     expect(sp.grid[pouchPos.row][pouchPos.col].collected).toBe(true);
     expect(
       sp.events.some(
-        (e) => e.type === 'magic_pouch_converted' && e.lockpicksGained === 1 && e.manaGained === 1,
+        (e) => e.type === 'magic_pouch_converted' && e.lockpicksGained === 2 && e.manaGained === 1,
       ),
     ).toBe(true);
 
@@ -2713,7 +2733,7 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     };
     coop = coopMovePlayer(coop, 'p1', 0, 1);
     expect(coop.grid[mpPouchPos.row][mpPouchPos.col].collected).toBe(true);
-    expect(coop.party[0].lockpicks).toBe(3);
+    expect(coop.party[0].lockpicks).toBe(4);
     expect(coop.party[0].mana).toBe(2);
     expect(coop.events.some((e) => e.type === 'magic_pouch_converted')).toBe(true);
   });
@@ -2730,7 +2750,12 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
       const f1 = createFloor({ floor: 1, seed: s, job: 'WARRIOR' });
       for (const t of f1.grid.flat()) {
         if (t.category === 'POWERUP' && t.powerup && !t.secretAnnex) {
-          const key = t.powerup.kind === 'lockpicks' ? 'lockpicks' : t.powerup.itemId;
+          const key =
+            t.powerup.kind === 'lockpicks'
+              ? 'lockpicks'
+              : t.powerup.kind === 'gold'
+                ? 'gold_pouch'
+                : t.powerup.itemId;
           f1Counts.set(key, (f1Counts.get(key) ?? 0) + 1);
         }
       }
@@ -2747,7 +2772,12 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
       const f4 = createFloor({ floor: 4, seed: s, job: 'CLERIC' });
       for (const t of f4.grid.flat()) {
         if (t.category === 'POWERUP' && t.powerup && !t.secretAnnex) {
-          const key = t.powerup.kind === 'lockpicks' ? 'lockpicks' : t.powerup.itemId;
+          const key =
+            t.powerup.kind === 'lockpicks'
+              ? 'lockpicks'
+              : t.powerup.kind === 'gold'
+                ? 'gold_pouch'
+                : t.powerup.itemId;
           f4Counts.set(key, (f4Counts.get(key) ?? 0) + 1);
         }
       }
@@ -3901,5 +3931,569 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     expect(recovered.state.hero.hp).toBe(3);
     expect(recovered.state.hero.lockpicks).toBe(2);
     expect(recovered.replenishedLockpicks).toBe(true);
+  });
+
+  it('Hito 10A: Gold economy (monsters, traps, treasures, floor clear incl. Ghosts) & Lockpick buff (5 start, 2-3 drops, +3 kit)', () => {
+    expect(STARTING_LOCKPICKS).toBe(5);
+    expect(GOLD_BALANCE.STARTING_GOLD).toBe(20);
+    expect(DUNGEON_BALANCE.lockpickBundleMin).toBe(2);
+    expect(DUNGEON_BALANCE.lockpickBundleMax).toBe(3);
+
+    let state = createFloor({ floor: 2, seed: 10101, job: 'WARRIOR' });
+    expect(state.hero.lockpicks).toBe(5);
+    expect(state.hero.gold).toBe(20);
+
+    // +3 lockpicks supply kit
+    const supplied = chooseStartingSupply(
+      { ...state, status: 'starting_supply' },
+      'add_2_lockpicks',
+    );
+    expect(supplied.hero.lockpicks).toBe(8);
+
+    // Monster kill gold scales by Tier
+    const { row, col } = state.hero.position;
+    const monPos = { row, col: col + 1 };
+    const slime = MONSTER_CATALOG.find((m) => m.tier === 1)!;
+    state.grid[monPos.row][monPos.col].category = 'DANGER';
+    state.grid[monPos.row][monPos.col].dangerSubtype = 'MONSTER';
+    state.grid[monPos.row][monPos.col].monster = {
+      definitionId: slime.id,
+      name: slime.name,
+      tier: 1,
+      power: 1,
+      stealth: 0,
+      damage: 1,
+      xpReward: 3,
+      visualId: slime.visualId,
+      idleAnimation: slime.idleAnimation,
+      animationType: slime.animationType,
+      abilities: [],
+      revealLevel: 'full',
+      defeated: false,
+    };
+    state.grid[monPos.row][monPos.col].visibility = 'revealed';
+    state = moveHeroByDelta(state, 0, 1);
+    expect(state.hero.gold).toBe(20 + GOLD_BALANCE.monsterKillGoldByTier[1]);
+
+    // Disarming a special trap grants base + bonus gold
+    const trapPos = { row: row + 1, col };
+    state.grid[trapPos.row][trapPos.col].category = 'DANGER';
+    state.grid[trapPos.row][trapPos.col].dangerSubtype = 'TRAP';
+    state.grid[trapPos.row][trapPos.col].trapVariant = 'DEADLY';
+    state.grid[trapPos.row][trapPos.col].disarmed = false;
+    state.grid[trapPos.row][trapPos.col].destroyed = false;
+    state.grid[trapPos.row][trapPos.col].visibility = 'hidden';
+    const beforeTrapGold = state.hero.gold;
+    state = disableDevice(state, trapPos);
+    expect(state.hero.gold).toBe(
+      beforeTrapGold + GOLD_BALANCE.trapDisarmGoldBase + GOLD_BALANCE.specialTrapDisarmGoldBonus,
+    );
+
+    // Gold pouch pickup grants full pouch amount
+    const goldPos = { row, col: col - 1 };
+    state.grid[goldPos.row][goldPos.col].category = 'POWERUP';
+    state.grid[goldPos.row][goldPos.col].dangerSubtype = undefined;
+    state.grid[goldPos.row][goldPos.col].monster = undefined;
+    state.grid[goldPos.row][goldPos.col].collected = false;
+    state.grid[goldPos.row][goldPos.col].powerup = { kind: 'gold', amount: 18 };
+    state.grid[goldPos.row][goldPos.col].visibility = 'revealed';
+    const beforePouch = state.hero.gold;
+    state = moveHeroByDelta(state, 0, -1);
+    expect(state.hero.gold).toBe(beforePouch + 18);
+
+    // Floor clear bonus in MP grants floorClearGold to BOTH living hero and Ghost ally
+    let coop = createCoopFloor(
+      2,
+      [
+        { id: 'p1', name: 'Alive', job: 'WARRIOR' },
+        { id: 'p2', name: 'Fallen', job: 'MAGE' },
+      ],
+      10102,
+    );
+    coop = {
+      ...coop,
+      floorMechanics: {
+        ...coop.floorMechanics,
+        portalSealed: false,
+        portalHidden: false,
+        portalKeyCollected: true,
+      },
+      party: coop.party.map((h) =>
+        h.id === 'p1'
+          ? { ...h, position: { ...coop.exitCoord }, gold: 10, atExitPortal: false }
+          : { ...h, isGhost: true, hp: 0, gold: 15, inventory: ['power_elixir'] },
+      ),
+    };
+    coop.grid[coop.exitCoord.row][coop.exitCoord.col].visibility = 'revealed';
+    coop.grid[coop.exitCoord.row][coop.exitCoord.col].portalHidden = false;
+    coop = coopConfirmExitPortal(coop, 'p1');
+    expect(coop.status).toBe('floor_cleared');
+    const expectedFloorGold = GOLD_BALANCE.getFloorClearGold(2);
+    expect(coop.party.find((h) => h.id === 'p1')!.gold).toBe(10 + expectedFloorGold);
+    const ghost = coop.party.find((h) => h.id === 'p2')!;
+    expect(ghost.gold).toBe(15 + expectedFloorGold);
+    expect(ghost.shopInventory.some((o) => o.itemId === 'phoenix_scroll' && o.isGhostPhoenixGuarantee)).toBe(true);
+  });
+
+  it('Hito 10A: Between-floor Shop buy/sell flow unlocks unaffordable items & Ghost auto-revives with Phoenix Feather', () => {
+    let sp = createFloor({ floor: 2, seed: 10110, job: 'WARRIOR' });
+    sp = {
+      ...sp,
+      status: 'floor_cleared',
+      hero: {
+        ...sp.hero,
+        gold: 5,
+        inventory: ['power_elixir'],
+        shopInventory: [
+          {
+            offerId: 'o1',
+            kind: 'consumable',
+            itemId: 'health_potion',
+            price: 14,
+            sold: false,
+          },
+        ],
+      },
+      shopOffers: [
+        {
+          offerId: 'o1',
+          kind: 'consumable',
+          itemId: 'health_potion',
+          price: 14,
+          sold: false,
+        },
+      ],
+    };
+
+    // Too expensive before selling
+    const blocked = buyShopOffer(sp, 'o1');
+    expect(blocked.events.some((e) => e.type === 'shop_blocked' && e.reason === 'insufficient_gold')).toBe(true);
+    expect(blocked.hero.shopInventory[0].sold).toBe(false);
+
+    // Selling power_elixir (price 28 -> 50% = 14 gold) raises gold to 19 and enables buying live!
+    const afterSell = sellInventoryItemInShop(sp, 0);
+    expect(afterSell.hero.gold).toBe(5 + getItemSellPrice('power_elixir'));
+    expect(afterSell.hero.inventory).toHaveLength(0);
+
+    const afterBuy = buyShopOffer(afterSell, 'o1');
+    expect(afterBuy.hero.gold).toBe(5 + 14 - 14);
+    expect(afterBuy.hero.inventory).toContain('health_potion');
+    expect(afterBuy.hero.shopInventory[0].sold).toBe(true);
+
+    const descended = finishShopAndDescend(afterBuy, 10111);
+    expect(descended.floor).toBe(3);
+    expect(descended.status).toBe('playing');
+
+    // Ghost in MP buys guaranteed Phoenix Feather and auto-revives with 3 HP / 3 MP next floor!
+    let mp = createCoopFloor(
+      3,
+      [
+        { id: 'alive', name: 'Tank', job: 'WARRIOR' },
+        { id: 'ghost', name: 'Wiz', job: 'MAGE' },
+      ],
+      10112,
+    );
+    mp = {
+      ...mp,
+      status: 'floor_cleared',
+      party: mp.party.map((h) =>
+        h.id === 'ghost'
+          ? {
+              ...h,
+              isGhost: true,
+              hp: 0,
+              mana: 0,
+              maxHp: 3,
+              maxMana: 4,
+              gold: SHOP_BALANCE.ITEM_PRICES.phoenix_scroll,
+              shopInventory: [
+                {
+                  offerId: 'ghost-phx',
+                  kind: 'consumable',
+                  itemId: 'phoenix_scroll',
+                  price: SHOP_BALANCE.ITEM_PRICES.phoenix_scroll,
+                  sold: false,
+                  isGhostPhoenixGuarantee: true,
+                },
+              ],
+            }
+          : { ...h, shopInventory: [] },
+      ),
+    };
+    mp = coopBuyShopOffer(mp, 'ghost', 'ghost-phx');
+    expect(mp.party.find((h) => h.id === 'ghost')!.pendingPhoenixShopRevive).toBe(true);
+    mp = coopFinishShop(mp, 'alive', ['alive', 'ghost'], 10113);
+    expect(mp.status).toBe('floor_cleared');
+    mp = coopFinishShop(mp, 'ghost', ['alive', 'ghost'], 10113);
+    expect(mp.floor).toBe(4);
+    const revived = mp.party.find((h) => h.id === 'ghost')!;
+    expect(revived.isGhost).toBe(false);
+    expect(revived.hp).toBe(3);
+    expect(revived.mana).toBe(3);
+  });
+
+  it('Hito 10A: King Gem stat selection, Runic Equipment Tiers I->II->III cap raises, and Shop filtering at Tier III', () => {
+    let state = createFloor({ floor: 4, seed: 10120, job: 'WARRIOR' });
+    const baseCapPwr = getPermanentStatCap('WARRIOR', 1, 'power', state.hero.equipment);
+    state = {
+      ...state,
+      hero: {
+        ...state.hero,
+        inventorySlots: 8,
+        inventory: [
+          'runic_sword',
+          'runic_sword',
+          'runic_sword',
+          'runic_sword',
+          'arcane_lenses',
+          'runic_armor',
+          'magic_crown',
+          'kings_gem',
+        ],
+      },
+    };
+
+    // Upgrade Runic Sword I -> II -> III
+    state = useInventorySlot(state, 0);
+    expect(state.hero.equipment.sword).toBe(1);
+    expect(getPermanentStatCap('WARRIOR', 1, 'power', state.hero.equipment)).toBe(baseCapPwr + 1);
+    state = useInventorySlot(state, 0);
+    expect(state.hero.equipment.sword).toBe(2);
+    state = useInventorySlot(state, 0);
+    expect(state.hero.equipment.sword).toBe(3);
+    expect(getPermanentStatCap('WARRIOR', 1, 'power', state.hero.equipment)).toBe(baseCapPwr + 3);
+
+    // 4th sword blocked with equipment_max_tier
+    state = useInventorySlot(state, 0);
+    expect(state.events.some((e) => e.type === 'consumable_blocked' && e.reason === 'equipment_max_tier')).toBe(true);
+    expect(state.hero.equipment.sword).toBe(3);
+
+    // Upgrade lenses, armor, crown
+    state = useInventorySlot(state, 1); // lenses
+    expect(state.hero.equipment.lenses).toBe(1);
+    state = useInventorySlot(state, 1); // armor
+    expect(state.hero.equipment.armor).toBe(1);
+    state = useInventorySlot(state, 1); // crown
+    expect(state.hero.equipment.crown).toBe(1);
+
+    // King's Gem boosts chosen permanent stat (+1 power)
+    const powerBefore = state.hero.power;
+    state = useInventorySlot(state, 1, undefined, 'power');
+    expect(state.hero.power).toBe(powerBefore + 1);
+
+    // Shop filters out maxed Tier III Runic Sword
+    for (let s = 1; s <= 40; s += 1) {
+      const offers = rollShopOffers(createSeededRNG(s), 5, state.hero);
+      expect(offers.some((o) => o.itemId === 'runic_sword')).toBe(false);
+    }
+  });
+
+  it('Hito 10A: Recovery Potion, Scroll of Banish (0 XP, radar update, Boss immune), Scroll of Dispel & Mage DISPEL strip strictly 1 random trait', () => {
+    let state = createFloor({ floor: 3, seed: 10130, job: 'MAGE' });
+    state = {
+      ...state,
+      hero: {
+        ...state.hero,
+        level: 3,
+        hp: 1,
+        maxHp: 4,
+        mana: 1,
+        maxMana: 4,
+        inventorySlots: 6,
+        inventory: ['recovery_potion', 'banish_scroll', 'dispel_scroll'],
+      },
+    };
+
+    // Recovery Potion restores +2 HP / +2 MP
+    state = useInventorySlot(state, 0);
+    expect(state.hero.hp).toBe(3);
+    expect(state.hero.mana).toBe(3);
+
+    // Place a 2-trait revealed monster at (row, col + 1)
+    const { row, col } = state.hero.position;
+    const monPos = { row, col: col + 1 };
+    const monDef = MONSTER_CATALOG.find((m) => m.tier === 2)!;
+    state.grid[monPos.row][monPos.col].category = 'DANGER';
+    state.grid[monPos.row][monPos.col].dangerSubtype = 'MONSTER';
+    state.grid[monPos.row][monPos.col].monster = {
+      definitionId: monDef.id,
+      name: monDef.name,
+      tier: 2,
+      power: 5,
+      stealth: 1,
+      damage: 1,
+      xpReward: 6,
+      visualId: monDef.visualId,
+      idleAnimation: monDef.idleAnimation,
+      animationType: monDef.animationType,
+      abilities: ['CURSED', 'MANA_DRAIN'],
+      revealLevel: 'full',
+      defeated: false,
+    };
+    state.grid[monPos.row][monPos.col].visibility = 'revealed';
+
+    // Mage DISPEL strips strictly 1 random trait (2 -> 1)
+    state = activateJobAbility(state, 'mage_dispel', monPos);
+    expect(state.grid[monPos.row][monPos.col].monster!.abilities).toHaveLength(1);
+    const firstRemoved = state.events.find((e) => e.type === 'ability_used')?.dispelledTrait;
+    expect(firstRemoved === 'CURSED' || firstRemoved === 'MANA_DRAIN').toBe(true);
+
+    // Scroll of Dispel strips the remaining 1 trait (1 -> 0) without spending Mana
+    const manaBeforeScroll = state.hero.mana;
+    state = useInventorySlot(state, 1, monPos);
+    expect(state.hero.mana).toBe(manaBeforeScroll);
+    expect(state.grid[monPos.row][monPos.col].monster!.abilities).toHaveLength(0);
+
+    // Scroll of Banish expels the monster with 0 XP and recalculates radar
+    const xpBefore = state.hero.xp;
+    state = useInventorySlot(state, 0, monPos);
+    expect(state.grid[monPos.row][monPos.col].monster!.defeated).toBe(true);
+    expect(state.hero.xp).toBe(xpBefore);
+    expect(state.grid[row][col].signals.danger).toBe(0);
+  });
+
+  it('Hito 10B: spacious formal Room architecture (roomId, MINIBOSS >= 5x5, BOSS >= 7x7 with >= 2 distinct-side entrances, 100% BFS solvability)', () => {
+    // Multi-seed regular & miniboss floors
+    for (const seed of [101, 202, 303, 404]) {
+      const f1 = createFloor({ floor: 1, seed });
+      expect(f1.rooms.length).toBeGreaterThanOrEqual(DUNGEON_BALANCE.minRooms);
+      for (const room of f1.rooms) {
+        expect(room.roomId).toBe(`room-${room.id}`);
+        expect(room.bounds).toEqual({
+          x: room.col,
+          y: room.row,
+          width: room.width,
+          height: room.height,
+        });
+        expect(Array.isArray(room.connectedRoomIds)).toBe(true);
+        expect(Array.isArray(room.entrances)).toBe(true);
+        for (let r = room.row; r < room.row + room.height; r += 1) {
+          for (let c = room.col; c < room.col + room.width; c += 1) {
+            if (room.role !== 'SECRET') {
+              expect(f1.grid[r][c].roomId).toBe(room.roomId);
+            }
+          }
+        }
+      }
+      // At least one corridor tile has roomId === null
+      const corridorTiles = f1.grid.flat().filter((t) => t.category !== 'VOID' && t.roomId === null);
+      expect(corridorTiles.length).toBeGreaterThan(0);
+
+      // Floor 3 (MINIBOSS): guaranteed >= 5x5
+      const f3 = createFloor({ floor: 3, seed });
+      const mbRoom = f3.rooms.find((r) => r.role === 'MINIBOSS');
+      expect(mbRoom).toBeDefined();
+      expect(mbRoom!.width).toBeGreaterThanOrEqual(ROOM_BALANCE.minibossMinSize);
+      expect(mbRoom!.height).toBeGreaterThanOrEqual(ROOM_BALANCE.minibossMinSize);
+
+      // BFS solvability on floor 1 & floor 3
+      expect(
+        validateFloorSolvability(
+          f1.grid,
+          f1.hero.position,
+          f1.exitCoord,
+          DUNGEON_BALANCE.maxCriticalPathMonsterPower(1),
+        ).solvable,
+      ).toBe(true);
+      expect(
+        validateFloorSolvability(
+          f3.grid,
+          f3.hero.position,
+          f3.exitCoord,
+          DUNGEON_BALANCE.maxCriticalPathMonsterPower(3),
+        ).solvable,
+      ).toBe(true);
+    }
+
+    // Boss floors 5, 10, 15: guaranteed BOSS arena >= 7x7 with >= 2 distinct-side corridor entrances
+    for (const floor of [5, 10, 15]) {
+      const f = createFloor({ floor, seed: 5000 + floor });
+      const bossRoom = f.rooms.find((r) => r.role === 'BOSS');
+      expect(bossRoom).toBeDefined();
+      expect(bossRoom!.width).toBeGreaterThanOrEqual(ROOM_BALANCE.bossMinSize);
+      expect(bossRoom!.height).toBeGreaterThanOrEqual(ROOM_BALANCE.bossMinSize);
+
+      const sides = new Set<string>();
+      for (const e of bossRoom!.entrances) {
+        if (e.row < bossRoom!.row) sides.add('top');
+        else if (e.row >= bossRoom!.row + bossRoom!.height) sides.add('bottom');
+        else if (e.col < bossRoom!.col) sides.add('left');
+        else if (e.col >= bossRoom!.col + bossRoom!.width) sides.add('right');
+      }
+      expect(sides.size).toBeGreaterThanOrEqual(ROOM_BALANCE.bossMinDistinctSideEntrances);
+    }
+  });
+
+  it('Hito 10B: all 6 new affixes (ELITE, CHAMPION, COMMANDER, AMBUSHER, TRAPMASTER, AVATAR) recalculate live on kill & DISPEL', () => {
+    const base = createFloor({ floor: 4, seed: 8801, job: 'MAGE' });
+    const roomId = 'room-test-affix';
+    const size = 7;
+    const grid: Tile[][] = Array.from({ length: size }, (_, r) =>
+      Array.from({ length: size }, (_, c) => {
+        const inside = r >= 1 && r <= 5 && c >= 1 && c <= 5;
+        return {
+          id: `${r}-${c}`,
+          row: r,
+          col: c,
+          category: (inside ? 'EMPTY' : 'VOID') as Tile['category'],
+          roomId: inside ? roomId : undefined,
+          visibility: (inside ? 'revealed' : 'hidden') as Tile['visibility'],
+          sealed: false,
+          disarmed: false,
+          destroyed: false,
+          collected: false,
+          radarScanned: false,
+          runeVariant: (r + c) % 8,
+          crackVariant: 0,
+          signals: { danger: 0, exit: 0, powerup: 0, total: 0, color: 'none' as const },
+        };
+      }),
+    );
+
+    const t1Def = MONSTER_CATALOG.find((m) => m.id === 'slime_indigo')!;
+    const t2Def = MONSTER_CATALOG.find((m) => m.id === 'goblin_stalker')!;
+
+    // Place ELITE, CHAMPION, COMMANDER, AMBUSHER, TRAPMASTER, AVATAR + 1 NORMAL trap
+    const eliteMon = createMonsterInstance(t1Def, ['ELITE']);
+    eliteMon.revealLevel = 'full';
+    grid[1][1] = { ...grid[1][1], category: 'DANGER', dangerSubtype: 'MONSTER', monster: eliteMon };
+
+    const champMon = createMonsterInstance(t1Def, ['CHAMPION']);
+    champMon.revealLevel = 'full';
+    grid[1][3] = { ...grid[1][3], category: 'DANGER', dangerSubtype: 'MONSTER', monster: champMon };
+
+    const cmdMon = createMonsterInstance(t1Def, ['COMMANDER']);
+    cmdMon.revealLevel = 'full';
+    grid[1][5] = { ...grid[1][5], category: 'DANGER', dangerSubtype: 'MONSTER', monster: cmdMon };
+
+    const ambMon = createMonsterInstance(t1Def, ['AMBUSHER']);
+    ambMon.revealLevel = 'full';
+    grid[5][1] = { ...grid[5][1], category: 'DANGER', dangerSubtype: 'MONSTER', monster: ambMon };
+
+    const tmMon = createMonsterInstance(t1Def, ['TRAPMASTER']);
+    tmMon.revealLevel = 'full';
+    grid[5][3] = { ...grid[5][3], category: 'DANGER', dangerSubtype: 'MONSTER', monster: tmMon };
+
+    const avMon = createMonsterInstance(t2Def, ['AVATAR']);
+    avMon.revealLevel = 'full';
+    grid[5][5] = { ...grid[5][5], category: 'DANGER', dangerSubtype: 'MONSTER', monster: avMon };
+
+    // Trap starts NORMAL; TRAPMASTER upgrades it!
+    grid[3][3] = {
+      ...grid[3][3],
+      category: 'DANGER',
+      dangerSubtype: 'TRAP',
+      trapVariant: 'NORMAL',
+      radarScanned: true,
+    };
+
+    recalculateRoomAffixAuras(grid, roomId);
+
+    // ELITE = base(1) + 1(ELITE) + 1(COMMANDER) = 3; CHAMPION = base(1) + 2(CHAMPION) + 1(COMMANDER) = 4
+    expect(eliteMon.power).toBe(t1Def.power + 1 + 1);
+    expect(champMon.power).toBe(t1Def.power + 2 + 1);
+    // AVATAR = base + 1(COMMANDER) + 5(other living allies)
+    expect(avMon.power).toBe(t2Def.power + 1 + 5);
+    expect(getEffectiveMonsterPower(grid, { row: 5, col: 5 }, avMon)).toBe(t2Def.power + 6);
+    // AMBUSHER grants +1 STEALTH to siblings (not self)
+    expect(eliteMon.stealth).toBe(t1Def.stealth + 1);
+    expect(ambMon.stealth).toBe(t1Def.stealth);
+    expect(getEffectiveMonsterStealth(grid, { row: 1, col: 1 }, eliteMon)).toBe(t1Def.stealth + 1);
+    // TRAPMASTER upgraded the NORMAL trap
+    expect(grid[3][3].trapVariant).not.toBe('NORMAL');
+    expect(grid[3][3].trapmasterUpgraded).toBe(true);
+    // XP & Gold bonuses for ELITE vs CHAMPION
+    expect(getMonsterKillXp(champMon, 4)).toBeGreaterThan(getMonsterKillXp(eliteMon, 4));
+    expect(getMonsterKillGold(champMon)).toBeGreaterThan(getMonsterKillGold(eliteMon));
+
+    // DISPEL COMMANDER -> removes COMMANDER aura immediately across the room!
+    let state: GameState = {
+      ...base,
+      grid,
+      rooms: [
+        {
+          id: 0,
+          roomId,
+          row: 1,
+          col: 1,
+          height: 5,
+          width: 5,
+          center: { row: 3, col: 3 },
+          bounds: { x: 1, y: 1, width: 5, height: 5 },
+          role: 'MINIBOSS',
+          connectedRoomIds: [],
+          entrances: [],
+          biomeEffect: null,
+          effectActive: false,
+        },
+      ],
+      hero: {
+        ...base.hero,
+        job: 'MAGE',
+        level: 5,
+        position: { row: 3, col: 4 },
+        power: 10,
+        perception: t1Def.stealth,
+        mana: 6,
+        maxMana: 6,
+      },
+      party: [],
+    };
+    state.party = [state.hero];
+
+    // Dispel COMMANDER at (1, 5)
+    state = activateJobAbility(state, 'mage_dispel', { row: 1, col: 5 });
+    expect(state.grid[1][5].monster!.abilities).not.toContain('COMMANDER');
+    expect(state.grid[1][1].monster!.power).toBe(t1Def.power + 1); // lost +1 COMMANDER bonus
+    expect(state.grid[5][5].monster!.power).toBe(t2Def.power + 5); // still has 5 living allies
+
+    // Dispel TRAPMASTER at (5, 3) -> trap reverts to NORMAL immediately!
+    state = activateJobAbility(state, 'mage_dispel', { row: 5, col: 3 });
+    expect(state.grid[5][3].monster!.abilities).not.toContain('TRAPMASTER');
+    expect(state.grid[3][3].trapVariant).toBe('NORMAL');
+    expect(state.grid[3][3].trapmasterUpgraded).toBe(false);
+
+    // Put a hidden monster adjacent to hero at (2, 4) with stealth = hero.perception (normally revealed, hidden while AMBUSHER lives!)
+    const adjHidden = createMonsterInstance(t1Def, []);
+    adjHidden.baseStealth = t1Def.stealth;
+    adjHidden.stealth = t1Def.stealth;
+    adjHidden.revealLevel = 'hidden';
+    state.grid[2][4] = {
+      ...state.grid[2][4],
+      category: 'DANGER',
+      dangerSubtype: 'MONSTER',
+      visibility: 'hidden',
+      monster: adjHidden,
+    };
+    recalculateRoomAffixAuras(state.grid, roomId);
+    expect(state.grid[2][4].monster!.stealth).toBe(t1Def.stealth + 1);
+
+    // Dispel AMBUSHER at (5, 1) (with Scroll of Dispel so out of Mage Q range is fine)
+    state = {
+      ...state,
+      hero: { ...state.hero, position: { row: 3, col: 2 }, inventory: ['dispel_scroll'] },
+    };
+    state.party = [state.hero];
+    // Move hero near (5, 1) for 5x5 range
+    state = {
+      ...state,
+      hero: { ...state.hero, position: { row: 3, col: 3 } },
+    };
+    state.party = [state.hero];
+    state = useInventorySlot(state, 0, { row: 5, col: 1 });
+    expect(state.grid[5][1].monster!.abilities).not.toContain('AMBUSHER');
+    expect(state.grid[2][4].monster!.stealth).toBe(t1Def.stealth);
+    // Passive perception immediately revealed the adjacent monster whose stealth dropped!
+    expect(state.grid[2][4].monster!.revealLevel).toBe('full');
+
+    // Kill ELITE at (1, 1) -> AVATAR loses -1 POWER (ally count drops 6 -> 5)
+    state = {
+      ...state,
+      hero: { ...state.hero, position: { row: 1, col: 2 }, power: 20 },
+    };
+    state.party = [state.hero];
+    state = moveHeroByDelta(state, 0, -1);
+    expect(state.grid[1][1].monster!.defeated).toBe(true);
+    expect(state.grid[5][5].monster!.power).toBe(t2Def.power + 5); // 6->5 other living allies (including adjHidden)
   });
 });

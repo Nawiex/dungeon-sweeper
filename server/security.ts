@@ -259,7 +259,7 @@ export function sanitizeTileForClient(tile: Tile): Tile {
 
   // 1. Hidden tiles
   if (tile.visibility === 'hidden') {
-    // 1a. Scanned by Runa de Exploración / Radar Scroll (exposes trapVariant ONLY when scanned)
+    // 1a. Scanned by Runa de Exploración / Radar Scroll (exposes trapVariant ONLY when scanned; strips roomId!)
     if (tile.radarScanned && tile.category === 'DANGER' && tile.dangerSubtype) {
       return {
         id: tile.id,
@@ -269,6 +269,8 @@ export function sanitizeTileForClient(tile: Tile): Tile {
         dangerSubtype: tile.dangerSubtype,
         trapVariant:
           tile.dangerSubtype === 'TRAP' ? (tile.trapVariant ?? 'NORMAL') : undefined,
+        trapmasterUpgraded:
+          tile.dangerSubtype === 'TRAP' && tile.trapmasterUpgraded ? true : undefined,
         visibility: 'hidden',
         sealed: tile.sealed,
         disarmed: false,
@@ -392,6 +394,8 @@ function areTilesFieldEqual(a: Tile, b: Tile): boolean {
     a.visibility !== b.visibility ||
     a.dangerSubtype !== b.dangerSubtype ||
     a.trapVariant !== b.trapVariant ||
+    a.trapmasterUpgraded !== b.trapmasterUpgraded ||
+    a.roomId !== b.roomId ||
     a.sealed !== b.sealed ||
     a.disarmed !== b.disarmed ||
     a.destroyed !== b.destroyed ||
@@ -427,6 +431,13 @@ function areTilesFieldEqual(a: Tile, b: Tile): boolean {
       ma.bossAltarPowerBonus !== mb.bossAltarPowerBonus ||
       ma.bossAltarPowerCount !== mb.bossAltarPowerCount ||
       ma.bossAltarStealthBonus !== mb.bossAltarStealthBonus ||
+      ma.basePower !== mb.basePower ||
+      ma.baseStealth !== mb.baseStealth ||
+      ma.permanentWeakening !== mb.permanentWeakening ||
+      ma.affixPowerBonus !== mb.affixPowerBonus ||
+      ma.commanderPowerBonus !== mb.commanderPowerBonus ||
+      ma.avatarPowerBonus !== mb.avatarPowerBonus ||
+      ma.ambusherStealthBonus !== mb.ambusherStealthBonus ||
       ma.hasSpecialTraits !== mb.hasSpecialTraits ||
       !areStringArraysEqual(ma.abilities, mb.abilities) ||
       !areStringArraysEqual(ma.bossAltarTraits ?? [], mb.bossAltarTraits ?? [])
@@ -440,6 +451,7 @@ function areTilesFieldEqual(a: Tile, b: Tile): boolean {
   if (pa !== pb) {
     if (!pa || !pb || pa.kind !== pb.kind) return false;
     if (pa.kind === 'lockpicks' && pb.kind === 'lockpicks' && pa.amount !== pb.amount) return false;
+    if (pa.kind === 'gold' && pb.kind === 'gold' && pa.amount !== pb.amount) return false;
     if (pa.kind === 'passive' && pb.kind === 'passive' && pa.itemId !== pb.itemId) return false;
     if (pa.kind === 'consumable' && pb.kind === 'consumable' && pa.itemId !== pb.itemId) return false;
   }
@@ -486,6 +498,14 @@ function hasHeroChanged(a: HeroState, b: HeroState): boolean {
     a.itemTempPerceptionBonus !== b.itemTempPerceptionBonus ||
     a.clarityElixirActive !== b.clarityElixirActive ||
     a.lockpicks !== b.lockpicks ||
+    a.gold !== b.gold ||
+    a.shopReady !== b.shopReady ||
+    a.pendingPhoenixShopRevive !== b.pendingPhoenixShopRevive ||
+    (a.equipment?.sword ?? 0) !== (b.equipment?.sword ?? 0) ||
+    (a.equipment?.lenses ?? 0) !== (b.equipment?.lenses ?? 0) ||
+    (a.equipment?.armor ?? 0) !== (b.equipment?.armor ?? 0) ||
+    (a.equipment?.crown ?? 0) !== (b.equipment?.crown ?? 0) ||
+    (a.shopInventory?.length ?? 0) !== (b.shopInventory?.length ?? 0) ||
     a.level !== b.level ||
     a.xp !== b.xp ||
     a.xpToNextLevel !== b.xpToNextLevel ||
@@ -509,6 +529,13 @@ function hasHeroChanged(a: HeroState, b: HeroState): boolean {
 
   for (let i = 0; i < a.campfireChoices.length; i += 1) {
     if (a.campfireChoices[i].id !== b.campfireChoices[i].id) return true;
+  }
+  const saList = a.shopInventory ?? [];
+  const sbList = b.shopInventory ?? [];
+  for (let i = 0; i < saList.length; i += 1) {
+    if (saList[i].offerId !== sbList[i]?.offerId || saList[i].sold !== sbList[i]?.sold) {
+      return true;
+    }
   }
   return false;
 }
@@ -603,6 +630,9 @@ export function computeGameStateDelta(
   if (nextState.lastFloorClearXp !== prevState.lastFloorClearXp) {
     metaDelta.lastFloorClearXp = nextState.lastFloorClearXp;
   }
+  if (nextState.lastFloorClearGold !== prevState.lastFloorClearGold) {
+    metaDelta.lastFloorClearGold = nextState.lastFloorClearGold;
+  }
 
   const prevExit = sanitizeExitCoordForClient(prevState);
   const nextExit = sanitizeExitCoordForClient(nextState);
@@ -682,9 +712,21 @@ export function sanitizeStateForPlayer(
   }
 
   const sanitizedGrid = preSanitizedGrid ?? sanitizeGridForClient(projected.grid);
+  const sanitizedRooms = projected.rooms.filter((room) => {
+    if (room.role !== 'SECRET') return true;
+    // Anti-MapHack: hide unopened SECRET rooms until at least one interior cell is no longer VOID
+    for (let r = room.row; r < room.row + room.height; r += 1) {
+      for (let c = room.col; c < room.col + room.width; c += 1) {
+        const t = projected.grid[r]?.[c];
+        if (t && t.category !== 'VOID') return true;
+      }
+    }
+    return false;
+  });
 
   return {
     ...projected,
+    rooms: sanitizedRooms,
     hero: sanitizeHeroForClient(projected.hero),
     party: projected.party.map(sanitizeHeroForClient),
     grid: sanitizedGrid,

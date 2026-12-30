@@ -2,6 +2,7 @@ import {
   CAMPFIRE_SUPPLY_POOL,
   COMBAT_BALANCE,
   DUNGEON_BALANCE,
+  GOLD_BALANCE,
   INVENTORY_BALANCE,
   ITEM_LOOT_WEIGHTS,
   JOB_BALANCE,
@@ -30,11 +31,14 @@ import type {
   HeroFacing,
   HeroState,
   JobId,
+  MonsterTrait,
   MonsterVisualId,
   Tile,
+  TileMonsterInstance,
   TrapVariant,
 } from '../types';
 import { addConsumableToInventory, applyPassiveItem } from './inventorySystem';
+import { recalculateRoomAffixAuras } from './roomAffixSystem';
 
 export function getFacingDelta(facing: HeroFacing): Coord {
   switch (facing) {
@@ -262,6 +266,8 @@ export function executeCrushingBlow(
       COMBAT_BALANCE.minMonsterPower,
       tile.monster.bossBasePower - lost,
     );
+  } else if (lost > 0) {
+    tile.monster.permanentWeakening = (tile.monster.permanentWeakening ?? 0) + lost;
   }
 
   return {
@@ -386,17 +392,27 @@ export function getDispelTargetIds(
 }
 
 /**
- * Mage Lv 2 Active (`mage_dispel` / DISPEL, 1 MP, 5x5 radius 2):
- * - On self or living cursed ally: immediately removes Curse (`isCursed = false`).
- * - On revealed or shadow living monster: permanently strips all special traits
- *   (`CURSED`, `ARMORED`, `BRUTAL`, `MANA_DRAIN`), turning it into a standard enemy.
- * - On revealed cursed trap: removes `cursedTrap` (turns it into a standard trap).
+ * Extensible filter returning all dispellable traits/affixes currently active on a monster.
+ * Prepared for future Hito 10B affixes (ELITE, CHAMPION, COMMANDER, AMBUSHER, TRAPMASTER, AVATAR).
  */
-export function executeMageDispel(
+export function getDispellableMonsterTraits(monster: TileMonsterInstance): MonsterTrait[] {
+  return [...monster.abilities];
+}
+
+/**
+ * Shared Dispel resolver used by BOTH Mage Lv 3 `DISPEL` (1 MP, 5x5) and `dispel_scroll` (0 MP, configurable radius).
+ * - On self or living afflicted ally: immediately removes Curse & Blindness.
+ * - On revealed or shadow living monster with traits: removes **strictly 1 random trait/affix**.
+ * - On revealed special trap: purifies it to NORMAL (1 HP).
+ */
+export function executeDispelEffect(
   hero: HeroState,
   party: readonly HeroState[],
   grid: Tile[][],
   target: Coord,
+  spendMana: boolean,
+  radius: number,
+  rng?: SeededRNG,
 ):
   | { ok: false; detail: string }
   | {
@@ -407,6 +423,10 @@ export function executeMageDispel(
       targetHeroId?: string;
       targetHeroName?: string;
       monsterName?: string;
+      dispelledTrait?: MonsterTrait;
+      roomAuraWeakened?: boolean;
+      stealthDropped?: boolean;
+      revertedTraps?: number;
       detail: string;
     } {
   const rows = grid.length;
@@ -420,10 +440,10 @@ export function executeMageDispel(
     Math.abs(target.row - hero.position.row),
     Math.abs(target.col - hero.position.col),
   );
-  if (dist > JOB_BALANCE.MAGE_DISPEL_RANGE) {
+  if (dist > radius) {
     return {
       ok: false,
-      detail: `Fuera del alcance 5×5 (máx. ${JOB_BALANCE.MAGE_DISPEL_RANGE} casillas).`,
+      detail: `Fuera del alcance ${radius * 2 + 1}×${radius * 2 + 1} (máx. ${radius} casillas).`,
     };
   }
 
@@ -432,10 +452,12 @@ export function executeMageDispel(
     return { ok: false, detail: 'No puedes lanzar Disipar sobre el abismo (VOID).' };
   }
 
-  const spendMana = (list: readonly HeroState[]): HeroState[] =>
-    list.map((m) =>
-      m.id === hero.id ? { ...m, mana: m.mana - JOB_BALANCE.activeAbilityManaCost } : m,
-    );
+  const maybeSpendMana = (list: readonly HeroState[]): HeroState[] =>
+    spendMana
+      ? list.map((m) =>
+          m.id === hero.id ? { ...m, mana: m.mana - JOB_BALANCE.activeAbilityManaCost } : m,
+        )
+      : list.map((m) => ({ ...m }));
 
   // 1. Cleanse Curse and/or Blinded on self or any living afflicted ally standing on `target`
   const afflictedTarget = party.find(
@@ -446,14 +468,14 @@ export function executeMageDispel(
       m.position.col === target.col,
   );
   if (afflictedTarget) {
-    const nextParty = spendMana(party).map((m) =>
+    const nextParty = maybeSpendMana(party).map((m) =>
       !m.isGhost && m.position.row === target.row && m.position.col === target.col
         ? { ...m, isCursed: false, isBlinded: false }
         : m,
     );
     const updatedHero = nextParty.find((m) => m.id === hero.id) ?? {
       ...hero,
-      mana: hero.mana - JOB_BALANCE.activeAbilityManaCost,
+      mana: spendMana ? hero.mana - JOB_BALANCE.activeAbilityManaCost : hero.mana,
       isCursed: hero.id === afflictedTarget.id ? false : hero.isCursed,
       isBlinded: hero.id === afflictedTarget.id ? false : hero.isBlinded,
     };
@@ -474,34 +496,52 @@ export function executeMageDispel(
     };
   }
 
-  // 2. Strip all special traits from a revealed or shadow living monster
+  // 2. Strip STRICTLY 1 RANDOM trait/affix from a revealed or shadow living monster
   if (tile.visibility === 'revealed' && isTileLivingMonster(tile) && tile.monster) {
     const mon = tile.monster;
-    if (mon.revealLevel === 'full' && mon.abilities.length === 0) {
+    const dispellable = getDispellableMonsterTraits(mon);
+    if (mon.revealLevel === 'full' && dispellable.length === 0) {
       return { ok: false, detail: 'Ese monstruo no tiene rasgos especiales que disipar.' };
     }
-    const strippedCount = mon.abilities.length;
-    mon.abilities = [];
-    const nextParty = spendMana(party);
+    let dispelledTrait: MonsterTrait | undefined;
+    if (dispellable.length > 0) {
+      const pickIdx = rng ? rng.nextInt(dispellable.length) : 0;
+      dispelledTrait = dispellable[pickIdx];
+      const removeIdx = mon.abilities.indexOf(dispelledTrait);
+      if (removeIdx !== -1) {
+        mon.abilities = mon.abilities.filter((_, i) => i !== removeIdx);
+      }
+      mon.hasSpecialTraits = mon.abilities.length > 0;
+    }
+    const auraResult = recalculateRoomAffixAuras(grid, tile.roomId);
+    const roomAuraWeakened =
+      auraResult.weakenedMonsters > 0 ||
+      auraResult.revertedTraps > 0 ||
+      auraResult.stealthDropped;
+    const nextParty = maybeSpendMana(party);
     const updatedHero = nextParty.find((m) => m.id === hero.id) ?? {
       ...hero,
-      mana: hero.mana - JOB_BALANCE.activeAbilityManaCost,
+      mana: spendMana ? hero.mana - JOB_BALANCE.activeAbilityManaCost : hero.mana,
     };
     const displayName = mon.revealLevel === 'full' ? mon.name : 'Monstruo Sombrío';
+    const auraSuffix = roomAuraWeakened ? ' (aura de sala debilitada)' : '';
     return {
       ok: true,
       party: nextParty,
       hero: updatedHero,
       targetKind: 'monster',
       monsterName: displayName,
-      detail:
-        strippedCount > 0
-          ? `Rasgos eliminados de ${displayName}`
-          : `${displayName} purificado (sin rasgos activos)`,
+      dispelledTrait,
+      roomAuraWeakened,
+      stealthDropped: auraResult.stealthDropped,
+      revertedTraps: auraResult.revertedTraps,
+      detail: dispelledTrait
+        ? `Dispel eliminó ${dispelledTrait} de ${displayName}${auraSuffix}`
+        : `${displayName} purificado (sin rasgos activos)`,
     };
   }
 
-  // 3. Purify ANY revealed special trap (DEADLY, DRAIN, or CURSED) -> converts to NORMAL (1 HP)
+  // 3. Purify ANY revealed special trap (DEADLY, DRAIN, CURSED, BLINDING) -> converts to NORMAL (1 HP)
   if (
     isTileActiveTrap(tile) &&
     tile.radarScanned &&
@@ -509,10 +549,10 @@ export function executeMageDispel(
     tile.trapVariant !== 'NORMAL'
   ) {
     tile.trapVariant = 'NORMAL';
-    const nextParty = spendMana(party);
+    const nextParty = maybeSpendMana(party);
     const updatedHero = nextParty.find((m) => m.id === hero.id) ?? {
       ...hero,
-      mana: hero.mana - JOB_BALANCE.activeAbilityManaCost,
+      mana: spendMana ? hero.mana - JOB_BALANCE.activeAbilityManaCost : hero.mana,
     };
     return {
       ok: true,
@@ -525,8 +565,103 @@ export function executeMageDispel(
 
   return {
     ok: false,
-    detail:
-      'Elige un monstruo con rasgos, una trampa especial revelada o un héroe maldito en 5×5.',
+    detail: `Elige un monstruo con rasgos, una trampa especial revelada o un héroe maldito en ${radius * 2 + 1}×${radius * 2 + 1}.`,
+  };
+}
+
+/**
+ * Mage Lv 3 Active (`mage_dispel` / DISPEL, 1 MP, 5x5 radius 2):
+ * Removes **1 random trait** from a monster (or purifies a special trap / cleanses Curse & Blindness).
+ */
+export function executeMageDispel(
+  hero: HeroState,
+  party: readonly HeroState[],
+  grid: Tile[][],
+  target: Coord,
+  rng?: SeededRNG,
+) {
+  return executeDispelEffect(
+    hero,
+    party,
+    grid,
+    target,
+    true,
+    JOB_BALANCE.MAGE_DISPEL_RANGE,
+    rng,
+  );
+}
+
+/**
+ * Consumable `dispel_scroll` (0 MP, radius `INVENTORY_BALANCE.DISPEL_SCROLL_RANGE`).
+ */
+export function executeDispelScroll(
+  hero: HeroState,
+  party: readonly HeroState[],
+  grid: Tile[][],
+  target: Coord,
+  rng?: SeededRNG,
+) {
+  return executeDispelEffect(
+    hero,
+    party,
+    grid,
+    target,
+    false,
+    INVENTORY_BALANCE.DISPEL_SCROLL_RANGE,
+    rng,
+  );
+}
+
+/**
+ * Consumable `banish_scroll` (0 MP, 3x3): expels a revealed/shadow non-Boss monster (0 XP).
+ */
+export function executeBanishScroll(
+  hero: HeroState,
+  grid: Tile[][],
+  target: Coord,
+):
+  | { ok: false; detail: string; reason?: 'boss_immune' }
+  | {
+      ok: true;
+      monsterName: string;
+      monsterVisualId: MonsterVisualId;
+    } {
+  const rows = grid.length;
+  const cols = grid[0]?.length ?? 0;
+  const dist = Math.max(
+    Math.abs(target.row - hero.position.row),
+    Math.abs(target.col - hero.position.col),
+  );
+  if (!isInBounds(target, rows, cols) || dist === 0 || dist > INVENTORY_BALANCE.BANISH_SCROLL_RANGE) {
+    return { ok: false, detail: 'Selecciona un monstruo revelado o sombrío dentro del 3×3.' };
+  }
+
+  const tile = grid[target.row][target.col];
+  if (
+    tile.visibility !== 'revealed' ||
+    !isTileLivingMonster(tile) ||
+    !tile.monster ||
+    tile.monster.revealLevel === 'hidden'
+  ) {
+    return { ok: false, detail: 'No hay ningún monstruo objetivo en esa casilla.' };
+  }
+
+  if (tile.monster.isBoss) {
+    return { ok: false, detail: 'Los Bosses son inmunes al Destierro.', reason: 'boss_immune' };
+  }
+
+  const monsterName =
+    tile.monster.revealLevel === 'full' ? tile.monster.name : 'Monstruo Sombrío';
+  const monsterVisualId = tile.monster.visualId;
+
+  tile.monster.defeated = true;
+  tile.visibility = 'revealed';
+  tile.sealed = false;
+
+  return {
+    ok: true,
+    monsterName,
+    monsterVisualId,
   };
 }
 
@@ -626,6 +761,8 @@ export function executeVenomVial(
   mon.power = newPower;
   if (mon.isBoss && mon.bossBasePower !== undefined && powerLost > 0) {
     mon.bossBasePower = Math.max(COMBAT_BALANCE.minMonsterPower, mon.bossBasePower - powerLost);
+  } else if (powerLost > 0) {
+    mon.permanentWeakening = (mon.permanentWeakening ?? 0) + powerLost;
   }
 
   const displayName = mon.revealLevel === 'full' ? mon.name : 'Monstruo Sombrío';
@@ -828,6 +965,16 @@ export function rollClericBlessingOfLuck(
     };
   }
 
+  if (chosen.kind === 'gold') {
+    const amount =
+      GOLD_BALANCE.goldPouchBase + Math.max(1, floor) * GOLD_BALANCE.goldPouchPerFloor;
+    return {
+      triggered: true,
+      hero: { ...hero, gold: hero.gold + amount },
+      bonusDetail: `+${amount} Oro`,
+    };
+  }
+
   if (chosen.kind === 'passive') {
     const passiveId = chosen.id as 'arcane_shield' | 'magic_pouch';
     const def = getItemDefinition(passiveId);
@@ -840,7 +987,7 @@ export function rollClericBlessingOfLuck(
 
   const consumableId = chosen.id as Exclude<
     typeof chosen.id,
-    'lockpicks' | 'arcane_shield' | 'magic_pouch'
+    'lockpicks' | 'gold_pouch' | 'arcane_shield' | 'magic_pouch'
   >;
   const def = getItemDefinition(consumableId);
   const added = addConsumableToInventory(hero, consumableId);
@@ -880,8 +1027,8 @@ export function rollClericBlessingOfLuck(
   // Last-resort fallback if every surrounding tile already has a dropped item
   return {
     triggered: true,
-    hero: { ...hero, lockpicks: hero.lockpicks + 1 },
-    bonusDetail: '+1 Ganzúa (inventario lleno)',
+    hero: { ...hero, lockpicks: hero.lockpicks + 2 },
+    bonusDetail: '+2 Ganzúas (inventario lleno)',
   };
 }
 
@@ -1011,9 +1158,9 @@ export function applyCampfireSupply(
     }
     case 'add_2_lockpicks':
       return {
-        hero: { ...hero, lockpicks: hero.lockpicks + 2 },
+        hero: { ...hero, lockpicks: hero.lockpicks + 3 },
         supplyName: option.name,
-        detail: '+2 Ganzúas',
+        detail: '+3 Ganzúas',
       };
     case 'give_health_potion':
     case 'give_mana_potion':

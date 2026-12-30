@@ -2,7 +2,9 @@ import {
   COMBAT_BALANCE,
   DEFAULT_EXPEDITION_LENGTH,
   DUNGEON_BALANCE,
+  EQUIPMENT_BALANCE,
   EXPEDITION_LENGTH_CONFIG,
+  GOLD_BALANCE,
   INITIAL_PLAYER_STATS,
   INVENTORY_BALANCE,
   JOB_BALANCE,
@@ -29,8 +31,10 @@ import {
   applyMajorObjectivePassives,
   applyWarriorVigorOnFloorClear,
   deltaToFacing,
+  executeBanishScroll,
   executeClericHeal,
   executeCrushingBlow,
+  executeDispelScroll,
   executeMageAntimagicShield,
   executeMageDispel,
   executePowerInfusion,
@@ -51,8 +55,10 @@ import {
 import {
   applyDamageToHero,
   getEffectivePerception,
+  getMonsterKillGold,
   resolveMonsterCombat,
 } from './systems/combatSystem';
+import { recalculateRoomAffixAuras } from './systems/roomAffixSystem';
 import { generateOrganicDungeon } from './systems/dungeonGenerator';
 import {
   destroyRitualAltarInGrid,
@@ -76,10 +82,17 @@ import {
 } from './systems/perceptionSystem';
 import {
   applyLevelUpChoiceDetailed,
+  createEmptyEquipment,
   getFloorClearXp,
   getXpForNextLevel,
   grantXp,
 } from './systems/progressionSystem';
+import {
+  applyPendingShopPhoenixRevive,
+  buyShopOfferForHero,
+  rollShopOffers,
+  sellInventorySlotInShopForHero,
+} from './systems/shopSystem';
 import { computeRadarSignals } from './systems/radarSystem';
 import type {
   AbilityId,
@@ -186,6 +199,10 @@ export function createHeroForRun(
     itemTempPerceptionBonus: 0,
     clarityElixirActive: false,
     lockpicks: INITIAL_PLAYER_STATS.lockpicks,
+    gold: GOLD_BALANCE.STARTING_GOLD,
+    equipment: createEmptyEquipment(),
+    shopInventory: [],
+    shopReady: false,
     level: INITIAL_PLAYER_STATS.level,
     xp: INITIAL_PLAYER_STATS.xp,
     xpToNextLevel: getXpForNextLevel(INITIAL_PLAYER_STATS.level, playerCount),
@@ -313,6 +330,10 @@ export function createFloor(
         shadowCloakActive: false,
         shadowCloakCharges: 0,
         atExitPortal: false,
+        equipment: carryOver.hero.equipment ?? createEmptyEquipment(),
+        shopInventory: [],
+        shopReady: false,
+        pendingPhoenixShopRevive: false,
         campfireChoices: [],
         campfirePicked: false,
         pendingLevelUpLevels: [...carryOver.hero.pendingLevelUpLevels],
@@ -382,7 +403,9 @@ export function createFloor(
     playerCount: config.playerCount,
     status: enableStartingSupply ? 'starting_supply' : 'playing',
     campfireChoices: startingChoices,
+    shopOffers: [],
     lastFloorClearXp: 0,
+    lastFloorClearGold: 0,
     runStats,
     turn,
     events,
@@ -432,18 +455,25 @@ export function chooseStartingSupply(
 }
 
 export function advanceToNextFloor(state: GameState, seed?: number): GameState {
+  const revivedHero = applyPendingShopPhoenixRevive(state.hero).hero;
+  const equip = revivedHero.equipment ?? createEmptyEquipment();
+  const maxedEquipmentSlots = (
+    ['sword', 'lenses', 'armor', 'crown'] as const
+  ).filter((slot) => (equip[slot] ?? 0) >= EQUIPMENT_BALANCE.MAX_TIER);
+
   return createFloor(
     {
       floor: state.floor + 1,
-      heroName: state.hero.name,
-      job: state.hero.job,
+      heroName: revivedHero.name,
+      job: revivedHero.job,
       seed,
       expeditionLength: state.expeditionLength,
       infiniteMode: state.infiniteMode,
-      excludeMagicPouch: state.hero.inventorySlots >= MAX_INVENTORY_SLOTS,
+      excludeMagicPouch: revivedHero.inventorySlots >= MAX_INVENTORY_SLOTS,
+      maxedEquipmentSlots,
     },
     {
-      hero: state.hero,
+      hero: revivedHero,
       runStats: state.runStats,
       logs: state.logs,
       nextLogId: state.nextLogId,
@@ -465,6 +495,75 @@ export function continueEndlessMode(state: GameState): GameState {
     status: 'floor_cleared',
     events: [],
   };
+}
+
+export function buyShopOffer(state: GameState, offerId: string): GameState {
+  if (state.status !== 'floor_cleared') return state;
+  const res = buyShopOfferForHero(state.hero, offerId);
+  if (!res.ok) {
+    return {
+      ...state,
+      events: [{ type: 'shop_blocked', heroId: state.hero.id, reason: res.reason }],
+    };
+  }
+  return withLoggedEvents(
+    state,
+    {
+      hero: res.hero,
+      party: [res.hero],
+      shopOffers: res.hero.shopInventory,
+    },
+    [
+      {
+        type: 'shop_bought',
+        heroId: res.hero.id,
+        offerId: res.offer.offerId,
+        label: res.label,
+        price: res.price,
+        remainingGold: res.hero.gold,
+        ghostPhoenixQueued: res.ghostPhoenixQueued ? true : undefined,
+      },
+    ],
+  );
+}
+
+export function sellInventoryItemInShop(state: GameState, slotIndex: number): GameState {
+  if (state.status !== 'floor_cleared') return state;
+  const res = sellInventorySlotInShopForHero(state.hero, slotIndex);
+  if (!res.ok) {
+    return {
+      ...state,
+      events: [
+        {
+          type: 'shop_blocked',
+          heroId: state.hero.id,
+          reason: res.reason === 'shop_ready_locked' ? 'shop_ready_locked' : 'not_in_shop',
+        },
+      ],
+    };
+  }
+  return withLoggedEvents(
+    state,
+    {
+      hero: res.hero,
+      party: [res.hero],
+    },
+    [
+      {
+        type: 'shop_sold',
+        heroId: res.hero.id,
+        itemId: res.itemId,
+        itemName: res.itemName,
+        goldEarned: res.goldEarned,
+        totalGold: res.hero.gold,
+      },
+    ],
+  );
+}
+
+export function finishShopAndDescend(state: GameState, nextFloorSeed?: number): GameState {
+  if (state.status !== 'floor_cleared') return state;
+  return advanceToNextFloor(state, nextFloorSeed);
 }
 
 export function chooseCampfireSupply(
@@ -555,6 +654,7 @@ function resolveStepOntoTile(
       tile.visibility = 'revealed';
       tile.sealed = false;
       tile.justUnlocked = false;
+      recalculateRoomAffixAuras(nextGrid, tile.roomId);
       computeRadarSignals(nextGrid);
       nextRunStats.monstersDefeated += 1;
 
@@ -614,7 +714,8 @@ function resolveStepOntoTile(
         isBlinded: baseHero.isBlinded || combat.blindedApplied,
       };
 
-      const xpResult = grantXp(nextHero, combat.xpGained);
+      const goldGained = getMonsterKillGold(monster);
+      const xpResult = grantXp({ ...nextHero, gold: nextHero.gold + goldGained }, combat.xpGained);
       nextHero = xpResult.hero;
 
       if (wasBoss || heldSeal) {
@@ -634,6 +735,7 @@ function resolveStepOntoTile(
         visualId: monster.visualId,
         tier: monster.tier,
         xpGained: combat.xpGained,
+        goldGained,
         manaDrained: combat.manaDrained > 0 ? combat.manaDrained : undefined,
         cursedApplied: combat.cursedApplied ? true : undefined,
         blindedApplied: combat.blindedApplied ? true : undefined,
@@ -696,8 +798,11 @@ function resolveStepOntoTile(
         COMBAT_BALANCE.minMonsterPower,
         monster.bossBasePower - combat.powerLost,
       );
+    } else if (combat.powerLost > 0) {
+      monster.permanentWeakening = (monster.permanentWeakening ?? 0) + combat.powerLost;
     }
     monster.abilities = combat.remainingTraits;
+    recalculateRoomAffixAuras(nextGrid, tile.roomId);
 
     let damagedHero: HeroState = {
       ...combat.damage.hero,
@@ -1060,6 +1165,7 @@ function resolveStepOntoTile(
       tile.specialFeature = { ...tile.specialFeature, activated: true };
       tile.collected = true;
       const opened = openSecretGroupInGrid(nextGrid, groupId);
+      recalculateRoomAffixAuras(nextGrid);
       nextMechanics = {
         ...state.floorMechanics,
         secretPassageOpened: true,
@@ -1160,9 +1266,28 @@ function resolveStepOntoTile(
 
     let pickedUp = false;
 
-    if (tile.powerup.kind === 'lockpicks') {
+    const treasureGold = GOLD_BALANCE.yellowTreasureBonusGold(state.floor);
+
+    if (tile.powerup.kind === 'gold') {
       const amount = tile.powerup.amount;
-      nextHero = { ...nextHero, lockpicks: nextHero.lockpicks + amount };
+      nextHero = { ...nextHero, gold: nextHero.gold + amount };
+      tile.collected = true;
+      pickedUp = true;
+      computeRadarSignals(nextGrid);
+      events.push({
+        type: 'gold_collected',
+        heroId: nextHero.id,
+        at: target,
+        amount,
+        totalGold: nextHero.gold,
+      });
+    } else if (tile.powerup.kind === 'lockpicks') {
+      const amount = tile.powerup.amount;
+      nextHero = {
+        ...nextHero,
+        lockpicks: nextHero.lockpicks + amount,
+        gold: nextHero.gold + treasureGold,
+      };
       tile.collected = true;
       pickedUp = true;
       computeRadarSignals(nextGrid);
@@ -1171,10 +1296,11 @@ function resolveStepOntoTile(
         at: target,
         amount,
         totalLockpicks: nextHero.lockpicks,
+        goldGained: treasureGold,
       });
     } else if (tile.powerup.kind === 'passive') {
       const def = getItemDefinition(tile.powerup.itemId);
-      // Magic Pouch at 8/8 max slots in SP converts into +1 Lockpick and +1 MP!
+      // Magic Pouch at 8/8 max slots in SP converts into +2 Lockpicks and +1 MP (+ treasure gold)!
       if (
         tile.powerup.itemId === 'magic_pouch' &&
         nextHero.inventorySlots >= MAX_INVENTORY_SLOTS
@@ -1189,6 +1315,7 @@ function resolveStepOntoTile(
           ...nextHero,
           lockpicks: nextHero.lockpicks + lockpicksGained,
           mana: nextMana,
+          gold: nextHero.gold + treasureGold,
         };
         tile.collected = true;
         pickedUp = true;
@@ -1201,7 +1328,7 @@ function resolveStepOntoTile(
           manaGained,
         });
       } else {
-        nextHero = applyPassiveItem(nextHero, tile.powerup.itemId);
+        nextHero = { ...applyPassiveItem(nextHero, tile.powerup.itemId), gold: nextHero.gold + treasureGold };
         tile.collected = true;
         pickedUp = true;
         computeRadarSignals(nextGrid);
@@ -1211,13 +1338,14 @@ function resolveStepOntoTile(
           itemId: tile.powerup.itemId,
           itemName: def.name,
           shortTag: def.shortTag,
+          goldGained: treasureGold,
         });
       }
     } else if (tile.powerup.kind === 'consumable') {
       const def = getItemDefinition(tile.powerup.itemId);
       const res = addConsumableToInventory(nextHero, tile.powerup.itemId);
       if (res.added) {
-        nextHero = res.hero;
+        nextHero = { ...res.hero, gold: res.hero.gold + treasureGold };
         tile.collected = true;
         pickedUp = true;
         computeRadarSignals(nextGrid);
@@ -1226,6 +1354,7 @@ function resolveStepOntoTile(
           at: target,
           itemId: tile.powerup.itemId,
           itemName: def.name,
+          goldGained: treasureGold,
         });
       } else {
         events.push({
@@ -1426,14 +1555,26 @@ function executeDisableDeviceInternal(
       : Math.max(0, baseHero.lockpicks - 1);
 
     const xpGained = getTrapDisarmXp(baseHero, state.floor, tile.trapVariant);
+    const trapGoldGained =
+      GOLD_BALANCE.trapDisarmGoldBase +
+      (tile.trapVariant && tile.trapVariant !== 'NORMAL'
+        ? GOLD_BALANCE.specialTrapDisarmGoldBonus
+        : 0);
     const xpResult = grantXp(
-      { ...baseHero, lockpicks: remainingLockpicks },
+      { ...baseHero, lockpicks: remainingLockpicks, gold: baseHero.gold + trapGoldGained },
       xpGained,
     );
 
     const events: GameEvent[] = [
       ...preEvents,
-      { type: 'trap_disarmed', at: target, xpGained, remainingLockpicks, viaShadowHands },
+      {
+        type: 'trap_disarmed',
+        at: target,
+        xpGained,
+        goldGained: trapGoldGained,
+        remainingLockpicks,
+        viaShadowHands,
+      },
     ];
 
     for (const unlocked of xpResult.unlockedAbilities) {
@@ -1815,8 +1956,27 @@ export function activateJobAbility(
         portalUnlocked: unlocked,
       });
     }
-    // Recalculate radar signals immediately since the monster left the battlefield
+    // Recalculate room aura bonuses & radar signals immediately since the monster left the battlefield
+    const stunAuraRes = recalculateRoomAffixAuras(nextGrid, expelledTile?.roomId);
     computeRadarSignals(nextGrid);
+    if (stunAuraRes.stealthDropped) {
+      const detected = runPerceptionDetection(
+        nextGrid,
+        res.hero.position,
+        getEffectivePerception(res.hero),
+      );
+      for (const d of detected) {
+        stunEvents.push({
+          type: 'monster_detected',
+          heroId: res.hero.id,
+          source: 'passive',
+          at: d.at,
+          level: d.level,
+          monsterName: d.monsterName,
+          power: d.power,
+        });
+      }
+    }
     return withLoggedEvents(
       state,
       { grid: nextGrid, hero: res.hero, floorMechanics: nextMechanics, turn: state.turn + 1 },
@@ -1886,7 +2046,10 @@ export function activateJobAbility(
       ]);
     }
     const nextGrid = cloneGrid(state.grid);
-    const res = executeMageDispel(state.hero, state.party, nextGrid, target);
+    const dispelRng = createSeededRNG(
+      state.config.seed ^ ((state.turn + 1) * 2654435761) ^ (target.row * 31 + target.col),
+    );
+    const res = executeMageDispel(state.hero, state.party, nextGrid, target, dispelRng);
     if (!res.ok) {
       return withLoggedEvents(state, {}, [
         {
@@ -1908,10 +2071,31 @@ export function activateJobAbility(
         at: target,
         detail: res.detail,
         dispelTarget: res.targetKind,
+        dispelledTrait: res.dispelledTrait,
+        roomAuraWeakened: res.roomAuraWeakened,
+        revertedTraps: res.revertedTraps,
         targetHeroId: res.targetHeroId,
         targetHeroName: res.targetHeroName,
       },
     ];
+    if (res.stealthDropped) {
+      const detected = runPerceptionDetection(
+        nextGrid,
+        res.hero.position,
+        getEffectivePerception(res.hero),
+      );
+      for (const d of detected) {
+        events.push({
+          type: 'monster_detected',
+          heroId: res.hero.id,
+          source: 'passive',
+          at: d.at,
+          level: d.level,
+          monsterName: d.monsterName,
+          power: d.power,
+        });
+      }
+    }
     return withLoggedEvents(
       state,
       { grid: nextGrid, hero: res.hero, party: res.party, turn: state.turn + 1 },
@@ -2162,17 +2346,24 @@ export function confirmExitPortal(state: GameState): GameState {
 
   const events: GameEvent[] = [];
   const xpGained = getFloorClearXp(state.floor);
-  const xpResult = grantXp(state.hero, xpGained);
+  const goldGained = GOLD_BALANCE.getFloorClearGold(state.floor);
+  const xpResult = grantXp({ ...state.hero, gold: state.hero.gold + goldGained }, xpGained);
   const vigor = applyWarriorVigorOnFloorClear(xpResult.hero);
-  const finalHero = vigor.hero;
   const campfireRng = createSeededRNG(state.config.seed ^ (state.turn * 2654435761));
   const campfireChoices = rollCampfireChoices(campfireRng, false, state.floor + 1);
+  const shopOffers = rollShopOffers(campfireRng, state.floor + 1, vigor.hero);
+  const finalHero: HeroState = {
+    ...vigor.hero,
+    shopInventory: shopOffers,
+    shopReady: false,
+  };
 
   events.push({
     type: 'floor_completed',
     floor: state.floor,
     at: pos,
     xpGained,
+    goldGained,
     warriorVigorHealed: vigor.healed,
     mageSiphonMana: 0,
   });
@@ -2211,8 +2402,11 @@ export function confirmExitPortal(state: GameState): GameState {
     state,
     {
       hero: finalHero,
+      party: [finalHero],
       campfireChoices,
+      shopOffers,
       lastFloorClearXp: xpGained,
+      lastFloorClearGold: goldGained,
       status: reachedExpeditionVictory ? 'expedition_victory' : 'floor_cleared',
       turn: state.turn + 1,
     },
@@ -2270,6 +2464,7 @@ export function useInventorySlot(
   state: GameState,
   slotIndex: number,
   targetCoord?: Coord,
+  statChoice?: LevelUpChoice,
 ): GameState {
   if (state.status !== 'playing') {
     return {
@@ -2282,6 +2477,160 @@ export function useInventorySlot(
 
   const itemId = state.hero.inventory[slotIndex];
   const isImprovisedPoison = itemId !== undefined && canRogueAlchemyPoison(state.hero, itemId);
+  if (itemId === 'dispel_scroll') {
+    const def = getItemDefinition('dispel_scroll');
+    if (!targetCoord) {
+      return {
+        ...state,
+        events: [
+          {
+            type: 'consumable_blocked',
+            heroId: state.hero.id,
+            at: state.hero.position,
+            reason: 'no_dispel_targets',
+            itemName: def.name,
+          },
+        ],
+      };
+    }
+    const nextGrid = cloneGrid(state.grid);
+    const dispelRng = createSeededRNG(
+      state.config.seed ^ ((state.turn + 1) * 2654435761) ^ (targetCoord.row * 31 + targetCoord.col),
+    );
+    const res = executeDispelScroll(state.hero, state.party, nextGrid, targetCoord, dispelRng);
+    if (!res.ok) {
+      return {
+        ...state,
+        events: [
+          {
+            type: 'consumable_blocked',
+            heroId: state.hero.id,
+            at: targetCoord,
+            reason: 'invalid_target',
+            itemName: def.name,
+          },
+        ],
+      };
+    }
+    const nextInventory = sanitizeInventory(
+      res.hero.inventory.filter((_, idx) => idx !== slotIndex),
+    );
+    const updatedHero: HeroState = { ...res.hero, inventory: nextInventory };
+    const updatedParty = res.party.map((m) => (m.id === updatedHero.id ? updatedHero : m));
+    const scrollEvents: GameEvent[] = [
+      {
+        type: 'consumable_used',
+        heroId: updatedHero.id,
+        at: targetCoord,
+        itemId: 'dispel_scroll',
+        itemName: def.name,
+        detail: res.detail,
+        cleanseTarget: res.targetKind,
+        dispelledTrait: res.dispelledTrait,
+        roomAuraWeakened: res.roomAuraWeakened,
+        revertedTraps: res.revertedTraps,
+        targetHeroId: res.targetHeroId,
+        targetHeroName: res.targetHeroName,
+      },
+    ];
+    if (res.stealthDropped) {
+      const detected = runPerceptionDetection(
+        nextGrid,
+        updatedHero.position,
+        getEffectivePerception(updatedHero),
+      );
+      for (const d of detected) {
+        scrollEvents.push({
+          type: 'monster_detected',
+          heroId: updatedHero.id,
+          source: 'passive',
+          at: d.at,
+          level: d.level,
+          monsterName: d.monsterName,
+          power: d.power,
+        });
+      }
+    }
+    return withLoggedEvents(
+      state,
+      { grid: nextGrid, hero: updatedHero, party: updatedParty, turn: state.turn + 1 },
+      scrollEvents,
+    );
+  }
+  if (itemId === 'banish_scroll') {
+    const def = getItemDefinition('banish_scroll');
+    if (!targetCoord) {
+      return {
+        ...state,
+        events: [
+          {
+            type: 'consumable_blocked',
+            heroId: state.hero.id,
+            at: state.hero.position,
+            reason: 'no_banish_targets',
+            itemName: def.name,
+          },
+        ],
+      };
+    }
+    const nextGrid = cloneGrid(state.grid);
+    const res = executeBanishScroll(state.hero, nextGrid, targetCoord);
+    if (!res.ok) {
+      return {
+        ...state,
+        events: [
+          {
+            type: 'consumable_blocked',
+            heroId: state.hero.id,
+            at: targetCoord,
+            reason: res.reason === 'boss_immune' ? 'boss_immune' : 'no_banish_targets',
+            itemName: def.name,
+          },
+        ],
+      };
+    }
+    const banishAuraRes = recalculateRoomAffixAuras(nextGrid, nextGrid[targetCoord.row]?.[targetCoord.col]?.roomId);
+    computeRadarSignals(nextGrid);
+    const nextInventory = sanitizeInventory(
+      state.hero.inventory.filter((_, idx) => idx !== slotIndex),
+    );
+    const updatedHero: HeroState = { ...state.hero, inventory: nextInventory };
+    const banishEvents: GameEvent[] = [
+      {
+        type: 'consumable_used',
+        heroId: updatedHero.id,
+        at: targetCoord,
+        itemId: 'banish_scroll',
+        itemName: def.name,
+        detail: `${res.monsterName} desterrado (0 XP)`,
+        expelledVisualId: res.monsterVisualId,
+        banishedMonsterName: res.monsterName,
+      },
+    ];
+    if (banishAuraRes.stealthDropped) {
+      const detected = runPerceptionDetection(
+        nextGrid,
+        updatedHero.position,
+        getEffectivePerception(updatedHero),
+      );
+      for (const d of detected) {
+        banishEvents.push({
+          type: 'monster_detected',
+          heroId: updatedHero.id,
+          source: 'passive',
+          at: d.at,
+          level: d.level,
+          monsterName: d.monsterName,
+          power: d.power,
+        });
+      }
+    }
+    return withLoggedEvents(
+      state,
+      { grid: nextGrid, hero: updatedHero, party: [updatedHero], turn: state.turn + 1 },
+      banishEvents,
+    );
+  }
   if (
     targetCoord &&
     (itemId === 'health_potion' || itemId === 'mana_potion') &&
@@ -2360,7 +2709,7 @@ export function useInventorySlot(
   }
 
   const nextGrid = cloneGrid(state.grid);
-  const result = useConsumableFromSlot(state.hero, nextGrid, slotIndex);
+  const result = useConsumableFromSlot(state.hero, nextGrid, slotIndex, statChoice);
 
   if (!result.used) {
     return {
@@ -2388,6 +2737,19 @@ export function useInventorySlot(
       itemName: result.itemName,
       detail: result.detail,
     },
+    ...(result.upgradedEquipment
+      ? [
+          {
+            type: 'equipment_upgraded' as const,
+            heroId: state.hero.id,
+            at: state.hero.position,
+            slot: result.upgradedEquipment.slot,
+            itemId: result.itemId,
+            itemName: result.itemName,
+            newTier: result.upgradedEquipment.newTier,
+          },
+        ]
+      : []),
     ...(result.detected ?? []).map((d) => ({
       type: 'monster_detected' as const,
       at: d.at,

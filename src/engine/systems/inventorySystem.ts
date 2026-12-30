@@ -1,4 +1,4 @@
-import { INVENTORY_BALANCE, JOB_BALANCE, PHOENIX_BALANCE } from '../config/balance';
+import { EQUIPMENT_BALANCE, INVENTORY_BALANCE, JOB_BALANCE, PHOENIX_BALANCE } from '../config/balance';
 import { getItemDefinition } from '../data/items';
 import {
   coordKey,
@@ -9,6 +9,8 @@ import {
 import type {
   ConsumableItemId,
   Coord,
+  EquipmentSlotId,
+  EquipmentTier,
   HeroState,
   LevelUpChoice,
   PassiveItemId,
@@ -17,7 +19,11 @@ import type {
 import { getEffectivePerception } from './combatSystem';
 import { runPerceptionDetection } from './perceptionSystem';
 import type { DetectedMonsterEntry } from './perceptionSystem';
-import { getNextStatCapRaiseLevel, isPermanentStatAtCap } from './progressionSystem';
+import {
+  createEmptyEquipment,
+  getNextStatCapRaiseLevel,
+  isPermanentStatAtCap,
+} from './progressionSystem';
 
 /** Compacts an inventory array, stripping any null/undefined holes cleanly. */
 export function sanitizeInventory(
@@ -302,12 +308,17 @@ export type ConsumableUseResult =
         | 'empty_slot'
         | 'full_hp'
         | 'full_mana'
+        | 'full_hp_and_mana'
         | 'max_shield'
         | 'already_active'
         | 'no_fallen_allies'
         | 'no_cleanse_targets'
         | 'no_status_ailments'
         | 'no_venom_targets'
+        | 'no_dispel_targets'
+        | 'no_banish_targets'
+        | 'equipment_max_tier'
+        | 'missing_stat_choice'
         | 'stat_cap_reached';
       itemName?: string;
       stat?: LevelUpChoice;
@@ -320,6 +331,7 @@ export type ConsumableUseResult =
       itemName: string;
       detail: string;
       detected?: DetectedMonsterEntry[];
+      upgradedEquipment?: { slot: EquipmentSlotId; newTier: EquipmentTier };
     };
 
 /**
@@ -330,6 +342,7 @@ export function useConsumableFromSlot(
   hero: HeroState,
   grid: Tile[][],
   slotIndex: number,
+  statChoice?: LevelUpChoice,
 ): ConsumableUseResult {
   const cleanInv = sanitizeInventory(hero.inventory);
   if (slotIndex < 0 || slotIndex >= cleanInv.length) {
@@ -346,6 +359,115 @@ export function useConsumableFromSlot(
 
   if (def.effect.type === 'venom_weaken') {
     return { used: false, reason: 'no_venom_targets', itemName: def.name };
+  }
+
+  if (def.effect.type === 'dispel_scroll') {
+    return { used: false, reason: 'no_dispel_targets', itemName: def.name };
+  }
+
+  if (def.effect.type === 'banish_monster') {
+    return { used: false, reason: 'no_banish_targets', itemName: def.name };
+  }
+
+  if (def.effect.type === 'recover_hp_mana') {
+    if (hero.hp >= hero.maxHp && hero.mana >= hero.maxMana) {
+      return { used: false, reason: 'full_hp_and_mana', itemName: def.name };
+    }
+    const nextHp = Math.min(hero.maxHp, hero.hp + def.effect.hpAmount);
+    const nextMana = Math.min(hero.maxMana, hero.mana + def.effect.manaAmount);
+    const hpGained = nextHp - hero.hp;
+    const mpGained = nextMana - hero.mana;
+    const parts: string[] = [];
+    if (hpGained > 0) parts.push(`+${hpGained} HP`);
+    if (mpGained > 0) parts.push(`+${mpGained} MP`);
+    return {
+      used: true,
+      hero: {
+        ...hero,
+        hp: nextHp,
+        mana: nextMana,
+        inventory: nextInventory,
+      },
+      itemId,
+      itemName: def.name,
+      detail: parts.join(' y '),
+    };
+  }
+
+  if (def.effect.type === 'upgrade_equipment') {
+    const slot = def.effect.slot;
+    const currentEquipment = hero.equipment ?? createEmptyEquipment();
+    const currentTier = currentEquipment[slot] ?? 0;
+    if (currentTier >= EQUIPMENT_BALANCE.MAX_TIER) {
+      return { used: false, reason: 'equipment_max_tier', itemName: def.name };
+    }
+    const newTier = (currentTier + 1) as EquipmentTier;
+    const roman = newTier === 1 ? 'I' : newTier === 2 ? 'II' : 'III';
+    return {
+      used: true,
+      hero: {
+        ...hero,
+        equipment: {
+          ...currentEquipment,
+          [slot]: newTier,
+        },
+        inventory: nextInventory,
+      },
+      itemId,
+      itemName: def.name,
+      detail: `Tier ${roman} (Tope +${newTier})`,
+      upgradedEquipment: { slot, newTier },
+    };
+  }
+
+  if (def.effect.type === 'kings_gem_choice') {
+    if (!statChoice) {
+      return { used: false, reason: 'missing_stat_choice', itemName: def.name };
+    }
+    const amount = def.effect.amount;
+    if (isPermanentStatAtCap(hero, statChoice, hero.level)) {
+      return {
+        used: false,
+        reason: 'stat_cap_reached',
+        itemName: def.name,
+        stat: statChoice,
+        capLevel: getNextStatCapRaiseLevel(hero.level),
+      };
+    }
+
+    let nextHero: HeroState = { ...hero, inventory: nextInventory };
+    let detail = '';
+    let detected: DetectedMonsterEntry[] | undefined;
+
+    if (statChoice === 'power') {
+      nextHero = { ...nextHero, power: nextHero.power + amount };
+      detail = `+${amount} PODER permanente`;
+    } else if (statChoice === 'perception') {
+      nextHero = { ...nextHero, perception: nextHero.perception + amount };
+      detected = runPerceptionDetection(grid, nextHero.position, getEffectivePerception(nextHero));
+      detail = `+${amount} PERCEPCIÓN permanente`;
+    } else if (statChoice === 'vitality') {
+      const nextMaxHp = nextHero.maxHp + amount;
+      const nextHp = nextHero.isGhost ? nextHero.hp : Math.min(nextMaxHp, nextHero.hp + amount);
+      nextHero = { ...nextHero, maxHp: nextMaxHp, hp: nextHp };
+      detail = `+${amount} HP Máx permanente`;
+    } else {
+      const nextMaxMana = nextHero.maxMana + amount;
+      const nextMana = nextHero.isGhost
+        ? nextHero.mana
+        : Math.min(nextMaxMana, nextHero.mana + amount);
+      nextHero = { ...nextHero, maxMana: nextMaxMana, mana: nextMana };
+      detail = `+${amount} MP Máx permanente`;
+    }
+
+    return {
+      used: true,
+      hero: nextHero,
+      itemId,
+      itemName: def.name,
+      detail,
+      detected,
+    };
   }
 
   if (def.effect.type === 'cleanse_self') {

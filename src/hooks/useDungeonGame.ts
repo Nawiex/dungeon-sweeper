@@ -7,23 +7,29 @@ import {
   COMBAT_BALANCE,
   DEFAULT_EXPEDITION_LENGTH,
   INITIAL_PLAYER_STATS,
+  MONSTER_CATALOG,
   MOVEMENT_BALANCE,
   activateJobAbility,
   audioSystem,
+  buyShopOffer,
   canRogueAlchemyPoison,
   castRuneSeal,
   chooseCampfireSupply,
   chooseLevelUpUpgrade,
   chooseStartingSupply,
+  computeRadarSignals,
   confirmExitPortal,
   continueEndlessMode,
   createFloor,
+  createMonsterInstance,
+  createSeededRNG,
   createTutorialFloor,
   TUTORIAL_FLOOR_COORDS,
   disableDevice,
   drinkMagicWell,
   dropInventorySlot,
   enforceTutorialFloorSafeguards,
+  finishShopAndDescend,
   getClericHealTargets,
   getCrushingBlowTargets,
   getDisarmableTileIds,
@@ -35,11 +41,15 @@ import {
   getTutorialFloorStep,
   getVenomVialTargets,
   getWarriorStunTargets,
+  grantXp,
   isInBounds,
   isTileActiveTrap,
   isTileLivingMonster,
   isTutorialHazardBlockedMove,
   moveHeroByDelta,
+  recalculateRoomAffixAuras,
+  rollShopOffers,
+  sellInventoryItemInShop,
   turnHeroFacing,
   useInventorySlot,
 } from '../engine';
@@ -234,11 +244,26 @@ export interface UseDungeonGameResult {
   handleChooseLevelUp: (choice: LevelUpChoice) => void;
   handleChooseStartingSupply: (supplyId: CampfireSupplyId) => void;
   handleChooseCampfire: (supplyId: CampfireSupplyId) => void;
+  handleBuyShopOffer: (offerId: string) => void;
+  handleSellShopSlot: (slotIndex: number) => void;
+  handleFinishShop: () => void;
+  kingsGemSlot: number | null;
+  confirmKingsGemStat: (stat: LevelUpChoice) => void;
+  cancelKingsGemModal: () => void;
   handleConfirmExit: () => void;
   handleCancelExit: () => void;
   handleClosePortalSealed: () => void;
   handleDrinkMagicWell: () => void;
   handleLeaveMagicWell: () => void;
+  devSandbox?: {
+    applyPreset: (mode: 'shop' | 'shop-ghost' | 'levelup' | 'affixes') => void;
+    openShop: () => void;
+    addGold: (amount: number) => void;
+    grantLevelUp: () => void;
+    nextFloor: () => void;
+    giveKingAndGear: () => void;
+    toggleGhostMode: () => void;
+  };
 }
 
 export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
@@ -271,6 +296,8 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
   );
   const [armedAction, setArmedAction] = useState<ArmedActionId | null>(null);
   const armedVenomSlotRef = useRef<number | null>(null);
+  const armedConsumableSlotRef = useRef<number | null>(null);
+  const [kingsGemSlot, setKingsGemSlot] = useState<number | null>(null);
   const [state, setState] = useState<GameState>(() =>
     createFloor({
       floor: 1,
@@ -307,6 +334,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
   spStateRef.current = state;
   const runStartedAtRef = useRef<number | null>(null);
   const runReportedRef = useRef(false);
+  const devSandboxActiveRef = useRef(false);
   const spPressedDirsRef = useRef<SpDirCommand[]>([]);
   const spBufferedDirRef = useRef<SpDirCommand | null>(null);
   const spBufferTimerRef = useRef<number | null>(null);
@@ -317,6 +345,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
     const startedAt = runStartedAtRef.current;
     if (startedAt === null || runReportedRef.current) return;
     if (spStateRef.current.floor === 0) return;
+    if (devSandboxActiveRef.current) return;
 
     runReportedRef.current = true;
     const snapshot = spStateRef.current;
@@ -856,7 +885,11 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
                   ? tr.dispelHero(event.targetHeroName ?? next.hero.name)
                   : event.dispelTarget === 'trap'
                     ? tr.dispelTrap
-                    : tr.dispelMonster(event.detail);
+                    : event.roomAuraWeakened && event.dispelledTrait
+                      ? tr.dispelWeakenedRoom(event.dispelledTrait)
+                      : event.dispelledTrait
+                        ? tr.dispelRemovedTrait(event.dispelledTrait)
+                        : tr.dispelMonster(event.detail);
               pushToast('✦', dispelText, 'power');
             } else if (event.abilityId === 'mage_antimagic_shield') {
               pushToast('🛡', tr.antimagicShieldCast, 'power');
@@ -1115,6 +1148,24 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
               );
               break;
             }
+            if (event.itemId === 'dispel_scroll') {
+              triggerAreaPulse(event.at, 2, '#c084fc');
+              if (event.dispelledTrait) {
+                pushToast(
+                  '✦',
+                  event.roomAuraWeakened
+                    ? tr.dispelWeakenedRoom(event.dispelledTrait)
+                    : tr.dispelRemovedTrait(event.dispelledTrait),
+                  'power',
+                );
+                break;
+              }
+            }
+            if (event.itemId === 'banish_scroll' && event.expelledVisualId) {
+              triggerAreaPulse(event.at, 1, '#f97316');
+              pushToast('↗', tr.banishExpelled(event.banishedMonsterName ?? ''), 'power');
+              break;
+            }
             if (event.itemId === 'radar_scroll') {
               triggerAreaPulse(event.at, 1, '#38e4ff');
             }
@@ -1132,12 +1183,25 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
             const tr = tRef.current.inGame.toasts;
             if (event.reason === 'full_hp') pushToast('♥', tr.fullHp, 'consume');
             if (event.reason === 'full_mana') pushToast('♦', tr.fullMana, 'consume');
+            if (event.reason === 'full_hp_and_mana') pushToast('♥', tr.fullHpAndMana, 'consume');
             if (event.reason === 'max_shield') pushToast('🛡', tr.maxShield, 'consume');
             if (event.reason === 'no_status_ailments') {
               pushToast('🧪', tr.noStatusAilments, 'consume');
             }
             if (event.reason === 'no_venom_targets') {
               pushToast('☠', tr.noVenomTargets, 'consume');
+            }
+            if (event.reason === 'no_dispel_targets') {
+              pushToast('✦', tr.noDispelTargets, 'consume');
+            }
+            if (event.reason === 'no_banish_targets') {
+              pushToast('↗', tr.noBanishTargets, 'consume');
+            }
+            if (event.reason === 'boss_immune') {
+              pushToast('☠', tr.bossesImmuneToStun, 'consume');
+            }
+            if (event.reason === 'equipment_max_tier') {
+              pushToast('⚔', tr.equipmentMaxTier, 'consume');
             }
             if (event.reason === 'already_active') {
               pushToast('⚠', tr.alreadyActiveFloor(event.itemName ?? ''), 'consume');
@@ -1148,6 +1212,36 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
             if (event.reason === 'stat_cap_reached') {
               pushToast('🔒', tr.statCapReached(event.capLevel ?? 3), 'curse');
             }
+            break;
+          }
+
+          case 'gold_collected': {
+            const tr = tRef.current.inGame.toasts;
+            pushFeedback(event.at, `+${event.amount} Oro`, 'gold');
+            pushToast('🪙', tr.goldCollected(event.amount), 'loot');
+            break;
+          }
+
+          case 'equipment_upgraded': {
+            const tr = tRef.current.inGame.toasts;
+            const roman = event.newTier === 1 ? 'I' : event.newTier === 2 ? 'II' : 'III';
+            pushFeedback(event.at, `Tier ${roman}`, 'gold');
+            pushToast('⚔', tr.equipmentUpgraded(event.itemName, roman), 'power');
+            break;
+          }
+
+          case 'shop_bought': {
+            const tr = tRef.current.inGame.toasts;
+            audioSystem.playSfx('power_cast');
+            pushToast('🛒', tr.shopBought(event.label, event.price), 'loot');
+            break;
+          }
+
+          case 'shop_sold': {
+            const tr = tRef.current.inGame.toasts;
+            const locItem = tRef.current.inGame.inventory.items[event.itemId]?.name ?? event.itemName;
+            audioSystem.playSfx('power_cast');
+            pushToast('🪙', tr.shopSold(locItem, event.goldEarned), 'loot');
             break;
           }
 
@@ -1646,6 +1740,42 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
         return;
       }
 
+      if (armed === 'dispel_scroll') {
+        const slotIdx = armedConsumableSlotRef.current;
+        const key = `${coord.row}-${coord.col}`;
+        if (slotIdx === null || !getDispelTargets(spStateRef.current).has(key)) {
+          audioSystem.playSfx('action_blocked');
+          pushFeedback(coord, tRef.current.inGame.toasts.noDispelTargets, 'warning');
+          return;
+        }
+        armedConsumableSlotRef.current = null;
+        setArmedAction(null);
+        setState((prev) => {
+          const next = useInventorySlot(prev, slotIdx, coord);
+          processEvents(next);
+          return next;
+        });
+        return;
+      }
+
+      if (armed === 'banish_scroll') {
+        const slotIdx = armedConsumableSlotRef.current;
+        const key = `${coord.row}-${coord.col}`;
+        if (slotIdx === null || !getWarriorStunTargets(spStateRef.current).has(key)) {
+          audioSystem.playSfx('action_blocked');
+          pushFeedback(coord, tRef.current.inGame.toasts.noBanishTargets, 'warning');
+          return;
+        }
+        armedConsumableSlotRef.current = null;
+        setArmedAction(null);
+        setState((prev) => {
+          const next = useInventorySlot(prev, slotIdx, coord);
+          processEvents(next);
+          return next;
+        });
+        return;
+      }
+
       if (armed === 'venom_vial') {
         const slotIdx = armedVenomSlotRef.current;
         const key = `${coord.row}-${coord.col}`;
@@ -1739,6 +1869,46 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
       if (isGameInputPaused) return;
       const curr = spStateRef.current;
       const itemId = curr.hero.inventory[slotIndex];
+      if (itemId === 'kings_gem') {
+        setKingsGemSlot(slotIndex);
+        return;
+      }
+      if (itemId === 'dispel_scroll') {
+        if (armedAction === 'dispel_scroll' && armedConsumableSlotRef.current === slotIndex) {
+          armedConsumableSlotRef.current = null;
+          setArmedAction(null);
+          return;
+        }
+        const validTargets = getDispelTargets(curr);
+        if (validTargets.size === 0) {
+          audioSystem.playSfx('action_blocked');
+          const msg = tRef.current.inGame.toasts.noDispelTargets;
+          pushToast('✦', msg, 'consume');
+          pushFeedback(curr.hero.position, msg, 'warning');
+          return;
+        }
+        armedConsumableSlotRef.current = slotIndex;
+        setArmedAction('dispel_scroll');
+        return;
+      }
+      if (itemId === 'banish_scroll') {
+        if (armedAction === 'banish_scroll' && armedConsumableSlotRef.current === slotIndex) {
+          armedConsumableSlotRef.current = null;
+          setArmedAction(null);
+          return;
+        }
+        const validTargets = getWarriorStunTargets(curr);
+        if (validTargets.size === 0) {
+          audioSystem.playSfx('action_blocked');
+          const msg = tRef.current.inGame.toasts.noBanishTargets;
+          pushToast('↗', msg, 'consume');
+          pushFeedback(curr.hero.position, msg, 'warning');
+          return;
+        }
+        armedConsumableSlotRef.current = slotIndex;
+        setArmedAction('banish_scroll');
+        return;
+      }
       if (itemId === 'venom_vial') {
         if (armedAction === 'venom_vial' && armedVenomSlotRef.current === slotIndex) {
           armedVenomSlotRef.current = null;
@@ -1828,6 +1998,60 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
     },
     [processEvents],
   );
+
+  const handleBuyShopOffer = useCallback(
+    (offerId: string) => {
+      setState((prev) => {
+        const next = buyShopOffer(prev, offerId);
+        processEvents(next);
+        return next;
+      });
+    },
+    [processEvents],
+  );
+
+  const handleSellShopSlot = useCallback(
+    (slotIndex: number) => {
+      setState((prev) => {
+        const next = sellInventoryItemInShop(prev, slotIndex);
+        processEvents(next);
+        return next;
+      });
+    },
+    [processEvents],
+  );
+
+  const handleFinishShop = useCallback(() => {
+    clearCombatLock();
+    setIsLevelUpModalOpen(false);
+    setArmedAction(null);
+    setKingsGemSlot(null);
+    setFeedbacks([]);
+    setSealedBlockedTileId(null);
+    setState((prev) => {
+      const next = finishShopAndDescend(prev);
+      processEvents(next);
+      return next;
+    });
+  }, [clearCombatLock, processEvents]);
+
+  const confirmKingsGemStat = useCallback(
+    (stat: LevelUpChoice) => {
+      if (kingsGemSlot === null) return;
+      const slotIdx = kingsGemSlot;
+      setKingsGemSlot(null);
+      setState((prev) => {
+        const next = useInventorySlot(prev, slotIdx, undefined, stat);
+        processEvents(next);
+        return next;
+      });
+    },
+    [kingsGemSlot, processEvents],
+  );
+
+  const cancelKingsGemModal = useCallback(() => {
+    setKingsGemSlot(null);
+  }, []);
 
   const handleChooseCampfire = useCallback(
     (supplyId: CampfireSupplyId) => {
@@ -2225,14 +2449,19 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
 
   const stunTargetIds = useMemo(
     () =>
-      armedAction === 'warrior_stun' ? getWarriorStunTargets(state) : EMPTY_TILE_SET,
+      armedAction === 'warrior_stun' || armedAction === 'banish_scroll'
+        ? getWarriorStunTargets(state)
+        : EMPTY_TILE_SET,
     [armedAction, state],
   );
 
   const teleportTargetIds = EMPTY_TILE_SET;
 
   const dispelTargetIds = useMemo(
-    () => (armedAction === 'mage_dispel' ? getDispelTargets(state) : EMPTY_TILE_SET),
+    () =>
+      armedAction === 'mage_dispel' || armedAction === 'dispel_scroll'
+        ? getDispelTargets(state)
+        : EMPTY_TILE_SET,
     [armedAction, state],
   );
 
@@ -2251,6 +2480,288 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
       armedAction === 'cleric_heal' ? getClericHealTargets(state) : EMPTY_TILE_SET,
     [armedAction, state],
   );
+
+  const devSandbox = useMemo(() => {
+    if (!import.meta.env.DEV) return undefined;
+    const activateDev = () => {
+      devSandboxActiveRef.current = true;
+      runStartedAtRef.current = null;
+      runReportedRef.current = true;
+      setIsDeathMinimized(false);
+      setIsExitConfirmOpen(false);
+      setMagicWellPrompt(null);
+      setArmedAction(null);
+    };
+    return {
+      applyPreset: (mode: 'shop' | 'shop-ghost' | 'levelup' | 'affixes') => {
+        activateDev();
+        if (mode === 'affixes') {
+          const base = createFloor({
+            floor: 4,
+            seed: 40404,
+            heroName: 'Tester',
+            job: 'MAGE',
+          });
+          const roomId = 'room-affix-lab';
+          const size = 9;
+          const grid: GameState['grid'] = [];
+          for (let r = 0; r < size; r += 1) {
+            const rowTiles = [];
+            for (let c = 0; c < size; c += 1) {
+              const isInside = r >= 1 && r <= 7 && c >= 1 && c <= 7;
+              rowTiles.push({
+                id: `${r}-${c}`,
+                row: r,
+                col: c,
+                category: (isInside ? 'EMPTY' : 'VOID') as GameState['grid'][number][number]['category'],
+                roomId: isInside ? roomId : undefined,
+                visibility: (isInside ? 'revealed' : 'hidden') as GameState['grid'][number][number]['visibility'],
+                sealed: false,
+                disarmed: false,
+                destroyed: false,
+                collected: false,
+                radarScanned: false,
+                runeVariant: (r * 3 + c) % 8,
+                crackVariant: (r + c * 2) % 6,
+                signals: { danger: 0, exit: 0, powerup: 0, total: 0, color: 'none' as const },
+              });
+            }
+            grid.push(rowTiles);
+          }
+
+          const pickDef = (id: string) =>
+            MONSTER_CATALOG.find((m) => m.id === id) ?? MONSTER_CATALOG[0];
+          const placements: Array<{
+            r: number;
+            c: number;
+            id: string;
+            traits: GameState['grid'][number][number]['monster'] extends { abilities: infer A } | undefined
+              ? NonNullable<A>
+              : never;
+          }> = [
+            { r: 2, c: 2, id: 'goblin_stalker', traits: ['ELITE'] },
+            { r: 2, c: 4, id: 'abyss_golem', traits: ['CHAMPION'] },
+            { r: 2, c: 6, id: 'runic_skeleton', traits: ['COMMANDER'] },
+            { r: 6, c: 2, id: 'void_wraith', traits: ['AMBUSHER'] },
+            { r: 6, c: 4, id: 'crystal_mimic', traits: ['TRAPMASTER'] },
+            { r: 6, c: 6, id: 'slime_indigo', traits: ['AVATAR'] },
+          ];
+          for (const p of placements) {
+            const inst = createMonsterInstance(pickDef(p.id), p.traits);
+            inst.revealLevel = 'full';
+            grid[p.r][p.c].category = 'DANGER';
+            grid[p.r][p.c].dangerSubtype = 'MONSTER';
+            grid[p.r][p.c].monster = inst;
+          }
+
+          // Place 2 revealed/scanned NORMAL traps so TRAPMASTER upgrades them live
+          for (const tc of [
+            { r: 4, c: 2 },
+            { r: 4, c: 6 },
+          ]) {
+            grid[tc.r][tc.c].category = 'DANGER';
+            grid[tc.r][tc.c].dangerSubtype = 'TRAP';
+            grid[tc.r][tc.c].trapVariant = 'NORMAL';
+            grid[tc.r][tc.c].radarScanned = true;
+            grid[tc.r][tc.c].visibility = 'revealed';
+          }
+
+          // Place EXIT portal in top-right interior corner
+          grid[1][7].category = 'EXIT';
+
+          recalculateRoomAffixAuras(grid, roomId);
+          computeRadarSignals(grid);
+
+          const hero: GameState['hero'] = {
+            ...base.hero,
+            job: 'MAGE',
+            level: 5,
+            position: { row: 4, col: 4 },
+            power: 4,
+            perception: 4,
+            maxHp: 5,
+            hp: 5,
+            maxMana: 6,
+            mana: 6,
+            lockpicks: 6,
+            gold: 100,
+            inventorySlots: 6,
+            inventory: ['dispel_scroll', 'dispel_scroll', 'banish_scroll', 'mana_potion'],
+            pendingLevelUps: 0,
+            pendingLevelUpLevels: [],
+          };
+
+          setState({
+            ...base,
+            floor: 4,
+            grid,
+            rooms: [
+              {
+                id: 0,
+                roomId,
+                row: 1,
+                col: 1,
+                height: 7,
+                width: 7,
+                center: { row: 4, col: 4 },
+                bounds: { x: 1, y: 1, width: 7, height: 7 },
+                role: 'MINIBOSS',
+                connectedRoomIds: [],
+                entrances: [],
+                biomeEffect: null,
+                effectActive: false,
+              },
+            ],
+            exitCoord: { row: 1, col: 7 },
+            floorMechanics: {
+              ...base.floorMechanics,
+              portalSealed: false,
+              portalSealsTotal: 0,
+              portalSealsBroken: 0,
+              portalKeyCollected: true,
+              portalHidden: false,
+              portalRevealed: true,
+              isBossFloor: false,
+              bossDefeated: true,
+              ritualAltarsTotal: 0,
+              ritualAltarsRemaining: 0,
+            },
+            status: 'playing',
+            hero,
+            party: [hero],
+            shopOffers: [],
+          });
+          setIsLevelUpModalOpen(false);
+          setScreen('playing');
+          return;
+        }
+        const isGhostPreset = mode === 'shop-ghost';
+        const base = createFloor({
+          floor: 2,
+          seed: 10101,
+          heroName: 'Tester',
+          job: 'WARRIOR',
+        });
+        const hero = {
+          ...base.hero,
+          level: 3,
+          power: 3,
+          perception: 2,
+          maxHp: 4,
+          hp: isGhostPreset ? 0 : 4,
+          maxMana: 4,
+          mana: isGhostPreset ? 0 : 3,
+          isGhost: isGhostPreset,
+          gold: isGhostPreset ? 80 : 120,
+          inventorySlots: 6,
+          inventory: isGhostPreset
+            ? (['power_elixir', 'radar_scroll', 'recovery_potion'] as GameState['hero']['inventory'])
+            : (['health_potion', 'power_elixir', 'venom_vial'] as GameState['hero']['inventory']),
+          pendingLevelUps: mode === 'levelup' ? 1 : 0,
+          pendingLevelUpLevels: mode === 'levelup' ? [4] : [],
+        };
+        const offers = rollShopOffers(createSeededRNG(20261), 3, hero);
+        const withShop = { ...hero, shopInventory: offers, shopReady: false };
+        setState({
+          ...base,
+          status: mode === 'levelup' ? 'playing' : 'floor_cleared',
+          hero: withShop,
+          party: [withShop],
+          shopOffers: offers,
+          lastFloorClearXp: 4,
+          lastFloorClearGold: 26,
+        });
+        setIsLevelUpModalOpen(mode === 'levelup');
+        setScreen('playing');
+      },
+      openShop: () => {
+        activateDev();
+        setState((prev) => {
+          const offers = rollShopOffers(
+            createSeededRNG(Date.now() & 0xffff),
+            prev.floor + 1,
+            prev.hero,
+          );
+          const hero = { ...prev.hero, shopInventory: offers, shopReady: false };
+          return {
+            ...prev,
+            status: 'floor_cleared',
+            hero,
+            party: [hero],
+            shopOffers: offers,
+          };
+        });
+        setIsLevelUpModalOpen(false);
+        setScreen('playing');
+      },
+      addGold: (amount: number) => {
+        activateDev();
+        setState((prev) => {
+          const hero = { ...prev.hero, gold: prev.hero.gold + amount };
+          return { ...prev, hero, party: [hero] };
+        });
+      },
+      grantLevelUp: () => {
+        activateDev();
+        setState((prev) => {
+          const xpRes = grantXp(prev.hero, prev.hero.xpToNextLevel);
+          return { ...prev, hero: xpRes.hero, party: [xpRes.hero] };
+        });
+        setIsLevelUpModalOpen(true);
+      },
+      nextFloor: () => {
+        activateDev();
+        setState((prev) =>
+          finishShopAndDescend({ ...prev, status: 'floor_cleared' }),
+        );
+        setScreen('playing');
+      },
+      giveKingAndGear: () => {
+        activateDev();
+        setState((prev) => {
+          const desired = [
+            'kings_gem',
+            'runic_sword',
+            'arcane_lenses',
+            'runic_armor',
+            'magic_crown',
+          ] as GameState['hero']['inventory'];
+          const maxSlots = Math.max(prev.hero.inventorySlots, 8);
+          const nextInv = [...prev.hero.inventory];
+          for (const item of desired) {
+            if (nextInv.length < maxSlots) nextInv.push(item);
+          }
+          const hero = { ...prev.hero, inventorySlots: maxSlots, inventory: nextInv };
+          return { ...prev, hero, party: [hero] };
+        });
+      },
+      toggleGhostMode: () => {
+        activateDev();
+        setState((prev) => {
+          const nextGhost = !prev.hero.isGhost;
+          const nextBaseHero = {
+            ...prev.hero,
+            isGhost: nextGhost,
+            hp: nextGhost ? 0 : Math.max(1, prev.hero.maxHp),
+          };
+          const offers =
+            prev.status === 'floor_cleared'
+              ? rollShopOffers(createSeededRNG(Date.now() & 0xffff), prev.floor + 1, nextBaseHero)
+              : prev.shopOffers;
+          const hero =
+            prev.status === 'floor_cleared'
+              ? { ...nextBaseHero, shopInventory: offers, shopReady: false }
+              : nextBaseHero;
+          return {
+            ...prev,
+            hero,
+            party: [hero],
+            shopOffers: offers,
+          };
+        });
+      },
+    };
+  }, []);
 
   return {
     state,
@@ -2331,10 +2842,17 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
     handleChooseLevelUp,
     handleChooseStartingSupply,
     handleChooseCampfire,
+    handleBuyShopOffer,
+    handleSellShopSlot,
+    handleFinishShop,
+    kingsGemSlot,
+    confirmKingsGemStat,
+    cancelKingsGemModal,
     handleConfirmExit,
     handleCancelExit,
     handleClosePortalSealed,
     handleDrinkMagicWell,
     handleLeaveMagicWell,
+    devSandbox,
   };
 }

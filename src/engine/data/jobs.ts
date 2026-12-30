@@ -105,8 +105,8 @@ export const JOB_CATALOG: Record<JobId, JobDefinition> = {
         unlockLevel: tier1,
         manaCost: ACTIVE_COST,
         targeting: 'dispel_5x5',
-        shortDesc: 'Elimina rasgos, trampas especiales o Maldición a distancia',
-        description: 'A distancia: quita permanentemente los rasgos de un monstruo, convierte una trampa especial (Letal/Drenaje/Maldita) en Normal o limpia la Maldición de un héroe.',
+        shortDesc: 'Elimina 1 rasgo al azar, trampa especial o Maldición',
+        description: 'A distancia: elimina 1 rasgo al azar de un monstruo, convierte una trampa especial en Normal o limpia Maldición/Ceguera de un héroe.',
       },
       {
         id: 'mage_far_sight',
