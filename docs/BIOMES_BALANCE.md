@@ -136,3 +136,35 @@ Centralizado en `MULTITILE_BALANCE` (`src/engine/config/balance.ts`) y `MINIBOSS
   2. Reinicio de niebla en la Arena con peligros temáticos (`LAVA` en `red_dragon` / `VOLCANIC_ABYSS`, `FRAGILE_ICE` en `crystal_dragon` / `FROZEN_PEAK`, trampas especiales potenciadas por `TRAPMASTER`), verificados por BFS.
   3. El Boss gana `TRAPMASTER` y expone su Núcleo con `POD` reducido (`-2`, mínimo `2`).
 - **Inmunidades:** Todos los `2×2`, `3×3` y sus flancos son inmunes a `Stun` y `Pergamino de Destierro`; `Cloak of Shadows` no puede detenerse dentro de sus casillas.
+
+---
+
+## 8. Economía de Oro y Tienda Recalibrada (`v0.14.1`)
+
+Centralizado en `GOLD_BALANCE` y `SHOP_BALANCE` (`src/engine/config/balance.ts`):
+
+| Fuente de Oro | Valor (`v0.14.1`) |
+|---|---|
+| `STARTING_GOLD` | `10` |
+| Monstruo `T1–T7` | `3 / 6 / 9 / 13 / 18 / 24 / 30` (`×2.0` Boss) |
+| Trampa desarmada | `1` base (`+1` especial) |
+| Tesoro amarillo | `2 + floor(piso × 0.75)` |
+| Bolsa de oro | `7 + 2 × piso` |
+| Bono fin de piso (`getFloorClearGold`) | `6 + 2 × piso` (incluye Fantasmas en MP) |
+| Mini-Boss `2×2` bono | `8 + 5 × tier` |
+| Boss `3×3` bono | `15 + 6 × tier` |
+
+- **Precios de Tienda (`v0.14.2`):**
+  - **Comunes (`15–20g`):** `Poción HP` (`15`), `Poción MP` (`15`), `Ganzúas ×3` (`16`), `Descanso` (`20`).
+  - **Poco Comunes (`25–35g`):** `Radar` (`25`), `Claridad` (`28`), `Escudo Arcano` (`30`), `Dispel` (`32`).
+  - **Raros (`40–50g`):** `Veneno` (`40`), `Purificar` (`42`), `Recuperación` (`45`), `Elixir de Poder` (`48`), `Bolsa Mágica` (`50`).
+  - **Épicos (`85–110g`):** `Destierro` (`85`), `Pluma de Fénix` (`90`), `Gemas de Stat` (`95`), `Equipo Rúnico` (`105`).
+  - **Legendario (`130–150g`):** `Gema del Rey` (`140`, Piso `4+`).
+- **Drops y Rareza Estricta (`v0.14.2`):**
+  - **Excluidos del botín amarillo común:** Gemas de Stat (`scroll_*`), `Gema del Rey` (`kings_gem`) y Equipo Rúnico (`runic_*`, `arcane_lenses`, `magic_crown`) **solo** salen en **Salas Secretas**, **recompensas de Mini-Boss `2×2`** o **slots raros de Tienda**.
+  - `Pluma de Fénix` y `Destierro` en botín amarillo: peso **`1`**, solo **Piso `2+`**.
+- **Surtido de Tienda (máx. `1` Épico/Legendario por piso):**
+  - Piso `1→2` (`nextFloor = 2`): **`0%`** Épico/Legendario.
+  - Pisos `2–4` (`nextFloor = 3..5`): **`25%`** de `1` slot Épico/Legendario.
+  - Pisos `5+` (`nextFloor >= 6`): **`40%`** de `1` slot Épico/Legendario (`Gema del Rey` desde Piso `4+`).
+  - *Excepción MP:* Un **Fantasma** siempre recibe `1` `Pluma de Fénix` garantizada en la Tienda (incluyendo Piso `1→2`).

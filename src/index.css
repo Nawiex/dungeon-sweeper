@@ -14841,3 +14841,43 @@ body,
   font-size: 0.6rem;
   color: #94a3b8;
 }
+
+/* v0.14.2: Active Biome Room Effect HUD Pill & SILENCE_ZONE +1 MP highlight (flat, zero blur) */
+.hud-room-effect-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: rgba(15, 19, 44, 0.94);
+  border: 1.5px solid #64748b;
+  color: #f1f5f9;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.hud-room-effect-pill.is-eff-spore_fog { border-color: #a855f7; color: #e9d5ff; }
+.hud-room-effect-pill.is-eff-overgrowth { border-color: #22c55e; color: #bbf7d0; }
+.hud-room-effect-pill.is-eff-silence_zone { border-color: #818cf8; color: #e0e7ff; }
+.hud-room-effect-pill.is-eff-toxic_miasma { border-color: #a3e635; color: #ecfccb; }
+.hud-room-effect-pill.is-eff-crystal_mirror { border-color: #67e8f9; color: #cffafe; }
+.hud-room-effect-pill.is-eff-darkness { border-color: #fbbf24; color: #fef3c7; }
+.hud-room-effect-pill.is-eff-lava_tiles { border-color: #f97316; color: #ffedd5; }
+.hud-room-effect-pill.is-eff-fragile_ice { border-color: #38bdf8; color: #e0f2fe; }
+.hud-room-effect-pill.is-eff-traps_dense { border-color: #fb7185; color: #ffe4e6; }
+
+.hbp-altar-hint {
+  margin: 6px 0 0;
+  padding-top: 5px;
+  border-top: 1px solid rgba(148, 163, 184, 0.25);
+  font-size: 0.65rem;
+  color: #67e8f9;
+}
+
+.paw-cost-pill.is-mp.is-surcharged {
+  background: #7c2d12;
+  border-color: #fb923c;
+  color: #fef08a;
+}

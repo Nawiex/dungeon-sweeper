@@ -75,6 +75,7 @@ import {
   crackFragileIceOnDeparture,
   deactivateBiomeAltarRoom,
   getHeroManaCostSurcharge,
+  roomHasActiveBiomeEffect,
 } from './biomeSystem';
 import { recalculateRoomAffixAuras } from './roomAffixSystem';
 import { generateOrganicDungeon } from './dungeonGenerator';
@@ -1533,7 +1534,7 @@ function resolveCoopStepOntoTile(
         portalSealed: !unlocked,
         portalKeyCollected: unlocked,
       };
-      computeRadarSignals(nextGrid);
+      computeRadarSignals(nextGrid, state.rooms);
       events.push({
         type: 'portal_seal_broken',
         at: target,
@@ -1560,7 +1561,7 @@ function resolveCoopStepOntoTile(
         portalHidden: false,
         portalRevealed: true,
       };
-      computeRadarSignals(nextGrid);
+      computeRadarSignals(nextGrid, state.rooms);
       events.push({
         type: 'portal_revealed',
         at: target,
@@ -1620,7 +1621,7 @@ function resolveCoopStepOntoTile(
       if (res.destroyed) {
         tile.collected = true;
         nextMechanics = res.nextFloorMechanics;
-        computeRadarSignals(nextGrid);
+        computeRadarSignals(nextGrid, state.rooms);
         events.push({
           type: 'ritual_altar_destroyed',
           at: target,
@@ -1651,7 +1652,7 @@ function resolveCoopStepOntoTile(
         secretPassageOpened: true,
         secretPassagesOpened: state.floorMechanics.secretPassagesOpened + (opened.opened ? 1 : 0),
       };
-      computeRadarSignals(nextGrid);
+      computeRadarSignals(nextGrid, state.rooms);
       if (opened.opened && opened.doorAt) {
         events.push({
           type: 'secret_passage_opened',
@@ -1728,7 +1729,7 @@ function resolveCoopStepOntoTile(
       nextActor = { ...nextActor, gold: nextActor.gold + amount };
       tile.collected = true;
       pickedUp = true;
-      computeRadarSignals(nextGrid);
+      computeRadarSignals(nextGrid, state.rooms);
       events.push({
         type: 'gold_collected',
         heroId: nextActor.id,
@@ -1745,7 +1746,7 @@ function resolveCoopStepOntoTile(
       };
       tile.collected = true;
       pickedUp = true;
-      computeRadarSignals(nextGrid);
+      computeRadarSignals(nextGrid, state.rooms);
       events.push({
         type: 'lockpicks_collected',
         heroId: nextActor.id,
@@ -1785,7 +1786,7 @@ function resolveCoopStepOntoTile(
           };
           tile.collected = true;
           pickedUp = true;
-          computeRadarSignals(nextGrid);
+          computeRadarSignals(nextGrid, state.rooms);
           events.push({
             type: 'magic_pouch_converted',
             heroId: nextActor.id,
@@ -1801,7 +1802,7 @@ function resolveCoopStepOntoTile(
         };
         tile.collected = true;
         pickedUp = true;
-        computeRadarSignals(nextGrid);
+        computeRadarSignals(nextGrid, state.rooms);
         events.push({
           type: 'passive_collected',
           heroId: nextActor.id,
@@ -1819,7 +1820,7 @@ function resolveCoopStepOntoTile(
         nextActor = { ...added.hero, gold: added.hero.gold + treasureGold };
         tile.collected = true;
         pickedUp = true;
-        computeRadarSignals(nextGrid);
+        computeRadarSignals(nextGrid, state.rooms);
         events.push({
           type: 'consumable_collected',
           heroId: nextActor.id,
@@ -1950,6 +1951,12 @@ function resolveCoopStepOntoTile(
       monsterName: d.monsterName,
       power: d.power,
     });
+  }
+  if (
+    (revealedCoords.length > 0 || detected.length > 0) &&
+    state.rooms.some((r) => roomHasActiveBiomeEffect(r, 'CRYSTAL_MIRROR'))
+  ) {
+    computeRadarSignals(nextGrid, state.rooms);
   }
 
   party = replaceHeroInParty(party, nextActor);
@@ -2197,7 +2204,7 @@ export function coopDrinkMagicWell(
   const result = drinkFromMagicWell(actor, tile);
   if (!result.ok) return state;
 
-  computeRadarSignals(nextGrid);
+  computeRadarSignals(nextGrid, state.rooms);
   const party = replaceHeroInParty(state.party, result.hero);
 
   return commitCoopState(
@@ -2264,7 +2271,7 @@ function executeCoopDisableDeviceInternal(
     tile.disarmed = true;
     tile.visibility = 'revealed';
     tile.sealed = false;
-    computeRadarSignals(nextGrid);
+    computeRadarSignals(nextGrid, state.rooms);
     nextRunStats.trapsDisarmed += 1;
 
     if (!viaShadowHands) {

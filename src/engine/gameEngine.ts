@@ -64,6 +64,7 @@ import {
   crackFragileIceOnDeparture,
   deactivateBiomeAltarRoom,
   getHeroManaCostSurcharge,
+  roomHasActiveBiomeEffect,
 } from './systems/biomeSystem';
 import { recalculateRoomAffixAuras } from './systems/roomAffixSystem';
 import { generateOrganicDungeon } from './systems/dungeonGenerator';
@@ -1522,7 +1523,7 @@ function resolveStepOntoTile(
         portalSealed: !unlocked,
         portalKeyCollected: unlocked,
       };
-      computeRadarSignals(nextGrid);
+      computeRadarSignals(nextGrid, state.rooms);
       events.push({
         type: 'portal_seal_broken',
         at: target,
@@ -1549,7 +1550,7 @@ function resolveStepOntoTile(
         portalHidden: false,
         portalRevealed: true,
       };
-      computeRadarSignals(nextGrid);
+      computeRadarSignals(nextGrid, state.rooms);
       events.push({
         type: 'portal_revealed',
         at: target,
@@ -1569,7 +1570,7 @@ function resolveStepOntoTile(
         secretPassageOpened: true,
         secretPassagesOpened: state.floorMechanics.secretPassagesOpened + (opened.opened ? 1 : 0),
       };
-      computeRadarSignals(nextGrid);
+      computeRadarSignals(nextGrid, state.rooms);
       if (opened.opened && opened.doorAt) {
         events.push({
           type: 'secret_passage_opened',
@@ -1635,7 +1636,7 @@ function resolveStepOntoTile(
       if (res.destroyed) {
         tile.collected = true;
         nextMechanics = res.nextFloorMechanics;
-        computeRadarSignals(nextGrid);
+        computeRadarSignals(nextGrid, state.rooms);
         events.push({
           type: 'ritual_altar_destroyed',
           at: target,
@@ -1713,7 +1714,7 @@ function resolveStepOntoTile(
       nextHero = { ...nextHero, gold: nextHero.gold + amount };
       tile.collected = true;
       pickedUp = true;
-      computeRadarSignals(nextGrid);
+      computeRadarSignals(nextGrid, state.rooms);
       events.push({
         type: 'gold_collected',
         heroId: nextHero.id,
@@ -1730,7 +1731,7 @@ function resolveStepOntoTile(
       };
       tile.collected = true;
       pickedUp = true;
-      computeRadarSignals(nextGrid);
+      computeRadarSignals(nextGrid, state.rooms);
       events.push({
         type: 'lockpicks_collected',
         at: target,
@@ -1759,7 +1760,7 @@ function resolveStepOntoTile(
         };
         tile.collected = true;
         pickedUp = true;
-        computeRadarSignals(nextGrid);
+        computeRadarSignals(nextGrid, state.rooms);
         events.push({
           type: 'magic_pouch_converted',
           heroId: nextHero.id,
@@ -1771,7 +1772,7 @@ function resolveStepOntoTile(
         nextHero = { ...applyPassiveItem(nextHero, tile.powerup.itemId), gold: nextHero.gold + treasureGold };
         tile.collected = true;
         pickedUp = true;
-        computeRadarSignals(nextGrid);
+        computeRadarSignals(nextGrid, state.rooms);
         events.push({
           type: 'passive_collected',
           at: target,
@@ -1788,7 +1789,7 @@ function resolveStepOntoTile(
         nextHero = { ...res.hero, gold: res.hero.gold + treasureGold };
         tile.collected = true;
         pickedUp = true;
-        computeRadarSignals(nextGrid);
+        computeRadarSignals(nextGrid, state.rooms);
         events.push({
           type: 'consumable_collected',
           at: target,
@@ -1885,6 +1886,12 @@ function resolveStepOntoTile(
       monsterName: d.monsterName,
       power: d.power,
     });
+  }
+  if (
+    (revealedCoords.length > 0 || detected.length > 0) &&
+    state.rooms.some((r) => roomHasActiveBiomeEffect(r, 'CRYSTAL_MIRROR'))
+  ) {
+    computeRadarSignals(nextGrid, state.rooms);
   }
   for (const lc of runLavaPerceptionDetection(nextGrid, nextHero.position, getEffectivePerception(nextHero))) {
     events.push({ type: 'lava_detected', heroId: nextHero.id, at: lc, source: 'passive' });
@@ -2037,7 +2044,7 @@ function executeDisableDeviceInternal(
   if (isTileActiveTrap(tile)) {
     tile.disarmed = true;
     tile.visibility = 'revealed';
-    computeRadarSignals(nextGrid);
+    computeRadarSignals(nextGrid, state.rooms);
 
     const remainingLockpicks = viaShadowHands
       ? baseHero.lockpicks
@@ -2962,7 +2969,7 @@ export function drinkMagicWell(state: GameState, targetCoord?: Coord): GameState
   const result = drinkFromMagicWell(state.hero, tile);
   if (!result.ok) return state;
 
-  computeRadarSignals(nextGrid);
+  computeRadarSignals(nextGrid, state.rooms);
 
   return withLoggedEvents(
     state,

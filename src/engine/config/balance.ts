@@ -46,31 +46,31 @@ export const INITIAL_PLAYER_STATS = {
   power: 1,
   perception: 1,
   lockpicks: STARTING_LOCKPICKS,
-  gold: 20,
+  gold: 10,
   level: 1,
   xp: 0,
   inventorySlots: 4,
 } as const;
 
 export const GOLD_BALANCE = {
-  STARTING_GOLD: 20,
+  STARTING_GOLD: 10,
   monsterKillGoldByTier: {
-    1: 6,
-    2: 12,
-    3: 18,
-    4: 26,
-    5: 36,
-    6: 48,
-    7: 60,
+    1: 3,
+    2: 6,
+    3: 9,
+    4: 13,
+    5: 18,
+    6: 24,
+    7: 30,
   } as Record<MonsterTier, number>,
-  bossKillGoldMultiplier: 2.5,
-  trapDisarmGoldBase: 4,
-  specialTrapDisarmGoldBonus: 2,
-  yellowTreasureBonusGold: (floor: number): number => 4 + Math.floor(Math.max(1, floor) * 1.5),
-  goldPouchBase: 14,
-  goldPouchPerFloor: 4,
-  FLOOR_CLEAR_GOLD_BASE: 14,
-  FLOOR_CLEAR_GOLD_PER_FLOOR: 6,
+  bossKillGoldMultiplier: 2.0,
+  trapDisarmGoldBase: 1,
+  specialTrapDisarmGoldBonus: 1,
+  yellowTreasureBonusGold: (floor: number): number => 2 + Math.floor(Math.max(1, floor) * 0.75),
+  goldPouchBase: 7,
+  goldPouchPerFloor: 2,
+  FLOOR_CLEAR_GOLD_BASE: 6,
+  FLOOR_CLEAR_GOLD_PER_FLOOR: 2,
   getFloorClearGold: (floor: number): number =>
     GOLD_BALANCE.FLOOR_CLEAR_GOLD_BASE +
     Math.max(1, floor) * GOLD_BALANCE.FLOOR_CLEAR_GOLD_PER_FLOOR,
@@ -323,19 +323,9 @@ export const ITEM_LOOT_WEIGHTS: readonly WeightedLootEntry[] = [
   { kind: 'consumable', id: 'recovery_potion', rarity: 'rare', weight: 6, minFloor: 2 },
   { kind: 'consumable', id: 'cleanse_elixir', rarity: 'rare', weight: 6, minFloor: 2 },
   { kind: 'passive', id: 'magic_pouch', rarity: 'rare', weight: 6 },
-  // Epic
-  { kind: 'consumable', id: 'phoenix_scroll', rarity: 'epic', weight: 3 },
-  { kind: 'consumable', id: 'banish_scroll', rarity: 'epic', weight: 3, minFloor: 2 },
-  { kind: 'consumable', id: 'scroll_power', rarity: 'epic', weight: 1, minFloor: 2 },
-  { kind: 'consumable', id: 'scroll_perception', rarity: 'epic', weight: 1, minFloor: 2 },
-  { kind: 'consumable', id: 'scroll_vitality', rarity: 'epic', weight: 1, minFloor: 2 },
-  { kind: 'consumable', id: 'scroll_mana', rarity: 'epic', weight: 1, minFloor: 2 },
-  { kind: 'consumable', id: 'runic_sword', rarity: 'epic', weight: 1, minFloor: 2 },
-  { kind: 'consumable', id: 'arcane_lenses', rarity: 'epic', weight: 1, minFloor: 2 },
-  { kind: 'consumable', id: 'runic_armor', rarity: 'epic', weight: 1, minFloor: 2 },
-  { kind: 'consumable', id: 'magic_crown', rarity: 'epic', weight: 1, minFloor: 2 },
-  // Legendary
-  { kind: 'consumable', id: 'kings_gem', rarity: 'legendary', weight: 1, minFloor: 4 },
+  // Ultra-rare Epic (Floor 2+ only; Stat Gems, King's Gem & Runic Equipment strictly excluded from common yellow loot!)
+  { kind: 'consumable', id: 'phoenix_scroll', rarity: 'epic', weight: 1, minFloor: 2 },
+  { kind: 'consumable', id: 'banish_scroll', rarity: 'epic', weight: 1, minFloor: 2 },
 ];
 
 export interface ShopCatalogEntry {
@@ -345,70 +335,88 @@ export interface ShopCatalogEntry {
   price: number;
   minFloor: number;
   weight: number;
-  tierBucket: 'common' | 'uncommon' | 'rare_epic';
+  tierBucket: 'common' | 'uncommon' | 'rare' | 'epic_legendary';
 }
 
 export const SHOP_BALANCE = {
   OFFER_COUNT: 6,
+  MAX_EPIC_OFFERS_PER_SHOP: 1,
+  /**
+   * Progressive chance for 1 Epic/Legendary offer in the shop:
+   * - Completed Floor 1 (nextFloor = 2): 0%
+   * - Completed Floors 2–4 (nextFloor = 3..5): 25%
+   * - Completed Floors 5+ (nextFloor >= 6): 40%
+   */
+  getEpicSlotChance: (nextFloor: number): number => {
+    if (nextFloor <= 2) return 0;
+    if (nextFloor <= 5) return 0.25;
+    return 0.4;
+  },
   LOCKPICK_BUNDLE_AMOUNT: 3,
   REST_HEAL_HP: 2,
   REST_HEAL_MANA: 2,
   SERVICE_PRICES: {
-    lockpicks: 14,
-    rest_heal: 16,
-    magic_pouch: 42,
+    lockpicks: 16,
+    rest_heal: 20,
+    magic_pouch: 50,
   },
   ITEM_PRICES: {
-    health_potion: 14,
-    mana_potion: 14,
-    recovery_potion: 26,
-    radar_scroll: 18,
-    arcane_blessing_scroll: 22,
-    dispel_scroll: 22,
-    clarity_elixir: 20,
-    venom_vial: 20,
-    power_elixir: 28,
-    cleanse_elixir: 24,
-    banish_scroll: 38,
-    phoenix_scroll: 40,
-    scroll_power: 44,
-    scroll_perception: 44,
-    scroll_vitality: 44,
-    scroll_mana: 44,
-    runic_sword: 46,
-    arcane_lenses: 46,
-    runic_armor: 46,
-    magic_crown: 46,
-    kings_gem: 68,
+    // Common (15–20g)
+    health_potion: 15,
+    mana_potion: 15,
+    // Uncommon (25–35g)
+    radar_scroll: 25,
+    clarity_elixir: 28,
+    arcane_blessing_scroll: 30,
+    dispel_scroll: 32,
+    // Rare (40–50g)
+    venom_vial: 40,
+    cleanse_elixir: 42,
+    recovery_potion: 45,
+    power_elixir: 48,
+    // Epic (85–110g)
+    banish_scroll: 85,
+    phoenix_scroll: 90,
+    scroll_power: 95,
+    scroll_perception: 95,
+    scroll_vitality: 95,
+    scroll_mana: 95,
+    runic_sword: 105,
+    arcane_lenses: 105,
+    runic_armor: 105,
+    magic_crown: 105,
+    // Legendary (130–150g)
+    kings_gem: 140,
   } as Record<ConsumableItemId, number>,
   CATALOG: [
-    // Common bucket
-    { kind: 'consumable', itemId: 'health_potion', price: 14, minFloor: 1, weight: 22, tierBucket: 'common' },
-    { kind: 'consumable', itemId: 'mana_potion', price: 14, minFloor: 1, weight: 22, tierBucket: 'common' },
-    { kind: 'lockpicks', lockpicksAmount: 3, price: 14, minFloor: 1, weight: 20, tierBucket: 'common' },
-    { kind: 'rest_heal', price: 16, minFloor: 1, weight: 16, tierBucket: 'common' },
-    // Uncommon bucket
-    { kind: 'consumable', itemId: 'radar_scroll', price: 18, minFloor: 1, weight: 14, tierBucket: 'uncommon' },
-    { kind: 'consumable', itemId: 'clarity_elixir', price: 20, minFloor: 1, weight: 13, tierBucket: 'uncommon' },
-    { kind: 'consumable', itemId: 'venom_vial', price: 20, minFloor: 1, weight: 13, tierBucket: 'uncommon' },
-    { kind: 'consumable', itemId: 'arcane_blessing_scroll', price: 22, minFloor: 1, weight: 14, tierBucket: 'uncommon' },
-    { kind: 'consumable', itemId: 'dispel_scroll', price: 22, minFloor: 2, weight: 13, tierBucket: 'uncommon' },
-    { kind: 'consumable', itemId: 'cleanse_elixir', price: 24, minFloor: 2, weight: 10, tierBucket: 'uncommon' },
-    // Rare / Epic / Legendary bucket
-    { kind: 'consumable', itemId: 'recovery_potion', price: 26, minFloor: 2, weight: 12, tierBucket: 'rare_epic' },
-    { kind: 'consumable', itemId: 'power_elixir', price: 28, minFloor: 1, weight: 12, tierBucket: 'rare_epic' },
-    { kind: 'magic_pouch', price: 42, minFloor: 2, weight: 8, tierBucket: 'rare_epic' },
-    { kind: 'consumable', itemId: 'banish_scroll', price: 38, minFloor: 2, weight: 7, tierBucket: 'rare_epic' },
-    { kind: 'consumable', itemId: 'phoenix_scroll', price: 40, minFloor: 2, weight: 7, tierBucket: 'rare_epic' },
-    { kind: 'consumable', itemId: 'scroll_power', price: 44, minFloor: 3, weight: 5, tierBucket: 'rare_epic' },
-    { kind: 'consumable', itemId: 'scroll_perception', price: 44, minFloor: 3, weight: 5, tierBucket: 'rare_epic' },
-    { kind: 'consumable', itemId: 'scroll_vitality', price: 44, minFloor: 3, weight: 5, tierBucket: 'rare_epic' },
-    { kind: 'consumable', itemId: 'scroll_mana', price: 44, minFloor: 3, weight: 5, tierBucket: 'rare_epic' },
-    { kind: 'consumable', itemId: 'runic_sword', price: 46, minFloor: 2, weight: 6, tierBucket: 'rare_epic' },
-    { kind: 'consumable', itemId: 'arcane_lenses', price: 46, minFloor: 2, weight: 6, tierBucket: 'rare_epic' },
-    { kind: 'consumable', itemId: 'runic_armor', price: 46, minFloor: 2, weight: 6, tierBucket: 'rare_epic' },
-    { kind: 'consumable', itemId: 'magic_crown', price: 46, minFloor: 2, weight: 6, tierBucket: 'rare_epic' },
-    { kind: 'consumable', itemId: 'kings_gem', price: 68, minFloor: 4, weight: 3, tierBucket: 'rare_epic' },
+    // Common bucket (15–20g)
+    { kind: 'consumable', itemId: 'health_potion', price: 15, minFloor: 1, weight: 22, tierBucket: 'common' },
+    { kind: 'consumable', itemId: 'mana_potion', price: 15, minFloor: 1, weight: 22, tierBucket: 'common' },
+    { kind: 'lockpicks', lockpicksAmount: 3, price: 16, minFloor: 1, weight: 20, tierBucket: 'common' },
+    { kind: 'rest_heal', price: 20, minFloor: 1, weight: 16, tierBucket: 'common' },
+    // Uncommon bucket (25–35g)
+    { kind: 'consumable', itemId: 'radar_scroll', price: 25, minFloor: 1, weight: 14, tierBucket: 'uncommon' },
+    { kind: 'consumable', itemId: 'clarity_elixir', price: 28, minFloor: 1, weight: 13, tierBucket: 'uncommon' },
+    { kind: 'consumable', itemId: 'arcane_blessing_scroll', price: 30, minFloor: 1, weight: 14, tierBucket: 'uncommon' },
+    { kind: 'consumable', itemId: 'dispel_scroll', price: 32, minFloor: 2, weight: 13, tierBucket: 'uncommon' },
+    // Rare bucket (40–50g)
+    { kind: 'consumable', itemId: 'venom_vial', price: 40, minFloor: 1, weight: 14, tierBucket: 'rare' },
+    { kind: 'consumable', itemId: 'cleanse_elixir', price: 42, minFloor: 2, weight: 12, tierBucket: 'rare' },
+    { kind: 'consumable', itemId: 'recovery_potion', price: 45, minFloor: 2, weight: 12, tierBucket: 'rare' },
+    { kind: 'consumable', itemId: 'power_elixir', price: 48, minFloor: 1, weight: 12, tierBucket: 'rare' },
+    { kind: 'magic_pouch', price: 50, minFloor: 2, weight: 8, tierBucket: 'rare' },
+    // Epic / Legendary bucket (85–140g; max 1 slot per shop!)
+    { kind: 'consumable', itemId: 'banish_scroll', price: 85, minFloor: 3, weight: 7, tierBucket: 'epic_legendary' },
+    { kind: 'consumable', itemId: 'phoenix_scroll', price: 90, minFloor: 3, weight: 7, tierBucket: 'epic_legendary' },
+    { kind: 'consumable', itemId: 'scroll_power', price: 95, minFloor: 3, weight: 5, tierBucket: 'epic_legendary' },
+    { kind: 'consumable', itemId: 'scroll_perception', price: 95, minFloor: 3, weight: 5, tierBucket: 'epic_legendary' },
+    { kind: 'consumable', itemId: 'scroll_vitality', price: 95, minFloor: 3, weight: 5, tierBucket: 'epic_legendary' },
+    { kind: 'consumable', itemId: 'scroll_mana', price: 95, minFloor: 3, weight: 5, tierBucket: 'epic_legendary' },
+    { kind: 'consumable', itemId: 'runic_sword', price: 105, minFloor: 3, weight: 6, tierBucket: 'epic_legendary' },
+    { kind: 'consumable', itemId: 'arcane_lenses', price: 105, minFloor: 3, weight: 6, tierBucket: 'epic_legendary' },
+    { kind: 'consumable', itemId: 'runic_armor', price: 105, minFloor: 3, weight: 6, tierBucket: 'epic_legendary' },
+    { kind: 'consumable', itemId: 'magic_crown', price: 105, minFloor: 3, weight: 6, tierBucket: 'epic_legendary' },
+    { kind: 'consumable', itemId: 'kings_gem', price: 140, minFloor: 4, weight: 3, tierBucket: 'epic_legendary' },
   ] as readonly ShopCatalogEntry[],
 } as const;
 
@@ -802,8 +810,8 @@ export const MULTITILE_BALANCE = {
   minibossFlankStealthOffset: -1,
   minibossBonusXpPerTier: 5,
   minibossBonusXpFlat: 6,
-  minibossBonusGoldPerTier: 10,
-  minibossBonusGoldFlat: 15,
+  minibossBonusGoldPerTier: 5,
+  minibossBonusGoldFlat: 8,
   minibossRareDropPool: [
     'scroll_power',
     'scroll_perception',
@@ -822,8 +830,8 @@ export const MULTITILE_BALANCE = {
   bossPhase2HazardCount: { min: 4, max: 7 },
   bossPhase2LavaCount: 3,
   bossPhase2IceCount: 4,
-  bossBonusGoldFlat: 30,
-  bossBonusGoldPerTier: 12,
+  bossBonusGoldFlat: 15,
+  bossBonusGoldPerTier: 6,
   bossBonusXpFlat: 10,
 } as const;
 

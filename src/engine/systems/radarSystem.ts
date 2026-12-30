@@ -3,9 +3,10 @@ import {
   isTileActiveBlueFeature,
   isTileActiveDanger,
   isTileActiveMagicWell,
+  isTileLivingMonster,
 } from '../grid';
 import type { RoomRect, SignalColor, Tile, TileSignals } from '../types';
-import { getRoomById, roomHasActiveBiomeEffect } from './biomeSystem';
+import { getMirrorSourceCoord, getRoomById, roomHasActiveBiomeEffect } from './biomeSystem';
 
 /**
  * Resolves the primary/secondary/white signal color from adjacent counts (Hito 9A):
@@ -88,18 +89,34 @@ export function computeRadarSignals(grid: Tile[][], rooms?: readonly RoomRect[])
     }
   }
 
-  // Pass 2: Crystal Mirror reflection (reads from true Pass-1 snapshot so mirrors never chain-corrupt)
+  // Pass 2: Crystal Mirror reflection (reads from true Pass-1 snapshot so mirrors never chain-corrupt).
+  // v0.14.3 Anti-MapHack: strictly orthogonal distance = 1, and ONLY reflects what the player can already see.
+  // Hidden neighbor or living monster neighbor -> clear tile.signals to 0 so fog never leaks and monster sprite stays clean.
   if (!rooms || rooms.length === 0) return;
 
   const mirrorTargets: Array<{ tile: Tile; reflected: TileSignals }> = [];
   for (let row = 0; row < rows; row += 1) {
     for (let col = 0; col < cols; col += 1) {
       const tile = grid[row][col];
-      if (!tile.isMirrorTile || !tile.mirrorSource) continue;
+      if (!tile.isMirrorTile) continue;
       const room = getRoomById(rooms, tile.roomId);
       if (!roomHasActiveBiomeEffect(room, 'CRYSTAL_MIRROR')) continue;
-      const src = grid[tile.mirrorSource.row]?.[tile.mirrorSource.col];
-      if (!src || src.category === 'VOID') continue;
+
+      const srcCoord = tile.mirrorDir
+        ? getMirrorSourceCoord(tile, tile.mirrorDir)
+        : tile.mirrorSource;
+      if (!srcCoord) continue;
+      const dist = Math.abs(srcCoord.row - tile.row) + Math.abs(srcCoord.col - tile.col);
+      if (dist !== 1) continue;
+
+      const src = grid[srcCoord.row]?.[srcCoord.col];
+      if (!src || src.category === 'VOID' || src.visibility !== 'revealed' || isTileLivingMonster(src)) {
+        mirrorTargets.push({
+          tile,
+          reflected: { danger: 0, exit: 0, powerup: 0, total: 0, color: 'none' },
+        });
+        continue;
+      }
       mirrorTargets.push({ tile, reflected: { ...src.signals } });
     }
   }

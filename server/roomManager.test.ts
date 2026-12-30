@@ -10,6 +10,7 @@ import {
   createCoopFloor,
   createMonsterInstance,
 } from '../src/engine/index';
+import type { Tile } from '../src/engine/index';
 import {
   EMPTY_ROOM_TTL_MS,
   PLAYER_RECONNECT_TIMEOUT_MS,
@@ -24,6 +25,7 @@ import {
   sanitizeDisplayText,
   sanitizeGridForClient,
   sanitizeStateForPlayer,
+  sanitizeTileForClient,
 } from './security';
 
 describe('RoomManager — Hito 6A (LAN Rooms, Lobby, Reconnection & Memory Cleanup)', () => {
@@ -104,7 +106,7 @@ describe('RoomManager — Hito 6A (LAN Rooms, Lobby, Reconnection & Memory Clean
     expect(onRunFinished).toHaveBeenCalledTimes(1);
     expect(onRunFinished).toHaveBeenCalledWith(
       expect.objectContaining({
-        appVersion: '0.14.0',
+        appVersion: '0.14.3',
         mode: 'MP',
         expedition_length: 'MEDIUM',
         player_count: 1,
@@ -1004,17 +1006,17 @@ describe('RoomManager — Hito 6A (LAN Rooms, Lobby, Reconnection & Memory Clean
     );
     expect(client.hero.gold).toBe(10);
 
-    // Sell power_elixir (+14 gold -> 24 gold), then buy runic_sword (-20 gold -> 4 gold)
+    // Sell power_elixir (price 48 -> +24 gold -> 34 gold), then buy runic_sword (-20 gold -> 14 gold)
     const afterSell = coopSellInventoryItem(shopReady, 'p1', 0);
     const sellDelta = computeGameStateDelta(shopReady, afterSell, cache, 2);
     const clientAfterSell = applyStateDelta(client, sellDelta!, 'p1');
-    expect(clientAfterSell.hero.gold).toBe(24);
+    expect(clientAfterSell.hero.gold).toBe(34);
     expect(clientAfterSell.hero.inventory).toHaveLength(0);
 
     const afterBuy = coopBuyShopOffer(afterSell, 'p1', 'mp-o1');
     const buyDelta = computeGameStateDelta(afterSell, afterBuy, cache, 3);
     const clientAfterBuy = applyStateDelta(clientAfterSell, buyDelta!, 'p1');
-    expect(clientAfterBuy.hero.gold).toBe(4);
+    expect(clientAfterBuy.hero.gold).toBe(14);
     expect(clientAfterBuy.hero.inventory).toContain('runic_sword');
     expect(clientAfterBuy.shopOffers[0].sold).toBe(true);
   });
@@ -1301,5 +1303,38 @@ describe('RoomManager — Hito 6A (LAN Rooms, Lobby, Reconnection & Memory Clean
       .flat()
       .filter((t) => t.roomId === arena.roomId && t.visibility === 'hidden' && t.dangerSubtype !== undefined);
     expect(hiddenArenaHazards.length).toBe(0);
+  });
+
+  it('v0.14.3: sanitizeTileForClient strips mirrorDir/isMirrorTile/mirrorSource on hidden tiles and exposes only mirrorDir on revealed tiles', () => {
+    const hiddenMirror: Tile = {
+      id: '3-3',
+      row: 3,
+      col: 3,
+      category: 'EMPTY',
+      visibility: 'hidden',
+      isMirrorTile: true,
+      mirrorDir: 'E',
+      mirrorSource: { row: 3, col: 4 },
+      sealed: false,
+      disarmed: false,
+      destroyed: false,
+      collected: false,
+      radarScanned: false,
+      runeVariant: 0,
+      crackVariant: 0,
+      signals: { danger: 2, exit: 0, powerup: 0, total: 2, color: 'red' },
+    };
+    const sanitizedHidden = sanitizeTileForClient(hiddenMirror);
+    expect(sanitizedHidden.isMirrorTile).toBeUndefined();
+    expect(sanitizedHidden.mirrorDir).toBeUndefined();
+    expect(sanitizedHidden.mirrorSource).toBeUndefined();
+    expect(sanitizedHidden.signals.total).toBe(0);
+
+    const revealedMirror: Tile = { ...hiddenMirror, visibility: 'revealed' };
+    const sanitizedRevealed = sanitizeTileForClient(revealedMirror);
+    expect(sanitizedRevealed.isMirrorTile).toBe(true);
+    expect(sanitizedRevealed.mirrorDir).toBe('E');
+    expect(sanitizedRevealed.mirrorSource).toBeUndefined();
+    expect(sanitizedRevealed.signals.total).toBe(2);
   });
 });

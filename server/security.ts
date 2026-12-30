@@ -345,6 +345,7 @@ export function sanitizeTileForClient(tile: Tile): Tile {
       category: 'EMPTY',
       portalHidden: undefined,
       secretAnnex: undefined,
+      mirrorDir: tile.mirrorDir,
       mirrorSource: undefined,
       lavaStealth: undefined,
       signals: { ...tile.signals },
@@ -362,6 +363,7 @@ export function sanitizeTileForClient(tile: Tile): Tile {
     return {
       ...tile,
       secretAnnex: undefined,
+      mirrorDir: tile.mirrorDir,
       mirrorSource: undefined,
       lavaStealth: undefined,
       monster: sanitizeShadowMonster(tile.monster),
@@ -369,10 +371,11 @@ export function sanitizeTileForClient(tile: Tile): Tile {
     };
   }
 
-  // 3. Fully revealed tile (NEVER leak mirrorSource or lavaStealth)
+  // 3. Fully revealed tile (NEVER leak mirrorSource or lavaStealth; mirrorDir is safe UI metadata when revealed)
   return {
     ...tile,
     secretAnnex: undefined,
+    mirrorDir: tile.mirrorDir,
     mirrorSource: undefined,
     lavaStealth: undefined,
     multiTileRef: tile.multiTileRef ? { ...tile.multiTileRef } : undefined,
@@ -440,6 +443,7 @@ function areTilesFieldEqual(a: Tile, b: Tile): boolean {
     a.iceDurability !== b.iceDurability ||
     a.brokenIce !== b.brokenIce ||
     a.isMirrorTile !== b.isMirrorTile ||
+    a.mirrorDir !== b.mirrorDir ||
     a.roomId !== b.roomId ||
     a.multiTileRef?.bossId !== b.multiTileRef?.bossId ||
     a.multiTileRef?.role !== b.multiTileRef?.role ||

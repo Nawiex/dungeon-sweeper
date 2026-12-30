@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useRef, useState } from 'react';
 import { DEFAULT_EXPEDITION_LENGTH, EXPEDITION_LENGTH_CONFIG } from '../engine';
-import type { ExpeditionLength, FloorMechanicsState } from '../engine';
+import type { BiomeRoomEffect, ExpeditionLength, FloorMechanicsState } from '../engine';
 import { useI18n } from '../i18n/I18nProvider';
 
 interface HudProps {
@@ -9,6 +9,7 @@ interface HudProps {
   expeditionLength?: ExpeditionLength;
   infiniteMode?: boolean;
   floorMechanics?: FloorMechanicsState;
+  activeRoomEffects?: readonly BiomeRoomEffect[];
   isMultiplayer?: boolean;
   pingMs?: number | null;
   mapZoom?: number;
@@ -25,6 +26,7 @@ export function Hud({
   expeditionLength = DEFAULT_EXPEDITION_LENGTH,
   infiniteMode = false,
   floorMechanics,
+  activeRoomEffects,
   isMultiplayer = false,
   pingMs = null,
   mapZoom = 1,
@@ -44,11 +46,13 @@ export function Hud({
         : `${h.floorWord} ${paddedFloor}/${String(targetFloors).padStart(2, '0')}`;
   const [mixesOpen, setMixesOpen] = useState(false);
   const [biomeInfoOpen, setBiomeInfoOpen] = useState(false);
+  const [roomEffInfoOpen, setRoomEffInfoOpen] = useState(false);
   const mixesWrapRef = useRef<HTMLDivElement | null>(null);
   const biomeWrapRef = useRef<HTMLDivElement | null>(null);
+  const roomEffWrapRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!mixesOpen && !biomeInfoOpen) return undefined;
+    if (!mixesOpen && !biomeInfoOpen && !roomEffInfoOpen) return undefined;
     const handleOutside = (event: PointerEvent) => {
       if (mixesWrapRef.current && !mixesWrapRef.current.contains(event.target as Node)) {
         setMixesOpen(false);
@@ -56,10 +60,13 @@ export function Hud({
       if (biomeWrapRef.current && !biomeWrapRef.current.contains(event.target as Node)) {
         setBiomeInfoOpen(false);
       }
+      if (roomEffWrapRef.current && !roomEffWrapRef.current.contains(event.target as Node)) {
+        setRoomEffInfoOpen(false);
+      }
     };
     window.addEventListener('pointerdown', handleOutside);
     return () => window.removeEventListener('pointerdown', handleOutside);
-  }, [mixesOpen, biomeInfoOpen]);
+  }, [mixesOpen, biomeInfoOpen, roomEffInfoOpen]);
 
   const mechanicBadge = (() => {
     if (!floorMechanics) return null;
@@ -189,6 +196,48 @@ export function Hud({
                       ))}
                     </ul>
                   )}
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        )}
+
+        {activeRoomEffects && activeRoomEffects.length > 0 && (
+          <div
+            className="hud-biome-wrap"
+            ref={roomEffWrapRef}
+            onMouseEnter={() => setRoomEffInfoOpen(true)}
+            onMouseLeave={() => setRoomEffInfoOpen(false)}
+          >
+            <button
+              type="button"
+              className={`hud-room-effect-pill is-eff-${activeRoomEffects[0].toLowerCase()}`}
+              onClick={() => setRoomEffInfoOpen((v) => !v)}
+              aria-expanded={roomEffInfoOpen}
+            >
+              <span>{biomesT.roomPills[activeRoomEffects[0]]}</span>
+              {activeRoomEffects.length > 1 && (
+                <span className="hud-biome-tier">+{activeRoomEffects.length - 1}</span>
+              )}
+            </button>
+            <AnimatePresence>
+              {roomEffInfoOpen && (
+                <motion.div
+                  className="hud-biome-popover"
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 4 }}
+                  transition={{ duration: 0.12 }}
+                >
+                  <ul className="hbp-list">
+                    {activeRoomEffects.map((eff) => (
+                      <li key={eff}>
+                        <strong>{biomesT.effects[eff].name}:</strong>{' '}
+                        <span>{biomesT.effects[eff].desc}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="hbp-altar-hint">{biomesT.disableByAltarHint}</p>
                 </motion.div>
               )}
             </AnimatePresence>

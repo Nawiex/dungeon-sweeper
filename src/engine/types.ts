@@ -86,6 +86,8 @@ export type BiomeRoomEffect =
   | 'CRYSTAL_MIRROR'
   | 'LAVA_TILES';
 
+export type MirrorDirection = 'N' | 'S' | 'E' | 'W';
+
 export type ExpeditionLength = 'SHORT' | 'MEDIUM' | 'LONG';
 
 export type RitualAltarKind = 'strength' | 'veil' | 'trait';
@@ -544,6 +546,8 @@ export interface Tile {
   brokenIce?: boolean;
   /** Hito 10C: True when this tile reflects a neighboring tile's radar clue (CRYSTAL_MIRROR). */
   isMirrorTile?: boolean;
+  /** v0.14.3: Strictly orthogonal direction ('N'|'S'|'E'|'W', Manhattan distance = 1) reflected by this mirror tile. */
+  mirrorDir?: MirrorDirection;
   /** Hito 10C: Source coord whose true signal is copied onto this mirror tile (stripped by server sanitizer). */
   mirrorSource?: Coord;
   /** Hito 10C: Passive perception stealth threshold for revealing hidden Lava tiles. */

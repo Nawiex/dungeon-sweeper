@@ -1,15 +1,18 @@
 import { motion } from 'framer-motion';
 import { memo } from 'react';
 import type { MouseEvent } from 'react';
-import { isTileLivingMonster } from '../engine';
+import { getMonsterSpritePath, isTileLivingMonster } from '../engine';
 import type {
   BiomeId,
   ConsumableItemId,
   Coord,
   MagicWellState,
+  MirrorDirection,
+  MonsterVisualId,
   PowerupPayload,
   SpecialFeatureState,
   Tile,
+  TileSignals,
   TrapVariant,
 } from '../engine';
 import type { ArmedActionId } from './ActionDock';
@@ -102,7 +105,14 @@ interface DungeonTile2DProps {
   biomeId?: BiomeId;
   isDarkened?: boolean;
   isSporeFogged?: boolean;
+  isOvergrowth?: boolean;
+  isSilenceZone?: boolean;
+  isToxicMiasma?: boolean;
   isMirrorActive?: boolean;
+  /** v0.14.3: Flipped translucent monster/shadow illusion reflected from adjacent revealed neighbor (distance = 1). */
+  mirrorReflectedMonster?: { visualId: MonsterVisualId; isShadow: boolean } | null;
+  /** v0.14.3: Reflected radar clue from adjacent revealed non-monster neighbor (distance = 1). */
+  mirrorReflectedSignals?: TileSignals | null;
   /** True ONLY when Cleric Heal is armed and this is the caster's tile (decoupled from normal walking). */
   isClericSelfTarget?: boolean;
   isDisarmable: boolean;
@@ -738,41 +748,74 @@ function SpecialFeature2D({
     );
   }
 
-  // biome_altar (Hito 10C Blue-channel room switch / altar)
+  // biome_altar (Hito 10C Blue-channel room switch / altar; v0.14.1 persistent lit brazier & purified landmark)
   if (feature.kind === 'biome_altar') {
     const active = !feature.activated;
     const isLight = feature.effect === 'DARKNESS';
     const isSpore = feature.effect === 'SPORE_FOG';
     const isMirror = feature.effect === 'CRYSTAL_MIRROR';
-    const core = isLight
-      ? '#fde047'
-      : isSpore
-        ? '#4ade80'
-        : isMirror
-          ? '#67e8f9'
-          : '#38e4ff';
+
+    if (isLight) {
+      if (!active) {
+        // Lit flaming Brazier — stays brightly visible as a lit landmark (zero blur / zero heavy glow!)
+        return (
+          <g transform="translate(30, 30)" pointerEvents="none">
+            <circle cx="0" cy="-6" r="20" fill="rgba(251, 191, 36, 0.2)" />
+            <circle cx="0" cy="-6" r="13" fill="rgba(249, 115, 22, 0.22)" />
+            {/* Dark iron brazier pedestal */}
+            <rect x="-8" y="10" width="16" height="5" rx="2" fill="#334155" stroke="#0f172a" strokeWidth="1.4" />
+            <path d="M-12 0 L12 0 L8 10 L-8 10 Z" fill="#475569" stroke="#0f172a" strokeWidth="1.6" strokeLinejoin="round" />
+            <rect x="-13" y="-2" width="26" height="4" rx="2" fill="#64748b" stroke="#0f172a" strokeWidth="1.2" />
+            {/* 3-layer flat geometric Kurzgesagt flame */}
+            <path d="M0 -20 C6 -13 10 -8 8 -2 C6 2 -6 2 -8 -2 C-10 -8 -6 -13 0 -20 Z" fill="#f97316" stroke="#7c2d12" strokeWidth="1.1" />
+            <path d="M0 -14 C4 -9 6 -6 4 -1 C3 1 -3 1 -4 -1 C-6 -6 -4 -9 0 -14 Z" fill="#fbbf24" />
+            <path d="M0 -9 C2 -6 3 -4 2 -1 L-2 -1 C-3 -4 -2 -6 0 -9 Z" fill="#fef9c3" />
+          </g>
+        );
+      }
+      // Unlit Brazier awaiting activation (blue-gold runic signal)
+      return (
+        <g transform="translate(30, 30)" pointerEvents="none">
+          <rect x="-8" y="10" width="16" height="5" rx="2" fill="#1e293b" stroke="#0f172a" strokeWidth="1.4" />
+          <path d="M-12 0 L12 0 L8 10 L-8 10 Z" fill="#0c4a6e" stroke="#38e4ff" strokeWidth="1.6" strokeLinejoin="round" />
+          <rect x="-13" y="-2" width="26" height="4" rx="2" fill="#0e3758" stroke="#38e4ff" strokeWidth="1.2" />
+          <polygon points="0,-16 7,-6 0,-1 -7,-6" fill="#fde047" stroke="#0c4a6e" strokeWidth="1.3" strokeLinejoin="round" />
+          <circle cx="0" cy="-7" r="2.2" fill="#ffffff" />
+        </g>
+      );
+    }
+
+    const core = isSpore
+      ? '#4ade80'
+      : isMirror
+        ? '#67e8f9'
+        : '#38e4ff';
     return (
-      <g transform="translate(30, 30)" opacity={active ? 1 : 0.44} pointerEvents="none">
+      <g transform="translate(30, 30)" opacity={active ? 1 : 0.92} pointerEvents="none">
+        {!active && (
+          <circle cx="0" cy="-3" r="15" fill="rgba(52, 211, 153, 0.16)" />
+        )}
         <rect
           x="-13"
           y="3"
           width="26"
           height="10"
           rx="3"
-          fill={active ? '#0c4a6e' : '#1e293b'}
-          stroke={active ? '#38e4ff' : '#475569'}
+          fill={active ? '#0c4a6e' : '#064e3b'}
+          stroke={active ? '#38e4ff' : '#34d399'}
           strokeWidth="1.6"
         />
         <polygon
           points="0,-15 10,-2 6,4 -6,4 -10,-2"
-          fill={active ? '#0e3758' : '#334155'}
-          stroke={active ? core : '#64748b'}
+          fill={active ? '#0e3758' : '#065f46'}
+          stroke={active ? core : '#6ee7b7'}
           strokeWidth="2"
           strokeLinejoin="round"
         />
-        <circle cx="0" cy="-4" r={active ? '4' : '2.5'} fill={active ? core : '#64748b'} />
-        {!active && (
-          <path d="M-5 -8 L5 2 M5 -8 L-5 2" stroke="#94a3b8" strokeWidth="1.6" strokeLinecap="round" />
+        {active ? (
+          <circle cx="0" cy="-4" r="4" fill={core} />
+        ) : (
+          <path d="M-4 -4 L-1 -1 L5 -7" fill="none" stroke="#d1fae5" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
         )}
       </g>
     );
@@ -1170,13 +1213,51 @@ function DroppedItemIcon2D({ itemId }: { itemId: ConsumableItemId }) {
   );
 }
 
+function MirrorDirectionEdge({ dir }: { dir: MirrorDirection }) {
+  if (dir === 'N') {
+    return (
+      <g pointerEvents="none">
+        <line x1="9" y1="2" x2="51" y2="2" stroke="#f0f9ff" strokeWidth="3.2" strokeLinecap="round" />
+        <polygon points="30,1 25,8 35,8" fill="#67e8f9" stroke="#083344" strokeWidth="1.2" strokeLinejoin="round" />
+      </g>
+    );
+  }
+  if (dir === 'S') {
+    return (
+      <g pointerEvents="none">
+        <line x1="9" y1="53" x2="51" y2="53" stroke="#f0f9ff" strokeWidth="3.2" strokeLinecap="round" />
+        <polygon points="30,54 25,47 35,47" fill="#67e8f9" stroke="#083344" strokeWidth="1.2" strokeLinejoin="round" />
+      </g>
+    );
+  }
+  if (dir === 'W') {
+    return (
+      <g pointerEvents="none">
+        <line x1="2" y1="9" x2="2" y2="46" stroke="#f0f9ff" strokeWidth="3.2" strokeLinecap="round" />
+        <polygon points="1,27.5 8,22.5 8,32.5" fill="#67e8f9" stroke="#083344" strokeWidth="1.2" strokeLinejoin="round" />
+      </g>
+    );
+  }
+  return (
+    <g pointerEvents="none">
+      <line x1="58" y1="9" x2="58" y2="46" stroke="#f0f9ff" strokeWidth="3.2" strokeLinecap="round" />
+      <polygon points="59,27.5 52,22.5 52,32.5" fill="#67e8f9" stroke="#083344" strokeWidth="1.2" strokeLinejoin="round" />
+    </g>
+  );
+}
+
 function DungeonTile2DInner({
   tile,
   heroPower,
   biomeId = 'CATACOMBS',
   isDarkened = false,
   isSporeFogged = false,
+  isOvergrowth = false,
+  isSilenceZone = false,
+  isToxicMiasma = false,
   isMirrorActive = false,
+  mirrorReflectedMonster = null,
+  mirrorReflectedSignals = null,
   isClericSelfTarget = false,
   isDisarmable,
   isCrushingTarget,
@@ -1223,6 +1304,10 @@ function DungeonTile2DInner({
   const isBrokenIce = Boolean(tile.brokenIce);
   const hasFragileIce = !isBrokenIce && (tile.iceDurability ?? 0) > 0;
   const showMirrorFrame = !isHidden && Boolean(tile.isMirrorTile) && isMirrorActive;
+  const hasMirrorMonster = showMirrorFrame && Boolean(mirrorReflectedMonster);
+  const mirrorSignal = showMirrorFrame && !hasMirrorMonster && mirrorReflectedSignals && mirrorReflectedSignals.total > 0
+    ? mirrorReflectedSignals
+    : null;
 
   const showRadarSignature =
     isHidden &&
@@ -1284,21 +1369,23 @@ function DungeonTile2DInner({
   const canShowRadar =
     !isHidden &&
     !isBrokenIce &&
-    tile.signals.total > 0 &&
-    signalColor !== 'none' &&
+    !hasMirrorMonster &&
+    (showMirrorFrame ? Boolean(mirrorSignal) : tile.signals.total > 0 && signalColor !== 'none') &&
     !isRevealedMonster &&
     !isRevealedActiveTrap &&
     !isRevealedLava;
 
   // Center radar number on clean floor tiles; top-right circular radar badge on tiles with any floor element!
-  const showCenteredSignalNumber = canShowRadar && !hasFloorElement;
-  const showCornerSignalBadge = canShowRadar && hasFloorElement;
+  const showCenteredSignalNumber = canShowRadar && !hasFloorElement && !tile.multiTileRef;
+  const showCornerSignalBadge = canShowRadar && hasFloorElement && !tile.multiTileRef;
 
+  const displayedSignals = mirrorSignal ?? tile.signals;
+  const displayedSignalColor = displayedSignals.color;
   const signalStyle =
-    signalColor !== 'none'
+    displayedSignalColor !== 'none'
       ? isSporeFogged
         ? { fill: '#e2e8f0', stroke: '#1e293b' }
-        : SIGNAL_PALETTE[signalColor]
+        : SIGNAL_PALETTE[displayedSignalColor]
       : null;
 
   const handleContextMenu = (event: MouseEvent<SVGGElement>) => {
@@ -1427,7 +1514,43 @@ function DungeonTile2DInner({
           </g>
         )}
 
-        {/* Hito 10C: Crystal Mirror diagonal reflection sheen */}
+        {/* v0.14.2: Crisp flat biome room effect overlays (disappear immediately when room altar is activated) */}
+        {isSporeFogged && (
+          <g pointerEvents="none">
+            <rect x="2" y="2" width={TILE_SIZE - 4} height={TILE_SIZE - 9} rx="8" fill="rgba(104, 68, 148, 0.22)" />
+            <circle cx="10" cy="11" r="2.1" fill="rgba(196, 181, 253, 0.55)" />
+            <circle cx="49" cy="13" r="1.6" fill="rgba(163, 230, 53, 0.52)" />
+            <circle cx="13" cy="43" r="1.8" fill="rgba(163, 230, 53, 0.45)" />
+            <circle cx="46" cy="41" r="2.3" fill="rgba(196, 181, 253, 0.45)" />
+          </g>
+        )}
+
+        {isOvergrowth && (
+          <g pointerEvents="none">
+            <path d="M2 16 Q8 8 16 2 M4 22 Q10 14 14 10" stroke="#16a34a" strokeWidth="2.1" strokeLinecap="round" fill="none" opacity="0.82" />
+            <ellipse cx="11" cy="7" rx="4" ry="2.2" transform="rotate(-35 11 7)" fill="#22c55e" opacity="0.85" />
+            <path d="M58 38 Q52 46 44 51" stroke="#15803d" strokeWidth="2.1" strokeLinecap="round" fill="none" opacity="0.78" />
+            <ellipse cx="50" cy="46" rx="3.8" ry="2" transform="rotate(-25 50 46)" fill="#4ade80" opacity="0.76" />
+          </g>
+        )}
+
+        {isSilenceZone && (
+          <g pointerEvents="none">
+            <rect x="2" y="2" width={TILE_SIZE - 4} height={TILE_SIZE - 9} rx="8" fill="rgba(79, 70, 229, 0.17)" />
+            <path d="M7 7 L14 7 M7 7 L7 14 M53 45 L46 45 M53 45 L53 38" stroke="#a5b4fc" strokeWidth="1.6" strokeLinecap="round" opacity="0.7" />
+            <path d="M9 12 L13 8" stroke="#fb7185" strokeWidth="1.2" strokeLinecap="round" opacity="0.6" />
+          </g>
+        )}
+
+        {isToxicMiasma && (
+          <g pointerEvents="none">
+            <ellipse cx="14" cy="42" rx="7" ry="3.2" fill="rgba(132, 204, 22, 0.28)" stroke="rgba(163, 230, 53, 0.55)" strokeWidth="1" />
+            <circle cx="11" cy="37" r="1.8" fill="rgba(163, 230, 53, 0.65)" />
+            <circle cx="48" cy="14" r="2.2" fill="rgba(192, 132, 252, 0.48)" />
+          </g>
+        )}
+
+        {/* Hito 10C / v0.14.3: Crystal Mirror reflection (flipped harmless monster illusion + diagonal sheen + directional chevron) */}
         {showMirrorFrame && (
           <g pointerEvents="none">
             <rect
@@ -1436,12 +1559,58 @@ function DungeonTile2DInner({
               width={TILE_SIZE - 4}
               height={TILE_SIZE - 9}
               rx="8.5"
-              fill="rgba(103, 232, 249, 0.16)"
+              fill="rgba(103, 232, 249, 0.24)"
               stroke="#67e8f9"
-              strokeWidth="2.2"
+              strokeWidth="2.4"
             />
-            <polygon points="10,4 22,4 8,30 4,24" fill="rgba(255,255,255,0.42)" />
-            <polygon points="28,4 36,4 12,48 6,48" fill="rgba(224,242,254,0.28)" />
+            {mirrorReflectedMonster && (
+              <g transform="translate(60, 0) scale(-1, 1)" opacity={0.58}>
+                {mirrorReflectedMonster.isShadow ? (
+                  <g transform="translate(30, 27)">
+                    <ellipse cx="0" cy="4" rx="14" ry="13" fill="#0f172a" />
+                    <path d="M-11 -4 L-14 -13 L-4 -9 M11 -4 L14 -13 L4 -9" fill="#0f172a" />
+                    <circle cx="-5" cy="-1" r="2.2" fill="#67e8f9" />
+                    <circle cx="5" cy="-1" r="2.2" fill="#67e8f9" />
+                    <text
+                      x="0"
+                      y="10.5"
+                      textAnchor="middle"
+                      fontFamily="'Fredoka', 'Plus Jakarta Sans', sans-serif"
+                      fontWeight="700"
+                      fontSize="12"
+                      fill="#bae6fd"
+                    >
+                      ?
+                    </text>
+                  </g>
+                ) : (
+                  <image
+                    href={getMonsterSpritePath(mirrorReflectedMonster.visualId)}
+                    x={8}
+                    y={6}
+                    width={44}
+                    height={44}
+                    preserveAspectRatio="xMidYMid meet"
+                  />
+                )}
+              </g>
+            )}
+            <polygon points="10,4 23,4 8,31 4,24" fill="rgba(255,255,255,0.46)" />
+            <polygon points="28,4 37,4 12,48 6,48" fill="rgba(224,242,254,0.28)" />
+            <path d="M5 13 L5 5 L13 5 M47 5 L55 5 L55 13 M5 40 L5 48 L13 48 M47 48 L55 48 L55 40" stroke="#e0f2fe" strokeWidth="1.8" strokeLinecap="round" fill="none" />
+            {tile.mirrorDir && <MirrorDirectionEdge dir={tile.mirrorDir} />}
+            {hasMirrorMonster && (
+              <g transform="translate(47, 41)">
+                <polygon
+                  points="0,-6.5 6.5,0 0,6.5 -6.5,0"
+                  fill="#083344"
+                  stroke="#67e8f9"
+                  strokeWidth="1.4"
+                  strokeLinejoin="round"
+                />
+                <polygon points="0,-3 3,0 0,3 -3,0" fill="#e0f2fe" />
+              </g>
+            )}
           </g>
         )}
 
@@ -1759,9 +1928,10 @@ function DungeonTile2DInner({
 
         {/* Top-Right Circular Radar Badge ALWAYS visible above floor mechanisms, wells, items, disarmed traps & portal */}
         {showCornerSignalBadge && signalStyle && (() => {
-          const isTwoDigits = tile.signals.total >= 10;
+          const isTwoDigits = displayedSignals.total >= 10;
           const pillW = isTwoDigits ? 25 : 21;
           const pillH = 21;
+          const badgeStroke = showMirrorFrame ? '#67e8f9' : signalStyle.fill;
           return (
             <g transform="translate(50, 10)" pointerEvents="none">
               <rect
@@ -1770,7 +1940,7 @@ function DungeonTile2DInner({
                 width={pillW + 3}
                 height={pillH + 3}
                 rx={12}
-                fill="rgba(5, 7, 22, 0.9)"
+                fill={showMirrorFrame ? 'rgba(8, 51, 68, 0.94)' : 'rgba(5, 7, 22, 0.9)'}
               />
               <rect
                 x={-pillW / 2}
@@ -1778,8 +1948,8 @@ function DungeonTile2DInner({
                 width={pillW}
                 height={pillH}
                 rx={10.5}
-                fill="#0c102e"
-                stroke={signalStyle.fill}
+                fill={showMirrorFrame ? '#082f49' : '#0c102e'}
+                stroke={badgeStroke}
                 strokeWidth="2.2"
               />
               <text
@@ -1794,7 +1964,7 @@ function DungeonTile2DInner({
                 strokeWidth="2"
                 paintOrder="stroke fill"
               >
-                {tile.signals.total}
+                {displayedSignals.total}
               </text>
             </g>
           );
@@ -1892,7 +2062,14 @@ function areTilePropsEqual(
     prev.biomeId !== next.biomeId ||
     prev.isDarkened !== next.isDarkened ||
     prev.isSporeFogged !== next.isSporeFogged ||
+    prev.isOvergrowth !== next.isOvergrowth ||
+    prev.isSilenceZone !== next.isSilenceZone ||
+    prev.isToxicMiasma !== next.isToxicMiasma ||
     prev.isMirrorActive !== next.isMirrorActive ||
+    prev.mirrorReflectedMonster?.visualId !== next.mirrorReflectedMonster?.visualId ||
+    prev.mirrorReflectedMonster?.isShadow !== next.mirrorReflectedMonster?.isShadow ||
+    prev.mirrorReflectedSignals?.total !== next.mirrorReflectedSignals?.total ||
+    prev.mirrorReflectedSignals?.color !== next.mirrorReflectedSignals?.color ||
     prev.isClericSelfTarget !== next.isClericSelfTarget ||
     prev.isDisarmable !== next.isDisarmable ||
     prev.isCrushingTarget !== next.isCrushingTarget ||
@@ -1929,6 +2106,7 @@ function areTilePropsEqual(
       a.iceDurability !== b.iceDurability ||
       a.brokenIce !== b.brokenIce ||
       a.isMirrorTile !== b.isMirrorTile ||
+      a.mirrorDir !== b.mirrorDir ||
       a.sealed !== b.sealed ||
       a.disarmed !== b.disarmed ||
       a.destroyed !== b.destroyed ||

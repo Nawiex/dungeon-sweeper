@@ -10,6 +10,7 @@ import {
   findMultiTileBossById,
   getEffectivePower,
   getFloorClearXp,
+  getMirrorSourceCoord,
   getMonsterKillXp,
   getMonsterSpritePath,
   getRemainingFlanksCount,
@@ -150,12 +151,14 @@ const DUST_PUFFS = [
 ];
 
 const EMPTY_TILE_SET = new Set<string>();
+const EMPTY_COORDS: readonly Coord[] = [];
 
 interface DungeonTilesLayerProps {
+  grid: readonly (readonly Tile[])[];
   walkableTiles: readonly Tile[];
   rooms: readonly RoomRect[];
   biomeId: BiomeId;
-  darknessCenter: Coord | null;
+  livingLightCenters: readonly Coord[];
   heroPower: number;
   clericSelfTileId: string | null;
   disarmableTileIds: ReadonlySet<string>;
@@ -185,10 +188,11 @@ interface DungeonTilesLayerProps {
  * 0 iterations and 0 `<DungeonTile2D>` re-renders!
  */
 const DungeonTilesLayer = memo(function DungeonTilesLayer({
+  grid,
   walkableTiles,
   rooms,
   biomeId,
-  darknessCenter,
+  livingLightCenters,
   heroPower,
   clericSelfTileId,
   disarmableTileIds,
@@ -233,15 +237,34 @@ const DungeonTilesLayer = memo(function DungeonTilesLayer({
         {walkableTiles.map((tile) => {
           const room = tile.roomId ? getRoomById(rooms, tile.roomId) : undefined;
           const isSporeFogged = roomHasActiveBiomeEffect(room, 'SPORE_FOG');
+          const isOvergrowth = roomHasActiveBiomeEffect(room, 'OVERGROWTH');
+          const isSilenceZone = roomHasActiveBiomeEffect(room, 'SILENCE_ZONE');
+          const isToxicMiasma = roomHasActiveBiomeEffect(room, 'TOXIC_MIASMA');
           const isMirrorActive = roomHasActiveBiomeEffect(room, 'CRYSTAL_MIRROR');
+          let mirrorReflectedMonster: { visualId: Tile['monster'] extends infer M ? M extends { visualId: infer V } ? V : never : never; isShadow: boolean } | null = null;
+          let mirrorReflectedSignals: Tile['signals'] | null = null;
+          if (tile.isMirrorTile && isMirrorActive && tile.visibility === 'revealed' && tile.mirrorDir) {
+            const srcCoord = getMirrorSourceCoord(tile, tile.mirrorDir);
+            const srcTile = grid[srcCoord.row]?.[srcCoord.col];
+            if (srcTile && srcTile.category !== 'VOID' && srcTile.visibility === 'revealed') {
+              if (isTileLivingMonster(srcTile) && srcTile.monster && !srcTile.multiTileRef) {
+                mirrorReflectedMonster = {
+                  visualId: srcTile.monster.visualId,
+                  isShadow: srcTile.monster.revealLevel === 'shadow',
+                };
+              } else if (srcTile.signals.total > 0 && srcTile.signals.color !== 'none') {
+                mirrorReflectedSignals = srcTile.signals;
+              }
+            }
+          }
           const isDarkRoom = roomHasActiveBiomeEffect(room, 'DARKNESS');
           const isDarkened =
             isDarkRoom &&
-            darknessCenter !== null &&
-            Math.max(
-              Math.abs(tile.row - darknessCenter.row),
-              Math.abs(tile.col - darknessCenter.col),
-            ) > BIOME_BALANCE.darkness.visionRadius;
+            !livingLightCenters.some(
+              (pos) =>
+                Math.max(Math.abs(tile.row - pos.row), Math.abs(tile.col - pos.col)) <=
+                BIOME_BALANCE.darkness.visionRadius,
+            );
           return (
           <DungeonTile2D
             key={tile.id}
@@ -249,7 +272,12 @@ const DungeonTilesLayer = memo(function DungeonTilesLayer({
             biomeId={biomeId}
             isDarkened={isDarkened}
             isSporeFogged={isSporeFogged}
+            isOvergrowth={isOvergrowth}
+            isSilenceZone={isSilenceZone}
+            isToxicMiasma={isToxicMiasma}
             isMirrorActive={isMirrorActive}
+            mirrorReflectedMonster={mirrorReflectedMonster}
+            mirrorReflectedSignals={mirrorReflectedSignals}
             heroPower={heroPower}
             isClericSelfTarget={clericSelfTileId === tile.id}
             isDisarmable={disarmableTileIds.has(tile.id)}
@@ -737,7 +765,43 @@ export function DungeonBoard2D({
     const tHero = state.grid[state.hero.position.row]?.[state.hero.position.col];
     return tHero?.roomId ? getRoomById(state.rooms, tHero.roomId) : undefined;
   }, [state.grid, state.hero.position.col, state.hero.position.row, state.rooms]);
-  const isHeroInDarkRoom = roomHasActiveBiomeEffect(heroRoom, 'DARKNESS');
+
+  const multiTileTargetedIds = useMemo(() => {
+    if (!armedAction) return EMPTY_TILE_SET;
+    const set = new Set<string>();
+    for (const src of [
+      crushingTargetIds,
+      stunTargetIds,
+      dispelTargetIds,
+      venomTargetIds,
+      runeTargetIds,
+    ]) {
+      for (const id of src) set.add(id);
+    }
+    return set;
+  }, [armedAction, crushingTargetIds, dispelTargetIds, runeTargetIds, stunTargetIds, venomTargetIds]);
+
+  const activeAffectedRooms = useMemo(
+    () => state.rooms.filter((r) => Boolean(r.effectActive) && (r.biomeEffects?.length ?? 0) > 0),
+    [state.rooms],
+  );
+  const hasActiveDarkRoom = useMemo(
+    () => state.rooms.some((r) => roomHasActiveBiomeEffect(r, 'DARKNESS')),
+    [state.rooms],
+  );
+  const livingLightCenters = useMemo<readonly Coord[]>(() => {
+    if (!hasActiveDarkRoom) return EMPTY_COORDS;
+    const list: Coord[] = [];
+    if (!state.hero.isGhost && !(state.status === 'lost' && isDeathMinimized)) {
+      list.push(visualHeroPosition);
+    }
+    for (const member of state.party) {
+      if (member.id !== state.hero.id && !member.isGhost) {
+        list.push(member.position);
+      }
+    }
+    return list;
+  }, [hasActiveDarkRoom, isDeathMinimized, state.hero.id, state.hero.isGhost, state.party, state.status, visualHeroPosition]);
   const isHeroInSilenceRoom = roomHasActiveBiomeEffect(heroRoom, 'SILENCE_ZONE');
 
   const heroCenterX = visualHeroPosition.col * TILE_PITCH + TILE_SIZE / 2;
@@ -1294,7 +1358,7 @@ export function DungeonBoard2D({
             <p className="mt-shadow-desc">
               {hoveredBiomeFeatureTile.kind === 'lava'
                 ? t.inGame.biomes.lavaTooltipDesc
-                : t.inGame.biomes.mirrorTooltipDesc}
+                : t.inGame.biomes.mirrorTooltipDescDir(hoveredBiomeFeatureTile.tile.mirrorDir)}
             </p>
           </motion.div>
         )}
@@ -1382,10 +1446,11 @@ export function DungeonBoard2D({
         >
           {/* Memoized Board Grid Layer (0 tile re-renders when walking over revealed tiles!) */}
           <DungeonTilesLayer
+            grid={state.grid}
             walkableTiles={walkableTiles}
             rooms={state.rooms}
             biomeId={state.floorMechanics.biomeId}
-            darknessCenter={isHeroInDarkRoom ? visualHeroPosition : null}
+            livingLightCenters={livingLightCenters}
             heroPower={effectiveHeroPower}
             clericSelfTileId={clericSelfTileId}
             disarmableTileIds={activeDisarmableTileIds}
@@ -1409,13 +1474,56 @@ export function DungeonBoard2D({
             onRightClick={handleBoardTileRightClick}
           />
 
-          {/* Hito 11B: Single-pass SVG overlay for 2x2 Mini-Bosses & 3x3 Colossal Bosses */}
+          {/* v0.14.2: Crisp Biome Room Perimeter Layer (removed immediately when room altar is deactivated) */}
+          {activeAffectedRooms.length > 0 && (
+            <g className="biome-room-perimeter-layer" pointerEvents="none">
+              {activeAffectedRooms.map((room) => {
+                const effs = room.biomeEffects ?? (room.biomeEffect ? [room.biomeEffect] : []);
+                const stroke = effs.includes('SPORE_FOG')
+                  ? '#a855f7'
+                  : effs.includes('OVERGROWTH')
+                    ? '#22c55e'
+                    : effs.includes('SILENCE_ZONE')
+                      ? '#818cf8'
+                      : effs.includes('TOXIC_MIASMA')
+                        ? '#a3e635'
+                        : effs.includes('CRYSTAL_MIRROR')
+                          ? '#67e8f9'
+                          : '#475569';
+                const isSolid = effs.includes('OVERGROWTH') || effs.includes('CRYSTAL_MIRROR');
+                const rx = room.col * TILE_PITCH - 3;
+                const ry = room.row * TILE_PITCH - 3;
+                const rw = room.width * TILE_SIZE + (room.width - 1) * 5 + 6;
+                const rh = room.height * TILE_SIZE + (room.height - 1) * 5 + 6;
+                return (
+                  <rect
+                    key={`brp-${room.roomId}`}
+                    x={rx}
+                    y={ry}
+                    width={rw}
+                    height={rh}
+                    rx="12"
+                    fill="none"
+                    stroke={stroke}
+                    strokeWidth="2.2"
+                    strokeDasharray={isSolid ? undefined : '8 5'}
+                    opacity="0.72"
+                  />
+                );
+              })}
+            </g>
+          )}
+
+          {/* Hito 11B / v0.14.2: Single-pass SVG overlay for 2x2 Mini-Bosses & 3x3 Colossal Bosses */}
           <MultiTileBossLayer
             bosses={state.multiTileBosses}
             grid={state.grid}
+            rooms={state.rooms}
             floorMechanics={state.floorMechanics}
             heroPower={effectiveHeroPower}
             lowPerfMode={lowPerfMode}
+            hoveredTileId={isTouchMode ? touchInspectedTileId : hoveredTileId}
+            targetedTileIds={multiTileTargetedIds}
           />
 
           {/* Decoupled Hero 3x3 Tactical Highlight + Under-Hero Stone Veil Overlay */}

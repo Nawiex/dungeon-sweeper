@@ -233,11 +233,11 @@ export function useCoopGameBridge({
   isTouchMode = false,
   closeLogDrawer,
 }: UseCoopGameBridgeOptions): UseCoopGameBridgeResult {
-  const { t, locale } = useI18n();
+  const { t, lang } = useI18n();
   const tRef = useRef(t);
   tRef.current = t;
-  const localeRef = useRef(locale);
-  localeRef.current = locale;
+  const localeRef = useRef(lang);
+  localeRef.current = lang;
   const state = mp.gameState;
   const isTouchModeRef = useRef(isTouchMode);
   isTouchModeRef.current = isTouchMode;

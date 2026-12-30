@@ -22,6 +22,7 @@ interface ActionDockProps {
   isTouchMode?: boolean;
   isLevelUpModalOpen?: boolean;
   isLogOpen?: boolean;
+  manaSurcharge?: number;
   tutorialHighlightAction?: 'disable_device' | 'rune_seal' | null;
   onToggleRuneSeal: () => void;
   onToggleDisarmMode: () => void;
@@ -316,6 +317,7 @@ export function ActionDock({
   isTouchMode = false,
   isLevelUpModalOpen = false,
   isLogOpen = false,
+  manaSurcharge = 0,
   tutorialHighlightAction = null,
   onToggleRuneSeal,
   onToggleDisarmMode,
@@ -454,13 +456,18 @@ export function ActionDock({
     return () => window.removeEventListener('pointerdown', handleOutside);
   }, [clearInspectTimer, isLogOpen, isTouchMode, touchInspectCard]);
 
-  const canCastRune = !disabled && hero.mana >= 1;
+  const runeManaCost = 1 + manaSurcharge;
+  const ab1ManaCost = ability1.manaCost + manaSurcharge;
+  const ultManaCost = ultimate.manaCost + manaSurcharge;
+  const isSurcharged = manaSurcharge > 0;
+
+  const canCastRune = !disabled && hero.mana >= runeManaCost;
   const isRuneArmed = armedAction === 'rune_seal';
   const isDisarmArmed = armedAction === 'disable_device';
   const canDisarm = !disabled && hero.lockpicks > 0;
 
   const ab1Unlocked = isAbilityUnlocked(hero.job, ability1.id, hero.level);
-  const ab1HasMana = hero.mana >= ability1.manaCost;
+  const ab1HasMana = hero.mana >= ab1ManaCost;
   const ab1Armed = armedAction === ability1.id;
   const ab1Ready = !disabled && ab1Unlocked && ab1HasMana;
 
@@ -468,7 +475,7 @@ export function ActionDock({
 
   const ultUnlocked = isAbilityUnlocked(hero.job, ultimate.id, hero.level);
   const ultAlreadyInfused = ultimate.id === 'power_infusion' && hero.powerInfusionActive;
-  const ultHasMana = hero.mana >= ultimate.manaCost;
+  const ultHasMana = hero.mana >= ultManaCost;
   const ultArmed = armedAction === ultimate.id;
   const ultReady = !disabled && ultUnlocked && ultHasMana && !ultAlreadyInfused;
 
@@ -480,9 +487,9 @@ export function ActionDock({
     ? dk.lockedAt(ability1.unlockLevel)
     : ab1Armed
       ? dk.targetingActive
-      : ab1HasMana
-        ? dk.available
-        : dk.noMana(ability1.manaCost);
+        : ab1HasMana
+          ? dk.available
+          : dk.noMana(ab1ManaCost);
 
   const ultStatus = !ultUnlocked
     ? dk.lockedAt(ultimate.unlockLevel)
@@ -492,16 +499,16 @@ export function ActionDock({
         ? dk.targetingActive
         : ultHasMana
           ? dk.available
-          : dk.noMana(ultimate.manaCost);
+          : dk.noMana(ultManaCost);
 
   const runeInspectCard: TouchInspectCard = {
     id: 'rune_seal',
     title: dk.runeTitle,
     categoryLabel: t.inGame.tooltipCategories.action,
-    badge: '1 MP',
+    badge: `${runeManaCost} MP`,
     description: dk.runeDesc,
-    status: hero.mana >= 1 ? dk.available : dk.noMana(1),
-    tone: hero.mana >= 1 ? 'cyan' : 'danger',
+    status: hero.mana >= runeManaCost ? dk.available : dk.noMana(runeManaCost),
+    tone: hero.mana >= runeManaCost ? 'cyan' : 'danger',
   };
 
   const disarmInspectCard: TouchInspectCard = {
@@ -756,8 +763,8 @@ export function ActionDock({
               )}
               <RuneIcon size={isTouchMode ? 34 : 44} />
               <span className="paw-label">{dk.runeLabel}</span>
-              <span className={`paw-cost-pill is-mp ${hero.mana < 1 ? 'is-depleted' : ''}`}>
-                1 MP
+              <span className={`paw-cost-pill is-mp ${isSurcharged ? 'is-surcharged' : ''} ${hero.mana < runeManaCost ? 'is-depleted' : ''}`}>
+                {runeManaCost} MP
               </span>
             </button>
           </GameTooltip>
@@ -865,8 +872,8 @@ export function ActionDock({
                   </span>
                 </span>
               ) : (
-                <span className={`paw-cost-pill is-mp ${!ab1HasMana ? 'is-depleted' : ''}`}>
-                  {ability1.manaCost} MP
+                <span className={`paw-cost-pill is-mp ${isSurcharged ? 'is-surcharged' : ''} ${!ab1HasMana ? 'is-depleted' : ''}`}>
+                  {ab1ManaCost} MP
                 </span>
               )}
             </button>
@@ -928,8 +935,8 @@ export function ActionDock({
               ) : ultAlreadyInfused ? (
                 <span className="paw-cost-pill is-gold">ON</span>
               ) : (
-                <span className={`paw-cost-pill is-mp ${!ultHasMana ? 'is-depleted' : ''}`}>
-                  {ultimate.manaCost} MP
+                <span className={`paw-cost-pill is-mp ${isSurcharged ? 'is-surcharged' : ''} ${!ultHasMana ? 'is-depleted' : ''}`}>
+                  {ultManaCost} MP
                 </span>
               )}
             </button>

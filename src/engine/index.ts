@@ -33,8 +33,10 @@ export {
 } from './config/biomeBalance';
 export type { BiomeDefinition } from './config/biomeBalance';
 export {
+  coordDeltaToMirrorDir,
   getBiomeAltarName,
   getHeroManaCostSurcharge,
+  getMirrorSourceCoord,
   getRoomById,
   getRoomEffects,
   isDisableableBiomeEffect,
@@ -372,6 +374,7 @@ export type {
   LevelUpChoice,
   LogCategory,
   MagicWellState,
+  MirrorDirection,
   MonsterAnimationType,
   MonsterDefinition,
   MonsterIdleType,

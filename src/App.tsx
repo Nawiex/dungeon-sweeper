@@ -1,5 +1,6 @@
 import { AnimatePresence } from 'framer-motion';
 import { useCallback, useEffect, useState } from 'react';
+import { getHeroManaCostSurcharge, getRoomById, getRoomEffects } from './engine';
 import { ActionDock } from './components/ActionDock';
 import { BackgroundScene } from './components/BackgroundScene';
 import { DungeonBoard2D } from './components/DungeonBoard2D';
@@ -207,6 +208,11 @@ function CoopDungeonSession({
               expeditionLength={state.expeditionLength}
               infiniteMode={state.infiniteMode}
               floorMechanics={state.floorMechanics}
+              activeRoomEffects={(() => {
+                const ht = state.grid[state.hero.position.row]?.[state.hero.position.col];
+                const room = ht?.roomId ? getRoomById(state.rooms, ht.roomId) : undefined;
+                return room && room.effectActive ? getRoomEffects(room) : [];
+              })()}
               isMultiplayer
               pingMs={mp.pingMs}
               mapZoom={uiPrefs.mapZoom}
@@ -342,6 +348,7 @@ function CoopDungeonSession({
           isTouchMode={isTouchMode}
           isLevelUpModalOpen={coop.isLevelUpModalOpen}
           isLogOpen={isLogDrawerOpen}
+          manaSurcharge={getHeroManaCostSurcharge(state.grid, state.rooms, state.hero.position)}
           onToggleRuneSeal={coop.handleToggleRuneSeal}
           onToggleDisarmMode={coop.handleToggleDisarmMode}
           onTriggerAbility={coop.handleTriggerAbility}
@@ -688,6 +695,11 @@ export function App() {
                     expeditionLength={state.expeditionLength}
                     infiniteMode={state.infiniteMode}
                     floorMechanics={state.floorMechanics}
+                    activeRoomEffects={(() => {
+                      const ht = state.grid[state.hero.position.row]?.[state.hero.position.col];
+                      const room = ht?.roomId ? getRoomById(state.rooms, ht.roomId) : undefined;
+                      return room && room.effectActive ? getRoomEffects(room) : [];
+                    })()}
                     mapZoom={uiPrefs.mapZoom}
                     onResetMapZoom={uiPrefs.resetMapZoom}
                   />
@@ -808,6 +820,7 @@ export function App() {
                 isTouchMode={isTouchMode}
                 isLevelUpModalOpen={isLevelUpModalOpen}
                 isLogOpen={isLogDrawerOpen}
+                manaSurcharge={getHeroManaCostSurcharge(state.grid, state.rooms, state.hero.position)}
                 tutorialHighlightAction={
                   isTutorialFloor && !isTutorialCompleteOpen
                     ? (tutorialStep?.highlightAction ?? null)

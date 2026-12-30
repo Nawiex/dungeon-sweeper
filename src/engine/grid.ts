@@ -114,6 +114,7 @@ export function cloneGrid(grid: readonly (readonly Tile[])[]): Tile[][] {
       powerup: tile.powerup ? { ...tile.powerup } : undefined,
       magicWell: tile.magicWell ? { ...tile.magicWell } : undefined,
       specialFeature: tile.specialFeature ? { ...tile.specialFeature } : undefined,
+      mirrorDir: tile.mirrorDir,
       mirrorSource: tile.mirrorSource ? { ...tile.mirrorSource } : undefined,
       multiTileRef: tile.multiTileRef ? { ...tile.multiTileRef } : undefined,
       secretAnnex: tile.secretAnnex

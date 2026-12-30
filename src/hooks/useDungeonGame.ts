@@ -20,6 +20,7 @@ import {
   computeRadarSignals,
   confirmExitPortal,
   continueEndlessMode,
+  coordDeltaToMirrorDir,
   createFloor,
   createMonsterInstance,
   createSeededRNG,
@@ -270,11 +271,11 @@ export interface UseDungeonGameResult {
 }
 
 export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
-  const { t, locale } = useI18n();
+  const { t, lang } = useI18n();
   const tRef = useRef(t);
   tRef.current = t;
-  const localeRef = useRef(locale);
-  localeRef.current = locale;
+  const localeRef = useRef(lang);
+  localeRef.current = lang;
   const isTouchModeRef = useRef(isTouchMode);
   isTouchModeRef.current = isTouchMode;
   const [screen, setScreen] = useState<AppScreen>('menu');
@@ -2962,7 +2963,20 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
         const affectedRoom = base.rooms.find((r) => r.effectActive);
         let heroPos = { ...base.hero.position };
         if (affectedRoom) {
+          const isDarkCatacombs =
+            biomeId === 'CATACOMBS' &&
+            Boolean(affectedRoom.effectActive) &&
+            (affectedRoom.biomeEffects?.includes('DARKNESS') ||
+              affectedRoom.biomeEffect === 'DARKNESS');
           let placed = false;
+          if (isDarkCatacombs && affectedRoom.entrances.length > 0) {
+            const ent = affectedRoom.entrances[0];
+            if (nextGrid[ent.row]?.[ent.col] && nextGrid[ent.row][ent.col].category !== 'VOID') {
+              nextGrid[ent.row][ent.col].visibility = 'revealed';
+              heroPos = { ...ent };
+              placed = true;
+            }
+          }
           for (let r = affectedRoom.row; r < affectedRoom.row + affectedRoom.height; r += 1) {
             for (let c = affectedRoom.col; c < affectedRoom.col + affectedRoom.width; c += 1) {
               const t = nextGrid[r]?.[c];
@@ -2991,6 +3005,41 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
                 t.visibility = 'revealed';
               }
             }
+          }
+          // v0.14.3 DEV Preset: In FROZEN_PEAK tier >= 3, guarantee at least one revealed mirror points to a revealed living monster (dist=1)
+          if (biomeId === 'FROZEN_PEAK' && tier >= 3) {
+            const roomMirrors: typeof nextGrid[number] = [];
+            const roomMonsters: typeof nextGrid[number] = [];
+            for (let r = affectedRoom.row; r < affectedRoom.row + affectedRoom.height; r += 1) {
+              for (let c = affectedRoom.col; c < affectedRoom.col + affectedRoom.width; c += 1) {
+                const t = nextGrid[r]?.[c];
+                if (!t || t.category === 'VOID') continue;
+                if (t.isMirrorTile) roomMirrors.push(t);
+                if (isTileLivingMonster(t) && !t.multiTileRef) roomMonsters.push(t);
+              }
+            }
+            const hasMonsterMirror = roomMirrors.some((m) => {
+              if (!m.mirrorDir) return false;
+              const d = m.mirrorDir === 'N' ? [-1, 0] : m.mirrorDir === 'S' ? [1, 0] : m.mirrorDir === 'E' ? [0, 1] : [0, -1];
+              const adj = nextGrid[m.row + d[0]]?.[m.col + d[1]];
+              return Boolean(adj && isTileLivingMonster(adj) && !adj.multiTileRef);
+            });
+            if (!hasMonsterMirror && roomMonsters.length > 0) {
+              const targetMon = roomMonsters[0];
+              const dirs: ReadonlyArray<[number, number]> = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+              for (const [dr, dc] of dirs) {
+                const cand = nextGrid[targetMon.row + dr]?.[targetMon.col + dc];
+                if (!cand || cand.category !== 'EMPTY' || cand.roomId !== affectedRoom.roomId) continue;
+                const dir = coordDeltaToMirrorDir(cand, targetMon);
+                if (!dir) continue;
+                cand.isMirrorTile = true;
+                cand.mirrorDir = dir;
+                cand.mirrorSource = { row: targetMon.row, col: targetMon.col };
+                cand.visibility = 'revealed';
+                break;
+              }
+            }
+            computeRadarSignals(nextGrid, base.rooms);
           }
         }
         const hero: GameState['hero'] = {

@@ -8,6 +8,33 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 > 2. `CHANGELOG.md` (registro histórico completo)
 > 3. `src/data/changelog.ts` (resumen bilingüe `ES | EN` de las últimas 3–4 versiones mostradas en el modal de Novedades)
 
+## [0.14.3] - 2026-12-30
+
+### Fixed
+- **Baldosas Espejo (`CRYSTAL_MIRROR`) estrictamente adyacentes (`distance = 1`) y Anti-MapHack:** Toda baldosa espejo ahora guarda `mirrorDir: 'N' | 'S' | 'E' | 'W'` apuntando únicamente a una casilla ortogonal adyacente (prefiriendo la misma sala). En `radarSystem.ts`, si la casilla vecina está `hidden` o contiene un monstruo vivo, el espejo limpia su señal (`0`) para no filtrar niebla ni superponer números; `server/security.ts` oculta `isMirrorTile`/`mirrorDir`/`mirrorSource` en baldosas ocultas y expone solo `mirrorDir` (nunca `mirrorSource`) en reveladas.
+- **Reflejo en vivo tras cada acción:** Todos los llamados `computeRadarSignals(nextGrid)` en `gameEngine.ts` y `coopEngine.ts` ahora pasan `state.rooms` y refrescan espejos al revelar casillas o detectar monstruos.
+
+### Changed
+- **Reflejo visual de Monstruos + Flecha Direccional + Tooltip:** En [DungeonTile2D.tsx](src/components/DungeonTile2D.tsx), el borde de la baldosa espejo muestra trazo cian-blanco y micro-chevron (`▴`/`▾`/`◂`/`▸`) hacia `mirrorDir`. Los monstruos revelados o Sombríos (`?`) adyacentes se reflejan invertidos horizontalmente (`scale(-1, 1)`), translúcidos (`0.58`), sin badge rojo `POD`, con rombo de cristal cian y son 100% inofensivos al caminar encima. Los números reflejados muestran contorno cian cristalino y el tooltip (`ES | EN`) indica la dirección exacta reflejada.
+
+## [0.14.2] - 2026-12-30
+
+### Changed
+- **Despeje Visual en Mini-Bosses `2×2` y Bosses `3×3`:** [MultiTileBossLayer.tsx](src/components/MultiTileBossLayer.tsx) elimina la píldora central y los recuadros internos permanentes sobre los flancos. Ahora el sprite escala al `102%–103%` con sombra elíptica plana de suelo, esquineros tácticos sutiles, badges compactos en las esquinas exteriores (`POD`/`?`/`✕`), resaltado de flanco solo en hover/apuntado y placa de estado del Núcleo anclada al borde inferior-centro.
+- **Claridad Visual en Salas de Bioma y HUD:** Añadidas capas SVG planas ligeras sobre las baldosas de `SPORE_FOG`, `OVERGROWTH`, `SILENCE_ZONE`, `TOXIC_MIASMA` y `CRYSTAL_MIRROR` reforzado, perímetros de sala mientras `effectActive === true`, **Píldora de Sala Activa** en el HUD (con hint de Altar Azul) y resaltado ámbar/rojo de costos aumentados (`+1 MP`) en la Patita de Gato dentro de `SILENCE_ZONE`.
+- **Rareza Estricta y Precios de Ítems Épicos/Legendarios:** Gemas de Stat, `Gema del Rey` y Equipo Rúnico quedan excluidos del botín amarillo común (solo Salas Secretas, Mini-Bosses `2×2` o Tienda); `Pluma de Fénix` y `Destierro` bajan a peso `1` desde Piso `2+`. La Tienda limita a **máximo `1` oferta Épica/Legendaria por piso** (`0%` en Piso 1→2, `25%` en Pisos 2–4, `40%` en Pisos 5+, manteniendo la excepción de `Pluma de Fénix` garantizada para Fantasmas en MP) con precios calibrados: Comunes `15–20g`, Poco Comunes `25–32g`, Raros `40–50g`, Épicos `85–105g`, Legendario `140g`.
+
+## [0.14.1] - 2026-12-30
+
+### Fixed
+- **Alineación exacta de Monstruos Multi-Casilla (`2×2` / `3×3`):** [MultiTileBossLayer.tsx](src/components/MultiTileBossLayer.tsx) ahora importa `TILE_SIZE`, `TILE_GAP` (`5`) y `TILE_PITCH` (`65`) directamente desde `DungeonTile2D.tsx` (eliminando el desfase acumulado de `1 px/casilla`).
+- **Badges de Radar sobre huellas Multi-Casilla:** Los números de radar bajo un `2×2` o `3×3` ahora se renderizan como pastillas de alto contraste **encima** del sprite en esquinas libres (respetando `SPORE_FOG` y el color tricolor).
+- **Oscuridad persistente en Catacumbas (`DARKNESS`):** Las salas oscuras ahora permanecen en penumbra incluso cuando el jugador está **fuera** de la sala, iluminando únicamente el radio `5×5` alrededor de cada héroe vivo.
+- **Brasero de Luz encendido visible:** Al activar el `biome_altar` de una sala oscura, el brasero permanece iluminado en el mapa con una llama geométrica plana (y los demás altares de sala muestran un sello verde/cian activado en vez de atenuarse).
+
+### Changed
+- **Rebalanceo de Economía de Oro (`GOLD_BALANCE` / `SHOP_BALANCE`):** Recorte ~50% de ingresos (`STARTING_GOLD: 10`, monstruos `3..30g`, trampas `1–2g`, bolsas `7+2/piso`, fin de piso `6+2×piso`, bonos multi-casilla ajustados) y recalibración de precios de Tienda (`12–14g` básicos, `34g` `Pluma de Fénix`/`Destierro`, `38g` Gemas, `40g` Equipo Rúnico, `56g` `Gema del Rey`) para restaurar el valor táctico de elegir y vender ítems sin bloquear el rescate de Fantasmas en Multiplayer.
+
 ## [0.14.0] - 2026-12-30
 
 ### Added

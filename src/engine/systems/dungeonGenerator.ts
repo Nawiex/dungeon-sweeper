@@ -43,6 +43,7 @@ import type {
   TrapVariant,
 } from '../types';
 import {
+  coordDeltaToMirrorDir,
   getBiomeAltarName,
   isDisableableBiomeEffect,
   rollFloorBiomeAndTier,
@@ -2101,7 +2102,7 @@ export function generateOrganicDungeon(
       }
     }
 
-    // C. CRYSTAL_MIRROR (Frozen Peak) — reflects a non-VOID neighbor's true radar clue
+    // C. CRYSTAL_MIRROR (Frozen Peak) — strictly orthogonal 1-tile reflection (prefers same room & living monster neighbor)
     if (roomHasActiveBiomeEffect(room, 'CRYSTAL_MIRROR')) {
       const targetMirrors = BIOME_BALANCE.crystalMirror.tilesPerRoomByTier[biomeTier] ?? 0;
       let placedMirrors = 0;
@@ -2115,8 +2116,23 @@ export function generateOrganicDungeon(
           ),
         );
         if (ortho.length === 0) continue;
+        // Prefer same-room neighbor, and among same-room prefer a living monster or active feature for richer visual illusions
+        ortho.sort((a, b) => {
+          const tileA = grid[a.row][a.col];
+          const tileB = grid[b.row][b.col];
+          const sameA = tileA.roomId === room.roomId ? 1 : 0;
+          const sameB = tileB.roomId === room.roomId ? 1 : 0;
+          if (sameA !== sameB) return sameB - sameA;
+          const monA = isTileLivingMonster(tileA) ? 1 : 0;
+          const monB = isTileLivingMonster(tileB) ? 1 : 0;
+          return monB - monA;
+        });
+        const chosen = ortho[0];
+        const dir = coordDeltaToMirrorDir(coord, chosen);
+        if (!dir) continue;
         t.isMirrorTile = true;
-        t.mirrorSource = ortho[0];
+        t.mirrorDir = dir;
+        t.mirrorSource = { ...chosen };
         placedMirrors += 1;
       }
     }

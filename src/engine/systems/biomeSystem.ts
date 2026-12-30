@@ -14,9 +14,34 @@ import type {
   Coord,
   FloorConfig,
   GameEvent,
+  MirrorDirection,
   RoomRect,
   Tile,
 } from '../types';
+
+export function getMirrorSourceCoord(coord: Coord, dir: MirrorDirection): Coord {
+  switch (dir) {
+    case 'N':
+      return { row: coord.row - 1, col: coord.col };
+    case 'S':
+      return { row: coord.row + 1, col: coord.col };
+    case 'E':
+      return { row: coord.row, col: coord.col + 1 };
+    case 'W':
+      return { row: coord.row, col: coord.col - 1 };
+  }
+}
+
+export function coordDeltaToMirrorDir(from: Coord, to: Coord): MirrorDirection | null {
+  const dr = to.row - from.row;
+  const dc = to.col - from.col;
+  if (Math.abs(dr) + Math.abs(dc) !== 1) return null;
+  if (dr === -1) return 'N';
+  if (dr === 1) return 'S';
+  if (dc === 1) return 'E';
+  if (dc === -1) return 'W';
+  return null;
+}
 
 export function rollFloorBiomeAndTier(
   floor: number,

@@ -261,6 +261,7 @@ export function recalculateRoomAffixAuras(
   const livingByRoom = new Map<string, Array<{ coord: Coord; tile: Tile; monster: TileMonsterInstance }>>();
   const corridorMonsters: Array<{ tile: Tile; monster: TileMonsterInstance }> = [];
   const trapsByRoom = new Map<string, Tile[]>();
+  const roomsWithBossBody = new Set<string>();
 
   for (let r = 0; r < rows; r += 1) {
     const rowTiles = grid[r];
@@ -270,6 +271,10 @@ export function recalculateRoomAffixAuras(
 
       if (targetRoomId !== undefined && roomId !== targetRoomId) {
         continue;
+      }
+
+      if (roomId && tile.multiTileRef?.kind === 'BOSS') {
+        roomsWithBossBody.add(roomId);
       }
 
       if (isTileLivingMonster(tile) && tile.monster) {
@@ -377,7 +382,7 @@ export function recalculateRoomAffixAuras(
           trapTile.trapmasterUpgraded = true;
           affectedRoomIdSet.add(roomId);
         }
-      } else if (trapTile.trapmasterUpgraded) {
+      } else if (trapTile.trapmasterUpgraded && !roomsWithBossBody.has(roomId)) {
         trapTile.trapVariant = 'NORMAL';
         trapTile.trapmasterUpgraded = false;
         revertedTraps += 1;

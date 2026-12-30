@@ -124,11 +124,28 @@ export function rollShopOffers(
 
   pickFromBucket('common', 2);
   pickFromBucket('uncommon', 2);
-  pickFromBucket('rare_epic', 2);
 
-  // Fill any remaining slots (e.g., Floor 1 or Ghost guarantee) from any remaining eligible entries
+  // v0.14.2: Strictly max 1 Epic/Legendary offer per shop (Ghost guarantee already counts as that slot!)
+  const epicChance = SHOP_BALANCE.getEpicSlotChance(safeFloor);
+  if (
+    !hero.isGhost &&
+    SHOP_BALANCE.MAX_EPIC_OFFERS_PER_SHOP > 0 &&
+    epicChance > 0 &&
+    rng.next() < epicChance
+  ) {
+    pickFromBucket('epic_legendary', 1);
+  }
+
+  // Remaining slots fill strictly from 'rare' (never overflowing into 'epic_legendary')
+  const remainingRareTarget = Math.max(0, SHOP_BALANCE.OFFER_COUNT - offers.length);
+  if (remainingRareTarget > 0) {
+    pickFromBucket('rare', remainingRareTarget);
+  }
+
+  // Backfill strictly from non-epic pools ('common' | 'uncommon' | 'rare')
+  const nonEpicPool = eligible.filter((entry) => entry.tierBucket !== 'epic_legendary');
   while (offers.length < SHOP_BALANCE.OFFER_COUNT) {
-    const remaining = eligible.filter((entry) => !usedKeys.has(catalogEntryKey(entry)));
+    const remaining = nonEpicPool.filter((entry) => !usedKeys.has(catalogEntryKey(entry)));
     const chosen = pickWeightedShopEntry(remaining, rng);
     if (!chosen) break;
     usedKeys.add(catalogEntryKey(chosen));

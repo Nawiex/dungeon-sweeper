@@ -463,12 +463,16 @@ export interface InGameTranslations {
   biomes: {
     names: Record<BiomeId, string>;
     noActiveEffects: string;
+    disableByAltarHint: string;
+    roomPills: Record<BiomeRoomEffect, string>;
     overgrowthLabel: string;
     silenceActivePill: string;
     lavaTooltipTitle: string;
     lavaTooltipDesc: string;
     mirrorTooltipTitle: string;
     mirrorTooltipDesc: string;
+    mirrorDirLabels: Record<'N' | 'S' | 'E' | 'W', string>;
+    mirrorTooltipDescDir: (dir?: 'N' | 'S' | 'E' | 'W') => string;
     effects: Record<BiomeRoomEffect, { name: string; desc: string }>;
     altarActivated: (altarName: string) => string;
     altarBanner: (altarName: string) => string;
@@ -1378,8 +1382,8 @@ const IN_GAME_ES: InGameTranslations = {
     },
     multiTileFlankDefeatedToast: (flank, name, remaining, exposed) =>
       exposed
-        ? `⚔ ${flank} de ${name} destruido · ¡Núcleo expuesto!`
-        : `⚔ ${flank} de ${name} destruido (quedan ${remaining})`,
+        ? `⚔ ${flank} destruido · ¡Núcleo expuesto!`
+        : `⚔ ${flank} de ${name} destruido (${remaining} rest.)`,
     multiTileMiniBossDefeatedToast: (name, xp, gold, dropName) =>
       dropName
         ? `★ ${name} derrotado · +${xp} XP · +${gold} oro · Soltó ${dropName}`
@@ -1512,12 +1516,30 @@ const IN_GAME_ES: InGameTranslations = {
       VOLCANIC_ABYSS: 'Abismo Volcánico',
     },
     noActiveEffects: 'Solo ambiente visual en este piso (sin efectos de sala activos).',
+    disableByAltarHint: 'Activa el Altar/Switch Azul en esta sala o en una contigua para desactivarlo.',
+    roomPills: {
+      DARKNESS: '🌑 Oscuridad · Visión 5×5',
+      TRAPS_DENSE: '⚠ Trampas Densas',
+      OVERGROWTH: '🌿 Maleza · Enemigos +1 SIG',
+      SILENCE_ZONE: '🔇 Zona de Silencio · +1 MP',
+      SPORE_FOG: '🍄 Niebla de Esporas · Radar sin color',
+      TOXIC_MIASMA: '☠ Miasma Tóxico',
+      FRAGILE_ICE: '❄ Hielo Quebradizo',
+      CRYSTAL_MIRROR: '🪞 Sala Espejo',
+      LAVA_TILES: '🔥 Suelo de Lava',
+    },
     overgrowthLabel: 'Maleza',
     silenceActivePill: 'Zona de Silencio · +1 MP',
     lavaTooltipTitle: 'Baldosa de Lava',
     lavaTooltipDesc: 'Inflige 1 HP (absorbible por Escudo) cada vez que pasas sobre ella. No se puede desarmar con Ganzúa.',
     mirrorTooltipTitle: 'Baldosa Espejo',
-    mirrorTooltipDesc: 'Refleja la pista de radar de una casilla vecina. Desactiva el Cristal Espejo para restaurarla.',
+    mirrorTooltipDesc: 'Refleja la casilla vecina ortogonal (ilusión inofensiva). Desactiva el Cristal Espejo para restaurarla.',
+    mirrorDirLabels: { N: 'Norte (↑)', S: 'Sur (↓)', E: 'Este (→)', W: 'Oeste (←)' },
+    mirrorTooltipDescDir: (dir) => {
+      const labels = { N: 'Norte (↑)', S: 'Sur (↓)', E: 'Este (→)', W: 'Oeste (←)' };
+      const label = dir ? labels[dir] : 'vecina';
+      return `Refleja la casilla adyacente al ${label} (ilusión inofensiva, sin combate). Desactiva el Cristal Espejo para restaurar la pista real.`;
+    },
     effects: {
       DARKNESS: { name: 'Oscuridad', desc: 'Visión limitada a 5×5 dentro de la sala hasta encender el Brasero.' },
       TRAPS_DENSE: { name: 'Mecanismos Antiguos', desc: 'Mayor probabilidad de trampas especiales en la sala.' },
@@ -2173,7 +2195,7 @@ const IN_GAME_EN: InGameTranslations = {
     },
     multiTileFlankDefeatedToast: (flank, name, remaining, exposed) =>
       exposed
-        ? `⚔ ${flank} of ${name} destroyed · Core exposed!`
+        ? `⚔ ${flank} destroyed · Core exposed!`
         : `⚔ ${flank} of ${name} destroyed (${remaining} left)`,
     multiTileMiniBossDefeatedToast: (name, xp, gold, dropName) =>
       dropName
@@ -2307,12 +2329,30 @@ const IN_GAME_EN: InGameTranslations = {
       VOLCANIC_ABYSS: 'Volcanic Abyss',
     },
     noActiveEffects: 'Visual theme only on this floor (no active room effects).',
+    disableByAltarHint: 'Activate the Blue Altar/Switch in this room or a neighbor to disable it.',
+    roomPills: {
+      DARKNESS: '🌑 Darkness · 5×5 Vision',
+      TRAPS_DENSE: '⚠ Dense Traps',
+      OVERGROWTH: '🌿 Overgrowth · +1 Enemy STL',
+      SILENCE_ZONE: '🔇 Silence Zone · +1 MP',
+      SPORE_FOG: '🍄 Spore Fog · Colorless Radar',
+      TOXIC_MIASMA: '☠ Toxic Miasma',
+      FRAGILE_ICE: '❄ Fragile Ice',
+      CRYSTAL_MIRROR: '🪞 Mirror Room',
+      LAVA_TILES: '🔥 Lava Floor',
+    },
     overgrowthLabel: 'Overgrowth',
     silenceActivePill: 'Silence Zone · +1 MP',
     lavaTooltipTitle: 'Lava Tile',
     lavaTooltipDesc: 'Deals 1 HP (Shield-absorbable) every time you step on it. Cannot be disarmed with a Lockpick.',
     mirrorTooltipTitle: 'Mirror Tile',
-    mirrorTooltipDesc: 'Reflects a neighboring tile’s radar clue. Disable the Mirror Crystal to restore true readings.',
+    mirrorTooltipDesc: 'Reflects the orthogonally adjacent tile (harmless illusion). Disable the Mirror Crystal to restore true readings.',
+    mirrorDirLabels: { N: 'North (↑)', S: 'South (↓)', E: 'East (→)', W: 'West (←)' },
+    mirrorTooltipDescDir: (dir) => {
+      const labels = { N: 'North (↑)', S: 'South (↓)', E: 'East (→)', W: 'West (←)' };
+      const label = dir ? labels[dir] : 'adjacent';
+      return `Reflects the adjacent tile to the ${label} (harmless illusion, no combat). Disable the Mirror Crystal to restore true readings.`;
+    },
     effects: {
       DARKNESS: { name: 'Darkness', desc: 'Vision limited to 5×5 inside the room until lighting the Brazier.' },
       TRAPS_DENSE: { name: 'Ancient Traps', desc: 'Higher special trap chance inside the affected room.' },

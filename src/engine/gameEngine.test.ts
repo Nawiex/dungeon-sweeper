@@ -3982,13 +3982,13 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
 
   it('Hito 10A: Gold economy (monsters, traps, treasures, floor clear incl. Ghosts) & Lockpick buff (5 start, 2-3 drops, +3 kit)', () => {
     expect(STARTING_LOCKPICKS).toBe(5);
-    expect(GOLD_BALANCE.STARTING_GOLD).toBe(20);
+    expect(GOLD_BALANCE.STARTING_GOLD).toBe(10);
     expect(DUNGEON_BALANCE.lockpickBundleMin).toBe(2);
     expect(DUNGEON_BALANCE.lockpickBundleMax).toBe(3);
 
     let state = createFloor({ floor: 2, seed: 10101, job: 'WARRIOR' });
     expect(state.hero.lockpicks).toBe(5);
-    expect(state.hero.gold).toBe(20);
+    expect(state.hero.gold).toBe(10);
 
     // +3 lockpicks supply kit
     const supplied = chooseStartingSupply(
@@ -4020,7 +4020,7 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     };
     state.grid[monPos.row][monPos.col].visibility = 'revealed';
     state = moveHeroByDelta(state, 0, 1);
-    expect(state.hero.gold).toBe(20 + GOLD_BALANCE.monsterKillGoldByTier[1]);
+    expect(state.hero.gold).toBe(10 + GOLD_BALANCE.monsterKillGoldByTier[1]);
 
     // Disarming a special trap grants base + bonus gold
     const trapPos = { row: row + 1, col };
@@ -4117,13 +4117,13 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     expect(blocked.events.some((e) => e.type === 'shop_blocked' && e.reason === 'insufficient_gold')).toBe(true);
     expect(blocked.hero.shopInventory[0].sold).toBe(false);
 
-    // Selling power_elixir (price 28 -> 50% = 14 gold) raises gold to 19 and enables buying live!
+    // Selling power_elixir (price 24 -> 50% = 12 gold) raises gold to 17 and enables buying live!
     const afterSell = sellInventoryItemInShop(sp, 0);
     expect(afterSell.hero.gold).toBe(5 + getItemSellPrice('power_elixir'));
     expect(afterSell.hero.inventory).toHaveLength(0);
 
     const afterBuy = buyShopOffer(afterSell, 'o1');
-    expect(afterBuy.hero.gold).toBe(5 + 14 - 14);
+    expect(afterBuy.hero.gold).toBe(5 + getItemSellPrice('power_elixir') - 14);
     expect(afterBuy.hero.inventory).toContain('health_potion');
     expect(afterBuy.hero.shopInventory[0].sold).toBe(true);
 
@@ -4991,13 +4991,13 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     state = activateJobAbility(state, 'warrior_stun', { row: f0.row, col: f0.col });
     expect(state.hero.mana).toBe(manaBefore);
     expect(state.events.some((e) => e.type === 'ability_blocked' && e.reason === 'boss_immune')).toBe(true);
-    state = useInventorySlot(state, 0, undefined, { row: f0.row, col: f0.col });
+    state = useInventorySlot(state, 0, { row: f0.row, col: f0.col });
     expect(state.hero.inventory).toContain('banish_scroll');
     expect(state.events.some((e) => e.type === 'consumable_blocked' && e.reason === 'boss_immune')).toBe(true);
 
     // Venom Vial works on an active flank (permanent -2 POD, min 1)
     const f0PwrBefore = state.grid[f0.row][f0.col].monster!.power;
-    state = useInventorySlot(state, 1, undefined, { row: f0.row, col: f0.col });
+    state = useInventorySlot(state, 1, { row: f0.row, col: f0.col });
     expect(state.grid[f0.row][f0.col].monster!.power).toBe(Math.max(1, f0PwrBefore - 2));
 
     // Shadow Cloak CANNOT stop on an occupied body tile
@@ -5158,5 +5158,214 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     expect(
       frost.grid.flat().some((t) => t.roomId === cd.roomId && (t.iceDurability ?? 0) > 0),
     ).toBe(true);
+  });
+
+  it('v0.14.1: Rebalanced gold economy prevents clearing the Shop on Floors 1–2 while keeping MP Ghost Phoenix rescue achievable', () => {
+    expect(GOLD_BALANCE.STARTING_GOLD).toBe(10);
+    expect(GOLD_BALANCE.monsterKillGoldByTier[1]).toBe(3);
+    expect(GOLD_BALANCE.getFloorClearGold(1)).toBe(8);
+    expect(GOLD_BALANCE.getFloorClearGold(2)).toBe(10);
+    expect(SHOP_BALANCE.ITEM_PRICES.phoenix_scroll).toBe(90);
+
+    // Typical SP Floor 1 income: 10 start + 4 T1 kills + 2 normal traps + 2 treasures + floor clear
+    const floor1SpIncome =
+      GOLD_BALANCE.STARTING_GOLD +
+      4 * GOLD_BALANCE.monsterKillGoldByTier[1] +
+      2 * GOLD_BALANCE.trapDisarmGoldBase +
+      2 * GOLD_BALANCE.yellowTreasureBonusGold(1) +
+      GOLD_BALANCE.getFloorClearGold(1);
+    expect(floor1SpIncome).toBe(36);
+
+    // Can buy 1-2 basic consumables (15g each), CANNOT buy out a 6-offer shop!
+    const dummyHero = createFloor({ floor: 1, seed: 14101, job: 'WARRIOR' }).hero;
+    const offers = rollShopOffers(createSeededRNG(14101), 2, dummyHero);
+    const totalShopCost = offers.reduce((sum, o) => sum + o.price, 0);
+    expect(floor1SpIncome).toBeGreaterThanOrEqual(SHOP_BALANCE.ITEM_PRICES.health_potion * 2);
+    expect(floor1SpIncome).toBeLessThan(totalShopCost);
+
+    // Fallen MP Ghost starting with 10g + saving across clears + selling rare/uncommon items moves toward 90g Phoenix Feather
+    const ghostSavedGold =
+      GOLD_BALANCE.STARTING_GOLD +
+      GOLD_BALANCE.getFloorClearGold(1) +
+      GOLD_BALANCE.getFloorClearGold(2) +
+      GOLD_BALANCE.getFloorClearGold(3) +
+      GOLD_BALANCE.getFloorClearGold(4) +
+      getItemSellPrice('power_elixir') +
+      getItemSellPrice('recovery_potion');
+    expect(ghostSavedGold).toBeGreaterThanOrEqual(SHOP_BALANCE.ITEM_PRICES.phoenix_scroll);
+  });
+
+  it('v0.14.2: Strict Epic/Legendary loot exclusion, max 1 Epic/Legendary shop offer (0% F1->2), and MP Ghost Phoenix guarantee', () => {
+    // 1. Common yellow floor loot pool MUST exclude all Stat Gems, King's Gem, and Runic Equipment
+    const forbiddenInYellowPool = new Set([
+      'scroll_power',
+      'scroll_perception',
+      'scroll_vitality',
+      'scroll_mana',
+      'kings_gem',
+      'runic_sword',
+      'arcane_lenses',
+      'runic_armor',
+      'magic_crown',
+    ]);
+    for (const entry of ITEM_LOOT_WEIGHTS) {
+      expect(forbiddenInYellowPool.has(entry.id)).toBe(false);
+    }
+    const phoenixLoot = ITEM_LOOT_WEIGHTS.find((e) => e.id === 'phoenix_scroll')!;
+    const banishLoot = ITEM_LOOT_WEIGHTS.find((e) => e.id === 'banish_scroll')!;
+    expect(phoenixLoot.weight).toBe(1);
+    expect(phoenixLoot.minFloor).toBe(2);
+    expect(banishLoot.weight).toBe(1);
+    expect(banishLoot.minFloor).toBe(2);
+
+    // Verify 200 generated floor powerup tiles never drop forbidden epics
+    for (let s = 1; s <= 40; s += 1) {
+      const f = createFloor({ floor: 6, seed: 14200 + s, job: 'WARRIOR' });
+      for (const t of f.grid.flat()) {
+        if (t.category === 'POWERUP' && t.powerup?.kind === 'consumable') {
+          expect(forbiddenInYellowPool.has(t.powerup.itemId)).toBe(false);
+        }
+      }
+    }
+
+    // 2. Shop assortment limits: 0% on F1->2 (nextFloor=2), <= 1 on F2–4 & F5+, kings_gem only from F4+
+    const epicIds = new Set(
+      SHOP_BALANCE.CATALOG.filter((e) => e.tierBucket === 'epic_legendary').map((e) => e.itemId),
+    );
+    const livingHero = createFloor({ floor: 1, seed: 14299, job: 'MAGE' }).hero;
+
+    for (let s = 1; s <= 60; s += 1) {
+      const shopF1 = rollShopOffers(createSeededRNG(15000 + s), 2, livingHero);
+      expect(shopF1.filter((o) => o.itemId && epicIds.has(o.itemId)).length).toBe(0);
+
+      const shopF3 = rollShopOffers(createSeededRNG(16000 + s), 3, livingHero);
+      const epicsF3 = shopF3.filter((o) => o.itemId && epicIds.has(o.itemId));
+      expect(epicsF3.length).toBeLessThanOrEqual(1);
+      expect(shopF3.some((o) => o.itemId === 'kings_gem')).toBe(false);
+
+      const shopF6 = rollShopOffers(createSeededRNG(17000 + s), 6, livingHero);
+      const epicsF6 = shopF6.filter((o) => o.itemId && epicIds.has(o.itemId));
+      expect(epicsF6.length).toBeLessThanOrEqual(1);
+    }
+
+    // 3. MP Ghost exception: guaranteed Phoenix Feather even on Floor 1->2
+    const ghostHero = { ...livingHero, isGhost: true, hp: 0 };
+    const ghostShop = rollShopOffers(createSeededRNG(18001), 2, ghostHero);
+    expect(
+      ghostShop.some((o) => o.itemId === 'phoenix_scroll' && o.isGhostPhoenixGuarantee),
+    ).toBe(true);
+    expect(ghostShop.filter((o) => o.itemId && epicIds.has(o.itemId)).length).toBe(1);
+  });
+
+  it('v0.14.3: CRYSTAL_MIRROR uses strict orthogonal distance=1, prevents hidden-neighbor leaks, allows harmless walk onto reflected monsters, and reverts when disabled', () => {
+    // 1. All generated mirrors on FROZEN_PEAK tier 4 have mirrorDir + Manhattan distance === 1
+    for (let seed = 14301; seed <= 14315; seed += 1) {
+      const floor = createFloor({
+        floor: 8,
+        seed,
+        job: 'MAGE',
+        floorConfig: { biomeId: 'FROZEN_PEAK', biomeTier: 4 },
+      });
+      const mirrors = floor.grid.flat().filter((t) => t.isMirrorTile);
+      for (const m of mirrors) {
+        expect(m.mirrorDir).toBeDefined();
+        expect(['N', 'S', 'E', 'W']).toContain(m.mirrorDir);
+        if (m.mirrorSource) {
+          const dist = Math.abs(m.mirrorSource.row - m.row) + Math.abs(m.mirrorSource.col - m.col);
+          expect(dist).toBe(1);
+        }
+      }
+    }
+
+    // 2. Deterministic Anti-MapHack, harmless monster-reflection walk & Crystal disable revert
+    const base = createFloor({ floor: 8, seed: 14399, job: 'MAGE' });
+    const roomId = 'room-mirror-143';
+    const grid: Tile[][] = Array.from({ length: 5 }, (_, r) =>
+      Array.from({ length: 5 }, (_, c) => ({
+        id: `${r}-${c}`,
+        row: r,
+        col: c,
+        category: (r >= 1 && r <= 3 && c >= 1 && c <= 3 ? 'EMPTY' : 'VOID') as Tile['category'],
+        roomId: r >= 1 && r <= 3 && c >= 1 && c <= 3 ? roomId : undefined,
+        visibility: 'revealed' as const,
+        sealed: false,
+        disarmed: false,
+        destroyed: false,
+        collected: false,
+        radarScanned: false,
+        runeVariant: 0,
+        crackVariant: 0,
+        signals: { danger: 0, exit: 0, powerup: 0, total: 0, color: 'none' as const },
+      })),
+    );
+    // Trap at (1, 3) -> creates red danger clue on (1, 2)
+    grid[1][3] = { ...grid[1][3], category: 'DANGER', dangerSubtype: 'TRAP', visibility: 'hidden' };
+    // Mirror at (2, 2) pointing North ('N') to (1, 2) which starts HIDDEN
+    grid[1][2].visibility = 'hidden';
+    grid[2][2] = { ...grid[2][2], isMirrorTile: true, mirrorDir: 'N', mirrorSource: { row: 1, col: 2 } };
+    // Altar at (3, 2) disables CRYSTAL_MIRROR
+    grid[3][2] = {
+      ...grid[3][2],
+      category: 'SPECIAL',
+      specialFeature: {
+        kind: 'biome_altar',
+        name: 'Cristal Espejo',
+        targetRoomId: roomId,
+        effect: 'CRYSTAL_MIRROR',
+        activated: false,
+      },
+    };
+    const rooms: GameState['rooms'] = [
+      {
+        id: 0,
+        roomId,
+        row: 1,
+        col: 1,
+        height: 3,
+        width: 3,
+        center: { row: 2, col: 2 },
+        bounds: { x: 1, y: 1, width: 3, height: 3 },
+        role: 'NORMAL',
+        connectedRoomIds: [],
+        entrances: [],
+        biomeEffect: 'CRYSTAL_MIRROR',
+        biomeEffects: ['CRYSTAL_MIRROR'],
+        effectActive: true,
+      },
+    ];
+
+    // Hidden neighbor (1, 2) MUST NOT leak its signal through mirror (2, 2)!
+    computeRadarSignals(grid, rooms);
+    expect(grid[2][2].signals.total).toBe(0);
+
+    // Reveal (1, 2) -> mirror (2, 2) now reflects danger=1 from (1, 2)
+    grid[1][2].visibility = 'revealed';
+    computeRadarSignals(grid, rooms);
+    expect(grid[1][2].signals.danger).toBe(1);
+    expect(grid[2][2].signals.danger).toBe(1);
+
+    // Place a living monster at (1, 2) -> mirror clears radar signal (0) and walking onto mirror is harmless (no combat/damage)
+    const toughMon = createMonsterInstance(MONSTER_CATALOG.find((m) => m.id === 'orc')!, []);
+    toughMon.power = 20;
+    toughMon.revealLevel = 'full';
+    grid[1][2] = { ...grid[1][2], category: 'DANGER', dangerSubtype: 'MONSTER', monster: toughMon, visibility: 'revealed' };
+    computeRadarSignals(grid, rooms);
+    expect(grid[2][2].signals.total).toBe(0);
+
+    const state: GameState = {
+      ...base,
+      grid,
+      rooms,
+      hero: { ...base.hero, position: { row: 2, col: 1 }, hp: 5, maxHp: 5, power: 2 },
+    };
+    const stepped = moveHeroByDelta(state, 0, 1); // steps onto mirror (2, 2)
+    expect(stepped.hero.position).toEqual({ row: 2, col: 2 });
+    expect(stepped.hero.hp).toBe(5);
+    expect(stepped.events.some((e) => e.type === 'combat_bounce' || e.type === 'combat_victory')).toBe(false);
+
+    // Stepping onto Crystal Altar (3, 2) disables CRYSTAL_MIRROR -> mirror (2, 2) restores its true Pass-1 clue (monster at (1,2) + trap at (1,3) = danger 2)
+    const disabled = moveHeroByDelta(stepped, 1, 0);
+    expect(disabled.rooms[0].effectActive).toBe(false);
+    expect(disabled.grid[2][2].signals.danger).toBe(2);
   });
 });
