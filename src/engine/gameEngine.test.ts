@@ -5591,28 +5591,31 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
       }
     }
 
-    const vercelConfig = JSON.parse(
-      readFileSync(resolve(process.cwd(), 'vercel.json'), 'utf8'),
-    ) as {
+    const vercelRaw = readFileSync(resolve(process.cwd(), 'vercel.json'), 'utf8');
+    expect(vercelRaw).not.toContain('(?!');
+    const vercelConfig = JSON.parse(vercelRaw) as {
       headers: Array<{ source: string; headers: Array<{ key: string; value: string }> }>;
+      rewrites: Array<{ source: string; destination: string }>;
     };
-    const spritesRule = vercelConfig.headers.find((h) => h.source === '/assets/sprites/(.*)');
-    const audioRule = vercelConfig.headers.find((h) => h.source === '/assets/audio/(.*)');
-    const bundleRule = vercelConfig.headers.find((h) =>
-      h.source === '/assets/(?!sprites/|audio/)(.*)',
-    );
-    expect(spritesRule?.headers[0]).toEqual({
-      key: 'Cache-Control',
-      value: 'public, max-age=0, must-revalidate',
-    });
-    expect(audioRule?.headers[0]).toEqual({
-      key: 'Cache-Control',
-      value: 'public, max-age=0, must-revalidate',
-    });
-    expect(bundleRule?.headers[0]).toEqual({
+    const bundleIdx = vercelConfig.headers.findIndex((h) => h.source === '/assets/:path*');
+    const spritesIdx = vercelConfig.headers.findIndex((h) => h.source === '/assets/sprites/:path*');
+    const audioIdx = vercelConfig.headers.findIndex((h) => h.source === '/assets/audio/:path*');
+    expect(bundleIdx).toBeGreaterThanOrEqual(0);
+    expect(spritesIdx).toBeGreaterThan(bundleIdx);
+    expect(audioIdx).toBeGreaterThan(bundleIdx);
+    expect(vercelConfig.headers[bundleIdx].headers[0]).toEqual({
       key: 'Cache-Control',
       value: 'public, max-age=31536000, immutable',
     });
+    expect(vercelConfig.headers[spritesIdx].headers[0]).toEqual({
+      key: 'Cache-Control',
+      value: 'public, max-age=0, must-revalidate',
+    });
+    expect(vercelConfig.headers[audioIdx].headers[0]).toEqual({
+      key: 'Cache-Control',
+      value: 'public, max-age=0, must-revalidate',
+    });
+    expect(vercelConfig.rewrites).toEqual([{ source: '/(.*)', destination: '/index.html' }]);
 
     const swSource = readFileSync(resolve(process.cwd(), 'public/sw.js'), 'utf8');
     expect(swSource).toContain(`dungeon-sweeper-v${pkg.version}-b3`);
