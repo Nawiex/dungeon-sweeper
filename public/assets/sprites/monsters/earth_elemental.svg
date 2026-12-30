@@ -1,10 +1,50 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60" fill="none">
-  <!-- Tier 3: Elemental de Tierra -->
-  <polygon points="30,10 47,18 49,38 35,48 25,48 11,38 13,18" fill="#78350f" stroke="#291205" stroke-width="2.2" stroke-linejoin="round"/>
-  <polygon points="30,12 44,19 30,27 16,19" fill="#b45309" opacity="0.8"/>
-  <polygon points="15,17 24,13 28,21 16,24" fill="#4d7c0f" stroke="#1a2e05" stroke-width="1.4" stroke-linejoin="round"/>
-  <polygon points="44,20 47,30 39,28" fill="#65a30d" stroke="#1a2e05" stroke-width="1.2" stroke-linejoin="round"/>
-  <rect x="20" y="27" width="7" height="4" rx="1.6" fill="#fde047"/>
-  <rect x="33" y="27" width="7" height="4" rx="1.6" fill="#fde047"/>
-  <polygon points="30,34 36,40 30,45 24,40" fill="#84cc16" stroke="#1a2e05" stroke-width="1.4"/>
+  <!-- Tier 3: Earth Elemental (Elemental de Tierra) — Stocky mossy-rock golem with glowing cyan-emerald runes, zero filters -->
+  <defs>
+    <linearGradient id="ee-rock" x1="12" y1="12" x2="48" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#57534e"/>
+      <stop offset="55%" stop-color="#44403c"/>
+      <stop offset="100%" stop-color="#292524"/>
+    </linearGradient>
+    <linearGradient id="ee-moss" x1="10" y1="6" x2="50" y2="26" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4ade80"/>
+      <stop offset="60%" stop-color="#22c55e"/>
+      <stop offset="100%" stop-color="#15803d"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Short Sturdy Rock Legs -->
+  <polygon points="17,41 27,41 26,54 15,54" fill="#292524" stroke="#1E1B2E" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="33,41 43,41 45,54 34,54" fill="#292524" stroke="#1E1B2E" stroke-width="2" stroke-linejoin="round"/>
+
+  <!-- Stocky Rock Body -->
+  <polygon points="15,14 45,14 44,41 30,45 16,41" fill="url(#ee-rock)" stroke="#1E1B2E" stroke-width="2.1" stroke-linejoin="round"/>
+  <!-- Faceted rock crack lines -->
+  <path d="M18 28 L25 32 M42 28 L35 32" stroke="#1c1917" stroke-width="1.3" stroke-linecap="round"/>
+
+  <!-- Thick Mossy Green Shoulders & Back Mantle -->
+  <path d="M10 18 C10 11, 18 7, 25 10 C27 6, 33 6, 35 10 C42 7, 50 11, 50 18 L48 24 L40 21 L35 23 L30 19 L25 23 L20 21 L12 24 Z" fill="url(#ee-moss)" stroke="#1E1B2E" stroke-width="1.9" stroke-linejoin="round"/>
+  <!-- Tiny sprout leaf on head -->
+  <path d="M30 8 C30 4, 34 3, 35 6 C33 7.5, 31 8, 30 8 Z" fill="#86efac" stroke="#1E1B2E" stroke-width="1.2" stroke-linejoin="round"/>
+
+  <!-- Thick Rocky Arms & Clenched Fists -->
+  <polygon points="15,21 6,24 4,38 12,42 17,36 16,28" fill="url(#ee-rock)" stroke="#1E1B2E" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="45,21 54,24 56,38 48,42 43,36 44,28" fill="url(#ee-rock)" stroke="#1E1B2E" stroke-width="2" stroke-linejoin="round"/>
+  <!-- Moss tufts on forearms -->
+  <path d="M7 24 Q10 21 15 22 L14 26 L7 27 Z" fill="#22c55e" stroke="#1E1B2E" stroke-width="1.2" stroke-linejoin="round"/>
+  <path d="M53 24 Q50 21 45 22 L46 26 L53 27 Z" fill="#22c55e" stroke="#1E1B2E" stroke-width="1.2" stroke-linejoin="round"/>
+
+  <!-- Fierce Glowing Cyan-Emerald Eyes -->
+  <polygon points="20,21 28,24.2 21.5,26.2" fill="#2dd4bf" stroke="#1E1B2E" stroke-width="0.9"/>
+  <polygon points="40,21 32,24.2 38.5,26.2" fill="#2dd4bf" stroke="#1E1B2E" stroke-width="0.9"/>
+  <circle cx="24" cy="23.8" r="0.9" fill="#ecfeff"/>
+  <circle cx="36" cy="23.8" r="0.9" fill="#ecfeff"/>
+  <path d="M19 19 L28.5 23 M41 19 L31.5 23" stroke="#1E1B2E" stroke-width="2" stroke-linecap="round"/>
+
+  <!-- Glowing Zigzag Mouth -->
+  <path d="M22 30.5 L25 32.8 L28 30 L30 32.8 L32 30 L35 32.8 L38 30.5" stroke="#5eead4" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Glowing Triangular Chest Rune -->
+  <polygon points="30,34.5 34.5,41.5 25.5,41.5" fill="#1c1917" stroke="#2dd4bf" stroke-width="1.4" stroke-linejoin="round"/>
+  <polygon points="30,36.8 32,40.2 28,40.2" fill="#99f6e4"/>
 </svg>

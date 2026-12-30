@@ -1,18 +1,86 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60" fill="none">
-  <!-- Tier 7: Hidra Cristalina / Crystal Hydra -->
-  <polygon points="20,46 30,32 40,46" fill="#1e1b4b" stroke="#38e4ff" stroke-width="1.8" stroke-linejoin="round"/>
-  <!-- Left crystal head -->
-  <path d="M25 38 L16 25" stroke="#0284c7" stroke-width="4.5" stroke-linecap="round"/>
-  <polygon points="8,20 17,14 23,22 15,29" fill="#0e7490" stroke="#67e8f9" stroke-width="1.7" stroke-linejoin="round"/>
-  <polygon points="14,20 17,19 16,23" fill="#fde047"/>
-  <!-- Right crystal head -->
-  <path d="M35 38 L44 25" stroke="#7c3aed" stroke-width="4.5" stroke-linecap="round"/>
-  <polygon points="52,20 43,14 37,22 45,29" fill="#5b21b6" stroke="#e879f9" stroke-width="1.7" stroke-linejoin="round"/>
-  <polygon points="46,20 43,19 44,23" fill="#fde047"/>
-  <!-- Center sovereign crystal head -->
-  <path d="M30 36 L30 22" stroke="#06b6d4" stroke-width="5" stroke-linecap="round"/>
-  <polygon points="30,8 39,18 35,28 25,28 21,18" fill="#155e75" stroke="#a5f3fc" stroke-width="1.9" stroke-linejoin="round"/>
-  <polygon points="26,18 28.5,16.5 28,20.5" fill="#fef08a"/>
-  <polygon points="34,18 31.5,16.5 32,20.5" fill="#fef08a"/>
-  <polygon points="30,35 34,40 30,45 26,40" fill="#38e4ff" stroke="#ffffff" stroke-width="1"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <style>
+    .ch-head-l { transform-origin: 42px 72px; animation: chSwayL 3.2s ease-in-out infinite; }
+    .ch-head-c { transform-origin: 60px 66px; animation: chSwayC 2.8s ease-in-out infinite; }
+    .ch-head-r { transform-origin: 78px 72px; animation: chSwayR 3.2s ease-in-out infinite; }
+    @keyframes chSwayL { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(-4.5deg); } }
+    @keyframes chSwayC { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-2.5px); } }
+    @keyframes chSwayR { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(4.5deg); } }
+  </style>
+  <!-- Mini-Boss 2x2: Crystal Hydra (Hidra Cristalina) — 3 sinuous dragon heads with crystal frills, zero filters -->
+  <defs>
+    <linearGradient id="ch-body" x1="60" y1="62" x2="60" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="50%" stop-color="#334155"/>
+      <stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+    <linearGradient id="ch-frill" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#67e8f9"/>
+      <stop offset="55%" stop-color="#a855f7"/>
+      <stop offset="100%" stop-color="#e0f2fe"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Curling Crystal Tail behind -->
+  <path d="M84 90 Q112 96 112 108 Q104 114 88 106 Z" fill="#334155" stroke="#1E1B2E" stroke-width="2.6" stroke-linejoin="round"/>
+  <polygon points="108,104 118,98 114,112" fill="#67e8f9" stroke="#1E1B2E" stroke-width="1.8"/>
+
+  <!-- Scaly Common Reptilian Body & Grounded Clawed Feet (y=102..114) -->
+  <path d="M28 84 C28 66, 44 62, 60 62 C76 62, 92 66, 92 84 L88 106 L32 106 Z" fill="url(#ch-body)" stroke="#1E1B2E" stroke-width="3.2" stroke-linejoin="round"/>
+  <path d="M44 76 L60 72 L76 76 L72 104 L48 104 Z" fill="#bae6fd" stroke="#1E1B2E" stroke-width="2"/>
+  <path d="M46 86 Q60 92 74 86 M47 95 Q60 100 73 95" stroke="#0284c7" stroke-width="2"/>
+  <!-- Planted Clawed Feet -->
+  <path d="M26 94 L18 110 L42 110 L42 96 Z" fill="#334155" stroke="#1E1B2E" stroke-width="2.6" stroke-linejoin="round"/>
+  <path d="M94 94 L102 110 L78 110 L78 96 Z" fill="#334155" stroke="#1E1B2E" stroke-width="2.6" stroke-linejoin="round"/>
+  <polygon points="18,110 13,115 24,113" fill="#e0f2fe" stroke="#1E1B2E" stroke-width="1.4"/>
+  <polygon points="102,110 107,115 96,113" fill="#e0f2fe" stroke="#1E1B2E" stroke-width="1.4"/>
+
+  <!-- Left Sinuous Neck & Head (angled left) -->
+  <g class="ch-head-l">
+    <path d="M44 74 C30 68, 18 54, 24 38 L36 42 C32 52, 42 60, 52 68 Z" fill="#334155" stroke="#1E1B2E" stroke-width="2.8" stroke-linejoin="round"/>
+    <!-- Crystal Fan Frill -->
+    <polygon points="30,36 46,16 38,40" fill="#a855f7" stroke="#1E1B2E" stroke-width="2" stroke-linejoin="round"/>
+    <polygon points="24,38 28,16 34,36" fill="#38e4ff" stroke="#1E1B2E" stroke-width="2" stroke-linejoin="round"/>
+    <!-- Head -->
+    <polygon points="6,44 26,30 38,38 30,52 10,54" fill="#475569" stroke="#1E1B2E" stroke-width="2.6" stroke-linejoin="round"/>
+    <polygon points="16,40 26,40 19,44" fill="#67e8f9"/>
+    <path d="M8 48 L26 46 L22 54 L10 53 Z" fill="#0f172a"/>
+    <polygon points="12,48 15,52 18,47" fill="#ffffff"/>
+    <polygon points="21,47 23,51 25,46" fill="#ffffff"/>
+  </g>
+
+  <!-- Right Sinuous Neck & Head (angled right) -->
+  <g class="ch-head-r">
+    <path d="M76 74 C90 68, 102 54, 96 38 L84 42 C88 52, 78 60, 68 68 Z" fill="#334155" stroke="#1E1B2E" stroke-width="2.8" stroke-linejoin="round"/>
+    <!-- Crystal Fan Frill -->
+    <polygon points="90,36 74,16 82,40" fill="#a855f7" stroke="#1E1B2E" stroke-width="2" stroke-linejoin="round"/>
+    <polygon points="96,38 92,16 86,36" fill="#38e4ff" stroke="#1E1B2E" stroke-width="2" stroke-linejoin="round"/>
+    <!-- Head -->
+    <polygon points="114,44 94,30 82,38 90,52 110,54" fill="#475569" stroke="#1E1B2E" stroke-width="2.6" stroke-linejoin="round"/>
+    <polygon points="104,40 94,40 101,44" fill="#67e8f9"/>
+    <path d="M112 48 L94 46 L98 54 L110 53 Z" fill="#0f172a"/>
+    <polygon points="108,48 105,52 102,47" fill="#ffffff"/>
+    <polygon points="99,47 97,51 95,46" fill="#ffffff"/>
+  </g>
+
+  <!-- Center Sinuous Neck & Roaring Head (facing front, tallest) -->
+  <g class="ch-head-c">
+    <path d="M51 70 C48 56, 52 44, 53 32 L67 32 C68 44, 72 56, 69 70 Z" fill="#334155" stroke="#1E1B2E" stroke-width="2.8" stroke-linejoin="round"/>
+    <!-- Tall Crystal Crown Frills -->
+    <polygon points="60,2 67,20 53,20" fill="#38e4ff" stroke="#1E1B2E" stroke-width="2.2" stroke-linejoin="round"/>
+    <polygon points="50,22 40,8 56,22" fill="#e879f9" stroke="#1E1B2E" stroke-width="2" stroke-linejoin="round"/>
+    <polygon points="70,22 80,8 64,22" fill="#e879f9" stroke="#1E1B2E" stroke-width="2" stroke-linejoin="round"/>
+    <!-- Roaring Front Head -->
+    <polygon points="42,26 60,15 78,26 74,46 60,52 46,46" fill="#475569" stroke="#1E1B2E" stroke-width="2.8" stroke-linejoin="round"/>
+    <polygon points="46,28 56,33 48,36" fill="#fdf4ff" stroke="#1E1B2E" stroke-width="1"/>
+    <polygon points="74,28 64,33 72,36" fill="#fdf4ff" stroke="#1E1B2E" stroke-width="1"/>
+    <circle cx="51" cy="32" r="1.6" fill="#ec4899"/>
+    <circle cx="69" cy="32" r="1.6" fill="#ec4899"/>
+    <path d="M44 26 L57 32 M76 26 L63 32" stroke="#1E1B2E" stroke-width="2.4" stroke-linecap="round"/>
+    <!-- Open Fanged Jaw -->
+    <polygon points="49,38 60,40 71,38 68,49 60,52 52,49" fill="#0f172a" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+    <polygon points="52,39 55,45 58,40" fill="#ffffff"/>
+    <polygon points="68,39 65,45 62,40" fill="#ffffff"/>
+    <polygon points="57,49 60,44 63,49" fill="#e0f2fe"/>
+  </g>
 </svg>

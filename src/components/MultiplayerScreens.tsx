@@ -803,7 +803,7 @@ function StartingItemsScreen({ mp }: MultiplayerScreensProps) {
                   key={supply.id}
                   type="button"
                   className={`campfire-card is-clean-card ${
-                    supply.id === 'give_phoenix_scroll' ? 'is-phoenix-supply' : ''
+                    supply.id === 'give_phoenix_feather' ? 'is-phoenix-supply' : ''
                   }`}
                   onClick={() => mp.selectStartingSupply(supply.id)}
                 >

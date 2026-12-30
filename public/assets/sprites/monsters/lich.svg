@@ -1,11 +1,56 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60" fill="none">
-  <!-- Tier 5: Liche Astral -->
-  <circle cx="30" cy="26" r="19" stroke="#fde047" stroke-width="1.6" stroke-dasharray="4 3" opacity="0.85"/>
-  <polygon points="18,18 22,10 27,16 30,8 33,16 38,10 42,18" fill="#fbbf24" stroke="#713f12" stroke-width="1.4" stroke-linejoin="round"/>
-  <rect x="18" y="17" width="24" height="23" rx="9" fill="#312e81" stroke="#c084fc" stroke-width="2"/>
-  <rect x="22" y="36" width="16" height="9" rx="3" fill="#1e1b4b" stroke="#a855f7" stroke-width="1.6"/>
-  <circle cx="25" cy="28" r="3.4" fill="#ff2e5b"/>
-  <circle cx="35" cy="28" r="3.4" fill="#ff2e5b"/>
-  <circle cx="25" cy="28" r="1.4" fill="#fef08a"/>
-  <circle cx="35" cy="28" r="1.4" fill="#fef08a"/>
+  <style>
+    .al-magic { transform-origin: 30px 18px; animation: alFloat 2.4s ease-in-out infinite; }
+    @keyframes alFloat { 0%, 100% { transform: translateY(0px) scale(1); } 50% { transform: translateY(-1.5px) scale(1.06); } }
+  </style>
+  <!-- Tier 5: Astral Lich (Liche Astral) — Floating purple-and-gold undead sorcerer, zero filters -->
+  <defs>
+    <linearGradient id="al-robe" x1="16" y1="22" x2="44" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6d28d9"/>
+      <stop offset="55%" stop-color="#4c1d95"/>
+      <stop offset="100%" stop-color="#2e1065"/>
+    </linearGradient>
+    <linearGradient id="al-gold" x1="18" y1="4" x2="42" y2="20" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fef08a"/>
+      <stop offset="60%" stop-color="#fbbf24"/>
+      <stop offset="100%" stop-color="#d97706"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Tattered Royal Purple Robe with Gold Trim -->
+  <path d="M21 25 L14 48 L21 46 L25 56 L30 48 L35 56 L39 46 L46 48 L39 25 Z" fill="url(#al-robe)" stroke="#1E1B2E" stroke-width="1.9" stroke-linejoin="round"/>
+  <path d="M27 28 L27 49 M33 28 L33 49" stroke="#fbbf24" stroke-width="1.6"/>
+  <path d="M16 45 L21 44 L25 52 L30 45 L35 52 L39 44 L44 45" stroke="#fde047" stroke-width="1.2" stroke-linejoin="round" fill="none"/>
+
+  <!-- Raised Skeletal Sleeves & Conjuring Hands -->
+  <path d="M20 27 L9 24 L8 34 L19 34 Z" fill="#4c1d95" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+  <path d="M40 27 L51 24 L52 34 L41 34 Z" fill="#4c1d95" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+  <!-- Bony fingers -->
+  <path d="M9 27 L6 23 M10 29 L5 28 M10 31 L6 33" stroke="#e9d5ff" stroke-width="1.6" stroke-linecap="round"/>
+  <path d="M51 27 L54 23 M50 29 L55 28 M50 31 L54 33" stroke="#e9d5ff" stroke-width="1.6" stroke-linecap="round"/>
+
+  <!-- Orbiting Golden Astral Star & 4-Point Sparkles -->
+  <g class="al-magic">
+    <polygon points="8,12 9.8,16 14,17.5 9.8,19 8,23 6.2,19 2,17.5 6.2,16" fill="#fde047" stroke="#1E1B2E" stroke-width="1.1" stroke-linejoin="round"/>
+    <polygon points="52,12 53.8,16 58,17.5 53.8,19 52,23 50.2,19 46,17.5 50.2,16" fill="#fde047" stroke="#1E1B2E" stroke-width="1.1" stroke-linejoin="round"/>
+    <circle cx="15" cy="9" r="1.4" fill="#fef08a"/>
+    <circle cx="45" cy="9" r="1.4" fill="#fef08a"/>
+  </g>
+
+  <!-- Pointed Golden Crown -->
+  <polygon points="20,16 19,5 25,11 30,3 35,11 41,5 40,16" fill="url(#al-gold)" stroke="#1E1B2E" stroke-width="1.7" stroke-linejoin="round"/>
+  <circle cx="30" cy="12" r="1.8" fill="#dc2626" stroke="#1E1B2E" stroke-width="0.9"/>
+
+  <!-- Pale-Violet Skull & Open Skeletal Jaw -->
+  <path d="M21 18 C21 12, 25 10, 30 10 C35 10, 39 12, 39 18 L38 26 L34 27 L34 31 L26 31 L26 27 L22 26 Z" fill="#e9d5ff" stroke="#1E1B2E" stroke-width="1.9" stroke-linejoin="round"/>
+  <!-- Deep Eye Sockets with Intense Red-Amber Eyes -->
+  <ellipse cx="25.5" cy="20.5" rx="3.1" ry="2.8" fill="#1e1b2e"/>
+  <ellipse cx="34.5" cy="20.5" rx="3.1" ry="2.8" fill="#1e1b2e"/>
+  <circle cx="25.5" cy="20.6" r="1.6" fill="#ff4500"/>
+  <circle cx="34.5" cy="20.6" r="1.6" fill="#ff4500"/>
+  <circle cx="25.5" cy="20.6" r="0.8" fill="#fef08a"/>
+  <circle cx="34.5" cy="20.6" r="0.8" fill="#fef08a"/>
+  <!-- Nasal cavity & teeth -->
+  <polygon points="30,22.5 28.6,25 31.4,25" fill="#1e1b2e"/>
+  <path d="M27 27.5 L27 30.8 M30 27.5 L30 30.8 M33 27.5 L33 30.8" stroke="#4c1d95" stroke-width="1.3"/>
 </svg>

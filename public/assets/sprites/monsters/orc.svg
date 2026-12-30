@@ -1,14 +1,49 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60" fill="none">
-  <!-- Tier 2: Orco -->
-  <path d="M12 46 L16 32 Q30 28 44 32 L48 46 Z" fill="#78350f" stroke="#291205" stroke-width="2" stroke-linejoin="round"/>
-  <rect x="16" y="13" width="28" height="24" rx="9" fill="#4d7c0f" stroke="#1a2e05" stroke-width="2.1"/>
-  <path d="M18 20 Q30 14 42 20" stroke="#a3e635" stroke-width="2.2" opacity="0.55"/>
-  <path d="M21 22 L27 25" stroke="#1a2e05" stroke-width="2.4" stroke-linecap="round"/>
-  <path d="M39 22 L33 25" stroke="#1a2e05" stroke-width="2.4" stroke-linecap="round"/>
-  <circle cx="24" cy="26" r="2.4" fill="#ff3b6b"/>
-  <circle cx="36" cy="26" r="2.4" fill="#ff3b6b"/>
-  <path d="M21 33 L39 33" stroke="#1a2e05" stroke-width="2.2" stroke-linecap="round"/>
-  <polygon points="22,33 24,28 26.5,33" fill="#fef3c7" stroke="#1a2e05" stroke-width="1"/>
-  <polygon points="33.5,33 36,28 38,33" fill="#fef3c7" stroke="#1a2e05" stroke-width="1"/>
-  <rect x="25" y="38" width="10" height="5" rx="2" fill="#94a3b8" stroke="#1e293b" stroke-width="1.4"/>
+  <!-- Tier 2: Orc (Orco) — Burly moss-green warrior with lower tusks & heavy axe, zero filters -->
+  <defs>
+    <linearGradient id="or-skin" x1="14" y1="8" x2="46" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#65a30d"/>
+      <stop offset="55%" stop-color="#4d7c0f"/>
+      <stop offset="100%" stop-color="#365314"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Heavy Boots grounded at y=48..56 -->
+  <path d="M18 42 L28 42 L26 56 L16 56 Z" fill="#292524" stroke="#1E1B2E" stroke-width="1.9" stroke-linejoin="round"/>
+  <path d="M32 42 L42 42 L44 56 L34 56 Z" fill="#292524" stroke="#1E1B2E" stroke-width="1.9" stroke-linejoin="round"/>
+
+  <!-- Muscular Wide Moss-Green Torso -->
+  <path d="M14 24 C14 19, 20 17, 30 17 C40 17, 46 19, 46 24 L43 44 L17 44 Z" fill="url(#or-skin)" stroke="#1E1B2E" stroke-width="2" stroke-linejoin="round"/>
+  <!-- Crossed Leather Strap & Thick Iron-Buckled Belt -->
+  <path d="M18 22 L42 40" stroke="#78350f" stroke-width="3.6" stroke-linecap="round"/>
+  <rect x="17" y="38" width="26" height="6" rx="1.4" fill="#451a03" stroke="#1E1B2E" stroke-width="1.7"/>
+  <rect x="26" y="37" width="8" height="8" rx="1.4" fill="#64748b" stroke="#1E1B2E" stroke-width="1.5"/>
+  <rect x="28.2" y="39.2" width="3.6" height="3.6" fill="#1e293b"/>
+
+  <!-- Iron & Leather Shoulder Pauldron (Left) -->
+  <path d="M16 19 L6 23 L7 33 L18 31 Z" fill="#64748b" stroke="#1E1B2E" stroke-width="1.9" stroke-linejoin="round"/>
+  <polygon points="10,21 6,13 15,19" fill="#cbd5e1" stroke="#1E1B2E" stroke-width="1.3"/>
+
+  <!-- Arms & Heavy Crude Cleaver/Axe gripped at right -->
+  <path d="M15 30 L7 38 L13 44 L20 36 Z" fill="url(#or-skin)" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+  <path d="M44 26 L52 34 L48 41 L39 36 Z" fill="url(#or-skin)" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+  <g transform="rotate(14 48 22)">
+    <rect x="47" y="12" width="3.6" height="30" rx="1.2" fill="#5c3523" stroke="#1E1B2E" stroke-width="1.4"/>
+    <path d="M47 10 L58 8 L58 24 L47 21 Z" fill="#94a3b8" stroke="#1E1B2E" stroke-width="1.7" stroke-linejoin="round"/>
+    <path d="M56 10 L56 22" stroke="#f1f5f9" stroke-width="1.5" stroke-linecap="round"/>
+  </g>
+
+  <!-- Fierce Broad Orc Head -->
+  <path d="M19 16 C19 9, 24 6, 30 6 C36 6, 41 9, 41 16 L40 26 L30 29 L20 26 Z" fill="url(#or-skin)" stroke="#1E1B2E" stroke-width="2" stroke-linejoin="round"/>
+  <!-- Furious Red-Amber Eyes & Heavy Furrowed Brow -->
+  <polygon points="21.5,14.5 28.5,17.2 22.8,19" fill="#fb923c" stroke="#1E1B2E" stroke-width="0.9"/>
+  <polygon points="38.5,14.5 31.5,17.2 37.2,19" fill="#fb923c" stroke="#1E1B2E" stroke-width="0.9"/>
+  <circle cx="25" cy="17" r="1" fill="#fef08a"/>
+  <circle cx="35" cy="17" r="1" fill="#fef08a"/>
+  <path d="M20 12.6 L29 16.2 M40 12.6 L31 16.2" stroke="#1E1B2E" stroke-width="2.1" stroke-linecap="round"/>
+
+  <!-- Jaw with TWO Prominent White Lower Tusks -->
+  <path d="M22 22.2 Q30 20.8 38 22.2 L36 26.5 L24 26.5 Z" fill="#1a120b" stroke="#1E1B2E" stroke-width="1.2" stroke-linejoin="round"/>
+  <polygon points="23.5,26.2 24.8,19.8 27.2,26.2" fill="#f8fafc" stroke="#1E1B2E" stroke-width="1.1" stroke-linejoin="round"/>
+  <polygon points="36.5,26.2 35.2,19.8 32.8,26.2" fill="#f8fafc" stroke="#1E1B2E" stroke-width="1.1" stroke-linejoin="round"/>
 </svg>

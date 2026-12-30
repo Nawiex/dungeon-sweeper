@@ -1,10 +1,47 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60" fill="none">
-  <!-- Tier 3: Elemental de Agua -->
-  <path d="M30 8 C41 21, 48 31, 45 41 C42 48, 36 50, 30 50 C24 50, 18 48, 15 41 C12 31, 19 21, 30 8 Z" fill="#0284c7" stroke="#082f49" stroke-width="2.2" stroke-linejoin="round"/>
-  <path d="M26 17 C20 26, 18 33, 21 40" stroke="#7dd3fc" stroke-width="3" stroke-linecap="round" opacity="0.8"/>
-  <circle cx="24" cy="30" r="3" fill="#e0f2fe"/>
-  <circle cx="36" cy="30" r="3" fill="#e0f2fe"/>
-  <circle cx="24" cy="30" r="1.3" fill="#0c4a6e"/>
-  <circle cx="36" cy="30" r="1.3" fill="#0c4a6e"/>
-  <path d="M20 40 Q25 36 30 40 Q35 44 40 40" stroke="#bae6fd" stroke-width="2.2" stroke-linecap="round"/>
+  <!-- Tier 3: Water Elemental (Elemental de Agua) — Dynamic swirling vortex torso with raised stream arms, zero filters -->
+  <defs>
+    <linearGradient id="we-water" x1="12" y1="8" x2="48" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7dd3fc"/>
+      <stop offset="48%" stop-color="#06b6d4"/>
+      <stop offset="100%" stop-color="#0369a1"/>
+    </linearGradient>
+    <linearGradient id="we-foam" x1="20" y1="4" x2="40" y2="24" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f0f9ff"/>
+      <stop offset="100%" stop-color="#bae6fd"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Swirling Turquoise Wave Vortex Base -->
+  <ellipse cx="30" cy="50" rx="18" ry="6.5" fill="#0284c7" stroke="#1E1B2E" stroke-width="2"/>
+  <path d="M16 48 C18 43, 30 41, 42 45 C44 48, 38 52, 26 52" stroke="#bae6fd" stroke-width="1.8" stroke-linecap="round"/>
+  <path d="M22 44 C26 38, 34 38, 38 44" fill="#06b6d4" stroke="#1E1B2E" stroke-width="1.8"/>
+
+  <!-- Two Dynamic Raised Water-Current Arms -->
+  <path d="M20 26 C12 22, 8 15, 10 8 C13 13, 17 16, 22 20 Z" fill="url(#we-water)" stroke="#1E1B2E" stroke-width="1.9" stroke-linejoin="round"/>
+  <path d="M10 8 C6 12, 6 19, 13 22" stroke="#e0f2fe" stroke-width="1.5" stroke-linecap="round"/>
+  <path d="M40 26 C48 22, 52 15, 50 8 C47 13, 43 16, 38 20 Z" fill="url(#we-water)" stroke="#1E1B2E" stroke-width="1.9" stroke-linejoin="round"/>
+  <path d="M50 8 C54 12, 54 19, 47 22" stroke="#e0f2fe" stroke-width="1.5" stroke-linecap="round"/>
+
+  <!-- Sleek Aquatic Torso tapering into vortex -->
+  <path d="M17 24 C17 14, 22 10, 30 10 C38 10, 43 14, 43 24 C43 32, 36 37, 36 46 L24 46 C24 37, 17 32, 17 24 Z" fill="url(#we-water)" stroke="#1E1B2E" stroke-width="2" stroke-linejoin="round"/>
+  <!-- Inner translucent wave ribbons -->
+  <path d="M21 29 Q30 33 39 29" stroke="#bae6fd" stroke-width="1.6" stroke-linecap="round" opacity="0.85"/>
+  <path d="M24 38 Q30 41 36 38" stroke="#e0f2fe" stroke-width="1.5" stroke-linecap="round" opacity="0.85"/>
+
+  <!-- Crisp White-Sky Foam Crest on Head -->
+  <path d="M19 16 C18 9, 25 4, 31 5 C29 9, 36 6, 40 12 C42 14, 41 16, 39 17 C33 13, 25 13, 19 16 Z" fill="url(#we-foam)" stroke="#1E1B2E" stroke-width="1.7" stroke-linejoin="round"/>
+  <!-- Floating droplet accents -->
+  <circle cx="8" cy="28" r="2.1" fill="#7dd3fc" stroke="#1E1B2E" stroke-width="1.2"/>
+  <circle cx="52" cy="28" r="2.1" fill="#7dd3fc" stroke="#1E1B2E" stroke-width="1.2"/>
+
+  <!-- Intense Determined White-Cyan Eyes with Angled Brows -->
+  <polygon points="21,20 28.5,23.2 22,25" fill="#f0f9ff" stroke="#1E1B2E" stroke-width="0.9"/>
+  <polygon points="39,20 31.5,23.2 38,25" fill="#f0f9ff" stroke="#1E1B2E" stroke-width="0.9"/>
+  <circle cx="25" cy="22.8" r="1" fill="#0c4a6e"/>
+  <circle cx="35" cy="22.8" r="1" fill="#0c4a6e"/>
+  <path d="M20 18.2 L29 22 M40 18.2 L31 22" stroke="#1E1B2E" stroke-width="2" stroke-linecap="round"/>
+
+  <!-- Sharp Aquatic Roar/Slash Mouth -->
+  <path d="M25.5 27.2 Q30 25.4 34.5 27.2 L33 29.8 Q30 28.4 27 29.8 Z" fill="#082f49" stroke="#1E1B2E" stroke-width="1.1"/>
 </svg>

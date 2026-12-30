@@ -1,8 +1,73 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60" fill="none">
-  <!-- Tier 3: Mímico de Cristal -->
-  <rect x="12" y="17" width="36" height="28" rx="6" fill="#c026d3" stroke="#4a044e" stroke-width="2"/>
-  <rect x="12" y="17" width="36" height="11" rx="5" fill="#e879f9" stroke="#4a044e" stroke-width="2"/>
-  <polygon points="15,28 19,35 23,28 27,36 31,28 35,36 39,28 43,35 45,28" fill="#ffffff"/>
-  <circle cx="23" cy="22.5" r="2.6" fill="#fef08a"/>
-  <circle cx="37" cy="22.5" r="2.6" fill="#fef08a"/>
+  <style>
+    .mm-lid { transform-origin: 30px 26px; animation: mmChomp 2.2s ease-in-out infinite; }
+    @keyframes mmChomp { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(-4.5deg); } }
+  </style>
+  <defs>
+    <linearGradient id="mm-wood" x1="30" y1="26" x2="30" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6b3b1e"/>
+      <stop offset="100%" stop-color="#361c0d"/>
+    </linearGradient>
+    <linearGradient id="mm-crystal-m" x1="12" y1="6" x2="48" y2="40" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f5d0fe"/>
+      <stop offset="50%" stop-color="#e879f9"/>
+      <stop offset="100%" stop-color="#a21caf"/>
+    </linearGradient>
+    <linearGradient id="mm-crystal-c" x1="10" y1="14" x2="50" y2="38" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#cffafe"/>
+      <stop offset="55%" stop-color="#38e4ff"/>
+      <stop offset="100%" stop-color="#0284c7"/>
+    </linearGradient>
+  </defs>
+  <!-- Tier 3: Mímico de Cristal — Dark wood & steel chest erupting with magenta/cyan crystals, chomping lid, zero filters -->
+
+  <!-- Side erupting crystals -->
+  <polygon points="10,41 3,26 14,32" fill="url(#mm-crystal-c)" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+  <polygon points="50,41 57,26 46,32" fill="url(#mm-crystal-m)" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+  <polygon points="12,48 4,40 13,42" fill="#c026d3" stroke="#1E1B2E" stroke-width="1.5" stroke-linejoin="round"/>
+
+  <!-- Lower Chest Body Grounded -->
+  <path d="M12 31 L48 31 L46 53 L14 53 Z" fill="url(#mm-wood)" stroke="#1E1B2E" stroke-width="2.2" stroke-linejoin="round"/>
+  <!-- Iron corner brackets & vertical straps -->
+  <path d="M12 31 L18 31 L19 53 L14 53 Z M48 31 L42 31 L41 53 L46 53 Z" fill="#475569" stroke="#1E1B2E" stroke-width="1.7" stroke-linejoin="round"/>
+  <rect x="13" y="47" width="34" height="5.5" fill="#334155" stroke="#1E1B2E" stroke-width="1.6"/>
+  <!-- Iron keyhole clasp on front -->
+  <rect x="26" y="42" width="8" height="8" rx="1.6" fill="#94a3b8" stroke="#1E1B2E" stroke-width="1.6"/>
+  <circle cx="30" cy="46" r="1.6" fill="#1E1B2E"/>
+
+  <!-- Dark Maw Interior -->
+  <path d="M12 29 L48 29 L45 41 L15 41 Z" fill="#15081d" stroke="#1E1B2E" stroke-width="2" stroke-linejoin="round"/>
+
+  <!-- Lower sharp white teeth -->
+  <polygon points="16,37 19,31 22,37" fill="#f8fafc" stroke="#1E1B2E" stroke-width="1.1" stroke-linejoin="round"/>
+  <polygon points="22,38 25,32 28,38" fill="#f8fafc" stroke="#1E1B2E" stroke-width="1.1" stroke-linejoin="round"/>
+  <polygon points="32,38 35,32 38,38" fill="#f8fafc" stroke="#1E1B2E" stroke-width="1.1" stroke-linejoin="round"/>
+  <polygon points="38,37 41,31 44,37" fill="#f8fafc" stroke="#1E1B2E" stroke-width="1.1" stroke-linejoin="round"/>
+
+  <!-- Malicious Glowing Yellow-Cyan Eyes Peeking Inside Maw -->
+  <polygon points="17,29.5 26,31.2 19,34" fill="#fde047" stroke="#1E1B2E" stroke-width="1"/>
+  <polygon points="43,29.5 34,31.2 41,34" fill="#38e4ff" stroke="#1E1B2E" stroke-width="1"/>
+  <circle cx="21.2" cy="31.6" r="1.1" fill="#1E1B2E"/>
+  <circle cx="38.8" cy="31.6" r="1.1" fill="#1E1B2E"/>
+
+  <!-- Protruding Crystalline Magenta-Pink Tongue -->
+  <path d="M25 36 Q30 33 35 36 L34 45 L30 50 L26 44 Z" fill="url(#mm-crystal-m)" stroke="#1E1B2E" stroke-width="1.7" stroke-linejoin="round"/>
+  <path d="M30 35 L30 48" stroke="#fdf4ff" stroke-width="1.4" stroke-linecap="round"/>
+
+  <!-- Animated Upper Chest Lid with Crystals & Upper Fangs -->
+  <g class="mm-lid">
+    <!-- Bursting Top Crystals -->
+    <polygon points="20,16 16,4 26,12" fill="url(#mm-crystal-c)" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+    <polygon points="30,13 30,2 37,13" fill="url(#mm-crystal-m)" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+    <polygon points="40,16 46,6 45,18" fill="url(#mm-crystal-c)" stroke="#1E1B2E" stroke-width="1.7" stroke-linejoin="round"/>
+    <!-- Lid arch -->
+    <path d="M10 28 C10 15, 18 11, 30 11 C42 11, 50 15, 50 28 Z" fill="url(#mm-wood)" stroke="#1E1B2E" stroke-width="2.2" stroke-linejoin="round"/>
+    <path d="M16 28 C16 17, 20 12, 23 12 L21 28 Z M44 28 C44 17, 40 12, 37 12 L39 28 Z" fill="#475569" stroke="#1E1B2E" stroke-width="1.6" stroke-linejoin="round"/>
+    <rect x="10" y="23.5" width="40" height="4.5" fill="#334155" stroke="#1E1B2E" stroke-width="1.6"/>
+    <!-- Upper sharp white fangs hanging down -->
+    <polygon points="15,27 18,33 21,27" fill="#ffffff" stroke="#1E1B2E" stroke-width="1.1" stroke-linejoin="round"/>
+    <polygon points="24,27 27,32 30,27" fill="#ffffff" stroke="#1E1B2E" stroke-width="1.1" stroke-linejoin="round"/>
+    <polygon points="30,27 33,32 36,27" fill="#ffffff" stroke="#1E1B2E" stroke-width="1.1" stroke-linejoin="round"/>
+    <polygon points="39,27 42,33 45,27" fill="#ffffff" stroke="#1E1B2E" stroke-width="1.1" stroke-linejoin="round"/>
+  </g>
 </svg>

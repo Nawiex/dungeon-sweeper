@@ -163,8 +163,12 @@ class DungeonAudioSystem {
     }
   }
 
-  public playSfx(soundId: SoundEffectId): void {
+  public playSfx(soundId: SoundEffectId, delayMs = 0): void {
     if (typeof Audio === 'undefined') return;
+    if (delayMs > 0 && typeof window !== 'undefined') {
+      window.setTimeout(() => this.playSfx(soundId, 0), delayMs);
+      return;
+    }
     if (this.settings.sfxMuted || this.settings.sfxVolume <= 0) return;
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const lastPlayedAt = this.lastSfxAt.get(soundId);

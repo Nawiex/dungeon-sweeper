@@ -264,8 +264,8 @@ export const MINIBOSS_BIOME_POOLS: Record<BiomeId, readonly string[]> = {
   CATACOMBS: ['giant', 'crystal_hydra'],
   ENCHANTED_FOREST: ['guardian_tree', 'giant'],
   SPORE_SWAMP: ['giant_turtle', 'guardian_tree'],
-  FROZEN_PEAK: ['giant_turtle', 'yeti', 'giant', 'crystal_hydra'],
-  VOLCANIC_ABYSS: ['fire_giant', 'magma_colossus'],
+  FROZEN_PEAK: ['giant_turtle', 'yeti', 'giant', 'eclipse_titan', 'crystal_hydra'],
+  VOLCANIC_ABYSS: ['fire_giant', 'eclipse_titan', 'magma_colossus'],
 };
 
 export const COLOSSAL_BOSS_BIOME_MAP: Record<BiomeId, 'red_dragon' | 'crystal_dragon' | 'abyssal_dragon'> = {

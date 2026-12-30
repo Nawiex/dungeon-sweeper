@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { TRANSLATIONS } from '../i18n/translations';
 import {
   ALL_BIOME_IDS,
+  AUDIO_MANIFEST,
   BOSS_BALANCE,
   BOSS_CATALOG,
+  HERO_PORTRAIT_MANIFEST,
+  HERO_SPRITE_MANIFEST,
   MINIBOSS_CATALOG,
   MONSTER_SPRITE_MANIFEST,
   MULTITILE_BALANCE,
@@ -141,7 +144,7 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
 
     // Tier 1..7 monster XP = tier * 3, and all base species start traitless
     for (const tier of [1, 2, 3, 4, 5, 6, 7] as const) {
-      expect(MONSTERS_BY_TIER[tier].length).toBeGreaterThanOrEqual(2);
+      expect(MONSTERS_BY_TIER[tier].length).toBeGreaterThanOrEqual(tier === 7 ? 1 : 2);
       for (const m of MONSTERS_BY_TIER[tier]) {
         expect(m.xpReward).toBe(tier * 3);
         expect(m.abilities).toEqual([]);
@@ -499,11 +502,11 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     let warrior = createFloor({ floor: 1, seed: 2026, job: 'WARRIOR' });
     const { row, col } = warrior.hero.position;
     const adjMonster = { row, col: col + 1 };
-    const titan = MONSTER_CATALOG.find((m) => m.id === 'eclipse_titan')!;
+    const acolyte = MONSTER_CATALOG.find((m) => m.id === 'eclipse_acolyte')!;
     warrior.grid[adjMonster.row][adjMonster.col].category = 'DANGER';
     warrior.grid[adjMonster.row][adjMonster.col].dangerSubtype = 'MONSTER';
     warrior.grid[adjMonster.row][adjMonster.col].monster = {
-      ...createMonsterInstance(titan),
+      ...createMonsterInstance(acolyte),
       revealLevel: 'shadow',
     };
     warrior.grid[adjMonster.row][adjMonster.col].visibility = 'revealed';
@@ -678,7 +681,7 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
         ...run.hero,
         pendingLevelUps: 1,
         pendingLevelUpLevels: [2],
-        inventory: ['health_potion', 'phoenix_scroll'],
+        inventory: ['health_potion', 'phoenix_feather'],
       },
     };
 
@@ -686,7 +689,7 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     const prevYellowNeighborSignal =
       run.grid[start.row + safeDir.dRow][start.col + safeDir.dCol].signals.powerup;
     run = dropInventorySlot(run, 0);
-    expect(run.hero.inventory).toEqual(['phoenix_scroll']);
+    expect(run.hero.inventory).toEqual(['phoenix_feather']);
     expect(run.grid[start.row][start.col].droppedItem).toBe('health_potion');
     // Dropping an item does NOT add yellow signal to adjacent tiles
     expect(
@@ -721,7 +724,7 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
         mana: 0,
         maxMana: 5,
         shield: 0,
-        inventory: ['phoenix_scroll'],
+        inventory: ['phoenix_feather'],
       },
     };
 
@@ -791,7 +794,7 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
       party: coop.party.map((m) =>
         m.id === 'p2'
           ? { ...m, hp: 0, isGhost: true, xp: 0, level: 1 }
-          : { ...m, xp: 0, level: 1, power: 10, inventory: ['phoenix_scroll'] },
+          : { ...m, xp: 0, level: 1, power: 10, inventory: ['phoenix_feather'] },
       ),
     };
     // Place a weak T3 monster adjacent to p1 so killing it gives 9 XP to the whole team (including Ghost p2)
@@ -1628,7 +1631,7 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
         (t) =>
           t.category === 'POWERUP' &&
           t.powerup?.kind === 'consumable' &&
-          t.powerup.itemId.startsWith('scroll_'),
+          t.powerup.itemId.startsWith('gem_'),
       )!;
     expect(scrollTile).toBeDefined();
     expect(scrollTile.justUnlocked).toBe(true);
@@ -1684,10 +1687,10 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     // 3. Using the scroll from inventory permanently boosts its stat and consumes the slot!
     sp = useInventorySlot(sp, 0);
     expect(sp.hero.inventory).toEqual([]);
-    if (scrollItemId === 'scroll_power') expect(sp.hero.power).toBe(beforePower + 1);
-    if (scrollItemId === 'scroll_perception') expect(sp.hero.perception).toBe(beforePer + 1);
-    if (scrollItemId === 'scroll_vitality') expect(sp.hero.maxHp).toBe(beforeMaxHp + 1);
-    if (scrollItemId === 'scroll_mana') expect(sp.hero.maxMana).toBe(beforeMaxMana + 1);
+    if (scrollItemId === 'gem_power') expect(sp.hero.power).toBe(beforePower + 1);
+    if (scrollItemId === 'gem_perception') expect(sp.hero.perception).toBe(beforePer + 1);
+    if (scrollItemId === 'gem_vitality') expect(sp.hero.maxHp).toBe(beforeMaxHp + 1);
+    if (scrollItemId === 'gem_mana') expect(sp.hero.maxMana).toBe(beforeMaxMana + 1);
   });
 
   it('Parche 9A.1: Seal Guardian has reduced stealth, emits natural Purple radar signal, and breaks portal seal upon defeat', () => {
@@ -2062,7 +2065,7 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
         power: 3, // already at Lv 2 cap (2 + ceil(2/2) = 3)
         pendingLevelUps: 1,
         pendingLevelUpLevels: [2],
-        inventory: ['scroll_power', 'power_elixir'],
+        inventory: ['gem_power', 'power_elixir'],
       },
     };
     expect(isPermanentStatAtCap(sp.hero, 'power')).toBe(true);
@@ -2075,7 +2078,7 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     // 2. Permanent Stat Scroll on capped POWER is blocked and NOT consumed!
     const blockedScroll = useInventorySlot(sp, 0);
     expect(blockedScroll.hero.power).toBe(3);
-    expect(blockedScroll.hero.inventory).toEqual(['scroll_power', 'power_elixir']);
+    expect(blockedScroll.hero.inventory).toEqual(['gem_power', 'power_elixir']);
     expect(blockedScroll.events[0]).toMatchObject({
       type: 'consumable_blocked',
       reason: 'stat_cap_reached',
@@ -2087,7 +2090,7 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     const withElixir = useInventorySlot(sp, 1);
     expect(withElixir.hero.powerElixirActive).toBe(true);
     expect(getEffectivePower(withElixir.hero)).toBe(4);
-    expect(withElixir.hero.inventory).toEqual(['scroll_power']);
+    expect(withElixir.hero.inventory).toEqual(['gem_power']);
   });
 
   it('Parche 9A.3: CURSED monsters/traps apply -2 effective POWER, Magic Well cleanses Curse even at full HP/MP, and Mage DISPEL cleanses heroes/monsters/traps', () => {
@@ -2779,10 +2782,10 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
       }
     }
     expect(f1Counts.get('cleanse_elixir') ?? 0).toBe(0);
-    expect(f1Counts.get('scroll_power') ?? 0).toBe(0);
-    expect(f1Counts.get('scroll_perception') ?? 0).toBe(0);
-    expect(f1Counts.get('scroll_vitality') ?? 0).toBe(0);
-    expect(f1Counts.get('scroll_mana') ?? 0).toBe(0);
+    expect(f1Counts.get('gem_power') ?? 0).toBe(0);
+    expect(f1Counts.get('gem_perception') ?? 0).toBe(0);
+    expect(f1Counts.get('gem_vitality') ?? 0).toBe(0);
+    expect(f1Counts.get('gem_mana') ?? 0).toBe(0);
 
     // 3. Floor 4 yellow loot across 40 seeds DOES spawn cleanse_elixir, and Common > Uncommon > Rare > Epic
     const f4Counts = new Map<string, number>();
@@ -2808,7 +2811,7 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
       (f4Counts.get('power_elixir') ?? 0) +
       (f4Counts.get('cleanse_elixir') ?? 0) +
       (f4Counts.get('magic_pouch') ?? 0);
-    const epicTotal = f4Counts.get('phoenix_scroll') ?? 0;
+    const epicTotal = f4Counts.get('phoenix_feather') ?? 0;
 
     expect(f4Counts.get('cleanse_elixir') ?? 0).toBeGreaterThan(0);
     expect(commonTotal).toBeGreaterThan(rareTotal * 2);
@@ -2944,7 +2947,7 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
 
   it('Parche Balance+Ítems+UX: Monster floor/trait XP bonus, Special Trap +2 XP, Venom Vial (-2 POD), Arcane Blessing Scroll (inventory), and Phoenix Feather rename', () => {
     // 1. Phoenix Feather rename preserved with phoenix_scroll ID
-    expect(getItemDefinition('phoenix_scroll').name).toBe('Pluma de Fénix');
+    expect(getItemDefinition('phoenix_feather').name).toBe('Pluma de Fénix');
 
     // 2. Monster XP = tier*3 + floor + activeTraits*3
     const t2Def = MONSTERS_BY_TIER[2][0];
@@ -2968,7 +2971,7 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
         xp: 0,
         lockpicks: 4,
         shield: 0,
-        inventory: ['venom_vial', 'arcane_blessing_scroll'],
+        inventory: ['venom_vial', 'shield_scroll'],
       },
     };
     sp.grid[monPos.row][monPos.col].category = 'DANGER';
@@ -2984,7 +2987,7 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     expect(getVenomVialTargets(sp).has(coordKey(monPos))).toBe(true);
     sp = useInventorySlot(sp, 0, monPos);
     expect(sp.grid[monPos.row][monPos.col].monster?.power).toBe(2); // 4 - 2 = 2
-    expect(sp.hero.inventory).toEqual(['arcane_blessing_scroll']);
+    expect(sp.hero.inventory).toEqual(['shield_scroll']);
     expect(
       sp.events.some(
         (e) =>
@@ -3023,12 +3026,12 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
       hero: {
         ...sp.hero,
         shield: JOB_BALANCE.MAX_SHIELD,
-        inventory: ['arcane_blessing_scroll' as const],
+        inventory: ['shield_scroll' as const],
       },
     };
     const blockedShield = useInventorySlot(cappedSp, 0);
     expect(blockedShield.hero.shield).toBe(JOB_BALANCE.MAX_SHIELD);
-    expect(blockedShield.hero.inventory).toEqual(['arcane_blessing_scroll']);
+    expect(blockedShield.hero.inventory).toEqual(['shield_scroll']);
     expect(blockedShield.events[0]).toMatchObject({
       type: 'consumable_blocked',
       reason: 'max_shield',
@@ -3049,7 +3052,7 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
       ...coop,
       party: coop.party.map((m) =>
         m.id === 'p1'
-          ? { ...m, inventory: ['venom_vial', 'arcane_blessing_scroll'] }
+          ? { ...m, inventory: ['venom_vial', 'shield_scroll'] }
           : m,
       ),
     };
@@ -3065,7 +3068,7 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     coop = coopUseInventorySlot(coop, 'p1', 0, undefined, shadowMonPos);
     expect(coop.grid[shadowMonPos.row][shadowMonPos.col].monster?.power).toBe(1); // clamped to min 1
     coop = coopDropInventorySlot(coop, 'p1', 0);
-    expect(coop.grid[p1Pos.row][p1Pos.col].droppedItem).toBe('arcane_blessing_scroll');
+    expect(coop.grid[p1Pos.row][p1Pos.col].droppedItem).toBe('shield_scroll');
   });
 
   it('Hito 9B: Milestone Bosses (Floors 5, 10, 15 & Endless 20), Ritual Altars (Blue Channel), Stun immunity, Portal lock, and BFS Altar reachability', () => {
@@ -3405,8 +3408,8 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     // 1. Global MAX_SHIELD = 1 & supplies use give_arcane_blessing_scroll instead of immediate add_1_shield
     expect(JOB_BALANCE.MAX_SHIELD).toBe(1);
     expect(JOB_BALANCE.ROGUE_SHADOW_CHARGES).toBe(4);
-    expect(CAMPFIRE_SUPPLY_POOL.some((s) => s.id === 'give_arcane_blessing_scroll')).toBe(true);
-    expect(STARTING_SUPPLY_POOL.some((s) => s.id === 'give_arcane_blessing_scroll')).toBe(true);
+    expect(CAMPFIRE_SUPPLY_POOL.some((s) => s.id === 'give_shield_scroll')).toBe(true);
+    expect(STARTING_SUPPLY_POOL.some((s) => s.id === 'give_shield_scroll')).toBe(true);
     expect(CAMPFIRE_SUPPLY_POOL.some((s) => (s.id as string) === 'add_1_shield')).toBe(false);
     expect(STARTING_SUPPLY_POOL.some((s) => (s.id as string) === 'add_1_shield')).toBe(false);
 
@@ -3417,16 +3420,16 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
       hero: {
         ...sp.hero,
         shield: 0,
-        inventory: ['arcane_blessing_scroll', 'arcane_blessing_scroll'],
+        inventory: ['shield_scroll', 'shield_scroll'],
       },
     };
     sp = useInventorySlot(sp, 0);
     expect(sp.hero.shield).toBe(1);
-    expect(sp.hero.inventory).toEqual(['arcane_blessing_scroll']);
+    expect(sp.hero.inventory).toEqual(['shield_scroll']);
 
     const blockedScroll = useInventorySlot(sp, 0);
     expect(blockedScroll.hero.shield).toBe(1);
-    expect(blockedScroll.hero.inventory).toEqual(['arcane_blessing_scroll']);
+    expect(blockedScroll.hero.inventory).toEqual(['shield_scroll']);
     expect(blockedScroll.events[0]).toMatchObject({
       type: 'consumable_blocked',
       reason: 'max_shield',
@@ -4079,7 +4082,7 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     expect(coop.party.find((h) => h.id === 'p1')!.gold).toBe(10 + expectedFloorGold);
     const ghost = coop.party.find((h) => h.id === 'p2')!;
     expect(ghost.gold).toBe(15 + expectedFloorGold);
-    expect(ghost.shopInventory.some((o) => o.itemId === 'phoenix_scroll' && o.isGhostPhoenixGuarantee)).toBe(true);
+    expect(ghost.shopInventory.some((o) => o.itemId === 'phoenix_feather' && o.isGhostPhoenixGuarantee)).toBe(true);
   });
 
   it('Hito 10A: Between-floor Shop buy/sell flow unlocks unaffordable items & Ghost auto-revives with Phoenix Feather', () => {
@@ -4152,13 +4155,13 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
               mana: 0,
               maxHp: 3,
               maxMana: 4,
-              gold: SHOP_BALANCE.ITEM_PRICES.phoenix_scroll,
+              gold: SHOP_BALANCE.ITEM_PRICES.phoenix_feather,
               shopInventory: [
                 {
                   offerId: 'ghost-phx',
                   kind: 'consumable',
-                  itemId: 'phoenix_scroll',
-                  price: SHOP_BALANCE.ITEM_PRICES.phoenix_scroll,
+                  itemId: 'phoenix_feather',
+                  price: SHOP_BALANCE.ITEM_PRICES.phoenix_feather,
                   sold: false,
                   isGhostPhoenixGuarantee: true,
                 },
@@ -4827,7 +4830,7 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
       'void_knight',
     ];
 
-    expect(MONSTER_CATALOG.length).toBe(33); // 14 classic + 19 new
+    expect(MONSTER_CATALOG.length).toBe(31); // Fase B1: removed magma_colossus, crystal_hydra, eclipse_titan (now 2x2-only); replaced crystal_wyrm with frost_stalker & added eclipse_acolyte
     for (const id of newIds) {
       const def = MONSTER_CATALOG.find((m) => m.id === id);
       expect(def, `missing monster ${id}`).toBeDefined();
@@ -5165,7 +5168,7 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     expect(GOLD_BALANCE.monsterKillGoldByTier[1]).toBe(3);
     expect(GOLD_BALANCE.getFloorClearGold(1)).toBe(8);
     expect(GOLD_BALANCE.getFloorClearGold(2)).toBe(10);
-    expect(SHOP_BALANCE.ITEM_PRICES.phoenix_scroll).toBe(90);
+    expect(SHOP_BALANCE.ITEM_PRICES.phoenix_feather).toBe(90);
 
     // Typical SP Floor 1 income: 10 start + 4 T1 kills + 2 normal traps + 2 treasures + floor clear
     const floor1SpIncome =
@@ -5192,16 +5195,16 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
       GOLD_BALANCE.getFloorClearGold(4) +
       getItemSellPrice('power_elixir') +
       getItemSellPrice('recovery_potion');
-    expect(ghostSavedGold).toBeGreaterThanOrEqual(SHOP_BALANCE.ITEM_PRICES.phoenix_scroll);
+    expect(ghostSavedGold).toBeGreaterThanOrEqual(SHOP_BALANCE.ITEM_PRICES.phoenix_feather);
   });
 
   it('v0.14.2: Strict Epic/Legendary loot exclusion, max 1 Epic/Legendary shop offer (0% F1->2), and MP Ghost Phoenix guarantee', () => {
     // 1. Common yellow floor loot pool MUST exclude all Stat Gems, King's Gem, and Runic Equipment
     const forbiddenInYellowPool = new Set([
-      'scroll_power',
-      'scroll_perception',
-      'scroll_vitality',
-      'scroll_mana',
+      'gem_power',
+      'gem_perception',
+      'gem_vitality',
+      'gem_mana',
       'kings_gem',
       'runic_sword',
       'arcane_lenses',
@@ -5211,7 +5214,7 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     for (const entry of ITEM_LOOT_WEIGHTS) {
       expect(forbiddenInYellowPool.has(entry.id)).toBe(false);
     }
-    const phoenixLoot = ITEM_LOOT_WEIGHTS.find((e) => e.id === 'phoenix_scroll')!;
+    const phoenixLoot = ITEM_LOOT_WEIGHTS.find((e) => e.id === 'phoenix_feather')!;
     const banishLoot = ITEM_LOOT_WEIGHTS.find((e) => e.id === 'banish_scroll')!;
     expect(phoenixLoot.weight).toBe(1);
     expect(phoenixLoot.minFloor).toBe(2);
@@ -5252,7 +5255,7 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     const ghostHero = { ...livingHero, isGhost: true, hp: 0 };
     const ghostShop = rollShopOffers(createSeededRNG(18001), 2, ghostHero);
     expect(
-      ghostShop.some((o) => o.itemId === 'phoenix_scroll' && o.isGhostPhoenixGuarantee),
+      ghostShop.some((o) => o.itemId === 'phoenix_feather' && o.isGhostPhoenixGuarantee),
     ).toBe(true);
     expect(ghostShop.filter((o) => o.itemId && epicIds.has(o.itemId)).length).toBe(1);
   });
@@ -5367,5 +5370,192 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     const disabled = moveHeroByDelta(stepped, 1, 0);
     expect(disabled.rooms[0].effectActive).toBe(false);
     expect(disabled.grid[2][2].signals.danger).toBe(2);
+  });
+
+  it('v0.14.4 Fase B1: removes 1x1 Mini-Boss/Dragon duplicates, adds frost_stalker & eclipse_acolyte, promotes eclipse_titan to 2x2, and ships filter-free dragon SVGs', () => {
+    const oneByOneIds = new Set(MONSTER_CATALOG.map((m) => m.id));
+    const miniBossIds = new Set(MINIBOSS_CATALOG.map((m) => m.id));
+
+    // Zero 1x1 <-> 2x2 overlap
+    for (const mbId of miniBossIds) {
+      expect(oneByOneIds.has(mbId), `${mbId} should not be duplicated in 1x1`).toBe(false);
+    }
+    expect(miniBossIds.has('magma_colossus')).toBe(true);
+    expect(miniBossIds.has('crystal_hydra')).toBe(true);
+    expect(miniBossIds.has('eclipse_titan')).toBe(true);
+    expect(oneByOneIds.has('crystal_wyrm')).toBe(false);
+
+    // New 1x1 replacements with sprites & ES/EN names
+    const frost = MONSTER_CATALOG.find((m) => m.id === 'frost_stalker');
+    const acolyte = MONSTER_CATALOG.find((m) => m.id === 'eclipse_acolyte');
+    expect(frost?.tier).toBe(4);
+    expect(frost?.power).toBe(7);
+    expect(frost?.stealth).toBe(7);
+    expect(frost?.animationType).toBe('breathe');
+    expect(acolyte?.tier).toBe(5);
+    expect(acolyte?.power).toBe(9);
+    expect(acolyte?.stealth).toBe(9);
+    expect(acolyte?.animationType).toBe('float');
+
+    for (const id of ['frost_stalker', 'eclipse_acolyte'] as const) {
+      expect(TRANSLATIONS.es.inGame.monsterCard.names[id]).toBeTruthy();
+      expect(TRANSLATIONS.en.inGame.monsterCard.names[id]).toBeTruthy();
+      const svgPath = resolve(process.cwd(), 'public', MONSTER_SPRITE_MANIFEST[id].replace(/^\//, ''));
+      expect(existsSync(svgPath), `missing SVG ${svgPath}`).toBe(true);
+      const raw = readFileSync(svgPath, 'utf8');
+      expect(raw).not.toMatch(/feGaussianBlur|drop-shadow|backdrop-filter/i);
+    }
+
+    // Colossal 3x3 dragon visual IDs & filter-free SVGs
+    expect(BOSS_CATALOG.crystal_dragon.visualId).toBe('crystal_dragon');
+    for (const id of ['red_dragon', 'crystal_dragon', 'abyssal_dragon'] as const) {
+      const svgPath = resolve(process.cwd(), 'public', MONSTER_SPRITE_MANIFEST[id].replace(/^\//, ''));
+      expect(existsSync(svgPath), `missing dragon SVG ${svgPath}`).toBe(true);
+      const raw = readFileSync(svgPath, 'utf8');
+      expect(raw).not.toMatch(/feGaussianBlur|drop-shadow|backdrop-filter/i);
+    }
+  });
+
+  it('v0.14.5 Fase B2: all 3 milestone colossal 3x3 boss SVGs exist at 180x180 without forbidden filters', () => {
+    for (const id of ['boss_ritual_lord', 'boss_shadow_stalker', 'boss_abyss_sovereign'] as const) {
+      const svgPath = resolve(process.cwd(), 'public', MONSTER_SPRITE_MANIFEST[id].replace(/^\//, ''));
+      expect(existsSync(svgPath), `missing boss SVG ${svgPath}`).toBe(true);
+      const raw = readFileSync(svgPath, 'utf8');
+      expect(raw).toContain('viewBox="0 0 180 180"');
+      expect(raw).not.toMatch(/feGaussianBlur|drop-shadow|backdrop-filter/i);
+    }
+  });
+
+  it('v0.14.6 Fase B3-A: all 6 reworked 1x1 monster SVGs exist at 60x60 with uniform #1E1B2E outline and zero forbidden filters', () => {
+    for (const id of [
+      'golem',
+      'earth_elemental',
+      'water_elemental',
+      'ice_elemental',
+      'fire_elemental',
+      'wraith',
+    ] as const) {
+      const svgPath = resolve(process.cwd(), 'public', MONSTER_SPRITE_MANIFEST[id].replace(/^\//, ''));
+      expect(existsSync(svgPath), `missing reworked SVG ${svgPath}`).toBe(true);
+      const raw = readFileSync(svgPath, 'utf8');
+      expect(raw).toContain('viewBox="0 0 60 60"');
+      expect(raw).toContain('#1E1B2E');
+      expect(raw).not.toMatch(/feGaussianBlur|drop-shadow|backdrop-filter/i);
+    }
+  });
+
+  it('v0.14.7: all 8 hero board and portrait SVGs exist with uniform #1E1B2E outline and zero forbidden filters', () => {
+    for (const jobId of ['WARRIOR', 'ROGUE', 'MAGE', 'CLERIC'] as const) {
+      for (const manifest of [HERO_SPRITE_MANIFEST, HERO_PORTRAIT_MANIFEST] as const) {
+        const svgPath = resolve(process.cwd(), 'public', manifest[jobId].replace(/^\//, ''));
+        expect(existsSync(svgPath), `missing hero SVG ${svgPath}`).toBe(true);
+        const raw = readFileSync(svgPath, 'utf8');
+        expect(raw).toContain('viewBox="0 0 64 64"');
+        expect(raw).toContain('#1E1B2E');
+        expect(raw).not.toMatch(/feGaussianBlur|drop-shadow|backdrop-filter/i);
+      }
+    }
+  });
+
+  it('v0.14.8 Fase B3-B: all 5 reworked 1x1 monster SVGs exist at 60x60 with uniform #1E1B2E outline and zero forbidden filters', () => {
+    for (const id of ['shadow_wolf', 'winter_wolf', 'lich', 'archlich', 'void_overlord'] as const) {
+      const svgPath = resolve(process.cwd(), 'public', MONSTER_SPRITE_MANIFEST[id].replace(/^\//, ''));
+      expect(existsSync(svgPath), `missing reworked SVG ${svgPath}`).toBe(true);
+      const raw = readFileSync(svgPath, 'utf8');
+      expect(raw).toContain('viewBox="0 0 60 60"');
+      expect(raw).toContain('#1E1B2E');
+      expect(raw).not.toMatch(/feGaussianBlur|drop-shadow|backdrop-filter/i);
+    }
+  });
+
+  it('v0.14.9 Fase B4: all 5 reworked 2x2 Mini-Boss SVGs exist at 120x120 with uniform #1E1B2E outline and zero forbidden filters', () => {
+    for (const id of ['giant_turtle', 'guardian_tree', 'giant', 'crystal_hydra', 'titan'] as const) {
+      const svgPath = resolve(process.cwd(), 'public', MONSTER_SPRITE_MANIFEST[id].replace(/^\//, ''));
+      expect(existsSync(svgPath), `missing miniboss SVG ${svgPath}`).toBe(true);
+      const raw = readFileSync(svgPath, 'utf8');
+      expect(raw).toContain('viewBox="0 0 120 120"');
+      expect(raw).toContain('#1E1B2E');
+      expect(raw).not.toMatch(/feGaussianBlur|drop-shadow|backdrop-filter/i);
+    }
+  });
+
+  it('v0.14.10 Fase B5: all 6 reworked Tier 1-2 monster SVGs exist at 60x60 with uniform #1E1B2E outline and zero forbidden filters', () => {
+    for (const id of ['zombie', 'bandit', 'dark_fairy', 'goblin', 'skeleton', 'orc'] as const) {
+      const svgPath = resolve(process.cwd(), 'public', MONSTER_SPRITE_MANIFEST[id].replace(/^\//, ''));
+      expect(existsSync(svgPath), `missing Tier 1-2 SVG ${svgPath}`).toBe(true);
+      const raw = readFileSync(svgPath, 'utf8');
+      expect(raw).toContain('viewBox="0 0 60 60"');
+      expect(raw).toContain('#1E1B2E');
+      expect(raw).not.toMatch(/feGaussianBlur|drop-shadow|backdrop-filter/i);
+    }
+  });
+
+  it('v0.14.11: all 4 remaining reworked 2x2 Mini-Boss SVGs exist at 120x120 with uniform #1E1B2E outline and zero forbidden filters', () => {
+    for (const id of ['guardian_tree', 'yeti', 'fire_giant', 'magma_colossus'] as const) {
+      const svgPath = resolve(process.cwd(), 'public', MONSTER_SPRITE_MANIFEST[id].replace(/^\//, ''));
+      expect(existsSync(svgPath), `missing miniboss SVG ${svgPath}`).toBe(true);
+      const raw = readFileSync(svgPath, 'utf8');
+      expect(raw).toContain('viewBox="0 0 120 120"');
+      expect(raw).toContain('#1E1B2E');
+      expect(raw).not.toMatch(/feGaussianBlur|drop-shadow|backdrop-filter/i);
+    }
+  });
+
+  it('v0.14.12 Fase B8: clean item IDs & names, and polished slime/bat SVGs without forbidden filters', () => {
+    for (const id of [
+      'gem_power',
+      'gem_perception',
+      'gem_vitality',
+      'gem_mana',
+      'phoenix_feather',
+      'shield_scroll',
+    ] as const) {
+      expect(CONSUMABLE_ITEM_IDS).toContain(id);
+      expect(getItemDefinition(id).id).toBe(id);
+      expect(SHOP_BALANCE.ITEM_PRICES[id]).toBeGreaterThan(0);
+    }
+    expect(getItemDefinition('shield_scroll').name).toBe('Pergamino de Escudo');
+    expect(getItemDefinition('phoenix_feather').name).toBe('Pluma de Fénix');
+
+    for (const id of ['slime', 'bat'] as const) {
+      const svgPath = resolve(process.cwd(), 'public', MONSTER_SPRITE_MANIFEST[id].replace(/^\//, ''));
+      expect(existsSync(svgPath), `missing polished SVG ${svgPath}`).toBe(true);
+      const raw = readFileSync(svgPath, 'utf8');
+      expect(raw).toContain('viewBox="0 0 60 60"');
+      expect(raw).toContain('#1E1B2E');
+      expect(raw).not.toMatch(/feGaussianBlur|drop-shadow|backdrop-filter/i);
+    }
+  });
+
+  it('v0.14.13 Fase B6: all 5 reworked Tier 2-3 monster SVGs exist at 60x60 with uniform #1E1B2E outline and zero forbidden filters', () => {
+    for (const id of ['giant_toad', 'giant_spider', 'mimic', 'mummy', 'gargoyle'] as const) {
+      const svgPath = resolve(process.cwd(), 'public', MONSTER_SPRITE_MANIFEST[id].replace(/^\//, ''));
+      expect(existsSync(svgPath), `missing Tier 2-3 SVG ${svgPath}`).toBe(true);
+      const raw = readFileSync(svgPath, 'utf8');
+      expect(raw).toContain('viewBox="0 0 60 60"');
+      expect(raw).toContain('#1E1B2E');
+      expect(raw).not.toMatch(/feGaussianBlur|drop-shadow|backdrop-filter/i);
+    }
+  });
+
+  it('v0.14.14 Fase B7: all 5 final reworked Tier 4-6 monster SVGs exist at 60x60 with uniform #1E1B2E outline and zero forbidden filters', () => {
+    for (const id of ['swamp_witch', 'lesser_demon', 'fallen_knight', 'vampire', 'void_knight'] as const) {
+      const svgPath = resolve(process.cwd(), 'public', MONSTER_SPRITE_MANIFEST[id].replace(/^\//, ''));
+      expect(existsSync(svgPath), `missing Tier 4-6 SVG ${svgPath}`).toBe(true);
+      const raw = readFileSync(svgPath, 'utf8');
+      expect(raw).toContain('viewBox="0 0 60 60"');
+      expect(raw).toContain('#1E1B2E');
+      expect(raw).not.toMatch(/feGaussianBlur|drop-shadow|backdrop-filter/i);
+    }
+  });
+
+  it('v0.14.15: coin_gain.wav exists on disk with valid RIFF/WAVE header and manifest entry', () => {
+    expect(AUDIO_MANIFEST.coin_gain).toBe('/assets/audio/sfx/coin_gain.wav');
+    const wavPath = resolve(process.cwd(), 'public', AUDIO_MANIFEST.coin_gain.replace(/^\//, ''));
+    expect(existsSync(wavPath), `missing audio file ${wavPath}`).toBe(true);
+    const bytes = readFileSync(wavPath);
+    expect(bytes.subarray(0, 4).toString('ascii')).toBe('RIFF');
+    expect(bytes.subarray(8, 12).toString('ascii')).toBe('WAVE');
+    expect(bytes.length).toBeGreaterThan(2000);
   });
 });

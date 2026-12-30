@@ -86,19 +86,19 @@ Todos los parámetros numéricos de los 5 biomas viven centralizados en [biomeBa
 
 ---
 
-## 6. Bestiario `1×1` por Bioma y Promoción `ELITE` / `CHAMPION` (Hito 11A — `v0.13.0`)
+## 6. Bestiario `1×1` por Bioma y Promoción `ELITE` / `CHAMPION` (Hito 11A / Fase B1 — `v0.14.4`)
 
-Todos los monstruos `1×1` (`33` especies: `14` clásicas + `19` nuevas) viven en `src/engine/data/monsters.ts` con `abilities: []` por defecto (rasgos procedurales y auras se asignan al generar cada piso).
+Todos los monstruos `1×1` (`31` especies, sin duplicados de Mini-Bosses `2×2` ni dragones pequeños) viven en `src/engine/data/monsters.ts` con `abilities: []` por defecto (rasgos procedurales y auras se asignan al generar cada piso).
 
-| Tier | Especies Clásicas | Nuevas Especies Hito 11A (`POD / SIG / anim`) | Biomas Asignados |
+| Tier | Especies Clásicas / Base | Nuevas Especies (`POD / SIG / anim`) | Biomas Asignados |
 | :---: | :--- | :--- | :--- |
 | **T1** | `slime_indigo`, `shadow_bat` | `zombie` (1/1 `sway`), `bandit` (2/2 `breathe`), `dark_fairy` (2/3 `float`) | CAT, FOR, SWP, ICE, VOL |
 | **T2** | `goblin_stalker`, `runic_skeleton` | `orc` (3/3 `breathe`), `giant_toad` (3/4 `bounce`), `giant_spider` (3/5 `sway`), `shadow_wolf` (3/5 `breathe`) | CAT, FOR, SWP, ICE, VOL |
 | **T3** | `crystal_mimic`, `abyss_golem` | `mummy` (4/4 `sway`), `gargoyle` (4/5 `float`), `earth_elemental` (5/4 `breathe`), `water_elemental` (5/5 `float`), `winter_wolf` (5/6 `breathe`) | CAT, FOR, SWP, ICE, VOL |
-| **T4** | `void_wraith`, `crystal_wyrm` | `swamp_witch` (6/7 `float`), `lesser_demon` (6/7 `float`), `ice_elemental` (7/7 `float`), `fire_elemental` (7/7 `float`) | CAT, FOR, SWP, ICE, VOL |
-| **T5** | `astral_lich`, `eclipse_titan` | `fallen_knight` (8/8 `breathe`), `vampire` (8/10 `float`) | CAT, FOR, SWP, ICE, VOL |
-| **T6** | `abyssal_archlich`, `magma_colossus` | `void_knight` (13/11 `breathe`) | CAT, SWP, VOL |
-| **T7** | `void_overlord`, `crystal_hydra` | — | CAT, FOR, SWP, ICE, VOL |
+| **T4** | `void_wraith` | `frost_stalker` (7/7 `breathe`), `swamp_witch` (6/7 `float`), `lesser_demon` (6/7 `float`), `ice_elemental` (7/7 `float`), `fire_elemental` (7/7 `float`) | CAT, FOR, SWP, ICE, VOL |
+| **T5** | `astral_lich` | `eclipse_acolyte` (9/9 `float`), `fallen_knight` (8/8 `breathe`), `vampire` (8/10 `float`) | CAT, FOR, SWP, ICE, VOL |
+| **T6** | `abyssal_archlich` | `void_knight` (13/11 `breathe`) | CAT, SWP, VOL |
+| **T7** | `void_overlord` | — | CAT, SWP, VOL |
 
 ### Reglas de Promoción (`BIOME_SPAWN_BALANCE` en `biomeBalance.ts`)
 
@@ -123,8 +123,8 @@ Centralizado en `MULTITILE_BALANCE` (`src/engine/config/balance.ts`) y `MINIBOSS
 | `CATACOMBS` | `giant`, `crystal_hydra` |
 | `ENCHANTED_FOREST` | `guardian_tree`, `giant` |
 | `SPORE_SWAMP` | `giant_turtle`, `guardian_tree` |
-| `FROZEN_PEAK` | `giant_turtle`, `yeti`, `giant`, `crystal_hydra` |
-| `VOLCANIC_ABYSS` | `fire_giant`, `magma_colossus` |
+| `FROZEN_PEAK` | `giant_turtle`, `yeti`, `giant`, `eclipse_titan`, `crystal_hydra` |
+| `VOLCANIC_ABYSS` | `fire_giant`, `eclipse_titan`, `magma_colossus` |
 
 - **Estructura `2×2`:** 2 flancos opuestos (`flank-nw`, `flank-se`) + perímetro libre garantizado en sala `MINIBOSS` (`>= 5×5`).
 - **Recompensas:** Bono de XP (`6 + tier × 5`), Oro (`15 + tier × 10`) y **1 drop raro garantizado** (Gema de Stat, Gema del Rey o Equipo Rúnico no maximizado).

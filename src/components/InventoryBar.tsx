@@ -150,22 +150,22 @@ export function ConsumableGlyph({
   if (itemId === 'power_elixir') {
     return (
       <svg viewBox="0 0 32 32" width={size} height={size} fill="none" aria-hidden="true">
+        {/* Red flask with centered crisp golden-white mini sword */}
         <rect x="12" y="4" width="8" height="4.5" rx="1.8" fill="#fde047" />
         <path d="M13 8.5 L19 8.5 L20 11 L12 11 Z" fill="#f59e0b" />
         <polygon
-          points="16,11 26,21 22,28 10,28 6,21"
+          points="16,11 26,20.5 22,28 10,28 6,20.5"
           fill="#e11d48"
           stroke="#fde047"
           strokeWidth="1.8"
           strokeLinejoin="round"
         />
-        <path
-          d="M12.5 23 L19.5 16 M16 16 L19.5 16 L19.5 19.5"
-          stroke="#fef08a"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
+        <polygon points="16,11 20,20.5 16,28 12,20.5" fill="#fb7185" opacity="0.28" />
+        {/* Mini upright glowing sword */}
+        <polygon points="16,13.2 18.2,17.2 17.5,21.5 14.5,21.5 13.8,17.2" fill="#fffbeb" stroke="#7c2d12" strokeWidth="0.9" strokeLinejoin="round" />
+        <line x1="16" y1="14.5" x2="16" y2="21.2" stroke="#f59e0b" strokeWidth="0.9" strokeLinecap="round" />
+        <rect x="12.2" y="21.2" width="7.6" height="2" rx="0.9" fill="#fde047" stroke="#7c2d12" strokeWidth="0.8" />
+        <rect x="15" y="23.2" width="2" height="2.8" rx="0.6" fill="#fef08a" stroke="#7c2d12" strokeWidth="0.7" />
       </svg>
     );
   }
@@ -238,7 +238,7 @@ export function ConsumableGlyph({
     );
   }
 
-  if (itemId === 'arcane_blessing_scroll') {
+  if (itemId === 'shield_scroll') {
     return (
       <svg viewBox="0 0 32 32" width={size} height={size} fill="none" aria-hidden="true">
         {/* Parchment scroll with glowing blue arcane shield */}
@@ -271,7 +271,7 @@ export function ConsumableGlyph({
     );
   }
 
-  if (itemId === 'phoenix_scroll') {
+  if (itemId === 'phoenix_feather') {
     return (
       <svg viewBox="0 0 32 32" width={size} height={size} fill="none" aria-hidden="true">
         {/* Radiant golden-orange Phoenix Feather */}
@@ -297,41 +297,80 @@ export function ConsumableGlyph({
     );
   }
 
-  if (
-    itemId === 'scroll_power' ||
-    itemId === 'scroll_perception' ||
-    itemId === 'scroll_vitality' ||
-    itemId === 'scroll_mana'
-  ) {
-    const accent =
-      itemId === 'scroll_power'
-        ? '#ff4d79'
-        : itemId === 'scroll_perception'
-          ? '#38e4ff'
-          : itemId === 'scroll_vitality'
-            ? '#2ceaa3'
-            : '#c084fc';
-    const highlight =
-      itemId === 'scroll_power'
-        ? '#ffe4e6'
-        : itemId === 'scroll_perception'
-          ? '#e0f2fe'
-          : itemId === 'scroll_vitality'
-            ? '#d1fae5'
-            : '#f3e8ff';
+  if (itemId === 'gem_power') {
     return (
       <svg viewBox="0 0 32 32" width={size} height={size} fill="none" aria-hidden="true">
-        {/* Faceted Stat Gem */}
+        {/* Ruby: Aggressive triangular shield/arrowhead cut */}
         <polygon
-          points="16,4 26,12 22,27 10,27 6,12"
-          fill={accent}
-          stroke={highlight}
+          points="5,9 16,5 27,9 23.5,19 16,28 8.5,19"
+          fill="#e11d48"
+          stroke="#ffe4e6"
           strokeWidth="1.8"
           strokeLinejoin="round"
         />
-        <polygon points="16,4 21,12 16,27 11,12" fill="#ffffff" opacity="0.24" />
-        <polygon points="11,12 21,12 16,18" fill={highlight} opacity="0.7" />
-        <path d="M16 4 V12 M6 12 H26" stroke={highlight} strokeWidth="1.1" opacity="0.6" />
+        <polygon points="16,5 23,11 16,28 9,11" fill="#ff4d79" />
+        <polygon points="16,11 23,11 16,28" fill="#9f1239" opacity="0.45" />
+        <polygon points="8.5,10 15.5,7 12.5,15" fill="#ffffff" opacity="0.72" />
+        <line x1="16" y1="5" x2="16" y2="28" stroke="#ffe4e6" strokeWidth="1" opacity="0.55" />
+      </svg>
+    );
+  }
+
+  if (itemId === 'gem_perception') {
+    return (
+      <svg viewBox="0 0 32 32" width={size} height={size} fill="none" aria-hidden="true">
+        {/* Sapphire: Elongated marquise / faceted eye cut */}
+        <polygon
+          points="2.5,16 11,8.2 21,8.2 29.5,16 21,23.8 11,23.8"
+          fill="#0284c7"
+          stroke="#e0f2fe"
+          strokeWidth="1.8"
+          strokeLinejoin="round"
+        />
+        <polygon points="6.5,16 16,10.5 25.5,16 16,21.5" fill="#38e4ff" />
+        <polygon points="16,10.5 25.5,16 16,21.5" fill="#0369a1" opacity="0.4" />
+        <polygon points="16,12.5 20.5,16 16,19.5 11.5,16" fill="#e0f2fe" />
+        <circle cx="14.5" cy="14.5" r="1.4" fill="#ffffff" />
+      </svg>
+    );
+  }
+
+  if (itemId === 'gem_vitality') {
+    return (
+      <svg viewBox="0 0 32 32" width={size} height={size} fill="none" aria-hidden="true">
+        {/* Emerald: Sturdy octagonal step cut */}
+        <polygon
+          points="10,4.5 22,4.5 27,9.5 27,22.5 22,27.5 10,27.5 5,22.5 5,9.5"
+          fill="#059669"
+          stroke="#d1fae5"
+          strokeWidth="1.8"
+          strokeLinejoin="round"
+        />
+        <polygon
+          points="12,8.5 20,8.5 23,11.5 23,20.5 20,23.5 12,23.5 9,20.5 9,11.5"
+          fill="#2ceaa3"
+        />
+        <polygon points="9,11.5 12,8.5 20,8.5 16,16 9,16" fill="#ffffff" opacity="0.42" />
+        <path d="M10 4.5 L12 8.5 M22 4.5 L20 8.5 M27 22.5 L23 20.5 M5 22.5 L9 20.5" stroke="#d1fae5" strokeWidth="1.1" opacity="0.7" />
+      </svg>
+    );
+  }
+
+  if (itemId === 'gem_mana') {
+    return (
+      <svg viewBox="0 0 32 32" width={size} height={size} fill="none" aria-hidden="true">
+        {/* Amethyst: Tall hexagonal crystal / faceted drop */}
+        <polygon
+          points="16,3 24.5,11.5 23,23.5 16,29 9,23.5 7.5,11.5"
+          fill="#7e22ce"
+          stroke="#f3e8ff"
+          strokeWidth="1.8"
+          strokeLinejoin="round"
+        />
+        <polygon points="16,3 21,12.5 16,29 11,12.5" fill="#c084fc" />
+        <polygon points="16,12.5 21,12.5 16,29" fill="#581c87" opacity="0.48" />
+        <polygon points="16,3 11,12.5 16,12.5" fill="#ffffff" opacity="0.72" />
+        <circle cx="14" cy="9" r="1.4" fill="#ffffff" />
       </svg>
     );
   }
@@ -514,7 +553,7 @@ export function InventoryBar({
                 <button
                   type="button"
                   className={`inv-slot ${def ? 'has-item' : 'is-empty'} ${
-                    itemId === 'phoenix_scroll' ? 'is-phoenix' : ''
+                    itemId === 'phoenix_feather' ? 'is-phoenix' : ''
                   } ${isPopoverOpen ? 'is-popover-open' : ''} ${
                     isReadOnly ? 'is-readonly-slot' : ''
                   }`}

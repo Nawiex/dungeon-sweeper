@@ -1,16 +1,54 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <!-- Cleric Portrait (Bust) — 1:1 match with cleric.svg, zero filters -->
   <defs>
-    <radialGradient id="pc" cx="50%" cy="45%" r="55%">
-      <stop offset="0%" stop-color="#fde047" stop-opacity="0.36"/>
-      <stop offset="100%" stop-color="#1c193b" stop-opacity="0"/>
+    <radialGradient id="cp-bg" cx="50%" cy="42%" r="55%">
+      <stop offset="0%" stop-color="#facc15" stop-opacity="0.42"/>
+      <stop offset="100%" stop-color="#1b1438" stop-opacity="0.15"/>
     </radialGradient>
+    <linearGradient id="cp-gold" x1="12" y1="36" x2="52" y2="62" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fef08a"/>
+      <stop offset="55%" stop-color="#facc15"/>
+      <stop offset="100%" stop-color="#ca8a04"/>
+    </linearGradient>
+    <linearGradient id="cp-plate" x1="14" y1="38" x2="50" y2="62" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3f3f52"/>
+      <stop offset="60%" stop-color="#272738"/>
+      <stop offset="100%" stop-color="#181826"/>
+    </linearGradient>
   </defs>
-  <circle cx="30" cy="30" r="28" fill="url(#pc)"/>
-  <ellipse cx="30" cy="11" rx="12" ry="3.4" stroke="#fde047" stroke-width="2.2"/>
-  <path d="M12 52 Q17 37 30 37 Q43 37 48 52 Z" fill="#f8fafc" stroke="#f59e0b" stroke-width="1.6"/>
-  <path d="M30 40 L30 50 M26 45 L34 45" stroke="#f59e0b" stroke-width="2.4" stroke-linecap="round"/>
-  <path d="M18 32 Q19 15 30 14 Q41 15 42 32 Z" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.6"/>
-  <circle cx="30" cy="28.5" r="8.5" fill="#1e1b4b"/>
-  <circle cx="26.8" cy="28" r="2" fill="#fef08a"/>
-  <circle cx="33.2" cy="28" r="2" fill="#fef08a"/>
+  <circle cx="32" cy="32" r="30" fill="url(#cp-bg)"/>
+
+  <!-- Golden Mantle & Dark Plate Shoulders Bust -->
+  <path d="M9 61 L16 40 L48 40 L55 61 Z" fill="url(#cp-gold)" stroke="#1E1B2E" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M21 40 L43 40 L40 61 L24 61 Z" fill="url(#cp-plate)" stroke="#1E1B2E" stroke-width="1.9" stroke-linejoin="round"/>
+  <path d="M28 42 L36 42 L35 61 L29 61 Z" fill="url(#cp-gold)" stroke="#1E1B2E" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M32 45 L32 54 M28.5 49 L35.5 49" stroke="#fefce8" stroke-width="1.8" stroke-linecap="round"/>
+
+  <!-- Left Shoulder Plate -->
+  <path d="M12 43 L22 39 L21 53 L10 53 Z" fill="url(#cp-plate)" stroke="#1E1B2E" stroke-width="1.7" stroke-linejoin="round"/>
+  <path d="M52 43 L42 39 L43 53 L54 53 Z" fill="url(#cp-plate)" stroke="#1E1B2E" stroke-width="1.7" stroke-linejoin="round"/>
+
+  <!-- Open Glowing Sacred Book peeking at Left -->
+  <g transform="rotate(-12 10 35)">
+    <polygon points="3,28 11,31 19,28 19,41 11,44 3,41" fill="#1e293b" stroke="#1E1B2E" stroke-width="1.6" stroke-linejoin="round"/>
+    <polygon points="5,29.5 11,32 11,42 5,39.5" fill="#fef08a"/>
+    <polygon points="17,29.5 11,32 11,42 17,39.5" fill="#fde047"/>
+  </g>
+
+  <!-- Dark Cross Staff with Golden Emblem peeking at Right -->
+  <rect x="52" y="18" width="5.5" height="24" rx="1.2" fill="#272738" stroke="#1E1B2E" stroke-width="1.5"/>
+  <rect x="47" y="24" width="15.5" height="5.2" rx="1.2" fill="#272738" stroke="#1E1B2E" stroke-width="1.5"/>
+  <polygon points="54.8,22.2 57.2,26.6 54.8,31 52.4,26.6" fill="#facc15" stroke="#1E1B2E" stroke-width="1.1"/>
+  <circle cx="54.8" cy="26.6" r="1.2" fill="#fefce8"/>
+
+  <!-- Black Coif / Hood with Gold Trim -->
+  <path d="M17 39 C15 21, 21 8, 32 7 C43 8, 49 21, 47 39 L40 43 L24 43 Z" fill="#181826" stroke="#1E1B2E" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M19.5 37 C18.5 22, 23 11.5, 32 10.5 C41 11.5, 45.5 22, 44.5 37" stroke="#facc15" stroke-width="1.9" fill="none"/>
+
+  <!-- Serene Female Face & Pupil-less Radiant Golden Eyes (exact match with cleric.svg) -->
+  <path d="M22 25 C22 18, 26.5 15, 32 15 C37.5 15, 42 18, 42 25 L41.5 33 C40.8 38.5, 36.8 41.5, 32 41.5 C27.2 41.5, 23.2 38.5, 22.5 33 Z" fill="#f5d2b8" stroke="#1E1B2E" stroke-width="1.6"/>
+  <ellipse cx="27.2" cy="28" rx="3" ry="2.1" fill="#fef08a" stroke="#ca8a04" stroke-width="1.2"/>
+  <ellipse cx="36.8" cy="28" rx="3" ry="2.1" fill="#fef08a" stroke="#ca8a04" stroke-width="1.2"/>
+  <path d="M24 24.4 L30 25.2 M40 24.4 L34 25.2" stroke="#1E1B2E" stroke-width="1.7" stroke-linecap="round"/>
+  <path d="M29 35.5 Q32 37 35 35.5" stroke="#92400e" stroke-width="1.5" stroke-linecap="round"/>
 </svg>

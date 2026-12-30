@@ -13,9 +13,10 @@ import {
 import type { BiomeId, BiomeTier } from '../engine';
 import { GnomeMerchantSvg } from '../components/GnomeMerchantSvg';
 import { ConsumableGlyph, GoldCoinIcon } from '../components/InventoryBar';
+import { ColossalBossSvg, MiniBossSvg, isColossalBossVisual, isMiniBossVisual } from '../components/MonsterSprite';
 
 export interface DevSandboxActions {
-  applyPreset: (mode: 'shop' | 'shop-ghost' | 'levelup' | 'affixes' | 'miniboss' | 'boss') => void;
+  applyPreset: (mode: 'shop' | 'shop-ghost' | 'levelup' | 'affixes' | 'miniboss' | 'boss', bossOverride?: string) => void;
   loadBiomePreset: (biomeId: BiomeId, tier: BiomeTier) => void;
   openShop: () => void;
   addGold: (amount: number) => void;
@@ -277,17 +278,26 @@ export function DevSpriteGallery({ onClose }: { onClose: () => void }) {
 
       <section className="dev-gallery-section">
         <h3>Mini-Bosses 2×2 ({MINIBOSS_CATALOG.length})</h3>
-        <div className="dev-gallery-grid">
+        <div className="dev-gallery-grid is-minibosses">
           {MINIBOSS_CATALOG.map((mb) => (
-            <div key={mb.id} className="dev-gallery-card">
+            <div key={mb.id} className="dev-gallery-card is-miniboss">
               <div className="dev-tile-bg">
-                <img
-                  src={getMonsterSpritePath(mb.visualId)}
-                  alt={mb.name}
-                  width={68}
-                  height={68}
-                  draggable={false}
-                />
+                {isMiniBossVisual(mb.visualId) ? (
+                  <MiniBossSvg
+                    visualId={mb.visualId}
+                    width={78}
+                    height={78}
+                    standalone
+                  />
+                ) : (
+                  <img
+                    src={getMonsterSpritePath(mb.visualId)}
+                    alt={mb.name}
+                    width={68}
+                    height={68}
+                    draggable={false}
+                  />
+                )}
               </div>
               <strong className="dev-gallery-name">{mb.name}</strong>
               <code>{mb.id}</code>
@@ -306,17 +316,26 @@ export function DevSpriteGallery({ onClose }: { onClose: () => void }) {
 
       <section className="dev-gallery-section">
         <h3>Bosses Colosales 3×3 ({bosses.length})</h3>
-        <div className="dev-gallery-grid">
+        <div className="dev-gallery-grid is-bosses">
           {bosses.map((b) => (
             <div key={b.id} className="dev-gallery-card is-boss">
               <div className="dev-tile-bg is-alt">
-                <img
-                  src={getMonsterSpritePath(b.visualId)}
-                  alt={b.name}
-                  width={76}
-                  height={76}
-                  draggable={false}
-                />
+                {isColossalBossVisual(b.visualId) ? (
+                  <ColossalBossSvg
+                    visualId={b.visualId}
+                    width={110}
+                    height={110}
+                    standalone
+                  />
+                ) : (
+                  <img
+                    src={getMonsterSpritePath(b.visualId)}
+                    alt={b.name}
+                    width={76}
+                    height={76}
+                    draggable={false}
+                  />
+                )}
               </div>
               <strong className="dev-gallery-name">{b.name}</strong>
               <code>{b.id}</code>

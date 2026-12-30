@@ -1,26 +1,91 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
-  <!-- Fire Giant (2x2 Mini-Boss) — Flat Kurzgesagt geometric style, zero filters -->
-  <!-- Flaming Greatsword -->
-  <polygon points="98,8 110,20 106,76 94,76" fill="#f97316" stroke="#450a0a" stroke-width="2.8" stroke-linejoin="round"/>
-  <polygon points="101,16 106,24 103,68 97,68" fill="#fde047"/>
-  <!-- Legs -->
-  <rect x="34" y="88" width="20" height="24" rx="7" fill="#3f1d2e" stroke="#18080f" stroke-width="3"/>
-  <rect x="66" y="88" width="20" height="24" rx="7" fill="#3f1d2e" stroke="#18080f" stroke-width="3"/>
-  <!-- Volcanic Obsidian Torso -->
-  <path d="M22 44 C22 28 98 28 98 44 L92 92 L28 92 Z" fill="#4c1d24" stroke="#1a090d" stroke-width="3.5" stroke-linejoin="round"/>
-  <!-- Magma Core Cracks -->
-  <polygon points="60,46 72,60 60,76 48,60" fill="#f97316"/>
-  <polygon points="60,52 67,60 60,70 53,60" fill="#fde047"/>
-  <path d="M36 52 L48 60 M84 52 L72 60 M44 82 L56 72 M76 82 L64 72" stroke="#fb923c" stroke-width="2.6" stroke-linecap="round"/>
-  <!-- Pauldrons -->
-  <path d="M10 46 L28 30 L42 46 L34 62 L14 60 Z" fill="#7c2d12" stroke="#1a090d" stroke-width="3" stroke-linejoin="round"/>
-  <path d="M110 46 L92 30 L78 46 L86 62 L106 60 Z" fill="#7c2d12" stroke="#1a090d" stroke-width="3" stroke-linejoin="round"/>
-  <!-- Arms -->
-  <rect x="10" y="54" width="18" height="34" rx="7" fill="#9a3412" stroke="#1a090d" stroke-width="3"/>
-  <rect x="92" y="54" width="18" height="32" rx="7" fill="#9a3412" stroke="#1a090d" stroke-width="3"/>
-  <!-- Crown of Flame & Head -->
-  <polygon points="44,24 48,6 54,18 60,4 66,18 72,6 76,24" fill="#fb923c" stroke="#450a0a" stroke-width="2" stroke-linejoin="round"/>
-  <rect x="44" y="20" width="32" height="24" rx="8" fill="#2d0f16" stroke="#1a090d" stroke-width="3"/>
-  <polygon points="48,30 57,33 48,36" fill="#fde047"/>
-  <polygon points="72,30 63,33 72,36" fill="#fde047"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <defs>
+    <linearGradient id="fg-skin" x1="60" y1="22" x2="60" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#9a3412" />
+      <stop offset="52%" stop-color="#7c2d12" />
+      <stop offset="100%" stop-color="#431407" />
+    </linearGradient>
+    <linearGradient id="fg-iron" x1="60" y1="24" x2="60" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#475569" />
+      <stop offset="50%" stop-color="#334155" />
+      <stop offset="100%" stop-color="#1e293b" />
+    </linearGradient>
+    <linearGradient id="fg-flame" x1="16" y1="40" x2="108" y2="6" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f97316" />
+      <stop offset="55%" stop-color="#fbbf24" />
+      <stop offset="100%" stop-color="#fef08a" />
+    </linearGradient>
+  </defs>
+
+  <!-- Huge Flaming Greatsword Spanning Upper Silhouette -->
+  <g>
+    <g>
+      <path d="M24 38 L40 16 L60 18 L82 6 L102 8 L116 4 L106 24 L86 24 L62 32 L38 42 Z" fill="#ea580c" stroke="#1E1B2E" stroke-width="2.4" stroke-linejoin="round" />
+      <path d="M28 34 L46 20 L74 16 L106 10 L96 22 L66 26 L36 38 Z" fill="url(#fg-flame)" />
+    </g>
+    <!-- Steel Blade Spine & Crossguard -->
+    <path d="M22 44 L106 14 L112 18 L28 50 Z" fill="#334155" stroke="#1E1B2E" stroke-width="2.4" stroke-linejoin="round" />
+    <path d="M28 46 L102 18" stroke="#fef08a" stroke-width="2" stroke-linecap="round" />
+    <rect x="18" y="38" width="18" height="6" rx="2" transform="rotate(-68 27 41)" fill="#1e293b" stroke="#1E1B2E" stroke-width="2" />
+    <rect x="12" y="48" width="16" height="6" rx="2" transform="rotate(-20 20 51)" fill="#451a03" stroke="#1E1B2E" stroke-width="2" />
+  </g>
+
+  <!-- Grounded Armored Legs -->
+  <polygon points="34,76 54,76 52,110 30,110" fill="url(#fg-skin)" stroke="#1E1B2E" stroke-width="3" stroke-linejoin="round" />
+  <polygon points="66,76 86,76 90,110 68,110" fill="url(#fg-skin)" stroke="#1E1B2E" stroke-width="3" stroke-linejoin="round" />
+  <polygon points="30,90 52,90 52,108 28,108" fill="url(#fg-iron)" stroke="#1E1B2E" stroke-width="2.6" stroke-linejoin="round" />
+  <polygon points="68,90 90,90 92,108 68,108" fill="url(#fg-iron)" stroke="#1E1B2E" stroke-width="2.6" stroke-linejoin="round" />
+  <path d="M24 108 L52 108 L52 114 L22 114 Z" fill="#0f172a" stroke="#1E1B2E" stroke-width="2.4" stroke-linejoin="round" />
+  <path d="M68 108 L96 108 L98 114 L68 114 Z" fill="#0f172a" stroke="#1E1B2E" stroke-width="2.4" stroke-linejoin="round" />
+
+  <!-- Dark Muscular Torso with Magma Chest Cracks -->
+  <path d="M26 36 L94 36 L86 78 L34 78 Z" fill="url(#fg-skin)" stroke="#1E1B2E" stroke-width="3.2" stroke-linejoin="round" />
+  <path d="M40 46 L54 54 L60 48 L66 56 L80 46 M54 54 L50 68 L62 62 L70 70" stroke="#fbbf24" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M44 50 L54 56 L66 58 L76 48" stroke="#fef08a" stroke-width="1.2" stroke-linecap="round" />
+
+  <!-- Leather Harness & Heavy Belt with Flaming Skull Buckle -->
+  <path d="M32 38 L52 72 L40 72 L24 44 Z" fill="#1e293b" stroke="#1E1B2E" stroke-width="2.4" stroke-linejoin="round" />
+  <path d="M32 72 L88 72 L90 90 L70 86 L60 98 L50 86 L30 90 Z" fill="#1e293b" stroke="#1E1B2E" stroke-width="2.8" stroke-linejoin="round" />
+  <rect x="30" y="68" width="60" height="10" rx="2" fill="#0f172a" stroke="#1E1B2E" stroke-width="2.4" />
+  <!-- Flaming Skull Buckle -->
+  <polygon points="52,66 60,59 68,66 66,74 60,79 54,74" fill="#f97316" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round" />
+  <circle cx="60" cy="70" r="5.8" fill="#fef08a" stroke="#1E1B2E" stroke-width="1.6" />
+  <circle cx="58" cy="69.5" r="1.3" fill="#431407" />
+  <circle cx="62" cy="69.5" r="1.3" fill="#431407" />
+  <path d="M58 74 L62 74" stroke="#431407" stroke-width="1.4" stroke-linecap="round" />
+
+  <!-- Heavy Riveted Dark-Iron Pauldrons & Arms -->
+  <path d="M28 32 L8 42 L10 60 L30 56 Z" fill="url(#fg-iron)" stroke="#1E1B2E" stroke-width="2.8" stroke-linejoin="round" />
+  <circle cx="16" cy="48" r="1.8" fill="#cbd5e1" />
+  <circle cx="24" cy="44" r="1.8" fill="#cbd5e1" />
+  <path d="M92 32 L112 42 L110 60 L90 56 Z" fill="url(#fg-iron)" stroke="#1E1B2E" stroke-width="2.8" stroke-linejoin="round" />
+  <circle cx="104" cy="48" r="1.8" fill="#cbd5e1" />
+  <circle cx="96" cy="44" r="1.8" fill="#cbd5e1" />
+
+  <!-- Left Arm Holding Sword Hilt -->
+  <path d="M12 56 L26 52 L28 72 L14 74 Z" fill="url(#fg-iron)" stroke="#1E1B2E" stroke-width="2.6" stroke-linejoin="round" />
+  <circle cx="22" cy="52" r="7" fill="#7c2d12" stroke="#1E1B2E" stroke-width="2.4" />
+  <!-- Right Arm with Bracer -->
+  <path d="M94 56 L108 58 L106 82 L90 80 Z" fill="url(#fg-iron)" stroke="#1E1B2E" stroke-width="2.6" stroke-linejoin="round" />
+  <circle cx="98" cy="84" r="7.5" fill="#7c2d12" stroke="#1E1B2E" stroke-width="2.4" />
+
+  <!-- Vibrant Flaming Hair & Beard -->
+  <path d="M40 30 L38 14 L48 20 L54 8 L60 18 L66 8 L72 20 L82 14 L80 30 Z" fill="#fb923c" stroke="#1E1B2E" stroke-width="2.2" stroke-linejoin="round" />
+  <path d="M44 26 L48 16 L54 22 L60 12 L66 22 L72 16 L76 26 Z" fill="#fef08a" />
+
+  <!-- Fierce Roaring Face -->
+  <path d="M45 26 L75 26 L74 44 L60 50 L46 44 Z" fill="url(#fg-skin)" stroke="#1E1B2E" stroke-width="2.8" stroke-linejoin="round" />
+  <!-- Fiery Beard -->
+  <path d="M44 38 L52 44 L50 56 L60 60 L70 56 L68 44 L76 38 L78 52 L68 62 L60 66 L52 62 L42 52 Z" fill="#f97316" stroke="#1E1B2E" stroke-width="2.2" stroke-linejoin="round" />
+  <path d="M48 44 L56 54 L60 50 L64 54 L72 44 L66 58 L60 61 L54 58 Z" fill="#fde047" />
+  <!-- Glowing Eyes & Roaring Mouth -->
+  <polygon points="48,30 57,33 49,35.5" fill="#fef08a" stroke="#1E1B2E" stroke-width="1" />
+  <polygon points="72,30 63,33 71,35.5" fill="#fef08a" stroke="#1E1B2E" stroke-width="1" />
+  <path d="M46 28 L58 32 M74 28 L62 32" stroke="#1E1B2E" stroke-width="2.6" stroke-linecap="round" />
+  <path d="M54 40 L66 40 L64 47 L56 47 Z" fill="#2a0a06" stroke="#1E1B2E" stroke-width="1.6" stroke-linejoin="round" />
+  <path d="M56 41 L64 41" stroke="#fef08a" stroke-width="1.8" stroke-linecap="round" />
+
+  <!-- Jagged Black Iron Crown -->
+  <path d="M43 26 L41 12 L50 20 L55 10 L60 19 L65 10 L70 20 L79 12 L77 26 Z" fill="#1e293b" stroke="#1E1B2E" stroke-width="2.6" stroke-linejoin="round" />
+  <path d="M45 24 L75 24" stroke="#f97316" stroke-width="1.6" stroke-linecap="round" />
 </svg>

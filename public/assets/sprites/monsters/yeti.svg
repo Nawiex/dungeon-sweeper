@@ -1,28 +1,75 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
-  <!-- Yeti (2x2 Mini-Boss) — Flat Kurzgesagt geometric style, zero filters -->
-  <!-- Fur Arms -->
-  <path d="M24 44 L8 68 L20 90 L32 82 L28 60 Z" fill="#e2e8f0" stroke="#1e293b" stroke-width="3" stroke-linejoin="round"/>
-  <path d="M96 44 L112 68 L100 90 L88 82 L92 60 Z" fill="#e2e8f0" stroke="#1e293b" stroke-width="3" stroke-linejoin="round"/>
-  <!-- Claws -->
-  <polygon points="10,88 18,98 22,88" fill="#38bdf8" stroke="#0c4a6e" stroke-width="1.5"/>
-  <polygon points="110,88 102,98 98,88" fill="#38bdf8" stroke="#0c4a6e" stroke-width="1.5"/>
-  <!-- Legs -->
-  <rect x="34" y="88" width="20" height="24" rx="8" fill="#cbd5e1" stroke="#1e293b" stroke-width="3"/>
-  <rect x="66" y="88" width="20" height="24" rx="8" fill="#cbd5e1" stroke="#1e293b" stroke-width="3"/>
-  <!-- Fluffy Torso -->
-  <path d="M24 48 L30 28 L46 20 L74 20 L90 28 L96 48 L92 92 L28 92 Z" fill="#f1f5f9" stroke="#1e293b" stroke-width="3.4" stroke-linejoin="round"/>
-  <!-- Ice Shoulder Spikes -->
-  <polygon points="24,42 36,24 42,42" fill="#7dd3fc" stroke="#0c4a6e" stroke-width="2" stroke-linejoin="round"/>
-  <polygon points="96,42 84,24 78,42" fill="#7dd3fc" stroke="#0c4a6e" stroke-width="2" stroke-linejoin="round"/>
-  <!-- Horns -->
-  <path d="M40 24 Q30 12 24 18 Q30 30 42 30 Z" fill="#38bdf8" stroke="#0c4a6e" stroke-width="2.2" stroke-linejoin="round"/>
-  <path d="M80 24 Q90 12 96 18 Q90 30 78 30 Z" fill="#38bdf8" stroke="#0c4a6e" stroke-width="2.2" stroke-linejoin="round"/>
-  <!-- Face -->
-  <rect x="40" y="28" width="40" height="26" rx="11" fill="#334155"/>
-  <circle cx="51" cy="39" r="4" fill="#67e8f9"/>
-  <circle cx="69" cy="39" r="4" fill="#67e8f9"/>
-  <path d="M49 48 L54 44 L59 48 L64 44 L71 48" stroke="#ffffff" stroke-width="2.4" fill="none" stroke-linejoin="round"/>
-  <!-- Chest Fur Tuft -->
-  <polygon points="44,62 60,78 76,62 68,62 60,70 52,62" fill="#cbd5e1"/>
-  <polygon points="50,62 60,54 70,62" fill="#93c5fd" opacity="0.5"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <defs>
+    <linearGradient id="yt-fur" x1="60" y1="16" x2="60" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f8fafc" />
+      <stop offset="52%" stop-color="#e2e8f0" />
+      <stop offset="100%" stop-color="#94a3b8" />
+    </linearGradient>
+    <linearGradient id="yt-fur-shade" x1="60" y1="20" x2="60" y2="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#cbd5e1" />
+      <stop offset="100%" stop-color="#64748b" />
+    </linearGradient>
+    <linearGradient id="yt-skin" x1="60" y1="16" x2="60" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#33334a" />
+      <stop offset="100%" stop-color="#171724" />
+    </linearGradient>
+  </defs>
+
+  <!-- Grounded Shaggy Legs & Dark Clawed Feet -->
+  <path d="M26 70 L50 74 L44 108 L20 108 L18 90 Z" fill="url(#yt-fur-shade)" stroke="#1E1B2E" stroke-width="3" stroke-linejoin="round" />
+  <path d="M68 74 L92 70 L98 92 L96 108 L72 108 Z" fill="url(#yt-fur)" stroke="#1E1B2E" stroke-width="3" stroke-linejoin="round" />
+  <!-- Left Foot -->
+  <path d="M16 104 L42 104 L42 113 L12 113 L10 109 Z" fill="url(#yt-skin)" stroke="#1E1B2E" stroke-width="2.6" stroke-linejoin="round" />
+  <polygon points="12,113 8,115 16,113" fill="#e2e8f0" stroke="#1E1B2E" stroke-width="1.2" />
+  <polygon points="22,113 21,116 27,113" fill="#e2e8f0" stroke="#1E1B2E" stroke-width="1.2" />
+  <!-- Right Foot -->
+  <path d="M74 104 L100 104 L108 109 L106 113 L74 113 Z" fill="url(#yt-skin)" stroke="#1E1B2E" stroke-width="2.6" stroke-linejoin="round" />
+  <polygon points="94,113 96,116 100,113" fill="#e2e8f0" stroke="#1E1B2E" stroke-width="1.2" />
+  <polygon points="104,113 109,115 106,112" fill="#e2e8f0" stroke="#1E1B2E" stroke-width="1.2" />
+
+  <!-- Raised Left Arm (Animated Threatening Swipe) -->
+  <g>
+    <path d="M40 34 L22 28 L12 42 L20 50 L36 46 Z" fill="url(#yt-fur)" stroke="#1E1B2E" stroke-width="2.8" stroke-linejoin="round" />
+    <path d="M22 30 L16 24 L26 28 M18 46 L14 54 L26 48" stroke="#64748b" stroke-width="2" stroke-linecap="round" />
+    <!-- Dark Long-Clawed Hand -->
+    <path d="M18 32 L6 22 L12 30 L4 32 L12 38 L5 45 L16 44 L22 40 Z" fill="url(#yt-skin)" stroke="#1E1B2E" stroke-width="2.4" stroke-linejoin="round" />
+  </g>
+
+  <!-- Massive Hunched Shaggy Torso -->
+  <path d="M28 40 C26 24, 46 16, 70 18 C92 20, 102 36, 98 62 L88 86 L60 92 L34 80 L28 62 Z" fill="url(#yt-fur)" stroke="#1E1B2E" stroke-width="3.2" stroke-linejoin="round" />
+  <!-- Geometric Fur Tufts & Cool Blue-Grey Shadows -->
+  <polygon points="34,48 48,40 46,60 32,68" fill="#cbd5e1" stroke="#64748b" stroke-width="1.4" stroke-linejoin="round" />
+  <polygon points="48,54 66,48 64,74 44,78" fill="#e2e8f0" stroke="#94a3b8" stroke-width="1.4" stroke-linejoin="round" />
+  <polygon points="68,46 88,44 90,68 72,76" fill="#cbd5e1" stroke="#64748b" stroke-width="1.4" stroke-linejoin="round" />
+  <path d="M40 76 L46 86 L56 80 L64 88 L74 78 L82 86" stroke="#475569" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+
+  <!-- Right Arm Reaching Forward & Down -->
+  <path d="M84 42 L106 54 L106 78 L86 84 L74 72 L86 64 L80 54 Z" fill="url(#yt-fur)" stroke="#1E1B2E" stroke-width="3" stroke-linejoin="round" />
+  <path d="M88 64 L76 72 L62 72 L66 78 L58 84 L70 84 L64 93 L78 88 L88 82 Z" fill="url(#yt-skin)" stroke="#1E1B2E" stroke-width="2.6" stroke-linejoin="round" />
+
+  <!-- Fur Mane Collar Around Head -->
+  <path d="M48 24 L62 12 L78 16 L90 26 L88 44 L72 56 L50 50 Z" fill="url(#yt-fur)" stroke="#1E1B2E" stroke-width="2.8" stroke-linejoin="round" />
+
+  <!-- Thick Curved Black Horns -->
+  <path d="M58 24 C46 18, 44 6, 54 4 C52 12, 58 14, 66 20 Z" fill="#181826" stroke="#1E1B2E" stroke-width="2.4" stroke-linejoin="round" />
+  <path d="M80 24 C92 18, 96 6, 86 4 C88 12, 82 14, 74 20 Z" fill="#181826" stroke="#1E1B2E" stroke-width="2.4" stroke-linejoin="round" />
+  <path d="M52 16 L58 18 M88 16 L82 18" stroke="#475569" stroke-width="1.8" stroke-linecap="round" />
+
+  <!-- Dark Charcoal Beast Head -->
+  <path d="M52 28 C52 19, 60 16, 70 16 C80 16, 86 22, 86 32 L82 48 L68 54 L54 46 Z" fill="url(#yt-skin)" stroke="#1E1B2E" stroke-width="2.8" stroke-linejoin="round" />
+  <!-- Pointed Ears -->
+  <polygon points="52,30 42,26 52,36" fill="#1e1b2e" stroke="#1E1B2E" stroke-width="2" stroke-linejoin="round" />
+  <polygon points="86,30 96,26 86,36" fill="#1e1b2e" stroke="#1E1B2E" stroke-width="2" stroke-linejoin="round" />
+  <!-- Fierce Glowing Eyes & Angled Brow -->
+  <polygon points="56,28 66,31 58,34" fill="#38bdf8" stroke="#1E1B2E" stroke-width="1" />
+  <polygon points="82,28 72,31 80,34" fill="#38bdf8" stroke="#1E1B2E" stroke-width="1" />
+  <circle cx="60.5" cy="31.2" r="1.4" fill="#f0f9ff" />
+  <circle cx="77.5" cy="31.2" r="1.4" fill="#f0f9ff" />
+  <path d="M54 26 L67 30.5 M84 26 L71 30.5" stroke="#0f0f1a" stroke-width="2.8" stroke-linecap="round" />
+  <!-- Open Roaring Jaws with Sharp White Fangs -->
+  <path d="M57 38 Q69 34 80 38 L78 50 L68 53 L59 49 Z" fill="#4c0519" stroke="#1E1B2E" stroke-width="2" stroke-linejoin="round" />
+  <polygon points="59,38 62,44 65,38" fill="#ffffff" />
+  <polygon points="73,38 76,44 79,38" fill="#ffffff" />
+  <polygon points="62,49 65,44 68,50" fill="#ffffff" />
+  <polygon points="70,50 73,44 76,49" fill="#ffffff" />
 </svg>

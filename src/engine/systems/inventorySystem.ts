@@ -103,7 +103,7 @@ export function tryConsumePhoenixAutoRevive(hero: HeroState): {
     return { revived: false, hero, hp: hero.hp, mana: hero.mana };
   }
   const cleanInv = sanitizeInventory(hero.inventory);
-  const idx = cleanInv.indexOf('phoenix_scroll');
+  const idx = cleanInv.indexOf('phoenix_feather');
   if (idx === -1) {
     return { revived: false, hero, hp: hero.hp, mana: hero.mana };
   }

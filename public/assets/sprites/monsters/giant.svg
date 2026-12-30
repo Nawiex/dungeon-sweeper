@@ -1,30 +1,73 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
-  <!-- Giant (2x2 Mini-Boss) — Flat Kurzgesagt geometric style, zero filters -->
-  <!-- Club / Weapon -->
-  <path d="M92 26 L108 18 L112 72 L96 76 Z" fill="#7c5333" stroke="#1e1b2e" stroke-width="3" stroke-linejoin="round"/>
-  <rect x="96" y="34" width="12" height="5" rx="2" fill="#94a3b8"/>
-  <rect x="97" y="52" width="12" height="5" rx="2" fill="#94a3b8"/>
-  <!-- Legs -->
-  <rect x="34" y="88" width="20" height="24" rx="7" fill="#475569" stroke="#111827" stroke-width="3"/>
-  <rect x="66" y="88" width="20" height="24" rx="7" fill="#475569" stroke="#111827" stroke-width="3"/>
-  <!-- Massive Torso -->
-  <path d="M22 44 C22 30 98 30 98 44 L92 92 L28 92 Z" fill="#64748b" stroke="#111827" stroke-width="3.5" stroke-linejoin="round"/>
-  <!-- Shoulder Armor -->
-  <ellipse cx="26" cy="48" rx="16" ry="13" fill="#334155" stroke="#111827" stroke-width="3"/>
-  <ellipse cx="94" cy="48" rx="16" ry="13" fill="#334155" stroke="#111827" stroke-width="3"/>
-  <!-- Belt -->
-  <rect x="28" y="76" width="64" height="12" rx="4" fill="#78350f" stroke="#111827" stroke-width="2.5"/>
-  <rect x="52" y="74" width="16" height="16" rx="3" fill="#fbbf24" stroke="#111827" stroke-width="2"/>
-  <!-- Arms -->
-  <rect x="10" y="52" width="18" height="36" rx="8" fill="#94a3b8" stroke="#111827" stroke-width="3"/>
-  <rect x="92" y="52" width="18" height="34" rx="8" fill="#94a3b8" stroke="#111827" stroke-width="3"/>
-  <!-- Head & Beard -->
-  <circle cx="60" cy="30" r="18" fill="#cbd5e1" stroke="#111827" stroke-width="3"/>
-  <path d="M44 34 Q60 54 76 34 L72 28 L48 28 Z" fill="#475569"/>
-  <!-- Brow & Glowing Eyes -->
-  <rect x="46" y="20" width="28" height="6" rx="3" fill="#334155"/>
-  <rect x="49" y="26" width="8" height="4" rx="1.5" fill="#fde047"/>
-  <rect x="63" y="26" width="8" height="4" rx="1.5" fill="#fde047"/>
-  <!-- Chest Highlight -->
-  <polygon points="46,44 74,44 68,66 52,66" fill="#94a3b8" opacity="0.45"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <style>
+    .gi-club { transform-origin: 88px 56px; animation: giClubHeft 3.2s ease-in-out infinite; }
+    @keyframes giClubHeft { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(-4deg); } }
+  </style>
+  <!-- Mini-Boss 2x2: Giant (Gigante) — Brutal wide-shouldered mountain giant with nailed war club, zero filters -->
+  <defs>
+    <linearGradient id="gi-skin" x1="60" y1="18" x2="60" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#d4a373"/>
+      <stop offset="55%" stop-color="#b08968"/>
+      <stop offset="100%" stop-color="#7f5539"/>
+    </linearGradient>
+    <linearGradient id="gi-club-g" x1="88" y1="6" x2="108" y2="70" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6b442a"/>
+      <stop offset="100%" stop-color="#3b2213"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Enormous Nailed Wooden/Stone War Club hoisted over right shoulder -->
+  <g class="gi-club">
+    <path d="M90 66 L98 6 L114 10 L102 68 Z" fill="url(#gi-club-g)" stroke="#1E1B2E" stroke-width="3" stroke-linejoin="round"/>
+    <!-- Iron bands & jagged nails -->
+    <path d="M97 22 L112 25 M95 36 L109 39" stroke="#64748b" stroke-width="3.2"/>
+    <polygon points="100,14 91,10 99,20" fill="#cbd5e1" stroke="#1E1B2E" stroke-width="1.5"/>
+    <polygon points="113,18 120,16 112,24" fill="#cbd5e1" stroke="#1E1B2E" stroke-width="1.5"/>
+    <polygon points="96,30 88,28 95,36" fill="#cbd5e1" stroke="#1E1B2E" stroke-width="1.5"/>
+  </g>
+
+  <!-- Heavy Fur-Trimmed Grounded Boots & Legs (y=102..114) -->
+  <path d="M32 76 L54 76 L52 110 L28 110 Z" fill="#3f2e21" stroke="#1E1B2E" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M66 76 L88 76 L92 110 L68 110 Z" fill="#3f2e21" stroke="#1E1B2E" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M26 98 L54 98 L53 105 L26 105 Z" fill="#78716c" stroke="#1E1B2E" stroke-width="2"/>
+  <path d="M66 98 L94 98 L94 105 L67 105 Z" fill="#78716c" stroke="#1E1B2E" stroke-width="2"/>
+  <path d="M24 109 L52 109 L52 114 L22 114 Z" fill="#1e1b2e" stroke="#1E1B2E" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M68 109 L96 109 L98 114 L68 114 Z" fill="#1e1b2e" stroke="#1E1B2E" stroke-width="2.2" stroke-linejoin="round"/>
+
+  <!-- Massive Wide Shoulders & Muscular Torso -->
+  <path d="M20 34 C20 26, 36 22, 60 22 C84 22, 100 26, 100 34 L94 82 L26 82 Z" fill="url(#gi-skin)" stroke="#1E1B2E" stroke-width="3.2" stroke-linejoin="round"/>
+
+  <!-- Dark Fur Pelt Loincloth / Harness & Heavy Iron Belt -->
+  <path d="M22 30 L50 56 L30 78 L20 62 Z" fill="#3f2e21" stroke="#1E1B2E" stroke-width="2.4" stroke-linejoin="round"/>
+  <path d="M28 70 L92 70 L94 88 L72 86 L60 96 L48 86 L26 88 Z" fill="#291d16" stroke="#1E1B2E" stroke-width="2.8" stroke-linejoin="round"/>
+  <rect x="28" y="68" width="64" height="10" rx="2.5" fill="#451a03" stroke="#1E1B2E" stroke-width="2.4"/>
+  <rect x="52" y="66" width="16" height="14" rx="2.5" fill="#64748b" stroke="#1E1B2E" stroke-width="2.2"/>
+  <rect x="56" y="70" width="8" height="6" rx="1" fill="#1e293b"/>
+
+  <!-- Spiked Stone/Bone Pauldron on Left Shoulder -->
+  <path d="M24 24 L8 32 L10 52 L28 48 Z" fill="#78716c" stroke="#1E1B2E" stroke-width="2.8" stroke-linejoin="round"/>
+  <polygon points="14,29 8,14 22,25" fill="#e7e5e4" stroke="#1E1B2E" stroke-width="2" stroke-linejoin="round"/>
+
+  <!-- Massive Muscular Arms & Fists -->
+  <path d="M18 46 L6 66 L12 86 L28 84 L28 54 Z" fill="url(#gi-skin)" stroke="#1E1B2E" stroke-width="3" stroke-linejoin="round"/>
+  <rect x="8" y="72" width="20" height="14" rx="5" fill="#7f5539" stroke="#1E1B2E" stroke-width="2.2"/>
+  <path d="M98 34 L108 58 L98 76 L84 68 L84 44 Z" fill="url(#gi-skin)" stroke="#1E1B2E" stroke-width="3" stroke-linejoin="round"/>
+  <circle cx="92" cy="64" r="9.5" fill="#b08968" stroke="#1E1B2E" stroke-width="2.6"/>
+
+  <!-- Compact Fierce Head with Heavy Brow, Broad Nose & Thick Dark Beard -->
+  <path d="M44 26 C44 14, 51 10, 60 10 C69 10, 76 14, 76 26 L75 38 L60 44 L45 38 Z" fill="url(#gi-skin)" stroke="#1E1B2E" stroke-width="3" stroke-linejoin="round"/>
+  <!-- Shaggy Dark Hair -->
+  <path d="M42 22 C42 10, 50 7, 60 7 C70 7, 78 10, 78 22 L73 19 C69 14, 51 14, 47 19 Z" fill="#291d16" stroke="#1E1B2E" stroke-width="2.2" stroke-linejoin="round"/>
+  <!-- Thick Geometric Beard -->
+  <path d="M42 30 L50 48 L60 52 L70 48 L78 30 L68 35 L60 32 L52 35 Z" fill="#291d16" stroke="#1E1B2E" stroke-width="2.6" stroke-linejoin="round"/>
+  <path d="M53 38 L56 46 M67 38 L64 46" stroke="#453328" stroke-width="1.8" stroke-linecap="round"/>
+  <!-- Heavy Furrowed Brow & Glaring Eyes -->
+  <polygon points="47,22 56,25 48,27" fill="#fef08a" stroke="#1E1B2E" stroke-width="1"/>
+  <polygon points="73,22 64,25 72,27" fill="#fef08a" stroke="#1E1B2E" stroke-width="1"/>
+  <circle cx="51.5" cy="24.8" r="1.4" fill="#1E1B2E"/>
+  <circle cx="68.5" cy="24.8" r="1.4" fill="#1E1B2E"/>
+  <path d="M45 19.5 L57 24 M75 19.5 L63 24" stroke="#1E1B2E" stroke-width="2.8" stroke-linecap="round"/>
+  <!-- Broad Nose & Snarling Mouth -->
+  <polygon points="57,26 63,26 61,32 59,32" fill="#9c6644" stroke="#1E1B2E" stroke-width="1.3"/>
+  <path d="M54 36 L66 36" stroke="#f8fafc" stroke-width="2.2" stroke-linecap="round"/>
 </svg>

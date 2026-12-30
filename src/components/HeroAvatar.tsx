@@ -48,14 +48,107 @@ interface HeroAvatarProps {
   nameTag?: string;
   /** Hito 6B MP: Soft torchlight enabled only for local hero to keep board crisp. */
   showTorchlight?: boolean;
+  /** v0.14.15: Renders the floating class-tinted chevron above the local player's hero. */
+  isLocalHero?: boolean;
 }
 
-const JOB_AURA_COLOR: Record<JobId, { stroke: string; fill: string }> = {
-  WARRIOR: { stroke: '#ff4d79', fill: 'rgba(255, 59, 107, 0.25)' },
-  ROGUE: { stroke: '#2ceaa3', fill: 'rgba(44, 234, 163, 0.24)' },
-  MAGE: { stroke: '#c084fc', fill: 'rgba(168, 85, 247, 0.28)' },
-  CLERIC: { stroke: '#fde047', fill: 'rgba(253, 224, 71, 0.26)' },
+const JOB_AURA_COLOR: Record<
+  JobId,
+  { stroke: string; fill: string; rim: string; pedestalFill: string }
+> = {
+  WARRIOR: {
+    stroke: '#ff4d79',
+    fill: 'rgba(255, 59, 107, 0.25)',
+    rim: '#FF8A8A',
+    pedestalFill: 'rgba(255, 77, 121, 0.16)',
+  },
+  ROGUE: {
+    stroke: '#2ceaa3',
+    fill: 'rgba(44, 234, 163, 0.24)',
+    rim: '#6EE7B7',
+    pedestalFill: 'rgba(44, 234, 163, 0.16)',
+  },
+  MAGE: {
+    stroke: '#c084fc',
+    fill: 'rgba(168, 85, 247, 0.28)',
+    rim: '#C4B5FD',
+    pedestalFill: 'rgba(196, 181, 253, 0.18)',
+  },
+  CLERIC: {
+    stroke: '#fde047',
+    fill: 'rgba(253, 224, 71, 0.26)',
+    rim: '#FDE68A',
+    pedestalFill: 'rgba(253, 230, 138, 0.18)',
+  },
 };
+
+/**
+ * Pure geometric Sticker Rim silhouette drawn immediately behind `<image href={spriteHref} />`
+ * using the exact 64×64 coordinate space (`54 / 64 = 0.84375`).
+ * Zero SVG filters or blur (Hito 8D safe).
+ */
+function HeroStickerRim({ job, color }: { job: JobId; color: string }) {
+  const rimProps = {
+    fill: color,
+    stroke: color,
+    strokeWidth: 4.6,
+    strokeLinejoin: 'round' as const,
+    strokeLinecap: 'round' as const,
+  };
+
+  return (
+    <g transform="translate(-27, -30) scale(0.84375)" pointerEvents="none" aria-hidden="true">
+      {job === 'WARRIOR' && (
+        <>
+          <path d="M21 15 C20 9, 25 5, 32 5 C39 5, 44 9, 43 15 L44 25 L20 25 Z" {...rimProps} />
+          <path d="M18 25 C8 22, 4 30, 8 42 L15 39 L12 54 L30 48 L36 52 L54 44 L48 26 Z" {...rimProps} />
+          <path d="M14 35 L12 43 L19 45 L20 58 L29 59 L35 55 L35 59 L46 59 L44 45 L52 43 L50 35 Z" {...rimProps} />
+          <g transform="rotate(-48 39 42)">
+            <polygon points="36.2,6 39,2 41.8,6 41.5,38 36.5,38" {...rimProps} />
+            <rect x="33" y="37" width="12" height="3.8" rx="1.2" {...rimProps} />
+          </g>
+        </>
+      )}
+      {job === 'ROGUE' && (
+        <>
+          <path d="M20 26 C18 16, 23 7, 32 5 C41 7, 46 16, 44 26 L39 29 L25 29 Z" {...rimProps} />
+          <g transform="rotate(-32 21 18)">
+            <rect x="18" y="6" width="6" height="14" rx="1.4" {...rimProps} />
+          </g>
+          <path d="M22 24 L14 54 L28 50 L36 53 L56 48 L48 24 Z" {...rimProps} />
+          <path d="M21 28 L12 39 L17 44 L21 58 L29 58 L35 50 L36 58 L43 58 L46 43 L50 38 L43 28 Z" {...rimProps} />
+          <g transform="rotate(36 11 45)">
+            <polygon points="9,44 13,44 11,58" {...rimProps} />
+          </g>
+        </>
+      )}
+      {job === 'MAGE' && (
+        <>
+          <path d="M20 16 L27 6 L39 2 L35 8 L44 16 Z" {...rimProps} />
+          <ellipse cx="32" cy="17.5" rx="20" ry="4.5" {...rimProps} />
+          <path d="M35 13 C42 9, 46 5, 48 3 C45 7, 43 12, 37 15 Z" {...rimProps} />
+          <circle cx="51" cy="16" r="6.2" {...rimProps} />
+          <path d="M18 28 L8 42 L15 44 L11 53 L26 48 L42 52 L50 44 L44 28 Z" {...rimProps} />
+          <path d="M21 54 L28 54 L27 59 L17 59 Z M36 54 L43 54 L47 59 L37 59 Z" {...rimProps} />
+          <path d="M46 57 L52 19" {...rimProps} fill="none" strokeWidth={5.6} />
+        </>
+      )}
+      {job === 'CLERIC' && (
+        <>
+          <path d="M21 26 C20 14, 24 7, 32 6 C40 7, 44 14, 43 26 L38 29 L26 29 Z" {...rimProps} />
+          <path d="M18 26 L11 49 L23 47 L28 56 L36 56 L41 47 L53 49 L46 26 Z" {...rimProps} />
+          <path d="M21 54 L29 54 L32 58 L35 54 L43 54 L43 58 L21 58 Z" {...rimProps} />
+          <g transform="rotate(-14 11 28)">
+            <polygon points="4,22 11,25 18,22 18,33 11,36 4,33" {...rimProps} />
+          </g>
+          <rect x="50.2" y="6" width="5.6" height="17" rx="1.2" {...rimProps} />
+          <rect x="46" y="11" width="14" height="5.2" rx="1.2" {...rimProps} />
+          <line x1="53" y1="58" x2="53" y2="16" {...rimProps} strokeWidth={5.6} />
+        </>
+      )}
+    </g>
+  );
+}
 
 const SHIELD_SHARDS = [
   { angle: 0, dist: 38 },
@@ -106,6 +199,7 @@ function HeroAvatarInner({
   isGhost = false,
   nameTag,
   showTorchlight = true,
+  isLocalHero = false,
 }: HeroAvatarProps) {
   const [spriteHref, setSpriteHref] = useState<string>(() => getHeroSpritePath(job));
   const [isWalking, setIsWalking] = useState<boolean>(false);
@@ -342,6 +436,21 @@ function HeroAvatarInner({
         </motion.g>
       )}
 
+      {/* v0.14.15: Subtle current-tile inner border highlight (hidden in Ghost/Defeated) */}
+      {!isGhost && !isDefeated && (
+        <rect
+          x={-TILE_SIZE / 2 + 2}
+          y={-TILE_SIZE / 2 + 2}
+          width={TILE_SIZE - 4}
+          height={TILE_SIZE - 4}
+          rx="8"
+          fill="none"
+          stroke={jobAura.rim}
+          strokeWidth="1.5"
+          opacity="0.68"
+        />
+      )}
+
       {/* Ground shadow (reacts to walking bounce) */}
       <ellipse
         cx="0"
@@ -353,7 +462,36 @@ function HeroAvatarInner({
         style={animStyle}
       />
 
-      {/* Pulsing Blue Energy Barrier Aura when hero.shield > 0 */}
+      {/* v0.14.15: Tactical Double-Ring Hero Pedestal under feet (distinct from enemy trait rings, hidden in Ghost) */}
+      {!isGhost && !isDefeated && (
+        <g pointerEvents="none" aria-hidden="true">
+          <ellipse
+            cx="0"
+            cy="17"
+            rx="20.5"
+            ry="8.6"
+            fill={jobAura.pedestalFill}
+            stroke={jobAura.stroke}
+            strokeWidth="1.8"
+          />
+          <ellipse
+            cx="0"
+            cy="17"
+            rx="15"
+            ry="5.8"
+            fill="none"
+            stroke="rgba(255, 255, 255, 0.8)"
+            strokeWidth="1.1"
+          />
+          {/* 4 crisp cardinal ticks */}
+          <line x1="0" y1="7" x2="0" y2="10.2" stroke="#ffffff" strokeWidth="1.5" strokeLinecap="round" />
+          <line x1="0" y1="23.8" x2="0" y2="27" stroke="#ffffff" strokeWidth="1.5" strokeLinecap="round" />
+          <line x1="-22.2" y1="17" x2="-18.6" y2="17" stroke="#ffffff" strokeWidth="1.5" strokeLinecap="round" />
+          <line x1="18.6" y1="17" x2="22.2" y2="17" stroke="#ffffff" strokeWidth="1.5" strokeLinecap="round" />
+        </g>
+      )}
+
+      {/* Pulsing Blue Energy Barrier Aura when hero.shield > 0 (rendered above pedestal) */}
       <AnimatePresence>
         {hasShield && (
           <motion.g
@@ -397,6 +535,9 @@ function HeroAvatarInner({
           animate={{ scaleX: spriteScaleX }}
           transition={{ type: 'spring', stiffness: 420, damping: 26 }}
         >
+          {/* v0.14.15: Crisp non-blur class-tinted Sticker Rim outside dark sprite outline (hidden in Ghost) */}
+          {!isGhost && !isDefeated && <HeroStickerRim job={job} color={jobAura.rim} />}
+
           <image
             href={spriteHref}
             x="-27"
@@ -452,6 +593,21 @@ function HeroAvatarInner({
           >
             {isGhost ? `👻 ${nameTag}` : nameTag}
           </text>
+        </g>
+      )}
+
+      {/* v0.14.15: Subtle bobbing chevron above local hero (hidden in Ghost/Defeated) */}
+      {isLocalHero && !isGhost && !isDefeated && (
+        <g transform={`translate(0, ${nameTag ? -53 : -35})`} pointerEvents="none" aria-hidden="true">
+          <g className="hero-local-chevron">
+            <polygon
+              points="0,4 -5,-4 5,-4"
+              fill={jobAura.rim}
+              stroke="#1E1B2E"
+              strokeWidth="1.4"
+              strokeLinejoin="round"
+            />
+          </g>
         </g>
       )}
     </motion.g>

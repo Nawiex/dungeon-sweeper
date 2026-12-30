@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60" fill="none">
+  <!-- Tier 4: Frost Stalker (Acechador de Escarcha) — Frontal/3/4 hunched ice predator, zero filters -->
+  <defs>
+    <linearGradient id="fs-body" x1="12" y1="14" x2="48" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#475569"/>
+      <stop offset="60%" stop-color="#334155"/>
+      <stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+    <linearGradient id="fs-ice" x1="16" y1="6" x2="44" y2="28" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#e0f2fe"/>
+      <stop offset="45%" stop-color="#67e8f9"/>
+      <stop offset="100%" stop-color="#0284c7"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Back dorsal cyan ice crystal spikes -->
+  <polygon points="18,22 10,8 24,16" fill="url(#fs-ice)" stroke="#1E1B2E" stroke-width="1.9" stroke-linejoin="round"/>
+  <polygon points="27,18 28,4 35,17" fill="url(#fs-ice)" stroke="#1E1B2E" stroke-width="1.9" stroke-linejoin="round"/>
+  <polygon points="36,19 46,6 44,22" fill="url(#fs-ice)" stroke="#1E1B2E" stroke-width="1.9" stroke-linejoin="round"/>
+  <polygon points="15,29 5,22 15,23" fill="#38bdf8" stroke="#1E1B2E" stroke-width="1.6" stroke-linejoin="round"/>
+  <polygon points="45,29 55,22 45,23" fill="#38bdf8" stroke="#1E1B2E" stroke-width="1.6" stroke-linejoin="round"/>
+
+  <!-- Hunched muscular shoulders & torso -->
+  <path d="M12 37 C10 24, 18 16, 30 16 C42 16, 50 24, 48 37 L44 48 L16 48 Z" fill="url(#fs-body)" stroke="#1E1B2E" stroke-width="2" stroke-linejoin="round"/>
+  <!-- Frosted chest fur chevron -->
+  <path d="M21 37 L25 46 L30 42 L35 46 L39 37 L30 39 Z" fill="#94a3b8" stroke="#1E1B2E" stroke-width="1.4" stroke-linejoin="round"/>
+  <!-- Subtle shoulder armor ice shards -->
+  <polygon points="11,26 19,21 17,31" fill="#7dd3fc" stroke="#1E1B2E" stroke-width="1.4" stroke-linejoin="round"/>
+  <polygon points="49,26 41,21 43,31" fill="#38bdf8" stroke="#1E1B2E" stroke-width="1.4" stroke-linejoin="round"/>
+
+  <!-- Braced front legs & prominent ice claws -->
+  <path d="M10 38 L13 51 L23 51 L22 40 Z" fill="#334155" stroke="#1E1B2E" stroke-width="1.9" stroke-linejoin="round"/>
+  <path d="M50 38 L47 51 L37 51 L38 40 Z" fill="#334155" stroke="#1E1B2E" stroke-width="1.9" stroke-linejoin="round"/>
+  <!-- White-cyan hooked claws -->
+  <polygon points="11,51 9,55 14,52" fill="#e0f2fe" stroke="#1E1B2E" stroke-width="1.2" stroke-linejoin="round"/>
+  <polygon points="16,51 15,56 19,52" fill="#e0f2fe" stroke="#1E1B2E" stroke-width="1.2" stroke-linejoin="round"/>
+  <polygon points="21,51 22,55 24,51" fill="#bae6fd" stroke="#1E1B2E" stroke-width="1.1" stroke-linejoin="round"/>
+  <polygon points="49,51 51,55 46,52" fill="#e0f2fe" stroke="#1E1B2E" stroke-width="1.2" stroke-linejoin="round"/>
+  <polygon points="44,51 45,56 41,52" fill="#e0f2fe" stroke="#1E1B2E" stroke-width="1.2" stroke-linejoin="round"/>
+  <polygon points="39,51 38,55 36,51" fill="#bae6fd" stroke="#1E1B2E" stroke-width="1.1" stroke-linejoin="round"/>
+
+  <!-- Predatory angular head -->
+  <polygon points="17,24 30,17 43,24 41,38 30,42 19,38" fill="#475569" stroke="#1E1B2E" stroke-width="2" stroke-linejoin="round"/>
+  <!-- Forehead ice ridge -->
+  <polygon points="24,20 30,14 36,20 30,24" fill="#67e8f9" stroke="#1E1B2E" stroke-width="1.3" stroke-linejoin="round"/>
+
+  <!-- Fierce furrowed brows & glowing cyan eyes -->
+  <polygon points="20,27 28,30 22,31" fill="#67e8f9" stroke="#1E1B2E" stroke-width="1"/>
+  <polygon points="40,27 32,30 38,31" fill="#67e8f9" stroke="#1E1B2E" stroke-width="1"/>
+  <circle cx="24" cy="29.4" r="1.1" fill="#f0f9ff"/>
+  <circle cx="36" cy="29.4" r="1.1" fill="#f0f9ff"/>
+  <path d="M19 25 L28.5 29 M41 25 L31.5 29" stroke="#1E1B2E" stroke-width="2.1" stroke-linecap="round"/>
+
+  <!-- Open roaring maw with sharp white fangs -->
+  <path d="M22 34.5 Q30 32.5 38 34.5 L35.5 40.5 L24.5 40.5 Z" fill="#0f172a" stroke="#1E1B2E" stroke-width="1.3" stroke-linejoin="round"/>
+  <polygon points="23.8,34.4 25.5,38.4 27.2,34.2" fill="#f8fafc"/>
+  <polygon points="36.2,34.4 34.5,38.4 32.8,34.2" fill="#f8fafc"/>
+  <polygon points="28,34.1 30,36.8 32,34.1" fill="#e0f2fe"/>
+  <polygon points="26,40.4 27.4,37.8 28.8,40.4" fill="#cbd5e1"/>
+  <polygon points="34,40.4 32.6,37.8 31.2,40.4" fill="#cbd5e1"/>
+</svg>

@@ -1,31 +1,74 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
-  <!-- Giant Turtle (2x2 Mini-Boss) — Flat Kurzgesagt geometric style, zero filters -->
-  <!-- Legs -->
-  <ellipse cx="28" cy="36" rx="13" ry="9" transform="rotate(-30 28 36)" fill="#2d6a62" stroke="#10292b" stroke-width="3"/>
-  <ellipse cx="92" cy="36" rx="13" ry="9" transform="rotate(30 92 36)" fill="#2d6a62" stroke="#10292b" stroke-width="3"/>
-  <ellipse cx="28" cy="84" rx="13" ry="9" transform="rotate(30 28 84)" fill="#255a53" stroke="#10292b" stroke-width="3"/>
-  <ellipse cx="92" cy="84" rx="13" ry="9" transform="rotate(-30 92 84)" fill="#255a53" stroke="#10292b" stroke-width="3"/>
-  <!-- Tail -->
-  <polygon points="54,96 66,96 60,112" fill="#2d6a62" stroke="#10292b" stroke-width="3" stroke-linejoin="round"/>
-  <!-- Head -->
-  <path d="M46 28 C46 10 74 10 74 28 Z" fill="#3b8c7f" stroke="#10292b" stroke-width="3" stroke-linejoin="round"/>
-  <circle cx="53" cy="20" r="3" fill="#fef08a"/>
-  <circle cx="67" cy="20" r="3" fill="#fef08a"/>
-  <circle cx="53" cy="20" r="1.3" fill="#10292b"/>
-  <circle cx="67" cy="20" r="1.3" fill="#10292b"/>
-  <!-- Outer Shell -->
-  <ellipse cx="60" cy="63" rx="38" ry="34" fill="#1e4e4a" stroke="#0d2224" stroke-width="3.5"/>
-  <ellipse cx="60" cy="62" rx="32" ry="28" fill="#2c7a7b"/>
-  <!-- Geometric Shell Plates -->
-  <polygon points="60,40 76,50 76,70 60,80 44,70 44,50" fill="#14b8a6" stroke="#115e59" stroke-width="2.5" stroke-linejoin="round"/>
-  <polygon points="60,48 70,54 70,66 60,72 50,66 50,54" fill="#5eead4" opacity="0.65"/>
-  <!-- Spore/Crystal accents on shell -->
-  <circle cx="40" cy="52" r="4" fill="#a7f3d0"/>
-  <circle cx="80" cy="52" r="3.5" fill="#67e8f9"/>
-  <circle cx="42" cy="76" r="3.5" fill="#67e8f9"/>
-  <circle cx="78" cy="76" r="4" fill="#a7f3d0"/>
-  <line x1="60" y1="34" x2="60" y2="40" stroke="#115e59" stroke-width="2.5"/>
-  <line x1="60" y1="80" x2="60" y2="90" stroke="#115e59" stroke-width="2.5"/>
-  <line x1="28" y1="62" x2="44" y2="50" stroke="#115e59" stroke-width="2.2"/>
-  <line x1="92" y1="62" x2="76" y2="50" stroke="#115e59" stroke-width="2.2"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <style>
+    .gt-head { transform-origin: 60px 76px; animation: gtBreath 3s ease-in-out infinite; }
+    @keyframes gtBreath { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-2.5px); } }
+  </style>
+  <!-- Mini-Boss 2x2: Giant Turtle (Tortuga Gigante) — Frontal/3/4 domed spiked shell, zero filters -->
+  <defs>
+    <linearGradient id="gt-shell" x1="60" y1="12" x2="60" y2="86" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#14b8a6"/>
+      <stop offset="45%" stop-color="#0f766e"/>
+      <stop offset="100%" stop-color="#134e4a"/>
+    </linearGradient>
+    <linearGradient id="gt-skin" x1="60" y1="48" x2="60" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22c55e"/>
+      <stop offset="55%" stop-color="#15803d"/>
+      <stop offset="100%" stop-color="#14532d"/>
+    </linearGradient>
+    <linearGradient id="gt-belly" x1="60" y1="74" x2="60" y2="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fde047"/>
+      <stop offset="100%" stop-color="#ca8a04"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Sharp Triangular Dorsal Shell Spikes arching behind -->
+  <polygon points="60,6 68,26 52,26" fill="#cbd5e1" stroke="#1E1B2E" stroke-width="2.6" stroke-linejoin="round"/>
+  <polygon points="36,15 47,30 30,34" fill="#94a3b8" stroke="#1E1B2E" stroke-width="2.6" stroke-linejoin="round"/>
+  <polygon points="84,15 73,30 90,34" fill="#94a3b8" stroke="#1E1B2E" stroke-width="2.6" stroke-linejoin="round"/>
+  <polygon points="18,36 30,44 16,54" fill="#cbd5e1" stroke="#1E1B2E" stroke-width="2.4" stroke-linejoin="round"/>
+  <polygon points="102,36 90,44 104,54" fill="#cbd5e1" stroke="#1E1B2E" stroke-width="2.4" stroke-linejoin="round"/>
+
+  <!-- Massive Domed Armored Shell (Frontal/3/4 perspective) -->
+  <path d="M12 72 C12 34, 34 20, 60 20 C86 20, 108 34, 108 72 L100 84 L20 84 Z" fill="url(#gt-shell)" stroke="#1E1B2E" stroke-width="3.2" stroke-linejoin="round"/>
+  <!-- Hexagonal Ridge Plates -->
+  <polygon points="60,30 78,40 74,58 46,58 42,40" fill="#115e59" stroke="#1E1B2E" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M42 40 L24 46 M78 40 L96 46 M46 58 L24 72 M74 58 L96 72 M60 30 L60 20" stroke="#1E1B2E" stroke-width="2.2" stroke-linecap="round"/>
+  <!-- Pale armored rim -->
+  <path d="M11 72 Q60 88 109 72 L104 83 Q60 95 16 83 Z" fill="#1e293b" stroke="#1E1B2E" stroke-width="2.6" stroke-linejoin="round"/>
+
+  <!-- Hind Legs peeking behind -->
+  <ellipse cx="22" cy="96" rx="11" ry="8" fill="#14532d" stroke="#1E1B2E" stroke-width="2.4"/>
+  <ellipse cx="98" cy="96" rx="11" ry="8" fill="#14532d" stroke="#1E1B2E" stroke-width="2.4"/>
+
+  <!-- Ochre-Yellow Belly Plastron visible beneath shell -->
+  <path d="M28 80 Q60 90 92 80 L86 102 Q60 107 34 102 Z" fill="url(#gt-belly)" stroke="#1E1B2E" stroke-width="2.6" stroke-linejoin="round"/>
+  <path d="M60 85 L60 104 M36 92 L84 92" stroke="#a16207" stroke-width="2" stroke-linecap="round"/>
+
+  <!-- Thick Reptilian Forelegs firmly grounded at y=102..114 -->
+  <path d="M16 74 L38 78 L36 109 L10 109 L10 92 Z" fill="url(#gt-skin)" stroke="#1E1B2E" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M104 74 L82 78 L84 109 L110 109 L110 92 Z" fill="url(#gt-skin)" stroke="#1E1B2E" stroke-width="3" stroke-linejoin="round"/>
+  <!-- Crisp Pale Bone Claws -->
+  <polygon points="10,109 5,114 15,112" fill="#f5f5dc" stroke="#1E1B2E" stroke-width="1.6" stroke-linejoin="round"/>
+  <polygon points="19,109 18,115 25,111" fill="#f5f5dc" stroke="#1E1B2E" stroke-width="1.6" stroke-linejoin="round"/>
+  <polygon points="29,109 32,114 36,109" fill="#f5f5dc" stroke="#1E1B2E" stroke-width="1.6" stroke-linejoin="round"/>
+  <polygon points="110,109 115,114 105,112" fill="#f5f5dc" stroke="#1E1B2E" stroke-width="1.6" stroke-linejoin="round"/>
+  <polygon points="101,109 102,115 95,111" fill="#f5f5dc" stroke="#1E1B2E" stroke-width="1.6" stroke-linejoin="round"/>
+  <polygon points="91,109 88,114 84,109" fill="#f5f5dc" stroke="#1E1B2E" stroke-width="1.6" stroke-linejoin="round"/>
+
+  <!-- Robust Armored Reptilian Head thrust forward -->
+  <g class="gt-head">
+    <path d="M38 68 C38 54, 48 48, 60 48 C72 48, 82 54, 82 68 L78 88 L60 95 L42 88 Z" fill="url(#gt-skin)" stroke="#1E1B2E" stroke-width="3.2" stroke-linejoin="round"/>
+    <!-- Heavy forehead armor plate -->
+    <polygon points="44,56 60,48 76,56 70,66 50,66" fill="#134e4a" stroke="#1E1B2E" stroke-width="2" stroke-linejoin="round"/>
+    <!-- Fierce Angled Brows & Glowing Amber Eyes -->
+    <polygon points="42,66 55,70 44,74" fill="#fef08a" stroke="#1E1B2E" stroke-width="1.3" stroke-linejoin="round"/>
+    <polygon points="78,66 65,70 76,74" fill="#fef08a" stroke="#1E1B2E" stroke-width="1.3" stroke-linejoin="round"/>
+    <circle cx="48.5" cy="70" r="1.9" fill="#b45309"/>
+    <circle cx="71.5" cy="70" r="1.9" fill="#b45309"/>
+    <path d="M40 62 L56 69 M80 62 L64 69" stroke="#1E1B2E" stroke-width="3" stroke-linecap="round"/>
+    <!-- Parted Hooked Beak / Jaw -->
+    <path d="M45 79 Q60 75 75 79 L70 89 L60 93 L50 89 Z" fill="#1f2937" stroke="#1E1B2E" stroke-width="2" stroke-linejoin="round"/>
+    <polygon points="50,79 55,86 60,79 65,86 70,79" fill="#eab308"/>
+    <path d="M52 88 L68 88" stroke="#fef08a" stroke-width="1.8" stroke-linecap="round"/>
+  </g>
 </svg>

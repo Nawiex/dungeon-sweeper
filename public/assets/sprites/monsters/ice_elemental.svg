@@ -1,10 +1,57 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60" fill="none">
-  <!-- Tier 4: Elemental de Hielo -->
-  <polygon points="30,6 45,20 40,42 30,50 20,42 15,20" fill="#38bdf8" stroke="#0c4a6e" stroke-width="2.2" stroke-linejoin="round"/>
-  <polygon points="30,9 41,21 30,30 19,21" fill="#e0f2fe" opacity="0.85"/>
-  <polygon points="15,22 7,16 12,30" fill="#7dd3fc" stroke="#0c4a6e" stroke-width="1.7" stroke-linejoin="round"/>
-  <polygon points="45,22 53,16 48,30" fill="#7dd3fc" stroke="#0c4a6e" stroke-width="1.7" stroke-linejoin="round"/>
-  <polygon points="21,28 28,30 22,33" fill="#082f49"/>
-  <polygon points="39,28 32,30 38,33" fill="#082f49"/>
-  <polygon points="30,35 35,41 30,46 25,41" fill="#ffffff"/>
+  <!-- Tier 4: Ice Elemental (Elemental de Hielo) — Floating crystalline icicle warrior, zero filters -->
+  <defs>
+    <linearGradient id="ie-ice" x1="12" y1="6" x2="48" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f0f9ff"/>
+      <stop offset="45%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#0284c7"/>
+    </linearGradient>
+    <linearGradient id="ie-core" x1="22" y1="16" x2="38" y2="38" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#e0f2fe"/>
+      <stop offset="100%" stop-color="#0ea5e9"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Floating Lower Tail Ice Shard Cluster -->
+  <polygon points="30,55 24,41 36,41" fill="#0284c7" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+  <polygon points="21,49 18,39 25,41" fill="#38bdf8" stroke="#1E1B2E" stroke-width="1.5" stroke-linejoin="round"/>
+  <polygon points="39,49 42,39 35,41" fill="#38bdf8" stroke="#1E1B2E" stroke-width="1.5" stroke-linejoin="round"/>
+  <polygon points="30,53 27,43 33,43" fill="#bae6fd" opacity="0.75"/>
+
+  <!-- Two Floating Clawed Ice Arms -->
+  <g>
+    <polygon points="15,24 6,21 3,34 10,39 14,32" fill="url(#ie-ice)" stroke="#1E1B2E" stroke-width="1.9" stroke-linejoin="round"/>
+    <polygon points="4,34 2,40 8,37" fill="#e0f2fe" stroke="#1E1B2E" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="10,39 9,45 14,38" fill="#e0f2fe" stroke="#1E1B2E" stroke-width="1.2" stroke-linejoin="round"/>
+  </g>
+  <g>
+    <polygon points="45,24 54,21 57,34 50,39 46,32" fill="url(#ie-ice)" stroke="#1E1B2E" stroke-width="1.9" stroke-linejoin="round"/>
+    <polygon points="56,34 58,40 52,37" fill="#e0f2fe" stroke="#1E1B2E" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="50,39 51,45 46,38" fill="#e0f2fe" stroke="#1E1B2E" stroke-width="1.2" stroke-linejoin="round"/>
+  </g>
+
+  <!-- Icicle Shoulder Spikes -->
+  <polygon points="19,17 9,9 15,24" fill="#7dd3fc" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+  <polygon points="41,17 51,9 45,24" fill="#7dd3fc" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+
+  <!-- Angular Crystalline Torso -->
+  <polygon points="30,11 44,20 39,38 30,42 21,38 16,20" fill="url(#ie-ice)" stroke="#1E1B2E" stroke-width="2" stroke-linejoin="round"/>
+  <!-- Inner specular facet diamond -->
+  <polygon points="30,13 38,24 30,39 22,24" fill="url(#ie-core)" opacity="0.65"/>
+  <path d="M22 24 L30 28 L38 24 M30 28 L30 40" stroke="#f0f9ff" stroke-width="1.2" opacity="0.8"/>
+
+  <!-- Sharp Icicle Crown -->
+  <polygon points="30,3 35,14 25,14" fill="#e0f2fe" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+  <polygon points="22,8 27,16 19,17" fill="#bae6fd" stroke="#1E1B2E" stroke-width="1.6" stroke-linejoin="round"/>
+  <polygon points="38,8 33,16 41,17" fill="#bae6fd" stroke="#1E1B2E" stroke-width="1.6" stroke-linejoin="round"/>
+
+  <!-- Penetrating White-Cyan Eyes & Angular Brows -->
+  <polygon points="21,21.5 28.5,24.8 22.2,26.8" fill="#ffffff" stroke="#1E1B2E" stroke-width="0.9"/>
+  <polygon points="39,21.5 31.5,24.8 37.8,26.8" fill="#ffffff" stroke="#1E1B2E" stroke-width="0.9"/>
+  <circle cx="24.8" cy="24.4" r="1" fill="#0c4a6e"/>
+  <circle cx="35.2" cy="24.4" r="1" fill="#0c4a6e"/>
+  <path d="M20 19.5 L28.5 23.8 M40 19.5 L31.5 23.8" stroke="#1E1B2E" stroke-width="2" stroke-linecap="round"/>
+
+  <!-- Jagged Frost Grin -->
+  <path d="M25 31 L27.5 33.5 L30 30.5 L32.5 33.5 L35 31" stroke="#082f49" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

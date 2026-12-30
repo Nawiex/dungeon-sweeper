@@ -314,7 +314,7 @@ export const ITEM_LOOT_WEIGHTS: readonly WeightedLootEntry[] = [
   { kind: 'gold', id: 'gold_pouch', rarity: 'common', weight: 16 },
   // Uncommon
   { kind: 'consumable', id: 'radar_scroll', rarity: 'uncommon', weight: 11 },
-  { kind: 'consumable', id: 'arcane_blessing_scroll', rarity: 'uncommon', weight: 11 },
+  { kind: 'consumable', id: 'shield_scroll', rarity: 'uncommon', weight: 11 },
   { kind: 'consumable', id: 'dispel_scroll', rarity: 'uncommon', weight: 11, minFloor: 2 },
   { kind: 'consumable', id: 'clarity_elixir', rarity: 'uncommon', weight: 10 },
   { kind: 'consumable', id: 'venom_vial', rarity: 'uncommon', weight: 9 },
@@ -324,7 +324,7 @@ export const ITEM_LOOT_WEIGHTS: readonly WeightedLootEntry[] = [
   { kind: 'consumable', id: 'cleanse_elixir', rarity: 'rare', weight: 6, minFloor: 2 },
   { kind: 'passive', id: 'magic_pouch', rarity: 'rare', weight: 6 },
   // Ultra-rare Epic (Floor 2+ only; Stat Gems, King's Gem & Runic Equipment strictly excluded from common yellow loot!)
-  { kind: 'consumable', id: 'phoenix_scroll', rarity: 'epic', weight: 1, minFloor: 2 },
+  { kind: 'consumable', id: 'phoenix_feather', rarity: 'epic', weight: 1, minFloor: 2 },
   { kind: 'consumable', id: 'banish_scroll', rarity: 'epic', weight: 1, minFloor: 2 },
 ];
 
@@ -367,7 +367,7 @@ export const SHOP_BALANCE = {
     // Uncommon (25–35g)
     radar_scroll: 25,
     clarity_elixir: 28,
-    arcane_blessing_scroll: 30,
+    shield_scroll: 30,
     dispel_scroll: 32,
     // Rare (40–50g)
     venom_vial: 40,
@@ -376,11 +376,11 @@ export const SHOP_BALANCE = {
     power_elixir: 48,
     // Epic (85–110g)
     banish_scroll: 85,
-    phoenix_scroll: 90,
-    scroll_power: 95,
-    scroll_perception: 95,
-    scroll_vitality: 95,
-    scroll_mana: 95,
+    phoenix_feather: 90,
+    gem_power: 95,
+    gem_perception: 95,
+    gem_vitality: 95,
+    gem_mana: 95,
     runic_sword: 105,
     arcane_lenses: 105,
     runic_armor: 105,
@@ -397,7 +397,7 @@ export const SHOP_BALANCE = {
     // Uncommon bucket (25–35g)
     { kind: 'consumable', itemId: 'radar_scroll', price: 25, minFloor: 1, weight: 14, tierBucket: 'uncommon' },
     { kind: 'consumable', itemId: 'clarity_elixir', price: 28, minFloor: 1, weight: 13, tierBucket: 'uncommon' },
-    { kind: 'consumable', itemId: 'arcane_blessing_scroll', price: 30, minFloor: 1, weight: 14, tierBucket: 'uncommon' },
+    { kind: 'consumable', itemId: 'shield_scroll', price: 30, minFloor: 1, weight: 14, tierBucket: 'uncommon' },
     { kind: 'consumable', itemId: 'dispel_scroll', price: 32, minFloor: 2, weight: 13, tierBucket: 'uncommon' },
     // Rare bucket (40–50g)
     { kind: 'consumable', itemId: 'venom_vial', price: 40, minFloor: 1, weight: 14, tierBucket: 'rare' },
@@ -407,11 +407,11 @@ export const SHOP_BALANCE = {
     { kind: 'magic_pouch', price: 50, minFloor: 2, weight: 8, tierBucket: 'rare' },
     // Epic / Legendary bucket (85–140g; max 1 slot per shop!)
     { kind: 'consumable', itemId: 'banish_scroll', price: 85, minFloor: 3, weight: 7, tierBucket: 'epic_legendary' },
-    { kind: 'consumable', itemId: 'phoenix_scroll', price: 90, minFloor: 3, weight: 7, tierBucket: 'epic_legendary' },
-    { kind: 'consumable', itemId: 'scroll_power', price: 95, minFloor: 3, weight: 5, tierBucket: 'epic_legendary' },
-    { kind: 'consumable', itemId: 'scroll_perception', price: 95, minFloor: 3, weight: 5, tierBucket: 'epic_legendary' },
-    { kind: 'consumable', itemId: 'scroll_vitality', price: 95, minFloor: 3, weight: 5, tierBucket: 'epic_legendary' },
-    { kind: 'consumable', itemId: 'scroll_mana', price: 95, minFloor: 3, weight: 5, tierBucket: 'epic_legendary' },
+    { kind: 'consumable', itemId: 'phoenix_feather', price: 90, minFloor: 3, weight: 7, tierBucket: 'epic_legendary' },
+    { kind: 'consumable', itemId: 'gem_power', price: 95, minFloor: 3, weight: 5, tierBucket: 'epic_legendary' },
+    { kind: 'consumable', itemId: 'gem_perception', price: 95, minFloor: 3, weight: 5, tierBucket: 'epic_legendary' },
+    { kind: 'consumable', itemId: 'gem_vitality', price: 95, minFloor: 3, weight: 5, tierBucket: 'epic_legendary' },
+    { kind: 'consumable', itemId: 'gem_mana', price: 95, minFloor: 3, weight: 5, tierBucket: 'epic_legendary' },
     { kind: 'consumable', itemId: 'runic_sword', price: 105, minFloor: 3, weight: 6, tierBucket: 'epic_legendary' },
     { kind: 'consumable', itemId: 'arcane_lenses', price: 105, minFloor: 3, weight: 6, tierBucket: 'epic_legendary' },
     { kind: 'consumable', itemId: 'runic_armor', price: 105, minFloor: 3, weight: 6, tierBucket: 'epic_legendary' },
@@ -426,13 +426,13 @@ export const SUPPLY_RARITY_WEIGHTS: Record<CampfireSupplyId, { weight: number; m
   add_2_lockpicks: { weight: 20 },
   give_health_potion: { weight: 20 },
   give_mana_potion: { weight: 20 },
-  give_arcane_blessing_scroll: { weight: 11 },
+  give_shield_scroll: { weight: 11 },
   give_radar_scroll: { weight: 11 },
   give_clarity_elixir: { weight: 10 },
   give_venom_vial: { weight: 9 },
   give_power_elixir: { weight: 6 },
   give_cleanse_elixir: { weight: 6, minFloor: 2 },
-  give_phoenix_scroll: { weight: 3 },
+  give_phoenix_feather: { weight: 3 },
 };
 
 /**
@@ -618,7 +618,7 @@ export function computeScaledDungeonParams(floor: number, playerCount: number): 
 }
 
 export const PHOENIX_CAMPFIRE_SUPPLY: CampfireSupplyOption = {
-  id: 'give_phoenix_scroll',
+  id: 'give_phoenix_feather',
   name: 'Pluma de Fénix',
   shortTag: 'Revive (3HP/3MP)',
   description:
@@ -639,10 +639,10 @@ export const CAMPFIRE_SUPPLY_POOL: readonly CampfireSupplyOption[] = [
     description: 'Añade 3 ganzúas para desarmar trampas con seguridad.',
   },
   {
-    id: 'give_arcane_blessing_scroll',
-    name: 'Pergamino de Bendición Arcana',
+    id: 'give_shield_scroll',
+    name: 'Pergamino de Escudo',
     shortTag: '+1 Escudo (Inv.)',
-    description: `Añade un Pergamino de Bendición Arcana (+1 escudo azul que absorbe daño y bloquea estados alterados, máx. ${JOB_BALANCE.MAX_SHIELD}) a tu inventario.`,
+    description: `Añade un Pergamino de Escudo (+1 escudo azul que absorbe daño y bloquea estados alterados, máx. ${JOB_BALANCE.MAX_SHIELD}) a tu inventario.`,
   },
   {
     id: 'give_mana_potion',
@@ -695,10 +695,10 @@ export const STARTING_SUPPLY_POOL: readonly CampfireSupplyOption[] = [
     description: 'Empieza con 3 ganzúas extra para desarmar trampas con seguridad.',
   },
   {
-    id: 'give_arcane_blessing_scroll',
-    name: 'Pergamino de Bendición Arcana',
+    id: 'give_shield_scroll',
+    name: 'Pergamino de Escudo',
     shortTag: '+1 Escudo (Inv.)',
-    description: `Añade un Pergamino de Bendición Arcana (+1 escudo azul y protección contra estados alterados, máx. ${JOB_BALANCE.MAX_SHIELD}) a tu inventario inicial.`,
+    description: `Añade un Pergamino de Escudo (+1 escudo azul y protección contra estados alterados, máx. ${JOB_BALANCE.MAX_SHIELD}) a tu inventario inicial.`,
   },
   {
     id: 'give_health_potion',
@@ -813,10 +813,10 @@ export const MULTITILE_BALANCE = {
   minibossBonusGoldPerTier: 5,
   minibossBonusGoldFlat: 8,
   minibossRareDropPool: [
-    'scroll_power',
-    'scroll_perception',
-    'scroll_vitality',
-    'scroll_mana',
+    'gem_power',
+    'gem_perception',
+    'gem_vitality',
+    'gem_mana',
     'runic_sword',
     'arcane_lenses',
     'runic_armor',

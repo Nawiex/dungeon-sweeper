@@ -280,7 +280,10 @@ export type MonsterVisualId =
   | 'yeti'
   | 'fire_giant'
   | 'red_dragon'
+  | 'crystal_dragon'
   | 'abyssal_dragon'
+  | 'frost_stalker'
+  | 'eclipse_acolyte'
   | 'boss_ritual_lord'
   | 'boss_shadow_stalker'
   | 'boss_abyss_sovereign';
@@ -423,10 +426,10 @@ export interface TileMonsterInstance {
 export type PassiveItemId = 'arcane_shield' | 'magic_pouch';
 
 export type PermanentScrollItemId =
-  | 'scroll_power'
-  | 'scroll_perception'
-  | 'scroll_vitality'
-  | 'scroll_mana';
+  | 'gem_power'
+  | 'gem_perception'
+  | 'gem_vitality'
+  | 'gem_mana';
 
 export type StatGemItemId = PermanentScrollItemId;
 
@@ -470,8 +473,8 @@ export type ConsumableItemId =
   | 'dispel_scroll'
   | 'banish_scroll'
   | 'venom_vial'
-  | 'arcane_blessing_scroll'
-  | 'phoenix_scroll'
+  | 'shield_scroll'
+  | 'phoenix_feather'
   | 'kings_gem'
   | RunicEquipmentItemId
   | PermanentScrollItemId;
@@ -607,7 +610,7 @@ export type LevelUpChoice = 'power' | 'perception' | 'vitality' | 'mana';
 export type CampfireSupplyId =
   | 'heal_2_hp'
   | 'add_2_lockpicks'
-  | 'give_arcane_blessing_scroll'
+  | 'give_shield_scroll'
   | 'give_health_potion'
   | 'give_mana_potion'
   | 'give_radar_scroll'
@@ -615,7 +618,7 @@ export type CampfireSupplyId =
   | 'give_clarity_elixir'
   | 'give_cleanse_elixir'
   | 'give_venom_vial'
-  | 'give_phoenix_scroll';
+  | 'give_phoenix_feather';
 
 export interface CampfireSupplyOption {
   id: CampfireSupplyId;

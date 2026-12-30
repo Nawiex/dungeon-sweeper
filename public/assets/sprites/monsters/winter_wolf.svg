@@ -1,10 +1,58 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60" fill="none">
-  <!-- Tier 3: Lobo Albino -->
-  <polygon points="17,22 12,8 25,16" fill="#cbd5e1" stroke="#334155" stroke-width="2" stroke-linejoin="round"/>
-  <polygon points="43,22 48,8 35,16" fill="#cbd5e1" stroke="#334155" stroke-width="2" stroke-linejoin="round"/>
-  <polygon points="30,13 46,24 43,43 30,49 17,43 14,24" fill="#f1f5f9" stroke="#334155" stroke-width="2.2" stroke-linejoin="round"/>
-  <polygon points="30,30 39,36 30,46 21,36" fill="#bae6fd" stroke="#0369a1" stroke-width="1.4" stroke-linejoin="round"/>
-  <polygon points="21,26 27,28 22,30" fill="#0284c7"/>
-  <polygon points="39,26 33,28 38,30" fill="#0284c7"/>
-  <polygon points="30,35 33.5,38 30,40.5 26.5,38" fill="#0f172a"/>
+  <!-- Tier 3: Winter Wolf (Lobo Albino) — Distinct tall broad-chested arctic wolf stance, zero filters -->
+  <defs>
+    <linearGradient id="ww-fur" x1="30" y1="6" x2="30" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f8fafc"/>
+      <stop offset="60%" stop-color="#e2e8f0"/>
+      <stop offset="100%" stop-color="#93c5fd"/>
+    </linearGradient>
+    <linearGradient id="ww-mane" x1="12" y1="12" x2="48" y2="38" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="55%" stop-color="#dbeafe"/>
+      <stop offset="100%" stop-color="#7dd3fc"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Fluffy Raised Tail with Cyan Ice Tip behind -->
+  <path d="M41 39 C51 37, 57 26, 51 12 C48 20, 44 27, 36 31 Z" fill="url(#ww-fur)" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+  <path d="M51 12 C47 16, 46 21, 50 22 Z" fill="#38bdf8" stroke="#1E1B2E" stroke-width="1.1" stroke-linejoin="round"/>
+
+  <!-- Grounded Firm Paws & Legs (broad upright front stance) -->
+  <path d="M16 37 L14 54 L23 54 L24 40 Z" fill="#cbd5e1" stroke="#1E1B2E" stroke-width="1.9" stroke-linejoin="round"/>
+  <path d="M36 37 L37 54 L46 54 L44 40 Z" fill="#cbd5e1" stroke="#1E1B2E" stroke-width="1.9" stroke-linejoin="round"/>
+  <path d="M25 41 L27 52 L33 52 L35 41 Z" fill="#93c5fd" stroke="#1E1B2E" stroke-width="1.6" stroke-linejoin="round"/>
+  <!-- Sharp Claws -->
+  <path d="M13 54 L11 56 M17 54 L17 56 M39 54 L39 56 M45 54 L47 56" stroke="#1E1B2E" stroke-width="1.6" stroke-linecap="round"/>
+
+  <!-- Broad Chest & Torso -->
+  <path d="M14 26 C14 18, 22 14, 30 14 C38 14, 46 18, 46 26 L43 44 L30 47 L17 44 Z" fill="url(#ww-fur)" stroke="#1E1B2E" stroke-width="1.9" stroke-linejoin="round"/>
+
+  <!-- Thick Shaggy Mane & Frosted Shoulder Crests -->
+  <path d="M8 28 L12 18 L18 20 L22 13 L30 17 L38 13 L42 20 L48 18 L52 28 L44 35 L38 32 L30 39 L22 32 L16 35 Z" fill="url(#ww-mane)" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+  <polygon points="9,24 4,19 12,18" fill="#67e8f9" stroke="#1E1B2E" stroke-width="1.2" stroke-linejoin="round"/>
+  <polygon points="51,24 56,19 48,18" fill="#67e8f9" stroke="#1E1B2E" stroke-width="1.2" stroke-linejoin="round"/>
+
+  <!-- Tall Pointed Ears -->
+  <polygon points="18,16 15,4 26,12" fill="#e2e8f0" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+  <polygon points="42,16 45,4 34,12" fill="#e2e8f0" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+  <polygon points="19,14 17.5,8 23.5,12" fill="#7dd3fc"/>
+  <polygon points="41,14 42.5,8 36.5,12" fill="#7dd3fc"/>
+
+  <!-- Fierce Front Head -->
+  <polygon points="17,18 30,11 43,18 40,31 30,35 20,31" fill="#f8fafc" stroke="#1E1B2E" stroke-width="1.9" stroke-linejoin="round"/>
+  <path d="M25 14 L30 11 L35 14 L30 19 Z" fill="#bae6fd"/>
+  <!-- Fierce Slanted Brows & Bright Cyan Eyes -->
+  <polygon points="20,20.5 28,23.6 21.5,25" fill="#38e4ff" stroke="#1E1B2E" stroke-width="0.9"/>
+  <polygon points="40,20.5 32,23.6 38.5,25" fill="#38e4ff" stroke="#1E1B2E" stroke-width="0.9"/>
+  <circle cx="24" cy="23.1" r="0.95" fill="#0c4a6e"/>
+  <circle cx="36" cy="23.1" r="0.95" fill="#0c4a6e"/>
+  <path d="M19 18.5 L28.5 22.5 M41 18.5 L31.5 22.5" stroke="#1E1B2E" stroke-width="1.9" stroke-linecap="round"/>
+
+  <!-- Open Roaring Jaws with Fangs -->
+  <polygon points="27,25.5 33,25.5 30,28" fill="#1e293b"/>
+  <path d="M22 28.5 Q30 26.8 38 28.5 L35.5 34.5 L24.5 34.5 Z" fill="#0f172a" stroke="#1E1B2E" stroke-width="1.2" stroke-linejoin="round"/>
+  <polygon points="23.8,28.5 25.5,32.2 27.2,28.2" fill="#ffffff"/>
+  <polygon points="36.2,28.5 34.5,32.2 32.8,28.2" fill="#ffffff"/>
+  <polygon points="26,34.4 27.6,31.8 29,34.4" fill="#e2e8f0"/>
+  <polygon points="34,34.4 32.4,31.8 31,34.4" fill="#e2e8f0"/>
 </svg>

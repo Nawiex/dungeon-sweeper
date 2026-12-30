@@ -1,12 +1,50 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60" fill="none">
-  <!-- Tier 2: Goblin Acechador -->
-  <polygon points="18,28 8,22 16,35" fill="#10b981" stroke="#064e3b" stroke-width="1.8" stroke-linejoin="round"/>
-  <polygon points="42,28 52,22 44,35" fill="#10b981" stroke="#064e3b" stroke-width="1.8" stroke-linejoin="round"/>
-  <rect x="17" y="16" width="26" height="27" rx="11" fill="#059669" stroke="#064e3b" stroke-width="2"/>
-  <path d="M18 24 C22 17, 38 17, 42 24 Z" fill="#34d399" opacity="0.55"/>
-  <circle cx="25" cy="29" r="3" fill="#fef08a"/>
-  <circle cx="35" cy="29" r="3" fill="#fef08a"/>
-  <circle cx="25.5" cy="29" r="1.4" fill="#1e1b4b"/>
-  <circle cx="35.5" cy="29" r="1.4" fill="#1e1b4b"/>
-  <path d="M24 37 L36 37" stroke="#064e3b" stroke-width="2.4" stroke-linecap="round"/>
+  <!-- Tier 2: Goblin Stalker (Goblin Acechador) — Full-body crouched goblin with jagged dagger, zero filters -->
+  <defs>
+    <linearGradient id="gb-skin" x1="16" y1="8" x2="46" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#84cc16"/>
+      <stop offset="55%" stop-color="#65a30d"/>
+      <stop offset="100%" stop-color="#3f6212"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Bare Clawed Feet grounded at y=48..56 -->
+  <path d="M20 42 L28 42 L26 55 L17 55 L18 51 Z" fill="url(#gb-skin)" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+  <path d="M32 42 L40 42 L43 55 L34 55 L33 51 Z" fill="url(#gb-skin)" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+
+  <!-- Ragged Brown Leather Vest & Loincloth -->
+  <path d="M19 28 L41 28 L40 46 L34 43 L30 48 L26 43 L20 46 Z" fill="#78350f" stroke="#1E1B2E" stroke-width="1.9" stroke-linejoin="round"/>
+  <rect x="20" y="38" width="20" height="3.8" rx="1" fill="#292524" stroke="#1E1B2E" stroke-width="1.3"/>
+  <circle cx="30" cy="39.9" r="2" fill="#94a3b8" stroke="#1E1B2E" stroke-width="1"/>
+
+  <!-- Arms & Jagged Notched Dagger ready to strike -->
+  <path d="M19 30 L10 38 L15 43 L22 36 Z" fill="url(#gb-skin)" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+  <path d="M41 30 L48 36 L44 41 L38 35 Z" fill="url(#gb-skin)" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+  <g transform="rotate(-42 12 36)">
+    <path d="M10 14 L12 9 L14 15 L15 19 L13 22 L15 26 L13.5 33 L10 33 Z" fill="#cbd5e1" stroke="#1E1B2E" stroke-width="1.5" stroke-linejoin="round"/>
+    <rect x="7.5" y="32.5" width="9" height="2.8" rx="1" fill="#451a03" stroke="#1E1B2E" stroke-width="1.2"/>
+    <rect x="10.5" y="35.2" width="3" height="5" rx="0.8" fill="#78350f" stroke="#1E1B2E" stroke-width="1.1"/>
+  </g>
+
+  <!-- Long Pointed Goblin Ears jutting sideways -->
+  <polygon points="18,16 3,10 14,24" fill="url(#gb-skin)" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+  <polygon points="42,16 57,10 46,24" fill="url(#gb-skin)" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+  <polygon points="16,17 8,14 15,21" fill="#a3e635" opacity="0.6"/>
+  <polygon points="44,17 52,14 45,21" fill="#a3e635" opacity="0.6"/>
+
+  <!-- Crouched Head with Hooked Nose, Yellow Slanted Eyes & Wicked Grin -->
+  <path d="M17 19 C17 11, 22 8, 30 8 C38 8, 43 11, 43 19 L41 28 L30 32 L19 28 Z" fill="url(#gb-skin)" stroke="#1E1B2E" stroke-width="2" stroke-linejoin="round"/>
+  <!-- Slanted Yellow Cunning Eyes -->
+  <polygon points="20.5,17.2 28,20.2 21.8,21.8" fill="#fde047" stroke="#1E1B2E" stroke-width="0.9"/>
+  <polygon points="39.5,17.2 32,20.2 38.2,21.8" fill="#fde047" stroke="#1E1B2E" stroke-width="0.9"/>
+  <circle cx="24.2" cy="19.8" r="0.95" fill="#1E1B2E"/>
+  <circle cx="35.8" cy="19.8" r="0.95" fill="#1E1B2E"/>
+  <path d="M19.5 15.6 L28.5 19.2 M40.5 15.6 L31.5 19.2" stroke="#1E1B2E" stroke-width="1.9" stroke-linecap="round"/>
+
+  <!-- Pointed Hooked Nose -->
+  <polygon points="28,19.5 32,19.5 30.5,24.8 27.5,23.2" fill="#4d7c0f" stroke="#1E1B2E" stroke-width="1.1"/>
+  <!-- Wicked Toothy Grin with Fangs -->
+  <path d="M22 25.5 Q30 29 38 25.5 L35.5 29.8 Q30 32 24.5 29.8 Z" fill="#1a0f0a" stroke="#1E1B2E" stroke-width="1.2" stroke-linejoin="round"/>
+  <polygon points="24,26.2 25.8,29.5 27.4,27" fill="#ffffff"/>
+  <polygon points="36,26.2 34.2,29.5 32.6,27" fill="#ffffff"/>
 </svg>

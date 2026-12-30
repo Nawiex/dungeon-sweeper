@@ -537,6 +537,8 @@ body,
 }
 
 .stage-svg {
+  position: relative;
+  z-index: 1;
   width: 100%;
   height: 100%;
   display: block;
@@ -9221,15 +9223,28 @@ body,
 }
 
 /* --- 2E. HUD-Safe Background Scenery (Mid-Lateral Only, Hidden on Compact/Mobile) --- */
+.biome-scenery-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
 .bg-lateral-scenery {
-  position: fixed;
+  position: absolute;
   top: 50%;
   transform: translateY(-50%);
-  width: clamp(110px, 12vw, 180px);
+  width: clamp(118px, 12.5vw, 188px);
+  max-height: 54vh;
   height: auto;
-  opacity: 0.16;
+  opacity: 0.2;
   pointer-events: none;
   z-index: 0;
+}
+
+.bg-scene .bg-lateral-scenery {
+  position: fixed;
 }
 
 .bg-lateral-scenery.is-left {
@@ -9240,9 +9255,68 @@ body,
   right: 0;
 }
 
-@media (max-width: 900px), (max-height: 520px) {
+/* v0.14.16: Desktop-only GPU micro-animations (transform + opacity only) */
+.lava-core-pulse {
+  animation: lavaCorePulse 3s ease-in-out infinite;
+}
+
+@keyframes lavaCorePulse {
+  0%, 100% { transform: scale(1); opacity: 0.92; }
+  50% { transform: scale(1.045); opacity: 1; }
+}
+
+.biome-particle-float {
+  animation: biomeParticleFloat 8s ease-in-out infinite;
+}
+.biome-particle-up {
+  animation: biomeParticleUp 9s ease-in-out infinite;
+}
+.biome-particle-up.p-fast {
+  animation-duration: 7s;
+}
+.biome-particle-down {
+  animation: biomeParticleDown 9s linear infinite;
+}
+
+.p-d1 { animation-delay: 0s; }
+.p-d2 { animation-delay: -1.6s; }
+.p-d3 { animation-delay: -3.2s; }
+.p-d4 { animation-delay: -4.8s; }
+.p-d5 { animation-delay: -6.4s; }
+
+@keyframes biomeParticleFloat {
+  0%, 100% { transform: translateY(0px); opacity: 0.5; }
+  50% { transform: translateY(-16px); opacity: 0.95; }
+}
+
+@keyframes biomeParticleUp {
+  0% { transform: translateY(14px); opacity: 0.2; }
+  50% { opacity: 0.9; }
+  100% { transform: translateY(-28px); opacity: 0.15; }
+}
+
+@keyframes biomeParticleDown {
+  0% { transform: translateY(-22px); opacity: 0.18; }
+  50% { opacity: 0.88; }
+  100% { transform: translateY(24px); opacity: 0.18; }
+}
+
+@media (pointer: coarse), (max-width: 900px), (max-height: 520px) {
+  .biome-scenery-layer,
   .bg-lateral-scenery {
-    display: none;
+    display: none !important;
+  }
+  .lava-core-pulse {
+    animation: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lava-core-pulse,
+  .biome-particle-float,
+  .biome-particle-up,
+  .biome-particle-down {
+    animation: none !important;
   }
 }
 
@@ -14880,4 +14954,328 @@ body,
   background: #7c2d12;
   border-color: #fb923c;
   color: #fef08a;
+}
+
+/* Fase B1 (v0.14.4): GPU-only Colossal 3x3 Dragon animations (zero filters/blur) */
+.dragon-wing-left {
+  transform-origin: 68px 86px;
+  animation: dragonWingFlapLeft 3.4s ease-in-out infinite;
+}
+
+.dragon-wing-right {
+  transform-origin: 112px 86px;
+  animation: dragonWingFlapRight 3.4s ease-in-out infinite;
+}
+
+.dragon-wing-cosmic-left {
+  transform-origin: 72px 84px;
+  animation: dragonWingCosmicLeft 4.1s ease-in-out infinite;
+}
+
+.dragon-wing-cosmic-right {
+  transform-origin: 108px 84px;
+  animation: dragonWingCosmicRight 4.1s ease-in-out infinite;
+}
+
+.dragon-body-float {
+  animation: dragonBodyFloat 3.4s ease-in-out infinite;
+}
+
+.dragon-breath-pulse {
+  transform-origin: 90px 72px;
+  animation: dragonBreathPulse 1.8s ease-in-out infinite;
+}
+
+.dragon-core-pulse {
+  transform-origin: 90px 108px;
+  animation: dragonCorePulse 2.4s ease-in-out infinite;
+}
+
+@keyframes dragonWingFlapLeft {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-6deg); }
+}
+
+@keyframes dragonWingFlapRight {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(6deg); }
+}
+
+@keyframes dragonWingCosmicLeft {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  50% { transform: rotate(-4.5deg) scale(1.03); }
+}
+
+@keyframes dragonWingCosmicRight {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  50% { transform: rotate(4.5deg) scale(1.03); }
+}
+
+@keyframes dragonBodyFloat {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-4px); }
+}
+
+@keyframes dragonBreathPulse {
+  0%, 100% { transform: scale(1); opacity: 0.92; }
+  50% { transform: scale(1.16); opacity: 1; }
+}
+
+@keyframes dragonCorePulse {
+  0%, 100% { transform: scale(1); opacity: 0.92; }
+  50% { transform: scale(1.1); opacity: 1; }
+}
+
+.dev-gallery-card.is-boss .dev-tile-bg.is-alt {
+  width: 122px;
+  height: 122px;
+  overflow: visible;
+}
+
+.dev-gallery-grid.is-bosses {
+  grid-template-columns: repeat(auto-fill, minmax(154px, 1fr));
+}
+
+/* Fase B2 (v0.14.5): GPU-only Milestone Colossal 3x3 Boss animations (zero filters/blur) */
+.boss-cape-sway {
+  transform-origin: 90px 56px;
+  animation: bossCapeSway 3.6s ease-in-out infinite;
+}
+
+.boss-weapon-sway {
+  transform-origin: 128px 104px;
+  animation: bossWeaponSway 2.8s ease-in-out infinite;
+}
+
+.boss-energy-pulse {
+  transform-origin: 90px 92px;
+  animation: bossEnergyPulse 1.7s ease-in-out infinite;
+}
+
+.boss-shadow-drift {
+  transform-origin: 90px 104px;
+  animation: bossShadowDrift 3.8s ease-in-out infinite;
+}
+
+.boss-blade-left {
+  transform-origin: 62px 74px;
+  animation: bossBladeLeft 3s ease-in-out infinite;
+}
+
+.boss-blade-right {
+  transform-origin: 118px 86px;
+  animation: bossBladeRight 3s ease-in-out infinite;
+}
+
+.boss-chain-left {
+  transform-origin: 42px 86px;
+  animation: bossChainLeft 3.8s ease-in-out infinite;
+}
+
+.boss-chain-right {
+  transform-origin: 138px 86px;
+  animation: bossChainRight 3.8s ease-in-out infinite;
+}
+
+.boss-void-pulse-head {
+  transform-origin: 90px 44px;
+  animation: bossVoidPulse 2.2s ease-in-out infinite;
+}
+
+.boss-void-pulse-chest {
+  transform-origin: 90px 84px;
+  animation: bossVoidPulse 2.2s ease-in-out infinite;
+}
+
+@keyframes bossCapeSway {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(2.2deg); }
+}
+
+@keyframes bossWeaponSway {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-2.5deg); }
+}
+
+@keyframes bossEnergyPulse {
+  0%, 100% { opacity: 0.88; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.04); }
+}
+
+@keyframes bossShadowDrift {
+  0%, 100% { transform: scale(1) translateY(0px); }
+  50% { transform: scale(1.03) translateY(-3px); }
+}
+
+@keyframes bossBladeLeft {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-4.5deg); }
+}
+
+@keyframes bossBladeRight {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(4.5deg); }
+}
+
+@keyframes bossChainLeft {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(4deg); }
+}
+
+@keyframes bossChainRight {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-4deg); }
+}
+
+@keyframes bossVoidPulse {
+  0%, 100% { transform: scale(1); opacity: 0.92; }
+  50% { transform: scale(1.1); opacity: 1; }
+}
+
+/* Fase B4 (v0.14.9): GPU-only 2x2 Mini-Boss animations (zero filters/blur) */
+.mb-turtle-head {
+  transform-origin: 60px 76px;
+  animation: mbTurtleBreath 3s ease-in-out infinite;
+}
+
+.mb-tree-arm-l {
+  transform-origin: 40px 46px;
+  animation: mbTreeSwayL 3.4s ease-in-out infinite;
+}
+
+.mb-tree-arm-r {
+  transform-origin: 80px 46px;
+  animation: mbTreeSwayR 3.4s ease-in-out infinite;
+}
+
+/* v0.14.11: GPU-only animations for yeti, fire_giant & magma_colossus */
+.mb-yeti-arm {
+  transform-origin: 34px 40px;
+  animation: mbYetiArmSwipe 3s ease-in-out infinite;
+}
+
+.mb-firegiant-sword {
+  transform-origin: 26px 46px;
+  animation: mbFireGiantSword 3.2s ease-in-out infinite;
+}
+
+.mb-firegiant-flame {
+  transform-origin: 68px 24px;
+  animation: mbFireGiantFlame 2.2s ease-in-out infinite;
+}
+
+.mb-magma-core {
+  transform-origin: 60px 58px;
+  animation: mbMagmaCorePulse 2.6s ease-in-out infinite;
+}
+
+.mb-giant-club {
+  transform-origin: 88px 56px;
+  animation: mbClubHeft 3.2s ease-in-out infinite;
+}
+
+.mb-hydra-head-l {
+  transform-origin: 42px 72px;
+  animation: mbHydraSwayL 3.2s ease-in-out infinite;
+}
+
+.mb-hydra-head-c {
+  transform-origin: 60px 66px;
+  animation: mbHydraSwayC 2.8s ease-in-out infinite;
+}
+
+.mb-hydra-head-r {
+  transform-origin: 78px 72px;
+  animation: mbHydraSwayR 3.2s ease-in-out infinite;
+}
+
+.mb-eclipse-halo {
+  transform-origin: 60px 24px;
+  animation: mbEclipsePulse 2.6s ease-in-out infinite;
+}
+
+.mb-eclipse-core {
+  transform-origin: 60px 58px;
+  animation: mbEclipsePulse 2.6s ease-in-out infinite;
+}
+
+@keyframes mbTurtleBreath {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-2.5px); }
+}
+
+@keyframes mbTreeSwayL {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-5deg); }
+}
+
+@keyframes mbTreeSwayR {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(5deg); }
+}
+
+@keyframes mbClubHeft {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-4deg); }
+}
+
+@keyframes mbHydraSwayL {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-4.5deg); }
+}
+
+@keyframes mbHydraSwayC {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-2.5px); }
+}
+
+@keyframes mbHydraSwayR {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(4.5deg); }
+}
+
+@keyframes mbEclipsePulse {
+  0%, 100% { transform: scale(1); opacity: 0.94; }
+  50% { transform: scale(1.08); opacity: 1; }
+}
+
+@keyframes mbYetiArmSwipe {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-6deg); }
+}
+
+@keyframes mbFireGiantSword {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-2.5deg); }
+}
+
+@keyframes mbFireGiantFlame {
+  0%, 100% { transform: scale(1); opacity: 0.94; }
+  50% { transform: scale(1.05); opacity: 1; }
+}
+
+@keyframes mbMagmaCorePulse {
+  0%, 100% { transform: scale(1); opacity: 0.92; }
+  50% { transform: scale(1.04); opacity: 1; }
+}
+
+.dev-gallery-card.is-miniboss .dev-tile-bg {
+  width: 88px;
+  height: 88px;
+  overflow: visible;
+}
+
+.dev-gallery-grid.is-minibosses {
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+}
+
+/* v0.14.15: GPU-only gentle vertical bob for local hero indicator chevron */
+.hero-local-chevron {
+  animation: heroChevronBob 1.6s ease-in-out infinite;
+  will-change: transform;
+}
+
+@keyframes heroChevronBob {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-3px); }
 }

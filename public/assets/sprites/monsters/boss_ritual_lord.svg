@@ -1,15 +1,115 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <!-- Boss 1: Ritual Lord (Crimson/Gold Crowned Arcane Demon Lord - Flat Kurzgesagt) -->
-  <!-- Subtle geometric crown halo -->
-  <polygon points="32,3 37,12 48,7 44,17 55,18 46,24 18,24 9,18 20,17 16,7 27,12" fill="#f59e0b" stroke="#fef08a" stroke-width="1.6" stroke-linejoin="round"/>
-  <!-- Outer mantle / armored shoulders -->
-  <path d="M10 54 L14 28 C16 20 23 16 32 16 C41 16 48 20 50 28 L54 54 L44 50 L32 56 L20 50 Z" fill="#4c0519" stroke="#ff3b6b" stroke-width="2.2" stroke-linejoin="round"/>
-  <!-- Crimson chest plate & ritual diamond -->
-  <path d="M18 32 L32 22 L46 32 L42 51 L32 55 L22 51 Z" fill="#9f1239" stroke="#fb7185" stroke-width="1.6" stroke-linejoin="round"/>
-  <polygon points="32,35 38,42 32,49 26,42" fill="#fde047" stroke="#ffffff" stroke-width="1.4"/>
-  <!-- Face visor & glowing eyes -->
-  <path d="M21 26 C24 21 40 21 43 26 L41 33 C37 35 27 35 23 33 Z" fill="#1b0916" stroke="#fbbf24" stroke-width="1.6"/>
-  <polygon points="24,28 29,29.5 25.5,31.5" fill="#fde047"/>
-  <polygon points="40,28 35,29.5 38.5,31.5" fill="#fde047"/>
-  <circle cx="32" cy="14" r="2.6" fill="#ff3b6b" stroke="#fef08a" stroke-width="1.3"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180" fill="none">
+  <style>
+    .rl-cape { transform-origin: 90px 56px; animation: rlCapeSway 3.6s ease-in-out infinite; }
+    .rl-sword { transform-origin: 128px 104px; animation: rlSwordSway 2.8s ease-in-out infinite; }
+    .rl-energy { transform-origin: 90px 92px; animation: rlEnergyPulse 1.7s ease-in-out infinite; }
+    @keyframes rlCapeSway { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(2.2deg); } }
+    @keyframes rlSwordSway { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(-2.5deg); } }
+    @keyframes rlEnergyPulse { 0%, 100% { opacity: 0.88; transform: scale(1); } 50% { opacity: 1; transform: scale(1.04); } }
+  </style>
+  <defs>
+    <linearGradient id="rl-cape-g" x1="90" y1="44" x2="90" y2="170" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3b0712"/>
+      <stop offset="55%" stop-color="#1f121f"/>
+      <stop offset="100%" stop-color="#0e0914"/>
+    </linearGradient>
+    <linearGradient id="rl-armor" x1="90" y1="36" x2="90" y2="168" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#475569"/>
+      <stop offset="45%" stop-color="#2a2838"/>
+      <stop offset="100%" stop-color="#181624"/>
+    </linearGradient>
+    <linearGradient id="rl-blade" x1="16" y1="158" x2="150" y2="28" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#dc2626"/>
+      <stop offset="48%" stop-color="#fb7185"/>
+      <stop offset="100%" stop-color="#fff1f2"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Wide Torn Obsidian Cape with Blood-Red Lining -->
+  <g class="rl-cape">
+    <path d="M56 54 L24 68 L8 122 L18 118 L14 156 L36 144 L44 166 L64 150 L90 162 L116 150 L136 166 L144 144 L166 156 L162 118 L172 122 L156 68 L124 54 Z" fill="url(#rl-cape-g)" stroke="#1E1B2E" stroke-width="3.6" stroke-linejoin="round"/>
+    <path d="M52 68 L28 84 L20 144 L42 136 L52 152 L68 140 L112 140 L128 152 L138 136 L160 144 L152 84 L128 68 Z" fill="#881337"/>
+    <path d="M40 78 L34 134 M140 78 L146 134" stroke="#4c0519" stroke-width="2.4" stroke-linecap="round"/>
+  </g>
+
+  <!-- Legs, Greaves & Grounded Spiked Sabatons -->
+  <polygon points="62,118 82,118 80,158 58,158" fill="#1e1b2e" stroke="#1E1B2E" stroke-width="3.2" stroke-linejoin="round"/>
+  <polygon points="98,118 118,118 122,158 100,158" fill="#1e1b2e" stroke="#1E1B2E" stroke-width="3.2" stroke-linejoin="round"/>
+  <polygon points="64,122 80,122 77,154 61,154" fill="#334155" stroke="#1E1B2E" stroke-width="2.2" stroke-linejoin="round"/>
+  <polygon points="100,122 116,122 119,154 103,154" fill="#334155" stroke="#1E1B2E" stroke-width="2.2" stroke-linejoin="round"/>
+  <!-- Crimson knee & shin trim -->
+  <polygon points="62,126 82,126 72,138" fill="#dc2626" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+  <polygon points="98,126 118,126 108,138" fill="#dc2626" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+  <!-- Spiked Sabatons anchored at y=156..170 -->
+  <path d="M58 156 L82 156 L84 169 L44 170 L46 160 Z" fill="#2a2838" stroke="#1E1B2E" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M122 156 L98 156 L96 169 L136 170 L134 160 Z" fill="#2a2838" stroke="#1E1B2E" stroke-width="3" stroke-linejoin="round"/>
+  <polygon points="46,162 40,168 50,169" fill="#e11d48" stroke="#1E1B2E" stroke-width="1.4" stroke-linejoin="round"/>
+  <polygon points="134,162 140,168 130,169" fill="#e11d48" stroke="#1E1B2E" stroke-width="1.4" stroke-linejoin="round"/>
+
+  <!-- Armored Waist Tassets -->
+  <polygon points="56,102 74,104 70,132 50,124" fill="#2a2838" stroke="#1E1B2E" stroke-width="2.8" stroke-linejoin="round"/>
+  <polygon points="124,102 106,104 110,132 130,124" fill="#2a2838" stroke="#1E1B2E" stroke-width="2.8" stroke-linejoin="round"/>
+  <path d="M53 122 L69 128 M127 122 L111 128" stroke="#e11d48" stroke-width="2.8" stroke-linecap="round"/>
+
+  <!-- Heavy Plate Torso -->
+  <polygon points="52,58 128,58 118,110 90,122 62,110" fill="url(#rl-armor)" stroke="#1E1B2E" stroke-width="3.6" stroke-linejoin="round"/>
+  <!-- Crimson chest plates & ritual sigil -->
+  <polygon points="56,64 88,76 80,104 64,98" fill="#232032" stroke="#e11d48" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="124,64 92,76 100,104 116,98" fill="#232032" stroke="#e11d48" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="90,72 99,86 90,102 81,86" fill="#0f0a17" stroke="#fb7185" stroke-width="2.2" stroke-linejoin="round"/>
+  <polygon points="90,78 95,86 90,95 85,86" fill="#ef4444"/>
+  <polygon points="90,82 92.5,86 90,90 87.5,86" fill="#fff1f2"/>
+
+  <!-- Massive Spiked Pauldrons -->
+  <path d="M56 54 L22 44 L14 70 L32 86 L58 80 Z" fill="#2a2838" stroke="#1E1B2E" stroke-width="3.4" stroke-linejoin="round"/>
+  <polygon points="22,44 10,26 36,48" fill="#e11d48" stroke="#1E1B2E" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M18 66 L36 74 L56 70" stroke="#e11d48" stroke-width="3.2" stroke-linecap="round"/>
+
+  <path d="M124 54 L158 44 L166 70 L148 86 L122 80 Z" fill="#2a2838" stroke="#1E1B2E" stroke-width="3.4" stroke-linejoin="round"/>
+  <polygon points="158,44 170,26 144,48" fill="#e11d48" stroke="#1E1B2E" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M162 66 L144 74 L124 70" stroke="#e11d48" stroke-width="3.2" stroke-linecap="round"/>
+
+  <!-- Armored Left Forearm & Gauntlet (holds sword pommel/crossguard) -->
+  <path d="M36 78 L28 106 L52 118 L60 100 L48 82 Z" fill="#334155" stroke="#1E1B2E" stroke-width="3" stroke-linejoin="round"/>
+
+  <!-- Long Upward Crimson Horns -->
+  <path d="M74 34 L50 6 L66 40 Z" fill="#dc2626" stroke="#1E1B2E" stroke-width="2.8" stroke-linejoin="round"/>
+  <path d="M106 34 L130 6 L114 40 Z" fill="#dc2626" stroke="#1E1B2E" stroke-width="2.8" stroke-linejoin="round"/>
+  <path d="M70 30 L56 12" stroke="#fda4af" stroke-width="2" stroke-linecap="round"/>
+  <path d="M110 30 L124 12" stroke="#fda4af" stroke-width="2" stroke-linecap="round"/>
+
+  <!-- Dark Gothic Grilled Helm -->
+  <polygon points="70,30 90,18 110,30 112,56 90,68 68,56" fill="#2a2838" stroke="#1E1B2E" stroke-width="3.6" stroke-linejoin="round"/>
+  <polygon points="90,18 96,34 84,34" fill="#e11d48" stroke="#1E1B2E" stroke-width="2" stroke-linejoin="round"/>
+  <!-- Deep visor slit & furious glowing red eyes -->
+  <polygon points="72,40 90,46 108,40 106,52 90,56 74,52" fill="#0d0814" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+  <polygon points="75,43 87,47 77,49.5" fill="#ff2e5b"/>
+  <polygon points="105,43 93,47 103,49.5" fill="#ff2e5b"/>
+  <circle cx="80" cy="46.6" r="1.4" fill="#fff1f2"/>
+  <circle cx="100" cy="46.6" r="1.4" fill="#fff1f2"/>
+  <!-- Visor grill bars -->
+  <path d="M81 51 L81 62 M90 52 L90 65 M99 51 L99 62" stroke="#64748b" stroke-width="2.2" stroke-linecap="round"/>
+
+  <!-- Diagonal Blazing Crimson-White Energy Greatsword -->
+  <g class="rl-sword">
+    <!-- Sword Blade -->
+    <polygon points="130,104 34,26 14,18 22,38 118,116" fill="url(#rl-blade)" stroke="#1E1B2E" stroke-width="3.2" stroke-linejoin="round"/>
+    <path d="M122 108 L26 28" stroke="#fff1f2" stroke-width="3" stroke-linecap="round"/>
+    <!-- Crisp geometric lightning bolts crackling along the blade -->
+    <g class="rl-energy">
+      <path d="M104 92 L92 72 L86 78 L66 52 L60 58 L40 34" stroke="#fff1f2" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+      <path d="M114 102 L102 98 L94 82 L76 74 L68 60 L48 50" stroke="#fb7185" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    </g>
+    <!-- Ornate Crossguard -->
+    <polygon points="110,122 138,94 146,102 118,130" fill="#2a2838" stroke="#1E1B2E" stroke-width="2.8" stroke-linejoin="round"/>
+    <polygon points="124,108 134,104 130,114" fill="#ff2e5b" stroke="#1E1B2E" stroke-width="1.4"/>
+    <!-- Hilt & Pommel -->
+    <path d="M132 116 L154 138" stroke="#475569" stroke-width="7.5" stroke-linecap="round"/>
+    <path d="M132 116 L154 138" stroke="#e11d48" stroke-width="2.6" stroke-dasharray="4 4"/>
+    <circle cx="157" cy="141" r="6" fill="#dc2626" stroke="#1E1B2E" stroke-width="2.4"/>
+  </g>
+
+  <!-- Right Armored Gauntlet gripping the sword hilt -->
+  <path d="M144 78 L152 108 L138 124 L122 116 L126 100 L134 86 Z" fill="#334155" stroke="#1E1B2E" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M126 102 L140 112" stroke="#e11d48" stroke-width="2.4" stroke-linecap="round"/>
 </svg>

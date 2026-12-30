@@ -46,7 +46,7 @@ import type {
   WalkDustFx,
 } from './useDungeonGame';
 import type { UseMultiplayerLobbyResult } from './useMultiplayerLobby';
-import { getGameplayEventSounds } from '../utils/gameplayAudio';
+import { getGameplayEventSoundCues } from '../utils/gameplayAudio';
 
 const JOB_COLOR_HEX: Record<JobId, string> = {
   WARRIOR: '#ff4d79',
@@ -650,8 +650,8 @@ export function useCoopGameBridge({
     }
 
     for (const event of state.events) {
-      for (const soundId of getGameplayEventSounds(event, state, hero.id)) {
-        audioSystem.playSfx(soundId);
+      for (const cue of getGameplayEventSoundCues(event, state, hero.id)) {
+        audioSystem.playSfx(cue.soundId, cue.delayMs);
       }
 
       switch (event.type) {
@@ -1159,7 +1159,6 @@ export function useCoopGameBridge({
         case 'shop_sold':
           if (!event.heroId || event.heroId === hero.id) {
             const locItem = tRef.current.inGame.inventory.items[event.itemId]?.name ?? event.itemName;
-            audioSystem.playSfx('power_cast');
             pushToast('🪙', tRef.current.inGame.toasts.shopSold(locItem, event.goldEarned), 'loot');
           }
           break;
@@ -1221,7 +1220,7 @@ export function useCoopGameBridge({
           if (!event.heroId || event.heroId === hero.id) {
             const locItem = tRef.current.inGame.inventory.items[event.itemId];
             pushToast(
-              event.itemId.startsWith('scroll_') ? '📜' : '✨',
+              event.itemId.startsWith('gem_') ? '💎' : '✨',
               tRef.current.inGame.toasts.itemCollected(locItem?.name ?? event.itemName),
               'loot',
             );
@@ -1252,13 +1251,13 @@ export function useCoopGameBridge({
               );
             }
             break;
-          } else if (isLocalUser && (event.itemId === 'mana_potion' || event.itemId === 'scroll_mana')) {
+          } else if (isLocalUser && (event.itemId === 'mana_potion' || event.itemId === 'gem_mana')) {
             setManaPulse((p) => p + 1);
           } else if (
             isLocalUser &&
             (event.itemId === 'power_elixir' ||
-              event.itemId === 'arcane_blessing_scroll' ||
-              event.itemId.startsWith('scroll_'))
+              event.itemId === 'shield_scroll' ||
+              event.itemId.startsWith('gem_'))
           ) {
             triggerPowerWave(heroJob);
           }
@@ -1266,11 +1265,13 @@ export function useCoopGameBridge({
           if (isLocalUser) {
             const locItem = tRef.current.inGame.inventory.items[event.itemId];
             pushToast(
-              event.itemId.startsWith('scroll_') || event.itemId === 'arcane_blessing_scroll'
-                ? '📜'
-                : '🧪',
+              event.itemId.startsWith('gem_')
+                ? '💎'
+                : event.itemId === 'shield_scroll'
+                  ? '📜'
+                  : '🧪',
               tr.itemUsed(locItem?.name ?? event.itemName, locItem?.shortTag ?? event.detail),
-              event.itemId.startsWith('scroll_') ? 'loot' : 'consume',
+              event.itemId.startsWith('gem_') ? 'loot' : 'consume',
             );
           }
           break;
@@ -2133,7 +2134,7 @@ export function useCoopGameBridge({
         return;
       }
 
-      if (itemId === 'phoenix_scroll') {
+      if (itemId === 'phoenix_feather') {
         if (fallenAllies.length === 0) {
           audioSystem.playSfx('action_blocked');
           pushFeedback(

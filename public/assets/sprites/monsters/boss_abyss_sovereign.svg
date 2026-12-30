@@ -1,17 +1,100 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <!-- Boss 3: Abyss Sovereign (Obsidian/Gold/Violet Final Boss - Flat Kurzgesagt) -->
-  <!-- Imperial triple crown -->
-  <polygon points="32,2 37,13 49,6 45,17 57,15 48,24 16,24 7,15 19,17 15,6 27,13" fill="#fde047" stroke="#f97316" stroke-width="1.6" stroke-linejoin="round"/>
-  <!-- Sovereign armored chassis -->
-  <polygon points="32,16 52,26 55,46 42,57 22,57 9,46 12,26" fill="#130d2e" stroke="#fde047" stroke-width="2.2" stroke-linejoin="round"/>
-  <!-- Inner royal plates -->
-  <polygon points="32,21 46,29 44,49 32,54 20,49 18,29" fill="#3b0764" stroke="#c084fc" stroke-width="1.6" stroke-linejoin="round"/>
-  <!-- Glowing abyssal core -->
-  <polygon points="32,36 40,44 32,51 24,44" fill="#ff3b6b" stroke="#fde047" stroke-width="1.6" stroke-linejoin="round"/>
-  <circle cx="32" cy="43.5" r="2.8" fill="#ffffff"/>
-  <!-- Crowned mask & dual eyes -->
-  <rect x="20" y="25" width="24" height="10" rx="4" fill="#09071a" stroke="#fde047" stroke-width="1.5"/>
-  <polygon points="24,29 30,30.5 25,32.5" fill="#38e4ff"/>
-  <polygon points="40,29 34,30.5 39,32.5" fill="#38e4ff"/>
-  <circle cx="32" cy="11" r="2.8" fill="#38e4ff" stroke="#ffffff" stroke-width="1.2"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180" fill="none">
+  <style>
+    .as-chain-l { transform-origin: 42px 86px; animation: asChainL 3.8s ease-in-out infinite; }
+    .as-chain-r { transform-origin: 138px 86px; animation: asChainR 3.8s ease-in-out infinite; }
+    .as-void { transform-origin: 90px 44px; animation: asVoidPulse 2.2s ease-in-out infinite; }
+    .as-chest { transform-origin: 90px 84px; animation: asVoidPulse 2.2s ease-in-out infinite; }
+    @keyframes asChainL { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(4deg); } }
+    @keyframes asChainR { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(-4deg); } }
+    @keyframes asVoidPulse { 0%, 100% { transform: scale(1); opacity: 0.92; } 50% { transform: scale(1.1); opacity: 1; } }
+  </style>
+  <defs>
+    <linearGradient id="as-obsidian" x1="90" y1="20" x2="90" y2="170" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#312e4a"/>
+      <stop offset="50%" stop-color="#1a162b"/>
+      <stop offset="100%" stop-color="#0b0816"/>
+    </linearGradient>
+    <linearGradient id="as-neon" x1="90" y1="18" x2="90" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f5d0fe"/>
+      <stop offset="45%" stop-color="#c084fc"/>
+      <stop offset="100%" stop-color="#7c3aed"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Hanging Dark Geometric Chains (Left) -->
+  <g class="as-chain-l">
+    <rect x="26" y="96" width="12" height="18" rx="6" fill="none" stroke="#1E1B2E" stroke-width="5.5"/>
+    <rect x="26" y="96" width="12" height="18" rx="6" fill="none" stroke="#64748b" stroke-width="2.2"/>
+    <rect x="24" y="112" width="12" height="18" rx="6" fill="none" stroke="#1E1B2E" stroke-width="5.5"/>
+    <rect x="24" y="112" width="12" height="18" rx="6" fill="none" stroke="#475569" stroke-width="2.2"/>
+    <rect x="22" y="128" width="12" height="18" rx="6" fill="none" stroke="#1E1B2E" stroke-width="5.5"/>
+    <rect x="22" y="128" width="12" height="18" rx="6" fill="none" stroke="#64748b" stroke-width="2.2"/>
+    <polygon points="28,144 36,158 28,166 20,158" fill="#1e1b2e" stroke="#a855f7" stroke-width="2"/>
+  </g>
+
+  <!-- Hanging Dark Geometric Chains (Right) -->
+  <g class="as-chain-r">
+    <rect x="142" y="96" width="12" height="18" rx="6" fill="none" stroke="#1E1B2E" stroke-width="5.5"/>
+    <rect x="142" y="96" width="12" height="18" rx="6" fill="none" stroke="#64748b" stroke-width="2.2"/>
+    <rect x="144" y="112" width="12" height="18" rx="6" fill="none" stroke="#1E1B2E" stroke-width="5.5"/>
+    <rect x="144" y="112" width="12" height="18" rx="6" fill="none" stroke="#475569" stroke-width="2.2"/>
+    <rect x="146" y="128" width="12" height="18" rx="6" fill="none" stroke="#1E1B2E" stroke-width="5.5"/>
+    <rect x="146" y="128" width="12" height="18" rx="6" fill="none" stroke="#64748b" stroke-width="2.2"/>
+    <polygon points="152,144 160,158 152,166 144,158" fill="#1e1b2e" stroke="#a855f7" stroke-width="2"/>
+  </g>
+
+  <!-- Armored Spiky Legs grounded at y=158..172 -->
+  <polygon points="62,118 82,118 80,158 56,158" fill="url(#as-obsidian)" stroke="#1E1B2E" stroke-width="3.2" stroke-linejoin="round"/>
+  <polygon points="98,118 118,118 124,158 100,158" fill="url(#as-obsidian)" stroke="#1E1B2E" stroke-width="3.2" stroke-linejoin="round"/>
+  <polygon points="56,130 46,136 60,144" fill="#1e1b2e" stroke="#a855f7" stroke-width="1.6" stroke-linejoin="round"/>
+  <polygon points="124,130 134,136 120,144" fill="#1e1b2e" stroke="#a855f7" stroke-width="1.6" stroke-linejoin="round"/>
+  <path d="M54 158 L80 158 L82 171 L44 172 L46 161 Z" fill="#130f22" stroke="#1E1B2E" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M126 158 L100 158 L98 171 L136 172 L134 161 Z" fill="#130f22" stroke="#1E1B2E" stroke-width="3" stroke-linejoin="round"/>
+
+  <!-- Central Dark Tabard with Circular Violet Rune Sigil -->
+  <polygon points="74,104 106,104 102,154 90,164 78,154" fill="#1e1b33" stroke="#1E1B2E" stroke-width="3" stroke-linejoin="round"/>
+  <circle cx="90" cy="118" r="9.5" fill="#0d0818" stroke="#c084fc" stroke-width="2.2"/>
+  <polygon points="90,111 96,118 90,125 84,118" fill="#a855f7"/>
+  <circle cx="90" cy="118" r="2.2" fill="#f5d0fe"/>
+  <path d="M90 128 L90 154" stroke="#7c3aed" stroke-width="2" stroke-linecap="round"/>
+
+  <!-- Outstretched Armored Arms & Open Void Claws -->
+  <path d="M54 62 L24 72 L18 96 L36 102 L48 84 Z" fill="url(#as-obsidian)" stroke="#1E1B2E" stroke-width="3.2" stroke-linejoin="round"/>
+  <path d="M126 62 L156 72 L162 96 L144 102 L132 84 Z" fill="url(#as-obsidian)" stroke="#1E1B2E" stroke-width="3.2" stroke-linejoin="round"/>
+  <polygon points="20,96 10,108 24,104" fill="#c084fc" stroke="#1E1B2E" stroke-width="1.6" stroke-linejoin="round"/>
+  <polygon points="28,100 24,114 34,104" fill="#e9d5ff" stroke="#1E1B2E" stroke-width="1.6" stroke-linejoin="round"/>
+  <polygon points="160,96 170,108 156,104" fill="#c084fc" stroke="#1E1B2E" stroke-width="1.6" stroke-linejoin="round"/>
+  <polygon points="152,100 156,114 146,104" fill="#e9d5ff" stroke="#1E1B2E" stroke-width="1.6" stroke-linejoin="round"/>
+
+  <!-- Tall Imposing Obsidian Plate Torso -->
+  <polygon points="50,56 130,56 116,110 90,118 64,110" fill="url(#as-obsidian)" stroke="#1E1B2E" stroke-width="3.6" stroke-linejoin="round"/>
+  <path d="M56 64 L76 106 M124 64 L104 106" stroke="#7c3aed" stroke-width="2.2" stroke-linecap="round"/>
+
+  <!-- Cracked Glowing Purple Void Core in Chest -->
+  <g class="as-chest">
+    <polygon points="90,68 106,84 90,104 74,84" fill="#0d0618" stroke="#c084fc" stroke-width="2.4" stroke-linejoin="round"/>
+    <polygon points="90,73 100,84 90,99 80,84" fill="url(#as-neon)"/>
+    <path d="M74 84 L64 78 M106 84 L116 78 M90 104 L90 112" stroke="#d8b4fe" stroke-width="2" stroke-linecap="round"/>
+    <circle cx="90" cy="85" r="3.5" fill="#ffffff"/>
+  </g>
+
+  <!-- Jagged Spiky Obsidian Shoulder Pauldrons -->
+  <polygon points="54,54 24,36 16,66 36,78 58,72" fill="#1a162b" stroke="#1E1B2E" stroke-width="3.4" stroke-linejoin="round"/>
+  <polygon points="24,36 10,18 36,38" fill="#312e4a" stroke="#1E1B2E" stroke-width="2.4" stroke-linejoin="round"/>
+  <polygon points="36,44 30,24 46,42" fill="#a855f7" stroke="#1E1B2E" stroke-width="2" stroke-linejoin="round"/>
+
+  <polygon points="126,54 156,36 164,66 144,78 122,72" fill="#1a162b" stroke="#1E1B2E" stroke-width="3.4" stroke-linejoin="round"/>
+  <polygon points="156,36 170,18 144,38" fill="#312e4a" stroke="#1E1B2E" stroke-width="2.4" stroke-linejoin="round"/>
+  <polygon points="144,44 150,24 134,42" fill="#a855f7" stroke="#1E1B2E" stroke-width="2" stroke-linejoin="round"/>
+
+  <!-- Jagged Obsidian Crown + Blazing Neon-Violet Energy Head -->
+  <g class="as-void">
+    <polygon points="90,10 104,28 100,48 90,54 80,48 76,28" fill="url(#as-neon)" stroke="#1E1B2E" stroke-width="2.6" stroke-linejoin="round"/>
+    <polygon points="90,18 98,32 90,48 82,32" fill="#fae8ff"/>
+    <polygon points="78,34 86,38 80,41" fill="#ffffff"/>
+    <polygon points="102,34 94,38 100,41" fill="#ffffff"/>
+  </g>
+  <!-- Black Crown Spikes enveloping the energy head -->
+  <path d="M68 54 L60 22 L76 44 L76 16 L86 42 L90 56 L94 42 L104 16 L104 44 L120 22 L112 54 L90 62 Z" fill="#1a162b" stroke="#1E1B2E" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M68 54 L90 62 L112 54" stroke="#c084fc" stroke-width="2.2" stroke-linecap="round"/>
 </svg>

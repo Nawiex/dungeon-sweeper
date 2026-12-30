@@ -21,7 +21,8 @@ export type SoundEffectId =
   | 'objective_complete'
   | 'perception_ping'
   | 'perception_boss'
-  | 'resurrect';
+  | 'resurrect'
+  | 'coin_gain';
 
 export type MusicTrackId = 'bgm_exploration';
 
@@ -73,7 +74,7 @@ export const MONSTER_SPRITE_MANIFEST: Record<MonsterVisualId, string> = {
   mimic: '/assets/sprites/monsters/mimic.svg',
   golem: '/assets/sprites/monsters/golem.svg',
   wraith: '/assets/sprites/monsters/wraith.svg',
-  dragon: '/assets/sprites/monsters/dragon.svg',
+  dragon: '/assets/sprites/monsters/crystal_dragon.svg',
   lich: '/assets/sprites/monsters/lich.svg',
   titan: '/assets/sprites/monsters/titan.svg',
   archlich: '/assets/sprites/monsters/archlich.svg',
@@ -105,7 +106,10 @@ export const MONSTER_SPRITE_MANIFEST: Record<MonsterVisualId, string> = {
   yeti: '/assets/sprites/monsters/yeti.svg',
   fire_giant: '/assets/sprites/monsters/fire_giant.svg',
   red_dragon: '/assets/sprites/monsters/red_dragon.svg',
+  crystal_dragon: '/assets/sprites/monsters/crystal_dragon.svg',
   abyssal_dragon: '/assets/sprites/monsters/abyssal_dragon.svg',
+  frost_stalker: '/assets/sprites/monsters/frost_stalker.svg',
+  eclipse_acolyte: '/assets/sprites/monsters/eclipse_acolyte.svg',
   boss_ritual_lord: '/assets/sprites/monsters/boss_ritual_lord.svg',
   boss_shadow_stalker: '/assets/sprites/monsters/boss_shadow_stalker.svg',
   boss_abyss_sovereign: '/assets/sprites/monsters/boss_abyss_sovereign.svg',
@@ -137,6 +141,7 @@ export const AUDIO_MANIFEST: Record<AudioAssetId, string> = {
   perception_ping: '/assets/audio/sfx/perception_ping.wav',
   perception_boss: '/assets/audio/sfx/perception_boss.wav',
   resurrect: '/assets/audio/sfx/resurrect.wav',
+  coin_gain: '/assets/audio/sfx/coin_gain.wav',
 };
 
 export function getHeroSpritePath(jobId: JobId): string {

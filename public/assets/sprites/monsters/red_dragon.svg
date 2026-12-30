@@ -1,37 +1,116 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180">
-  <!-- Red Dragon (3x3 Colossal Boss) — Flat Kurzgesagt geometric style, zero filters -->
-  <!-- Massive Wings -->
-  <path d="M62 84 L8 34 L18 82 L4 106 L44 108 L64 114 Z" fill="#991b1b" stroke="#2c060c" stroke-width="4" stroke-linejoin="round"/>
-  <path d="M118 84 L172 34 L162 82 L176 106 L136 108 L116 114 Z" fill="#991b1b" stroke="#2c060c" stroke-width="4" stroke-linejoin="round"/>
-  <!-- Wing Membranes -->
-  <polygon points="60,88 22,52 32,96" fill="#dc2626"/>
-  <polygon points="120,88 158,52 148,96" fill="#dc2626"/>
-  <!-- Tail -->
-  <path d="M114 134 Q152 146 164 166 L146 162 Q130 152 108 148 Z" fill="#b91c1c" stroke="#2c060c" stroke-width="3.5" stroke-linejoin="round"/>
-  <polygon points="160,162 174,158 168,174" fill="#fbbf24" stroke="#2c060c" stroke-width="2" stroke-linejoin="round"/>
-  <!-- Heavy Corner Claws -->
-  <path d="M40 124 L20 144 L30 152 L48 136 Z" fill="#7f1d1d" stroke="#2c060c" stroke-width="3.2" stroke-linejoin="round"/>
-  <polygon points="20,144 12,156 26,154" fill="#fef08a" stroke="#2c060c" stroke-width="1.5"/>
-  <path d="M140 124 L160 144 L150 152 L132 136 Z" fill="#7f1d1d" stroke="#2c060c" stroke-width="3.2" stroke-linejoin="round"/>
-  <polygon points="160,144 168,156 154,154" fill="#fef08a" stroke="#2c060c" stroke-width="1.5"/>
-  <!-- Dragon Torso -->
-  <ellipse cx="90" cy="108" rx="40" ry="44" fill="#dc2626" stroke="#2c060c" stroke-width="4"/>
-  <!-- Golden Armored Belly -->
-  <ellipse cx="90" cy="116" rx="22" ry="30" fill="#f59e0b" stroke="#78350f" stroke-width="2.5"/>
-  <path d="M72 104 Q90 112 108 104 M70 118 Q90 126 110 118 M74 132 Q90 138 106 132" stroke="#b45309" stroke-width="2.2" fill="none"/>
-  <!-- Neck & Fierce Head -->
-  <path d="M68 78 L72 34 L108 34 L112 78 Z" fill="#b91c1c" stroke="#2c060c" stroke-width="3.5" stroke-linejoin="round"/>
-  <!-- Swept Horns -->
-  <polygon points="72,38 48,12 66,46" fill="#fde047" stroke="#2c060c" stroke-width="2.5" stroke-linejoin="round"/>
-  <polygon points="108,38 132,12 114,46" fill="#fde047" stroke="#2c060c" stroke-width="2.5" stroke-linejoin="round"/>
-  <!-- Snout -->
-  <polygon points="64,44 90,26 116,44 110,72 90,82 70,72" fill="#ef4444" stroke="#2c060c" stroke-width="3.8" stroke-linejoin="round"/>
-  <polygon points="74,48 86,54 74,56" fill="#fef08a"/>
-  <polygon points="106,48 94,54 106,56" fill="#fef08a"/>
-  <!-- Glowing Flame Maw -->
-  <polygon points="78,66 90,76 102,66 90,69" fill="#fde047"/>
-  <circle cx="84" cy="61" r="2.2" fill="#2c060c"/>
-  <circle cx="96" cy="61" r="2.2" fill="#2c060c"/>
-  <!-- Dorsal Crest -->
-  <polygon points="90,14 96,30 84,30" fill="#fb923c" stroke="#2c060c" stroke-width="2"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180" fill="none">
+  <style>
+    .rd-wing-l { transform-origin: 68px 86px; animation: rdFlapL 3.2s ease-in-out infinite; }
+    .rd-wing-r { transform-origin: 112px 86px; animation: rdFlapR 3.2s ease-in-out infinite; }
+    .rd-flame { transform-origin: 90px 72px; animation: rdFlame 1.6s ease-in-out infinite; }
+    @keyframes rdFlapL { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(-6deg); } }
+    @keyframes rdFlapR { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(6deg); } }
+    @keyframes rdFlame { 0%, 100% { transform: scale(1); opacity: 0.92; } 50% { transform: scale(1.16); opacity: 1; } }
+  </style>
+  <defs>
+    <linearGradient id="rd-mem" x1="12" y1="24" x2="72" y2="118" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f97316"/>
+      <stop offset="55%" stop-color="#dc2626"/>
+      <stop offset="100%" stop-color="#7f1d1d"/>
+    </linearGradient>
+    <linearGradient id="rd-mem-r" x1="168" y1="24" x2="108" y2="118" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f97316"/>
+      <stop offset="55%" stop-color="#dc2626"/>
+      <stop offset="100%" stop-color="#7f1d1d"/>
+    </linearGradient>
+    <linearGradient id="rd-body" x1="90" y1="54" x2="90" y2="156" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ef4444"/>
+      <stop offset="60%" stop-color="#b91c1c"/>
+      <stop offset="100%" stop-color="#7f1d1d"/>
+    </linearGradient>
+    <linearGradient id="rd-belly" x1="90" y1="88" x2="90" y2="150" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fef08a"/>
+      <stop offset="55%" stop-color="#f59e0b"/>
+      <stop offset="100%" stop-color="#ea580c"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Massive Left Bat Wing -->
+  <g class="rd-wing-l">
+    <path d="M70 88 L46 38 L8 18 L18 68 L4 96 L28 96 L18 118 L48 110 L68 122 Z" fill="url(#rd-mem)" stroke="#1E1B2E" stroke-width="3.6" stroke-linejoin="round"/>
+    <path d="M70 88 L46 38 L8 18" stroke="#7f1d1d" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <path d="M46 38 L18 68 M46 38 L28 96 M56 64 L48 110" stroke="#1E1B2E" stroke-width="2.6" stroke-linecap="round"/>
+    <polygon points="46,38 38,24 53,33" fill="#1E1B2E"/>
+    <polygon points="8,18 2,8 14,14" fill="#1E1B2E"/>
+  </g>
+
+  <!-- Massive Right Bat Wing -->
+  <g class="rd-wing-r">
+    <path d="M110 88 L134 38 L172 18 L162 68 L176 96 L152 96 L162 118 L132 110 L112 122 Z" fill="url(#rd-mem-r)" stroke="#1E1B2E" stroke-width="3.6" stroke-linejoin="round"/>
+    <path d="M110 88 L134 38 L172 18" stroke="#7f1d1d" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <path d="M134 38 L162 68 M134 38 L152 96 M124 64 L132 110" stroke="#1E1B2E" stroke-width="2.6" stroke-linecap="round"/>
+    <polygon points="134,38 142,24 127,33" fill="#1E1B2E"/>
+    <polygon points="172,18 178,8 166,14" fill="#1E1B2E"/>
+  </g>
+
+  <!-- Spiked Tail curling behind legs -->
+  <path d="M112 136 Q152 138 164 156 Q170 166 156 168 Q138 164 114 150 Z" fill="#991b1b" stroke="#1E1B2E" stroke-width="3.4" stroke-linejoin="round"/>
+  <polygon points="154,148 162,138 162,152" fill="#f97316" stroke="#1E1B2E" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="160,162 175,164 166,175 154,169" fill="#f59e0b" stroke="#1E1B2E" stroke-width="2.2" stroke-linejoin="round"/>
+
+  <!-- Muscular Torso -->
+  <path d="M56 102 C56 80, 70 72, 90 72 C110 72, 124 80, 124 102 L118 148 L90 158 L62 148 Z" fill="url(#rd-body)" stroke="#1E1B2E" stroke-width="3.6" stroke-linejoin="round"/>
+  <!-- Molten Chevron Belly Plates -->
+  <path d="M70 92 L90 86 L110 92 L106 146 L90 155 L74 146 Z" fill="url(#rd-belly)" stroke="#1E1B2E" stroke-width="2.6" stroke-linejoin="round"/>
+  <path d="M72 104 L90 112 L108 104 M73 118 L90 126 L107 118 M75 132 L90 140 L105 132" stroke="#b45309" stroke-width="2.6" stroke-linejoin="round" fill="none"/>
+
+  <!-- Firm Hind Claws anchored at base -->
+  <path d="M62 132 L46 148 L48 165 L68 165 L74 146 Z" fill="#991b1b" stroke="#1E1B2E" stroke-width="3.2" stroke-linejoin="round"/>
+  <path d="M118 132 L134 148 L132 165 L112 165 L106 146 Z" fill="#991b1b" stroke="#1E1B2E" stroke-width="3.2" stroke-linejoin="round"/>
+  <polygon points="48,165 39,173 53,169" fill="#fef08a" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+  <polygon points="56,165 54,174 63,167" fill="#fef08a" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+  <polygon points="132,165 141,173 127,169" fill="#fef08a" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+  <polygon points="124,165 126,174 117,167" fill="#fef08a" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+
+  <!-- Attack-ready Foreclaws -->
+  <path d="M60 100 L38 112 L34 128 L49 131 L62 118 Z" fill="#dc2626" stroke="#1E1B2E" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M120 100 L142 112 L146 128 L131 131 L118 118 Z" fill="#dc2626" stroke="#1E1B2E" stroke-width="3" stroke-linejoin="round"/>
+  <polygon points="34,128 24,136 39,134" fill="#1E1B2E"/>
+  <polygon points="42,130 37,140 48,133" fill="#1E1B2E"/>
+  <polygon points="146,128 156,136 141,134" fill="#1E1B2E"/>
+  <polygon points="138,130 143,140 132,133" fill="#1E1B2E"/>
+
+  <!-- S-Curved Neck -->
+  <path d="M72 86 C68 68, 74 58, 76 48 L104 48 C106 58, 112 68, 108 86 Z" fill="#b91c1c" stroke="#1E1B2E" stroke-width="3.4" stroke-linejoin="round"/>
+  <polygon points="82,66 90,74 98,66 96,84 84,84" fill="#f59e0b" stroke="#1E1B2E" stroke-width="2" stroke-linejoin="round"/>
+
+  <!-- Twin Long Black Swept Horns -->
+  <path d="M76 34 L50 8 L62 39 Z" fill="#1E1B2E" stroke="#1E1B2E" stroke-width="2.4" stroke-linejoin="round"/>
+  <path d="M104 34 L130 8 L118 39 Z" fill="#1E1B2E" stroke="#1E1B2E" stroke-width="2.4" stroke-linejoin="round"/>
+  <path d="M74 34 L56 14" stroke="#7f1d1d" stroke-width="2.2" stroke-linecap="round"/>
+  <path d="M106 34 L124 14" stroke="#7f1d1d" stroke-width="2.2" stroke-linecap="round"/>
+
+  <!-- Dorsal Head Crest -->
+  <polygon points="90,14 97,32 83,32" fill="#f97316" stroke="#1E1B2E" stroke-width="2.4" stroke-linejoin="round"/>
+
+  <!-- Expressive Head & Snout -->
+  <polygon points="62,42 90,24 118,42 114,68 90,78 66,68" fill="#dc2626" stroke="#1E1B2E" stroke-width="3.6" stroke-linejoin="round"/>
+  <polygon points="66,43 90,28 114,43 90,52" fill="#ef4444"/>
+  <!-- Fierce angled brows & bright yellow eyes -->
+  <polygon points="69,46 84,52 72,56" fill="#fef08a" stroke="#1E1B2E" stroke-width="1.6" stroke-linejoin="round"/>
+  <polygon points="111,46 96,52 108,56" fill="#fef08a" stroke="#1E1B2E" stroke-width="1.6" stroke-linejoin="round"/>
+  <circle cx="77" cy="51" r="2.2" fill="#1E1B2E"/>
+  <circle cx="103" cy="51" r="2.2" fill="#1E1B2E"/>
+  <path d="M67 43 L85 50.5 M113 43 L95 50.5" stroke="#1E1B2E" stroke-width="3.6" stroke-linecap="round"/>
+  <!-- Nostrils -->
+  <circle cx="84" cy="58.5" r="2" fill="#1E1B2E"/>
+  <circle cx="96" cy="58.5" r="2" fill="#1E1B2E"/>
+
+  <!-- Open Fanged Jaws -->
+  <polygon points="72,62 90,66 108,62 104,76 90,82 76,76" fill="#2c060c" stroke="#1E1B2E" stroke-width="2.4" stroke-linejoin="round"/>
+  <polygon points="76,63 81,72 85,65" fill="#fefce8"/>
+  <polygon points="104,63 99,72 95,65" fill="#fefce8"/>
+  <polygon points="84,77 86,71 89,78" fill="#fefce8"/>
+  <polygon points="96,77 94,71 91,78" fill="#fefce8"/>
+
+  <!-- Pulsing Geometric Flame Burst from Maw -->
+  <g class="rd-flame">
+    <polygon points="90,68 98,78 93,86 90,94 87,86 82,78" fill="#f97316" stroke="#1E1B2E" stroke-width="2" stroke-linejoin="round"/>
+    <polygon points="90,71 94,78 90,87 86,78" fill="#fef08a"/>
+  </g>
 </svg>

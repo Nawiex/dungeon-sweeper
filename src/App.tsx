@@ -530,7 +530,12 @@ export function App() {
           param === 'boss') &&
         devSandbox
       ) {
-        devSandbox.applyPreset(param);
+        const bossParam = params.get('boss') ?? undefined;
+        const miniBossParam = params.get('miniboss') ?? undefined;
+        devSandbox.applyPreset(
+          param,
+          param === 'boss' ? bossParam : param === 'miniboss' ? miniBossParam : undefined,
+        );
       }
     });
     return () => {

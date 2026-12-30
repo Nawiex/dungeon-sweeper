@@ -1,9 +1,71 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60" fill="none">
-  <!-- Tier 5: Titán del Eclipse -->
-  <circle cx="30" cy="28" r="18.5" fill="#ff3b6b" opacity="0.28"/>
-  <circle cx="30" cy="28" r="15.5" fill="#09071a" stroke="#ffbe3b" stroke-width="2.6"/>
-  <polygon points="11,36 19,24 22,47 13,47" fill="#1e1b4b" stroke="#fbbf24" stroke-width="1.5" stroke-linejoin="round"/>
-  <polygon points="49,36 41,24 38,47 47,47" fill="#1e1b4b" stroke="#fbbf24" stroke-width="1.5" stroke-linejoin="round"/>
-  <circle cx="30" cy="28" r="8" fill="#180826" stroke="#ff2e5b" stroke-width="2.4"/>
-  <rect x="24" y="26.5" width="12" height="3" rx="1.5" fill="#fef08a"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <style>
+    .et-halo { transform-origin: 60px 24px; animation: etPulse 2.6s ease-in-out infinite; }
+    .et-core { transform-origin: 60px 58px; animation: etPulse 2.6s ease-in-out infinite; }
+    @keyframes etPulse { 0%, 100% { transform: scale(1); opacity: 0.94; } 50% { transform: scale(1.08); opacity: 1; } }
+  </style>
+  <!-- Mini-Boss 2x2: Eclipse Titan (Titán del Eclipse) — Colossal obsidian & dark-bronze armored Titan, zero filters -->
+  <defs>
+    <linearGradient id="et-armor" x1="60" y1="26" x2="60" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#312c46"/>
+      <stop offset="50%" stop-color="#1a1728"/>
+      <stop offset="100%" stop-color="#0b0814"/>
+    </linearGradient>
+    <linearGradient id="et-corona" x1="38" y1="4" x2="82" y2="44" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fef08a"/>
+      <stop offset="48%" stop-color="#f97316"/>
+      <stop offset="100%" stop-color="#b45309"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Subtle Floating Golden Rim Shards -->
+  <polygon points="10,20 14,26 10,32 6,26" fill="#fbbf24" stroke="#1E1B2E" stroke-width="1.4"/>
+  <polygon points="110,20 114,26 110,32 106,26" fill="#fbbf24" stroke="#1E1B2E" stroke-width="1.4"/>
+
+  <!-- Heavy Armored Legs grounded at y=102..114 -->
+  <polygon points="36,78 54,78 52,110 32,110" fill="url(#et-armor)" stroke="#1E1B2E" stroke-width="3" stroke-linejoin="round"/>
+  <polygon points="66,78 84,78 88,110 68,110" fill="url(#et-armor)" stroke="#1E1B2E" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M36 90 L52 90 M68 90 L84 90" stroke="#f59e0b" stroke-width="2.2" stroke-linecap="round"/>
+  <path d="M28 109 L52 109 L52 114 L26 114 Z" fill="#181526" stroke="#1E1B2E" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M68 109 L92 109 L94 114 L68 114 Z" fill="#181526" stroke="#1E1B2E" stroke-width="2.2" stroke-linejoin="round"/>
+
+  <!-- Center Bronze-Trimmed Tasset -->
+  <polygon points="48,76 72,76 68,100 60,106 52,100" fill="#1a1728" stroke="#d97706" stroke-width="2.2" stroke-linejoin="round"/>
+
+  <!-- Colossal Armored Torso -->
+  <polygon points="28,38 92,38 82,78 60,84 38,78" fill="url(#et-armor)" stroke="#1E1B2E" stroke-width="3.2" stroke-linejoin="round"/>
+  <path d="M32 42 L88 42 M40 74 L60 80 L80 74" stroke="#f59e0b" stroke-width="2" stroke-linecap="round"/>
+
+  <!-- Glowing Eclipse Core in Chest -->
+  <g class="et-core">
+    <circle cx="60" cy="58" r="12" fill="url(#et-corona)" stroke="#1E1B2E" stroke-width="2"/>
+    <circle cx="60" cy="58" r="8.2" fill="#090612"/>
+    <path d="M53 58 Q60 53 67 58 Q60 63 53 58 Z" fill="#fde047"/>
+  </g>
+
+  <!-- Monumental Arched Shoulder Pauldrons -->
+  <path d="M32 34 C18 28, 8 38, 8 54 L28 56 Z" fill="#2c2640" stroke="#1E1B2E" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M12 48 C14 38, 22 34, 30 38" stroke="#fbbf24" stroke-width="2.4" stroke-linecap="round" fill="none"/>
+  <path d="M88 34 C102 28, 112 38, 112 54 L92 56 Z" fill="#2c2640" stroke="#1E1B2E" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M108 48 C106 38, 98 34, 90 38" stroke="#fbbf24" stroke-width="2.4" stroke-linecap="round" fill="none"/>
+
+  <!-- Colossal Rune-Inscribed Fists & Arms -->
+  <path d="M10 56 L26 56 L28 84 L8 84 Z" fill="url(#et-armor)" stroke="#1E1B2E" stroke-width="2.8" stroke-linejoin="round"/>
+  <polygon points="18,64 23,71 18,78 13,71" fill="#090612" stroke="#fbbf24" stroke-width="1.5"/>
+  <path d="M110 56 L94 56 L92 84 L112 84 Z" fill="url(#et-armor)" stroke="#1E1B2E" stroke-width="2.8" stroke-linejoin="round"/>
+  <polygon points="102,64 107,71 102,78 97,71" fill="#090612" stroke="#fbbf24" stroke-width="1.5"/>
+
+  <!-- Eclipsed Solar Disc Head with Blazing Golden-Orange Corona -->
+  <g class="et-halo">
+    <circle cx="60" cy="24" r="18.5" fill="url(#et-corona)" stroke="#1E1B2E" stroke-width="2.6"/>
+    <!-- Cardinal corona flares -->
+    <polygon points="60,2 64,8 56,8" fill="#fef08a" stroke="#1E1B2E" stroke-width="1.4"/>
+    <polygon points="36,24 43,20 43,28" fill="#fb923c" stroke="#1E1B2E" stroke-width="1.4"/>
+    <polygon points="84,24 77,20 77,28" fill="#fb923c" stroke="#1E1B2E" stroke-width="1.4"/>
+    <!-- Pitch-black Eclipsed Center & Fierce Incandescent Slit Eye -->
+    <circle cx="60" cy="24" r="13.5" fill="#090612" stroke="#1E1B2E" stroke-width="1.6"/>
+    <path d="M49 24 Q60 17 71 24 Q60 31 49 24 Z" fill="#f97316"/>
+    <path d="M52 24 Q60 20 68 24 Q60 28 52 24 Z" fill="#fef08a"/>
+    <rect x="58.6" y="19.5" width="2.8" height="9" rx="1.4" fill="#090612"/>
+  </g>
 </svg>

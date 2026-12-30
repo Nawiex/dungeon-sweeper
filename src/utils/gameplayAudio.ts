@@ -13,14 +13,30 @@ function lootSound(itemId: ItemId): SoundEffectId {
     : 'loot_common';
 }
 
-export function getGameplayEventSounds(
+export interface GameplaySoundCue {
+  soundId: SoundEffectId;
+  delayMs: number;
+}
+
+const COIN_GAIN_OVERLAP_DELAY_MS = 90;
+
+export function getGameplayEventSoundCues(
   event: GameEvent,
   state: GameState,
   localPlayerId?: string,
-): SoundEffectId[] {
-  const sounds: SoundEffectId[] = [];
-  const addPersonal = (heroId: string | undefined, sound: SoundEffectId) => {
-    if (isLocalEvent(heroId, localPlayerId)) sounds.push(sound);
+): GameplaySoundCue[] {
+  const cues: GameplaySoundCue[] = [];
+  const addPersonal = (heroId: string | undefined, soundId: SoundEffectId, delayMs = 0) => {
+    if (isLocalEvent(heroId, localPlayerId)) cues.push({ soundId, delayMs });
+  };
+  const addCoinGain = (heroId: string | undefined, goldGained?: number) => {
+    if ((goldGained ?? 0) > 0 && isLocalEvent(heroId, localPlayerId)) {
+      const hasEarlierCue = cues.length > 0;
+      cues.push({
+        soundId: 'coin_gain',
+        delayMs: hasEarlierCue ? COIN_GAIN_OVERLAP_DELAY_MS : 0,
+      });
+    }
   };
   const addCombatStatusSounds = (
     heroId: string | undefined,
@@ -41,25 +57,37 @@ export function getGameplayEventSounds(
       status.shieldBlockedBlind ||
       status.shieldBlockedDrain
     ) {
-      sounds.push('shield_block');
+      cues.push({ soundId: 'shield_block', delayMs: 0 });
     }
-    if ((status.manaDrained ?? 0) > 0) sounds.push('mana_drain');
-    if (status.cursedApplied || status.blindedApplied) sounds.push('debuff_applied');
+    if ((status.manaDrained ?? 0) > 0) cues.push({ soundId: 'mana_drain', delayMs: 0 });
+    if (status.cursedApplied || status.blindedApplied) {
+      cues.push({ soundId: 'debuff_applied', delayMs: 0 });
+    }
   };
 
   switch (event.type) {
+    case 'gold_collected':
+      addPersonal(event.heroId, 'coin_gain');
+      break;
+    case 'shop_sold':
+      addPersonal(event.heroId, 'coin_gain');
+      break;
     case 'lockpicks_collected':
       addPersonal(event.heroId, 'loot_common');
+      addCoinGain(event.heroId, event.goldGained);
       break;
     case 'passive_collected':
     case 'consumable_collected':
-      if (isLocalEvent(event.heroId, localPlayerId)) sounds.push(lootSound(event.itemId));
+      if (isLocalEvent(event.heroId, localPlayerId)) {
+        cues.push({ soundId: lootSound(event.itemId), delayMs: 0 });
+        addCoinGain(event.heroId, event.goldGained);
+      }
       break;
     case 'magic_pouch_converted':
       addPersonal(event.heroId, 'loot_rare');
       break;
     case 'cleric_luck_triggered':
-      sounds.push('loot_rare');
+      cues.push({ soundId: 'loot_rare', delayMs: 0 });
       break;
     case 'inventory_full':
     case 'consumable_blocked':
@@ -73,12 +101,15 @@ export function getGameplayEventSounds(
       addPersonal(event.heroId, 'action_blocked');
       break;
     case 'trap_triggered':
-      if (isLocalEvent(event.heroId, localPlayerId)) sounds.push('combat_lose');
+      if (isLocalEvent(event.heroId, localPlayerId)) {
+        cues.push({ soundId: 'combat_lose', delayMs: 0 });
+      }
       addCombatStatusSounds(event.heroId, event);
       break;
     case 'combat_victory':
       addPersonal(event.heroId, 'combat_win');
       addCombatStatusSounds(event.heroId, event);
+      addCoinGain(event.heroId, event.goldGained);
       break;
     case 'combat_bounce':
       addPersonal(event.heroId, 'combat_lose');
@@ -86,6 +117,7 @@ export function getGameplayEventSounds(
       break;
     case 'trap_disarmed':
       addPersonal(event.heroId, 'disarm_success');
+      addCoinGain(event.heroId, event.goldGained);
       break;
     case 'disarm_hit_monster':
       addPersonal(event.heroId, event.viaShadowHands ? 'power_cast' : 'disarm_fail');
@@ -98,8 +130,10 @@ export function getGameplayEventSounds(
       break;
     case 'magic_well_drunk':
       if (isLocalEvent(event.heroId, localPlayerId)) {
-        sounds.push('item_drink');
-        if (event.curseCleansed || event.blindCleansed) sounds.push('cleanse');
+        cues.push({ soundId: 'item_drink', delayMs: 0 });
+        if (event.curseCleansed || event.blindCleansed) {
+          cues.push({ soundId: 'cleanse', delayMs: 0 });
+        }
       }
       break;
     case 'ability_used':
@@ -110,7 +144,7 @@ export function getGameplayEventSounds(
           (localPlayerId === undefined || event.targetHeroId === localPlayerId)) ||
           (event.dispelTarget === 'trap' && isLocalEvent(event.heroId, localPlayerId)))
       ) {
-        sounds.push('cleanse');
+        cues.push({ soundId: 'cleanse', delayMs: 0 });
       }
       break;
     case 'consumable_used':
@@ -120,58 +154,69 @@ export function getGameplayEventSounds(
         event.itemId === 'mana_potion' ||
         event.itemId === 'cleanse_elixir'
       ) {
-        sounds.push('item_drink');
-        if (event.itemId === 'cleanse_elixir') sounds.push('cleanse');
+        cues.push({ soundId: 'item_drink', delayMs: 0 });
+        if (event.itemId === 'cleanse_elixir') cues.push({ soundId: 'cleanse', delayMs: 0 });
       } else if (
         event.itemId === 'radar_scroll' ||
-        event.itemId === 'arcane_blessing_scroll' ||
+        event.itemId === 'shield_scroll' ||
         event.itemId === 'venom_vial' ||
-        event.itemId.startsWith('scroll_')
+        event.itemId.startsWith('gem_')
       ) {
-        sounds.push('item_scroll');
+        cues.push({ soundId: 'item_scroll', delayMs: 0 });
       } else {
-        sounds.push('power_cast');
+        cues.push({ soundId: 'power_cast', delayMs: 0 });
       }
       break;
     case 'item_dropped':
       addPersonal(event.heroId, 'item_drop');
       break;
     case 'level_up_ready':
-      sounds.push('level_up_ready');
+      cues.push({ soundId: 'level_up_ready', delayMs: 0 });
       break;
     case 'portal_seal_broken':
-      sounds.push('objective_complete');
+      cues.push({ soundId: 'objective_complete', delayMs: 0 });
       break;
     case 'portal_revealed':
     case 'ritual_altar_destroyed':
-      sounds.push('objective_complete');
+      cues.push({ soundId: 'objective_complete', delayMs: 0 });
       break;
     case 'boss_defeated':
-      if (event.portalUnlocked) sounds.push('objective_complete');
+      if (event.portalUnlocked) cues.push({ soundId: 'objective_complete', delayMs: 0 });
       break;
     case 'secret_passage_opened':
-      sounds.push('disarm_success');
+      cues.push({ soundId: 'disarm_success', delayMs: 0 });
       break;
     case 'monster_detected':
       if (event.source === 'passive' && isLocalEvent(event.heroId, localPlayerId)) {
         const monster = state.grid[event.at.row]?.[event.at.col]?.monster;
-        sounds.push(monster?.isBoss || monster?.isGuardian ? 'perception_boss' : 'perception_ping');
+        cues.push({
+          soundId: monster?.isBoss || monster?.isGuardian ? 'perception_boss' : 'perception_ping',
+          delayMs: 0,
+        });
       }
       break;
     case 'phoenix_auto_revive':
     case 'phoenix_ally_revived':
-      sounds.push('resurrect');
+      cues.push({ soundId: 'resurrect', delayMs: 0 });
       break;
     case 'player_became_ghost':
       addPersonal(event.heroId, 'combat_lose');
       break;
     case 'floor_completed':
     case 'expedition_completed':
-      sounds.push('floor_complete');
+      cues.push({ soundId: 'floor_complete', delayMs: 0 });
       break;
     default:
       break;
   }
 
-  return sounds;
+  return cues;
+}
+
+export function getGameplayEventSounds(
+  event: GameEvent,
+  state: GameState,
+  localPlayerId?: string,
+): SoundEffectId[] {
+  return getGameplayEventSoundCues(event, state, localPlayerId).map((cue) => cue.soundId);
 }

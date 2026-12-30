@@ -1,17 +1,85 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <!-- Boss 2: Shadow Stalker (Violet/Cyan Veiled Phantom Boss - Flat Kurzgesagt) -->
-  <!-- Geometric phantom crown -->
-  <polygon points="32,4 36,13 45,9 41,18 23,18 19,9 28,13" fill="#a855f7" stroke="#67e8f9" stroke-width="1.6" stroke-linejoin="round"/>
-  <!-- Flowing shadow cloak -->
-  <path d="M12 53 C11 35 16 17 32 15 C48 17 53 35 52 53 L44 47 L38 55 L32 48 L26 55 L20 47 Z" fill="#1e103d" stroke="#c084fc" stroke-width="2.2" stroke-linejoin="round"/>
-  <!-- Inner spectral cowl -->
-  <path d="M19 32 C20 21 25 18 32 18 C39 18 44 21 45 32 L39 38 L25 38 Z" fill="#09071a" stroke="#38e4ff" stroke-width="1.6" stroke-linejoin="round"/>
-  <!-- Crossed twin veil blades -->
-  <path d="M14 42 L26 36 M50 42 L38 36" stroke="#67e8f9" stroke-width="2.4" stroke-linecap="round"/>
-  <!-- Three piercing cyan-magenta eyes -->
-  <ellipse cx="26" cy="29" rx="3.4" ry="2.1" fill="#38e4ff"/>
-  <ellipse cx="38" cy="29" rx="3.4" ry="2.1" fill="#38e4ff"/>
-  <polygon points="32,22 34.5,25.5 32,29 29.5,25.5" fill="#e879f9"/>
-  <circle cx="26" cy="29" r="1.1" fill="#ffffff"/>
-  <circle cx="38" cy="29" r="1.1" fill="#ffffff"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180" fill="none">
+  <style>
+    .ss-smoke { transform-origin: 90px 104px; animation: ssDrift 3.8s ease-in-out infinite; }
+    .ss-blade-l { transform-origin: 62px 74px; animation: ssBladeL 3s ease-in-out infinite; }
+    .ss-blade-r { transform-origin: 118px 86px; animation: ssBladeR 3s ease-in-out infinite; }
+    @keyframes ssDrift { 0%, 100% { transform: scale(1) translateY(0px); } 50% { transform: scale(1.03) translateY(-3px); } }
+    @keyframes ssBladeL { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(-4.5deg); } }
+    @keyframes ssBladeR { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(4.5deg); } }
+  </style>
+  <defs>
+    <linearGradient id="ss-cloak" x1="90" y1="22" x2="90" y2="168" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#475569"/>
+      <stop offset="50%" stop-color="#273248"/>
+      <stop offset="100%" stop-color="#111629"/>
+    </linearGradient>
+    <linearGradient id="ss-steel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f8fafc"/>
+      <stop offset="55%" stop-color="#94a3b8"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Crisp Flat-Geometric Shadow Smoke Wisps (Zero Blur) -->
+  <g class="ss-smoke">
+    <path d="M58 64 Q16 52 10 92 Q24 90 16 118 Q30 112 22 146 Q46 132 58 148 L66 106 Z" fill="#1e1b4b" stroke="#1E1B2E" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M122 64 Q164 52 170 92 Q156 90 164 118 Q150 112 158 146 Q134 132 122 148 L114 106 Z" fill="#1e1b4b" stroke="#1E1B2E" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M40 82 Q24 94 28 118 L48 106 Z" fill="#312e81"/>
+    <path d="M140 82 Q156 94 152 118 L132 106 Z" fill="#312e81"/>
+    <polygon points="18,64 26,72 16,78" fill="#38bdf8" opacity="0.65"/>
+    <polygon points="162,64 154,72 164,78" fill="#38bdf8" opacity="0.65"/>
+  </g>
+
+  <!-- Tattered Flowing Cloak Tails -->
+  <path d="M60 60 L34 128 L52 122 L46 154 L76 136 L90 156 L104 136 L134 154 L128 122 L146 128 L120 60 Z" fill="#1e293b" stroke="#1E1B2E" stroke-width="3.4" stroke-linejoin="round"/>
+
+  <!-- Wide-Braced Assassin Boots anchored at y=156..170 -->
+  <polygon points="56,120 78,120 66,158 46,158" fill="#273248" stroke="#1E1B2E" stroke-width="3.2" stroke-linejoin="round"/>
+  <polygon points="102,120 124,120 134,158 114,158" fill="#273248" stroke="#1E1B2E" stroke-width="3.2" stroke-linejoin="round"/>
+  <path d="M46 156 L68 156 L64 169 L36 169 L38 160 Z" fill="#171b2d" stroke="#1E1B2E" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M134 156 L112 156 L116 169 L144 169 L142 160 Z" fill="#171b2d" stroke="#1E1B2E" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M52 134 L72 134 M108 134 L128 134" stroke="#67e8f9" stroke-width="2" stroke-linecap="round"/>
+
+  <!-- Crouched Tunic & Chest Straps -->
+  <polygon points="62,62 118,62 112,124 90,132 68,124" fill="url(#ss-cloak)" stroke="#1E1B2E" stroke-width="3.4" stroke-linejoin="round"/>
+  <path d="M64 66 L114 114 M116 66 L66 114" stroke="#1E1B2E" stroke-width="6" stroke-linecap="round"/>
+  <path d="M64 66 L114 114 M116 66 L66 114" stroke="#475569" stroke-width="2.4" stroke-linecap="round"/>
+  <rect x="66" y="108" width="48" height="9" rx="3" fill="#0f172a" stroke="#1E1B2E" stroke-width="2"/>
+  <polygon points="90,106 96,112.5 90,119 84,112.5" fill="#38bdf8" stroke="#1E1B2E" stroke-width="1.6"/>
+
+  <!-- Upper-Left Raised Arm + Long Curved Scimitar -->
+  <g class="ss-blade-l">
+    <path d="M66 66 L42 54 L30 72 L46 82 L64 78 Z" fill="#334155" stroke="#1E1B2E" stroke-width="3" stroke-linejoin="round"/>
+    <!-- Curved Scimitar pointing high left-to-top -->
+    <path d="M36 62 C12 42, 12 18, 42 8 C26 24, 30 40, 48 56 Z" fill="url(#ss-steel)" stroke="#1E1B2E" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M36 56 C18 40, 18 22, 38 12" stroke="#67e8f9" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+    <rect x="30" y="60" width="16" height="6" rx="2" transform="rotate(-38 38 63)" fill="#0f172a" stroke="#1E1B2E" stroke-width="2"/>
+  </g>
+
+  <!-- Deep Pointed Hood -->
+  <path d="M60 66 C56 36, 70 16, 90 12 C110 16, 124 36, 120 66 L104 74 L76 74 Z" fill="#334155" stroke="#1E1B2E" stroke-width="3.6" stroke-linejoin="round"/>
+  <path d="M66 62 C64 40, 74 22, 90 18 C106 22, 116 40, 114 62" stroke="#64748b" stroke-width="2.2" fill="none"/>
+  <!-- Shadowed Face Interior -->
+  <path d="M69 60 C68 42, 76 28, 90 26 C104 28, 112 42, 111 60 L90 70 Z" fill="#070a18" stroke="#1E1B2E" stroke-width="2"/>
+  <!-- Intense Angled Glowing White-Cyan Eyes -->
+  <polygon points="73,44 87,49 76,52.5" fill="#e0f2fe"/>
+  <polygon points="107,44 93,49 104,52.5" fill="#e0f2fe"/>
+  <circle cx="80" cy="48.5" r="2" fill="#38bdf8"/>
+  <circle cx="100" cy="48.5" r="2" fill="#38bdf8"/>
+  <path d="M72 41 L88 47.5 M108 41 L92 47.5" stroke="#070a18" stroke-width="2.6" stroke-linecap="round"/>
+
+  <!-- High Scarf / Face Mask -->
+  <path d="M65 56 Q90 50 115 56 L118 76 Q90 88 62 76 Z" fill="#1e293b" stroke="#1E1B2E" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M66 64 Q90 58 114 64 M64 71 Q90 65 116 71" stroke="#475569" stroke-width="2" stroke-linecap="round" fill="none"/>
+  <!-- Flowing Scarf Tail -->
+  <path d="M110 66 L142 54 L152 68 L138 72 L148 84 L118 76 Z" fill="#334155" stroke="#1E1B2E" stroke-width="2.6" stroke-linejoin="round"/>
+
+  <!-- Front-Right Slashing Arm + Long Curved Scimitar across the body -->
+  <g class="ss-blade-r">
+    <path d="M114 70 L138 82 L144 102 L124 108 L110 92 Z" fill="#334155" stroke="#1E1B2E" stroke-width="3" stroke-linejoin="round"/>
+    <!-- Long Curved Scimitar slashing diagonally toward lower-left -->
+    <path d="M132 96 C96 114, 56 120, 22 106 C50 132, 98 134, 140 108 Z" fill="url(#ss-steel)" stroke="#1E1B2E" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M130 104 C94 124, 56 126, 28 112" stroke="#67e8f9" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+    <rect x="128" y="92" width="18" height="6.5" rx="2" transform="rotate(-24 137 95)" fill="#0f172a" stroke="#1E1B2E" stroke-width="2"/>
+  </g>
 </svg>

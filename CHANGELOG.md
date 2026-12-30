@@ -8,6 +8,111 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 > 2. `CHANGELOG.md` (registro histórico completo)
 > 3. `src/data/changelog.ts` (resumen bilingüe `ES | EN` de las últimas 3–4 versiones mostradas en el modal de Novedades)
 
+## [0.14.16] - 2026-12-30
+
+### Changed
+- **Parche Final de Rework Visual — Fondos por Bioma, Texturas de Losetas y Baldosa de Lava:**
+  - **Baldosa de Lava (`LavaTile2D`):** eliminado por completo el texto `"LAVA"`; ahora es un pozo de magma fluido estilo Kurzgesagt a casilla completa con borde irregular de basalto oscuro (`#241B29`), capas concéntricas `#DC2626` → `#F97316` → `#FACC15`, burbujas geométricas y pulso GPU lento solo en Desktop (`.lava-core-pulse`).
+  - **Textura y paleta por bioma en losetas:** 5 `<pattern>` SVG ligeros (`~7%–10%` opacidad) aplicados con un único `<rect>` en losetas reveladas (`CATACOMBS`, `ENCHANTED_FOREST`, `SPORE_SWAMP`, `FROZEN_PEAK`, `VOLCANIC_ABYSS`) manteniendo alto contraste para los 7 colores del radar y `React.memo` intacto.
+  - **Fondos escenográficos por bioma (`BiomeSceneryLayer`):** siluetas geométricas laterales (*HUD Safe Zones*, ocultas automáticamente en móvil `pointer: coarse`, `<= 900px`, `<= 520px` alto y sin animaciones en `prefers-reduced-motion: reduce`) con arcos/cadenas (`CATACOMBS`), árboles/luciérnagas (`ENCHANTED_FOREST`), hongos/juncos/esporas (`SPORE_SWAMP`), picos/cristales/nieve (`FROZEN_PEAK`) y acantilados/vetas/brasas (`VOLCANIC_ABYSS`).
+
+## [0.14.15] - 2026-12-30
+
+### Added
+- **Destaque Visual de Héroes en Tablero (sin blur, Hito 8D):**
+  - **Sticker Rim por clase** (`#FF8A8A` Guerrero, `#6EE7B7` Pícara, `#C4B5FD` Mago, `#FDE68A` Clériga) dibujado como contorno geométrico limpio detrás del sprite y sincronizado con el giro horizontal (`scaleX`).
+  - **Pedestal Táctico de doble anillo** bajo los pies (aro exterior en color de clase, aro interior blanco y 4 marcas cardinales) + borde interior sutil de `1.5px` en la casilla actual.
+  - **Mini-Chevrón flotante (`▼`)** con rebote GPU vertical sobre el héroe local (se oculta junto con el rim y el pedestal en **Modo Fantasma**; compatible con la barrera de Escudo Azul encima del pedestal).
+- **Sonido dedicado de monedas (`coin_gain.wav`):**
+  - Sintetizado tintineo metálico de 3 golpes (`~240ms`, `22.05kHz` mono) en `/public/assets/audio/sfx/coin_gain.wav` y registrado en `assetManifest.ts`.
+  - Suena de forma **personal** (`localPlayerId`) al **vender en Tienda** (sin `power_cast`/`item_drop`/`item_drink`/`item_scroll`) y al **lootear oro**, aplicando micro-retardo de `90ms` cuando coincide con `combat_win`, `disarm_success` o `loot_*`.
+
+## [0.14.14] - 2026-12-30
+
+### Changed
+- **Fase B7 — Cierre del Rework Visual de Bestiario (5 Monstruos `1×1` de Tiers 4, 5 y 6):**
+  - Rediseñados **`swamp_witch`**, **`lesser_demon`** (T4), **`fallen_knight`**, **`vampire`** (T5) y **`void_knight`** (T6) en `60×60` estilo Kurzgesagt de cuerpo completo, contorno `#1E1B2E` uniforme y cero filtros/blur.
+  - **`swamp_witch`:** bruja flotante con túnica rasgada púrpura/verde pantano, sombrero torcido con seta, báculo retorcido y orbe de veneno verde neón (pulso GPU).
+  - **`lesser_demon`:** diablillo carmesí de cuerpo completo con alas oscuras (aleteo rápido GPU), cuernos curvados, cola de flecha, pezuñas y garras brillantes.
+  - **`fallen_knight`:** armadura pesada agrietada gris acero, capa rasgada carmesí, yelmo con visera roja encendida, espada mellada y escudo roto.
+  - **`vampire`:** capa negra de cuello alto con forro rojo sangre (sway GPU), gema carmesí en el pecho, pico de viuda, colmillos y manos con garras alzadas.
+  - **`void_knight`:** caballero de obsidiana élite con grietas de energía violeta/cian, corona de púas, visera en V eléctrica y gran espada del vacío (pulso GPU).
+  - Con esta fase, **100% del bestiario**, los 4 héroes, el mercader y los íconos de ítems comparten el mismo estándar visual geométrico.
+
+## [0.14.13] - 2026-12-30
+
+### Changed
+- **Fase B6 — Rework Visual de 5 Monstruos `1×1` (Tiers 2 y 3):**
+  - Rediseñados **`giant_toad`**, **`giant_spider`** (T2), **`crystal_mimic`** (`mimic.svg`), **`mummy`** y **`gargoyle`** (T3) en `60×60` estilo Kurzgesagt de cuerpo completo, contorno `#1E1B2E` uniforme y cero filtros/blur.
+  - **`giant_toad`:** sapo corpulento gruñón con párpados pesados, ojos ámbar y boca curvada hacia abajo.
+  - **`giant_spider`:** abdomen elevado con marcas carmesí, 8 patas segmentadas angulares, racimo de ojos rojos y colmillos con gota de veneno verde.
+  - **`crystal_mimic`:** cofre de madera y hierro con cristales magenta/cian, tapa animada GPU de mordida, dientes afilados, lengua cristalina y ojos maliciosos.
+  - **`mummy`:** postura asimétrica encorvada con brazos extendidos, collar/cinturón egipcio dorado-turquesa, ojos cian y tiras de vendaje sueltas animadas por GPU.
+  - **`gargoyle`:** gárgola gótica de piedra pizarra con cuerpo completo flotante, grietas geométricas, cuernos, cola puntiaguda y alas de piedra con aleteo lento GPU.
+
+## [0.14.12] - 2026-12-30
+
+### Changed
+- **Fase B8 — Limpieza de IDs/Nombres de Ítems, Rediseño de Gemas + Elixir de Poder y Retoque Final:**
+  - **Renombrado completo de IDs** en `/src/engine`, `/server`, hooks, UI, `translations.ts` y tests: `scroll_power/perception/vitality/mana` → **`gem_power`/`gem_perception`/`gem_vitality`/`gem_mana`**, `phoenix_scroll` → **`phoenix_feather`**, `arcane_blessing_scroll` → **`shield_scroll`** (y suministros `give_shield_scroll`, `give_phoenix_feather`).
+  - **Nombre unificado de `shield_scroll`:** `Pergamino de Escudo` (`Escudo`) en `ES` / `Scroll of Shield` (`Shield`) en `EN`.
+  - **4 formas geométricas distintas para Gemas de Stat:** Rubí triangular/punta de flecha (`gem_power`), Zafiro marquesa/ojo facetado (`gem_perception`), Esmeralda octogonal (`gem_vitality`) y Amatista hexagonal/gota (`gem_mana`).
+  - **Nuevo icono de `power_elixir`:** mini espada vertical dorada-blanca centrada dentro del frasco rojo (reemplaza la flecha diagonal).
+  - **Retoque final de coherencia visual (contorno `#1E1B2E` uniforme, cero filtros/blur):** actualizados `slime.svg` (sombreado en capas, burbujas internas, reflejo curvo y ceño travieso), `bat.svg` (alas geométricas con nervaduras y aleteo GPU, orejas estilizadas, ceño marcado y colmillos) y `GnomeMerchantSvg.tsx` (ojos expresivos, sombreado de barba/gorro/delantal armonizado con los retratos de los 4 Héroes y prefijos `useId()`).
+
+## [0.14.11] - 2026-12-30
+
+### Changed
+- **Rework Visual de los 4 Mini-Bosses `2×2` restantes (`guardian_tree`, `yeti`, `fire_giant`, `magma_colossus`):**
+  - **`guardian_tree` (Árbol Guardián):** eliminada la copa verde redonda; ahora es un Ent oscuro de corteza carbón con ramas astilladas como cuernos, ojos ámbar brillantes, barba larga de raíces y garras afiladas de madera.
+  - **`yeti` (Yeti):** bestia encorvada de pelaje blanco hueso con sombras gris-azulado, rostro carbón, cuernos negros curvos, fauces rugiendo con colmillos y brazo izquierdo con garras alzado (animado por GPU).
+  - **`fire_giant` (Gigante de Fuego):** señor de la guerra volcánico con corona de hierro negro, cabello y barba llameantes, pecho con grietas de magma, hebilla de calavera en llamas y espadón llameante cruzando la parte superior (animado por GPU).
+  - **`magma_colossus` (Coloso de Magma):** titán en V de placas de basalto oscuro envolviendo un núcleo incandescente de lava naranja-amarillo (pulso GPU), cabeza con sonrisa dentada en zigzag y puños volcánicos gigantes.
+  - **Integración completa:** los **8 Mini-Bosses `2×2`** se renderizan ahora vía `MiniBossSvg` inline con animaciones CSS GPU y cero filtros/blur (`viewBox="0 0 120 120"`, contorno `#1E1B2E` uniforme y `.svg` sincronizados en `/public/assets/sprites/monsters/`).
+
+## [0.14.10] - 2026-12-30
+
+### Changed
+- **Fase B5 — Rework Visual de 6 Monstruos `1×1` (Tiers 1 y 2):** Rediseñados `zombie`, `bandit`, `dark_fairy` (T1), `goblin_stalker` (`goblin.svg`), `runic_skeleton` (`skeleton.svg`) y `orc` (T2) en `60×60` estilo Kurzgesagt de cuerpo completo (contorno `#1E1B2E` uniforme, pies apoyados salvo `dark_fairy`, cero filtros/blur) con aleteo rápido GPU para `dark_fairy` y `animationType: 'breathe'` en `goblin_stalker` y `runic_skeleton`.
+
+## [0.14.9] - 2026-12-30
+
+### Changed
+- **Fase B4 — Rework Visual de 5 Mini-Bosses `2×2`:** Rediseñados `giant_turtle`, `guardian_tree`, `giant`, `crystal_hydra` y `eclipse_titan` (`titan.svg`) en `120×120` estilo Kurzgesagt de cuerpo completo **frontal/3/4** (eliminando el *top-down* de la tortuga, contorno `#1E1B2E` uniforme, pies apoyados en la base para calzar exacto sobre la sombra elíptica, cero filtros/blur) con animaciones CSS GPU integradas en `MonsterSprite.tsx` (`MiniBossSvg`), `MultiTileBossLayer.tsx` y `DevSandbox.tsx`.
+
+## [0.14.8] - 2026-12-30
+
+### Changed
+- **Fase B3-B — Rework Visual de 5 Monstruos `1×1`:** Rediseñados `shadow_wolf` (T2), `winter_wolf` (T3), `astral_lich` (`lich.svg`, T5), `abyssal_archlich` (`archlich.svg`, T6) y `void_overlord` (T7) en `60×60` estilo Kurzgesagt de cuerpo completo (contorno `#1E1B2E` uniforme, perspectiva frontal/3/4, cero filtros/blur) con animaciones ligeras GPU para estrellas astrales, núcleo abisal y runas orbitales.
+
+## [0.14.7] - 2026-12-30
+
+### Changed
+- **Rework Visual de los 4 Héroes (Tablero + Retratos):** Rediseñados los 8 SVGs (`warrior`, `rogue`, `mage` y `cleric`, cuerpo completo + bustos `*_portrait.svg`) en `64×64` estilo Kurzgesagt táctico con contorno `#1E1B2E` uniforme, rostros expresivos y coherencia 1:1 entre tablero y retrato (cero filtros/blur):
+  - **Guerrero:** sin casco cerrado, cabello castaño despeinado, ojos azul intenso, barba corta, capa/bufanda roja, armadura plateada con tabardo crema-carmesí y espada ancha diagonal.
+  - **Pícara:** capucha verde bosque, rostro en media sombra con mechón lateral oscuro, armadura esmeralda con correas de cuero marrón, daga al frente y empuñadura a la espalda.
+  - **Mago:** sombrero ancho puntiagudo con pluma azul, hebilla dorada y runas celestes, cabello plateado, sonrisa confiada, bufanda púrpura rasgada y orbe cian con pulso GPU.
+  - **Clériga:** toca negra con ribete dorado, ojos dorados luminosos sin pupilas, armadura oscura con manto amarillo-dorado, tomo sagrado brillante y báculo de cruz oscura.
+
+## [0.14.6] - 2026-12-30
+
+### Changed
+- **Fase B3-A — Rework Visual de 6 Monstruos `1×1`:** Rediseñados `abyss_golem` (`golem.svg`), `earth_elemental`, `water_elemental`, `ice_elemental`, `fire_elemental` y `void_wraith` (`wraith.svg`) en `60×60` estilo Kurzgesagt de cuerpo completo (contorno `#1E1B2E` uniforme, perspectiva frontal/3/4, expresiones intensas, cero filtros/blur) para lectura nítida incluso a `40px` en móvil.
+
+## [0.14.5] - 2026-12-30
+
+### Changed
+- **Fase B2 — Rework Completo de los 3 Bosses Colosales `3×3` de Hito:** Rediseñados `boss_ritual_lord` (Señor del Ritual), `boss_shadow_stalker` (Acechador de las Sombras) y `boss_abyss_sovereign` (Soberano del Abismo) en `180×180` estilo Kurzgesagt de cuerpo completo (contorno `#1E1B2E` uniforme, cero filtros/blur) con animaciones CSS GPU de capa, espada de energía, cimitarras duales, volutas de sombra, cadenas y núcleos pulsantes (`MonsterSprite.tsx`, `MultiTileBossLayer.tsx`, `DevSandbox.tsx` y `.svg` sincronizados en `/public/assets/sprites/monsters/`).
+
+## [0.14.4] - 2026-12-30
+
+### Changed
+- **Fase B1 — Limpieza de Escala del Bestiario:**
+  - Eliminados duplicados `1×1` de `magma_colossus` (T6) y `crystal_hydra` (T7); ahora existen exclusivamente como Mini-Bosses `2×2`.
+  - Promovido `eclipse_titan` (T5) al catálogo `MINIBOSS_CATALOG` (`2×2`, `FROZEN_PEAK` / `VOLCANIC_ABYSS`) y reemplazado en `1×1` Tier 5 por **`eclipse_acolyte` (`Acólito del Eclipse` / `Eclipse Acolyte`)**.
+  - Reemplazado `crystal_wyrm` (`1×1` Tier 4) por **`frost_stalker` (`Acechador de Escarcha` / `Frost Stalker`)** para reservar las siluetas de dragón únicamente a los Bosses Colosales `3×3`.
+- **Rework Completo de los 3 Dragones Colosales `3×3`:** Rediseñados `red_dragon`, `crystal_dragon` y `abyssal_dragon` (cuerpo completo frontal/3/4 estilo Kurzgesagt, contorno `#1E1B2E` uniforme, cero filtros/blur) con animaciones CSS GPU de aleteo, núcleo, aliento y levitación (`MonsterSprite.tsx` / `MultiTileBossLayer.tsx` / `DevSandbox.tsx` y `.svg` sincronizados en `/public/assets/sprites/monsters/`).
+
 ## [0.14.3] - 2026-12-30
 
 ### Fixed

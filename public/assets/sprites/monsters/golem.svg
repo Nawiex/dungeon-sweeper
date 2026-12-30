@@ -1,8 +1,56 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60" fill="none">
-  <!-- Tier 3: Gólem Abisal -->
-  <polygon points="30,11 47,20 45,42 30,48 15,42 13,20" fill="#1e293b" stroke="#0f172a" stroke-width="2.2" stroke-linejoin="round"/>
-  <polygon points="30,14 43,21 30,27 17,21" fill="#475569" opacity="0.65"/>
-  <rect x="20" y="25" width="20" height="6" rx="3" fill="#ff2e5b"/>
-  <rect x="23" y="26.8" width="14" height="2.4" rx="1.2" fill="#ffe135"/>
-  <polygon points="30,34 35,39 30,44 25,39" fill="#ff7b00"/>
+  <!-- Tier 3: Abyssal Golem (Gólem Abisal) — Full-body riveted dark-iron golem with magma cracks, zero filters -->
+  <defs>
+    <linearGradient id="ag-iron" x1="12" y1="8" x2="48" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#475569"/>
+      <stop offset="52%" stop-color="#334155"/>
+      <stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+    <linearGradient id="ag-magma" x1="20" y1="18" x2="40" y2="44" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fde047"/>
+      <stop offset="50%" stop-color="#f97316"/>
+      <stop offset="100%" stop-color="#dc2626"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Massive Heavy Grounded Boots -->
+  <path d="M16 42 L26 42 L26 55 L12 55 L13 48 Z" fill="#1e293b" stroke="#1E1B2E" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M44 42 L34 42 L34 55 L48 55 L47 48 Z" fill="#1e293b" stroke="#1E1B2E" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M14 51 L25 51 M35 51 L46 51" stroke="#475569" stroke-width="1.5" stroke-linecap="round"/>
+
+  <!-- Hulking Riveted Armored Torso -->
+  <polygon points="14,16 46,16 42,42 30,45 18,42" fill="url(#ag-iron)" stroke="#1E1B2E" stroke-width="2.1" stroke-linejoin="round"/>
+  <!-- Glowing Magma Cracks in Torso & Shoulders -->
+  <path d="M19 20 L25 27 L21 34 M41 20 L35 27 L39 34 M24 35 L30 31 L36 35" stroke="url(#ag-magma)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Rivet studs -->
+  <circle cx="19" cy="19.5" r="1" fill="#94a3b8"/>
+  <circle cx="41" cy="19.5" r="1" fill="#94a3b8"/>
+  <circle cx="21" cy="38.5" r="1" fill="#94a3b8"/>
+  <circle cx="39" cy="38.5" r="1" fill="#94a3b8"/>
+
+  <!-- Iron Belt with Glowing Red-Orange Rune Buckle -->
+  <rect x="17" y="39" width="26" height="6" rx="1.8" fill="#1e293b" stroke="#1E1B2E" stroke-width="1.8"/>
+  <polygon points="30,37.8 34,42 30,46.2 26,42" fill="#0f0a17" stroke="#f97316" stroke-width="1.4" stroke-linejoin="round"/>
+  <polygon points="30,39.8 32,42 30,44.2 28,42" fill="#fde047"/>
+
+  <!-- Heavy Shoulder Pauldrons -->
+  <polygon points="16,13 5,18 6,30 16,28" fill="#334155" stroke="#1E1B2E" stroke-width="1.9" stroke-linejoin="round"/>
+  <polygon points="44,13 55,18 54,30 44,28" fill="#334155" stroke="#1E1B2E" stroke-width="1.9" stroke-linejoin="round"/>
+  <path d="M8 23 L15 21 M52 23 L45 21" stroke="#f97316" stroke-width="1.6" stroke-linecap="round"/>
+
+  <!-- Giant Hexagonal Armored Fists -->
+  <polygon points="7,28 16,28 19,36 15,44 6,44 3,36" fill="#475569" stroke="#1E1B2E" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M7 33 L15 33 M7 39 L15 39" stroke="#1E1B2E" stroke-width="1.4" stroke-linecap="round"/>
+  <polygon points="53,28 44,28 41,36 45,44 54,44 57,36" fill="#475569" stroke="#1E1B2E" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M53 33 L45 33 M53 39 L45 39" stroke="#1E1B2E" stroke-width="1.4" stroke-linecap="round"/>
+
+  <!-- Low Iron Brow Helm & Furious Red-Orange Eyes -->
+  <polygon points="20,9 30,5 40,9 41,22 30,25 19,22" fill="#334155" stroke="#1E1B2E" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="21,15 39,15 38,21 22,21" fill="#0f0a17" stroke="#1E1B2E" stroke-width="1.3"/>
+  <polygon points="23,16.5 29,18.2 23.5,19.8" fill="#fb923c"/>
+  <polygon points="37,16.5 31,18.2 36.5,19.8" fill="#fb923c"/>
+  <circle cx="25.5" cy="18.2" r="0.9" fill="#fef08a"/>
+  <circle cx="34.5" cy="18.2" r="0.9" fill="#fef08a"/>
+  <!-- Iron brow overhang -->
+  <path d="M20 13.5 L30 16 L40 13.5" stroke="#1E1B2E" stroke-width="2.1" stroke-linecap="round"/>
 </svg>

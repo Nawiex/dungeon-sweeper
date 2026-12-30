@@ -151,17 +151,17 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
       powerReduction: INVENTORY_BALANCE.VENOM_VIAL_POWER_REDUCTION,
     },
   },
-  arcane_blessing_scroll: {
-    id: 'arcane_blessing_scroll',
-    name: 'Pergamino de Bendición Arcana',
+  shield_scroll: {
+    id: 'shield_scroll',
+    name: 'Pergamino de Escudo',
     kind: 'consumable',
     rarity: 'uncommon',
     shortTag: '+1 Escudo',
     description: `Se guarda en el inventario: al usarlo otorga +1 escudo azul que absorbe daño y bloquea estados alterados (Maldición, Ceguera, Drenaje; máx. ${JOB_BALANCE.MAX_SHIELD}).`,
     effect: { type: 'add_shield', amount: 1 },
   },
-  phoenix_scroll: {
-    id: 'phoenix_scroll',
+  phoenix_feather: {
+    id: 'phoenix_feather',
     name: 'Pluma de Fénix',
     kind: 'consumable',
     rarity: 'epic',
@@ -174,9 +174,9 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
     },
   },
 
-  // Hito 10A: Stat Gems (replacing legacy permanent stat scrolls; same rarity as Phoenix Feather)
-  scroll_power: {
-    id: 'scroll_power',
+  // Hito 10A / Fase B8: Stat Gems (clean gem_* IDs; same rarity as Phoenix Feather)
+  gem_power: {
+    id: 'gem_power',
     name: 'Gema de Poder',
     kind: 'consumable',
     rarity: 'epic',
@@ -184,8 +184,8 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
     description: 'Gema épica: al usarla otorga +1 PODER permanente para toda la run (respeta el tope de nivel + equipo).',
     effect: { type: 'permanent_stat', stat: 'power', amount: 1 },
   },
-  scroll_perception: {
-    id: 'scroll_perception',
+  gem_perception: {
+    id: 'gem_perception',
     name: 'Gema de Percepción',
     kind: 'consumable',
     rarity: 'epic',
@@ -193,8 +193,8 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
     description: 'Gema épica: al usarla otorga +1 PERCEPCIÓN permanente para toda la run y escanea tu área 3×3.',
     effect: { type: 'permanent_stat', stat: 'perception', amount: 1 },
   },
-  scroll_vitality: {
-    id: 'scroll_vitality',
+  gem_vitality: {
+    id: 'gem_vitality',
     name: 'Gema de Vitalidad',
     kind: 'consumable',
     rarity: 'epic',
@@ -202,8 +202,8 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
     description: 'Gema épica: al usarla otorga +1 HP Máximo permanente y restaura +1 HP al instante.',
     effect: { type: 'permanent_stat', stat: 'vitality', amount: 1 },
   },
-  scroll_mana: {
-    id: 'scroll_mana',
+  gem_mana: {
+    id: 'gem_mana',
     name: 'Gema de Maná',
     kind: 'consumable',
     rarity: 'epic',
@@ -266,12 +266,12 @@ export const PASSIVE_ITEM_IDS: readonly PassiveItemId[] = [
   'magic_pouch',
 ];
 
-/** Stat Gems (formerly Secret Room Permanent Stat Scrolls). */
+/** Stat Gems (clean gem_* IDs). */
 export const PERMANENT_SCROLL_ITEM_IDS: readonly PermanentScrollItemId[] = [
-  'scroll_power',
-  'scroll_perception',
-  'scroll_vitality',
-  'scroll_mana',
+  'gem_power',
+  'gem_perception',
+  'gem_vitality',
+  'gem_mana',
 ];
 
 export const STAT_GEM_ITEM_IDS = PERMANENT_SCROLL_ITEM_IDS;
@@ -290,7 +290,7 @@ export const COMMON_CONSUMABLE_ITEM_IDS: readonly ConsumableItemId[] = [
   'mana_potion',
   'recovery_potion',
   'radar_scroll',
-  'arcane_blessing_scroll',
+  'shield_scroll',
   'dispel_scroll',
   'banish_scroll',
   'venom_vial',
@@ -301,7 +301,7 @@ export const COMMON_CONSUMABLE_ITEM_IDS: readonly ConsumableItemId[] = [
 
 export const CONSUMABLE_ITEM_IDS: readonly ConsumableItemId[] = [
   ...COMMON_CONSUMABLE_ITEM_IDS,
-  'phoenix_scroll',
+  'phoenix_feather',
   'kings_gem',
   ...RUNIC_EQUIPMENT_ITEM_IDS,
   ...PERMANENT_SCROLL_ITEM_IDS,

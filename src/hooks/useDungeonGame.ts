@@ -71,7 +71,7 @@ import type {
 import type { RunTelemetryPayload } from '../engine/netProtocol';
 import { sendRunTelemetry } from '../net/runTelemetry';
 import type { ArmedActionId } from '../components/ActionDock';
-import { getGameplayEventSounds } from '../utils/gameplayAudio';
+import { getGameplayEventSoundCues } from '../utils/gameplayAudio';
 import type { EphemeralToast, EphemeralToastKind } from '../components/EphemeralToastFeed';
 import type {
   FloorEventBannerData,
@@ -259,7 +259,7 @@ export interface UseDungeonGameResult {
   handleDrinkMagicWell: () => void;
   handleLeaveMagicWell: () => void;
   devSandbox?: {
-    applyPreset: (mode: 'shop' | 'shop-ghost' | 'levelup' | 'affixes' | 'miniboss' | 'boss') => void;
+    applyPreset: (mode: 'shop' | 'shop-ghost' | 'levelup' | 'affixes' | 'miniboss' | 'boss', bossOverride?: string) => void;
   loadBiomePreset: (biomeId: BiomeId, tier: BiomeTier) => void;
     openShop: () => void;
     addGold: (amount: number) => void;
@@ -603,8 +603,8 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
       }
 
       for (const event of next.events) {
-        for (const soundId of getGameplayEventSounds(event, next)) {
-          audioSystem.playSfx(soundId);
+        for (const cue of getGameplayEventSoundCues(event, next)) {
+          audioSystem.playSfx(cue.soundId, cue.delayMs);
         }
 
         switch (event.type) {
@@ -1207,7 +1207,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
           case 'consumable_collected': {
             const locItem = tRef.current.inGame.inventory.items[event.itemId];
             pushToast(
-              event.itemId.startsWith('scroll_') ? '📜' : '✨',
+              event.itemId.startsWith('gem_') ? '💎' : '✨',
               tRef.current.inGame.toasts.itemCollected(locItem?.name ?? event.itemName),
               'loot',
             );
@@ -1221,9 +1221,9 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
           case 'consumable_used': {
             const tr = tRef.current.inGame.toasts;
             const locItem = tRef.current.inGame.inventory.items[event.itemId];
-            if (event.itemId.startsWith('scroll_') || event.itemId === 'arcane_blessing_scroll') {
+            if (event.itemId.startsWith('gem_') || event.itemId === 'shield_scroll') {
               triggerPowerWave(heroJob);
-              if (event.itemId === 'scroll_mana') setManaPulse((p) => p + 1);
+              if (event.itemId === 'gem_mana') setManaPulse((p) => p + 1);
             }
             if (event.itemId === 'mana_potion') {
               setManaPulse((p) => p + 1);
@@ -1279,9 +1279,11 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
               triggerAreaPulse(event.at, 1, '#38e4ff');
             }
             pushToast(
-              event.itemId.startsWith('scroll_') || event.itemId === 'arcane_blessing_scroll'
-                ? '📜'
-                : '🧪',
+              event.itemId.startsWith('gem_')
+                ? '💎'
+                : event.itemId === 'shield_scroll'
+                  ? '📜'
+                  : '🧪',
               tr.itemUsed(locItem?.name ?? event.itemName, locItem?.shortTag ?? event.detail),
               'consume',
             );
@@ -1349,7 +1351,6 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
           case 'shop_sold': {
             const tr = tRef.current.inGame.toasts;
             const locItem = tRef.current.inGame.inventory.items[event.itemId]?.name ?? event.itemName;
-            audioSystem.playSfx('power_cast');
             pushToast('🪙', tr.shopSold(locItem, event.goldEarned), 'loot');
             break;
           }
@@ -2602,7 +2603,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
       setArmedAction(null);
     };
     return {
-      applyPreset: (mode: 'shop' | 'shop-ghost' | 'levelup' | 'affixes' | 'miniboss' | 'boss') => {
+      applyPreset: (mode: 'shop' | 'shop-ghost' | 'levelup' | 'affixes' | 'miniboss' | 'boss', bossOverride?: string) => {
         activateDev();
         if (mode === 'miniboss') {
           const base = createFloor({
@@ -2613,7 +2614,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
             floorConfig: {
               biomeId: 'SPORE_SWAMP',
               biomeTier: 2,
-              miniBossOverride: 'giant_turtle',
+              miniBossOverride: bossOverride ?? 'giant_turtle',
             },
           });
           const mb = base.multiTileBosses?.find((b) => b.kind === 'MINIBOSS');
@@ -2683,7 +2684,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
             floorConfig: {
               biomeId: 'VOLCANIC_ABYSS',
               biomeTier: 4,
-              bossOverride: 'red_dragon',
+              bossOverride: bossOverride ?? 'red_dragon',
             },
           });
           const boss = base.multiTileBosses?.find((b) => b.kind === 'BOSS');

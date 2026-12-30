@@ -3197,7 +3197,7 @@ export function coopUseInventorySlot(
   }
 
   // Active Phoenix Feather ally revival in Multiplayer
-  if (itemId === 'phoenix_scroll') {
+  if (itemId === 'phoenix_feather') {
     const fallenAllies = state.party.filter((m) => m.isGhost && m.id !== actor.id);
     if (fallenAllies.length === 0) {
       return {

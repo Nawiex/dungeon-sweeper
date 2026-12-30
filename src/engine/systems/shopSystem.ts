@@ -93,12 +93,12 @@ export function rollShopOffers(
     offers.push({
       offerId: `shop-f${safeFloor}-ghost-phoenix`,
       kind: 'consumable',
-      itemId: 'phoenix_scroll',
-      price: SHOP_BALANCE.ITEM_PRICES.phoenix_scroll,
+      itemId: 'phoenix_feather',
+      price: SHOP_BALANCE.ITEM_PRICES.phoenix_feather,
       sold: false,
       isGhostPhoenixGuarantee: true,
     });
-    usedKeys.add('c:phoenix_scroll');
+    usedKeys.add('c:phoenix_feather');
   }
 
   const eligible = SHOP_BALANCE.CATALOG.filter(
@@ -225,7 +225,7 @@ export function buyShopOfferForHero(hero: HeroState, offerId: string): ShopBuyRe
 
     // Special Ghost revival rule: buying a Phoenix Feather while dead consumes it directly
     // to auto-revive at the start of the next floor (even if inventory is full!).
-    if (hero.isGhost && offer.itemId === 'phoenix_scroll') {
+    if (hero.isGhost && offer.itemId === 'phoenix_feather') {
       updatedHero.pendingPhoenixShopRevive = true;
       ghostPhoenixQueued = true;
     } else {

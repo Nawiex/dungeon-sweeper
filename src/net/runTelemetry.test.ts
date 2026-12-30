@@ -4,7 +4,7 @@ import { sendRunTelemetry as sendClientRunTelemetry } from './runTelemetry';
 import { sendRunTelemetry as sendServerRunTelemetry } from '../../server/runTelemetry';
 
 const payload: RunTelemetryPayload = {
-  appVersion: '0.14.3',
+  appVersion: '0.14.16',
   mode: 'SP',
   expedition_length: 'SHORT',
   player_count: 1,

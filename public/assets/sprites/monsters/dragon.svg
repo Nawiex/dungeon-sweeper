@@ -1,10 +1,77 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60" fill="none">
-  <!-- Tier 4: Dragón de Cristal -->
-  <polygon points="20,21 11,10 25,16" fill="#38e4ff" stroke="#0c4a6e" stroke-width="1.6" stroke-linejoin="round"/>
-  <polygon points="40,21 49,10 35,16" fill="#38e4ff" stroke="#0c4a6e" stroke-width="1.6" stroke-linejoin="round"/>
-  <polygon points="30,13 45,25 39,45 30,48 21,45 15,25" fill="#0284c7" stroke="#082f49" stroke-width="2" stroke-linejoin="round"/>
-  <polygon points="30,15 41,25 30,32 19,25" fill="#38bdf8" opacity="0.7"/>
-  <polygon points="21,28 28,30 23,33" fill="#fde047"/>
-  <polygon points="39,28 32,30 37,33" fill="#fde047"/>
-  <path d="M24 39 L30 42 L36 39" stroke="#e0f2fe" stroke-width="2.2" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180" fill="none">
+  <style>
+    .cd-wing-l { transform-origin: 68px 86px; animation: cdFlapL 3.6s ease-in-out infinite; }
+    .cd-wing-r { transform-origin: 112px 86px; animation: cdFlapR 3.6s ease-in-out infinite; }
+    .cd-core { transform-origin: 90px 108px; animation: cdPulse 2.4s ease-in-out infinite; }
+    @keyframes cdFlapL { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(-5.5deg); } }
+    @keyframes cdFlapR { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(5.5deg); } }
+    @keyframes cdPulse { 0%, 100% { transform: scale(1); opacity: 0.92; } 50% { transform: scale(1.1); opacity: 1; } }
+  </style>
+  <defs>
+    <linearGradient id="cd-wing" x1="12" y1="20" x2="70" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f0f9ff"/>
+      <stop offset="45%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#334155"/>
+    </linearGradient>
+    <linearGradient id="cd-wing-r" x1="168" y1="20" x2="110" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f0f9ff"/>
+      <stop offset="45%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#334155"/>
+    </linearGradient>
+    <linearGradient id="cd-slate" x1="90" y1="54" x2="90" y2="160" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#475569"/>
+      <stop offset="55%" stop-color="#334155"/>
+      <stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+    <linearGradient id="cd-core-g" x1="90" y1="92" x2="90" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f472b6"/>
+      <stop offset="50%" stop-color="#ec4899"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+  </defs>
+  <g class="cd-wing-l">
+    <polygon points="72,88 42,40 8,16 20,66 48,96" fill="url(#cd-wing)" stroke="#1E1B2E" stroke-width="3.4" stroke-linejoin="round"/>
+    <polygon points="62,92 22,58 4,94 34,98" fill="#7dd3fc" stroke="#1E1B2E" stroke-width="2.8" stroke-linejoin="round"/>
+    <polygon points="58,100 28,96 14,122 48,116" fill="#475569" stroke="#1E1B2E" stroke-width="2.8" stroke-linejoin="round"/>
+    <polygon points="42,40 16,24 26,62" fill="#e0f2fe" opacity="0.65"/>
+    <path d="M42 40 L20 66 M48 96 L22 58" stroke="#f8fafc" stroke-width="1.8" stroke-linecap="round"/>
+  </g>
+  <g class="cd-wing-r">
+    <polygon points="108,88 138,40 172,16 160,66 132,96" fill="url(#cd-wing-r)" stroke="#1E1B2E" stroke-width="3.4" stroke-linejoin="round"/>
+    <polygon points="118,92 158,58 176,94 146,98" fill="#7dd3fc" stroke="#1E1B2E" stroke-width="2.8" stroke-linejoin="round"/>
+    <polygon points="122,100 152,96 166,122 132,116" fill="#475569" stroke="#1E1B2E" stroke-width="2.8" stroke-linejoin="round"/>
+    <polygon points="138,40 164,24 154,62" fill="#e0f2fe" opacity="0.65"/>
+    <path d="M138 40 L160 66 M132 96 L158 58" stroke="#f8fafc" stroke-width="1.8" stroke-linecap="round"/>
+  </g>
+  <polygon points="116,136 148,142 166,162 150,170 124,154" fill="#334155" stroke="#1E1B2E" stroke-width="3.2" stroke-linejoin="round"/>
+  <polygon points="154,156 176,158 164,174" fill="#67e8f9" stroke="#1E1B2E" stroke-width="2.2" stroke-linejoin="round"/>
+  <polygon points="146,142 156,132 154,148" fill="#e879f9" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+  <polygon points="90,72 122,90 128,128 112,158 68,158 52,128 58,90" fill="url(#cd-slate)" stroke="#1E1B2E" stroke-width="3.6" stroke-linejoin="round"/>
+  <polygon points="90,72 58,90 74,114 90,94" fill="#64748b"/>
+  <polygon points="90,72 122,90 106,114 90,94" fill="#38bdf8" opacity="0.28"/>
+  <g class="cd-core">
+    <polygon points="90,88 109,108 90,132 71,108" fill="#0f172a" stroke="#e0f2fe" stroke-width="2.4" stroke-linejoin="round"/>
+    <polygon points="90,92 104,108 90,127 76,108" fill="url(#cd-core-g)"/>
+    <polygon points="90,96 97,108 90,118 83,108" fill="#fdf4ff"/>
+  </g>
+  <polygon points="56,126 38,142 40,164 64,166 72,146" fill="#475569" stroke="#1E1B2E" stroke-width="3.2" stroke-linejoin="round"/>
+  <polygon points="124,126 142,142 140,164 116,166 108,146" fill="#475569" stroke="#1E1B2E" stroke-width="3.2" stroke-linejoin="round"/>
+  <polygon points="40,164 31,172 47,169" fill="#bae6fd" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+  <polygon points="52,165 49,174 60,168" fill="#bae6fd" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+  <polygon points="140,164 149,172 133,169" fill="#bae6fd" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+  <polygon points="128,165 131,174 120,168" fill="#bae6fd" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+  <polygon points="76,48 104,48 110,82 90,90 70,82" fill="#334155" stroke="#1E1B2E" stroke-width="3.4" stroke-linejoin="round"/>
+  <polygon points="76,34 58,8 72,38" fill="#f472b6" stroke="#1E1B2E" stroke-width="2.4" stroke-linejoin="round"/>
+  <polygon points="104,34 122,8 108,38" fill="#f472b6" stroke="#1E1B2E" stroke-width="2.4" stroke-linejoin="round"/>
+  <polygon points="90,4 98,28 82,28" fill="#67e8f9" stroke="#1E1B2E" stroke-width="2.4" stroke-linejoin="round"/>
+  <polygon points="62,40 90,22 118,40 112,68 90,78 68,68" fill="#475569" stroke="#1E1B2E" stroke-width="3.6" stroke-linejoin="round"/>
+  <polygon points="70,45 84,50 72,54" fill="#fdf4ff" stroke="#1E1B2E" stroke-width="1.5" stroke-linejoin="round"/>
+  <polygon points="110,45 96,50 108,54" fill="#fdf4ff" stroke="#1E1B2E" stroke-width="1.5" stroke-linejoin="round"/>
+  <circle cx="77" cy="49.5" r="2.2" fill="#ec4899"/>
+  <circle cx="103" cy="49.5" r="2.2" fill="#ec4899"/>
+  <path d="M68 42 L85 49 M112 42 L95 49" stroke="#1E1B2E" stroke-width="3.2" stroke-linecap="round"/>
+  <polygon points="72,60 90,64 108,60 103,75 90,81 77,75" fill="#0f172a" stroke="#1E1B2E" stroke-width="2.2" stroke-linejoin="round"/>
+  <polygon points="76,61 81,70 85,63" fill="#e0f2fe"/>
+  <polygon points="104,61 99,70 95,63" fill="#e0f2fe"/>
+  <polygon points="84,75 87,70 90,77 93,70 96,75" fill="#f0f9ff"/>
 </svg>

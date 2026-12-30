@@ -39,7 +39,8 @@ import type {
   WalkDustFx,
 } from '../hooks/useDungeonGame';
 import type { ArmedActionId } from './ActionDock';
-import { DungeonTile2D, TILE_PITCH, TILE_SIZE } from './DungeonTile2D';
+import { BiomeSceneryLayer } from './BackgroundScene';
+import { BIOME_TILE_PALETTE, DungeonTile2D, TILE_PITCH, TILE_SIZE } from './DungeonTile2D';
 import { FloorOverlay } from './FloorOverlay';
 import { HeroAvatar } from './HeroAvatar';
 import type { ActiveCombatSequence, PowerCastPulse } from './HeroAvatar';
@@ -920,6 +921,9 @@ export function DungeonBoard2D({
       onPointerUp={handleStagePointerEnd}
       onPointerCancel={handleStagePointerEnd}
     >
+      {/* v0.14.16: HUD-Safe Biome Lateral Scenery behind board SVG (Desktop only) */}
+      <BiomeSceneryLayer biomeId={state.floorMechanics.biomeId} />
+
       {/* Armed Targeted Power Banner (Desktop PC; hidden during Floor 0 where the guided banner is active) */}
       <AnimatePresence>
         {!isTouchMode && armedAction && !combatSequence && !tutorialHighlightCoords?.length && (
@@ -1416,6 +1420,33 @@ export function DungeonBoard2D({
               <feMergeNode in="SourceGraphic" />
             </feMerge>
           </filter>
+
+          {/* v0.14.16: Subtle geometric SVG tile textures per biome (~7%–10% opacity, zero blur) */}
+          <pattern id="biome-tex-CATACOMBS" width="60" height="55" patternUnits="userSpaceOnUse">
+            <path d="M0 28 H60 M30 0 V28 M15 28 V55 M45 28 V55" stroke="#4e4333" strokeWidth="0.9" opacity="0.08" />
+            <path d="M10 12 L18 16 L15 22 M44 38 L52 44" stroke="#3b3126" strokeWidth="0.9" opacity="0.07" fill="none" />
+          </pattern>
+          <pattern id="biome-tex-ENCHANTED_FOREST" width="60" height="55" patternUnits="userSpaceOnUse">
+            <path d="M6 12 Q12 6 16 12 Q10 15 6 12 Z M44 43 Q50 37 54 43 Q48 46 44 43 Z" fill="#2f5c3e" opacity="0.09" />
+            <path d="M48 6 L54 12 M52 6 L48 14 M6 44 L12 49 M10 40 L10 49" stroke="#335e40" strokeWidth="0.9" opacity="0.08" strokeLinecap="round" />
+          </pattern>
+          <pattern id="biome-tex-SPORE_SWAMP" width="60" height="55" patternUnits="userSpaceOnUse">
+            <ellipse cx="18" cy="18" rx="9" ry="6" fill="#4f4a31" opacity="0.07" />
+            <ellipse cx="44" cy="39" rx="10" ry="6.5" fill="#4a3c63" opacity="0.08" />
+            <circle cx="12" cy="40" r="1.8" fill="#581c87" opacity="0.09" />
+            <circle cx="46" cy="15" r="1.5" fill="#3f6212" opacity="0.09" />
+            <circle cx="30" cy="28" r="1.3" fill="#4c1d95" opacity="0.08" />
+          </pattern>
+          <pattern id="biome-tex-FROZEN_PEAK" width="60" height="55" patternUnits="userSpaceOnUse">
+            <polygon points="0,18 22,0 32,0 0,28" fill="#ffffff" opacity="0.1" />
+            <polygon points="28,55 60,26 60,38 40,55" fill="#0369a1" opacity="0.07" />
+            <path d="M12 36 L26 22 M36 16 L48 6" stroke="#0c4a6e" strokeWidth="0.85" opacity="0.08" strokeLinecap="round" />
+          </pattern>
+          <pattern id="biome-tex-VOLCANIC_ABYSS" width="60" height="55" patternUnits="userSpaceOnUse">
+            <polygon points="6,6 28,2 34,20 14,24" fill="none" stroke="#2f2222" strokeWidth="1" opacity="0.09" />
+            <polygon points="34,20 56,16 54,44 28,46" fill="none" stroke="#2f2222" strokeWidth="1" opacity="0.08" />
+            <path d="M14 24 L8 46 L28 46" stroke="#3b1d1d" strokeWidth="0.9" opacity="0.08" fill="none" />
+          </pattern>
         </defs>
 
         {/* GPU-accelerated map zoom group centered on (0,0) — ZERO re-renders of DungeonTilesLayer */}
@@ -1577,6 +1608,8 @@ export function DungeonBoard2D({
             <g pointerEvents="none">
               {heroCenteredMaskTiles.map((tile) => {
                 const isEven = (tile.row + tile.col) % 2 === 0;
+                const maskPalette =
+                  BIOME_TILE_PALETTE[state.floorMechanics.biomeId] ?? BIOME_TILE_PALETTE.CATACOMBS;
                 return (
                   <rect
                     key={`hmask-${tile.id}`}
@@ -1585,7 +1618,7 @@ export function DungeonBoard2D({
                     width={TILE_SIZE - 12}
                     height={TILE_SIZE - 17}
                     rx="7"
-                    fill={isEven ? '#d5cbb6' : '#adc3c9'}
+                    fill={isEven ? maskPalette.evenFace : maskPalette.oddFace}
                   />
                 );
               })}
@@ -1789,6 +1822,7 @@ export function DungeonBoard2D({
               isShadowCloaked={ally.shadowCloakActive}
               nameTag={ally.name}
               showTorchlight={false}
+              isLocalHero={false}
             />
           ))}
 
@@ -1809,6 +1843,7 @@ export function DungeonBoard2D({
             isShadowCloaked={state.hero.shadowCloakActive}
             nameTag={isMultiplayer ? state.hero.name : undefined}
             showTorchlight={!lowPerfMode}
+            isLocalHero={true}
           />
 
           {/* Hito 8E: High-Contrast Radar Number Badge rendered ABOVE Hero Sprite(s) in Top-Right Tile Corner */}

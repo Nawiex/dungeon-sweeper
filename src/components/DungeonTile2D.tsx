@@ -23,7 +23,7 @@ export const TILE_SIZE = 60;
 export const TILE_GAP = 5;
 export const TILE_PITCH = TILE_SIZE + TILE_GAP;
 
-interface BiomeTilePalette {
+export interface BiomeTilePalette {
   evenFace: string;
   evenLip: string;
   evenStroke: string;
@@ -36,68 +36,145 @@ interface BiomeTilePalette {
   hiddenHover: string;
 }
 
-const BIOME_TILE_PALETTE: Record<BiomeId, BiomeTilePalette> = {
+export const BIOME_TILE_PALETTE: Record<BiomeId, BiomeTilePalette> = {
   CATACOMBS: {
-    evenFace: '#d5cbb6',
+    evenFace: '#d8ceb8',
     evenLip: '#8c806a',
-    evenStroke: '#e7dfcd',
-    oddFace: '#adc3c9',
-    oddLip: '#637d86',
-    oddStroke: '#c6dce2',
+    evenStroke: '#e8e0ce',
+    oddFace: '#bcc7cc',
+    oddLip: '#6a7c85',
+    oddStroke: '#d2dce0',
     hiddenFace: '#293059',
     hiddenLip: '#141835',
     hiddenStroke: '#4a558c',
     hiddenHover: '#333d6e',
   },
   ENCHANTED_FOREST: {
-    evenFace: '#c8d6be',
-    evenLip: '#6f8264',
-    evenStroke: '#dfe9d8',
-    oddFace: '#a7bfb0',
-    oddLip: '#536e5d',
-    oddStroke: '#c4d8cb',
-    hiddenFace: '#1e382c',
-    hiddenLip: '#0e2018',
-    hiddenStroke: '#3a6952',
-    hiddenHover: '#284a3a',
+    evenFace: '#ccd8c2',
+    evenLip: '#6c8061',
+    evenStroke: '#e1ebd9',
+    oddFace: '#b6cab8',
+    oddLip: '#566f5a',
+    oddStroke: '#cdded0',
+    hiddenFace: '#1c3a2d',
+    hiddenLip: '#0d1f18',
+    hiddenStroke: '#386852',
+    hiddenHover: '#264d3c',
   },
   SPORE_SWAMP: {
-    evenFace: '#cdc9a8',
-    evenLip: '#787350',
-    evenStroke: '#e1dec5',
-    oddFace: '#b6b0c4',
-    oddLip: '#655f78',
-    oddStroke: '#cdc8da',
-    hiddenFace: '#2e2640',
-    hiddenLip: '#181324',
-    hiddenStroke: '#5b4c78',
-    hiddenHover: '#3c3252',
+    evenFace: '#d1cdb2',
+    evenLip: '#787352',
+    evenStroke: '#e4e1cc',
+    oddFace: '#bfb9cb',
+    oddLip: '#68607a',
+    oddStroke: '#d4cfe0',
+    hiddenFace: '#2e2540',
+    hiddenLip: '#171223',
+    hiddenStroke: '#5a4a78',
+    hiddenHover: '#3c3054',
   },
   FROZEN_PEAK: {
-    evenFace: '#cfe3ee',
-    evenLip: '#6e8fa3',
-    evenStroke: '#e6f3fa',
-    oddFace: '#b2cedf',
-    oddLip: '#527387',
-    oddStroke: '#d0e5f2',
-    hiddenFace: '#1d344a',
-    hiddenLip: '#0d1b2b',
-    hiddenStroke: '#3f6c8f',
-    hiddenHover: '#264663',
+    evenFace: '#d6e7f0',
+    evenLip: '#6e90a4',
+    evenStroke: '#eaf4fa',
+    oddFace: '#bfd7e6',
+    oddLip: '#55778c',
+    oddStroke: '#d7eaf5',
+    hiddenFace: '#1b354d',
+    hiddenLip: '#0c1b2c',
+    hiddenStroke: '#3e6d92',
+    hiddenHover: '#244766',
   },
   VOLCANIC_ABYSS: {
-    evenFace: '#d1beb6',
-    evenLip: '#7a5d54',
-    evenStroke: '#e3d3cc',
-    oddFace: '#b9a6ab',
-    oddLip: '#665057',
-    oddStroke: '#d1c0c5',
-    hiddenFace: '#382028',
-    hiddenLip: '#1d0f14',
-    hiddenStroke: '#6e3a46',
-    hiddenHover: '#4a2a35',
+    evenFace: '#cfc2bd',
+    evenLip: '#705c56',
+    evenStroke: '#e3d8d3',
+    oddFace: '#bdb3b4',
+    oddLip: '#615456',
+    oddStroke: '#d4cbcc',
+    hiddenFace: '#2e1d24',
+    hiddenLip: '#170d11',
+    hiddenStroke: '#663642',
+    hiddenHover: '#402630',
   },
 };
+
+/**
+ * v0.14.16: Kurzgesagt full-tile volcanic magma hazard (zero "LAVA" text, zero SVG filters/blur).
+ * Concentric flat magma pools (#DC2626 -> #F97316 -> #FACC15) framed by irregular dark basalt (#241B29).
+ */
+function LavaTile2D({
+  lowPerfMode,
+  isRadarHint = false,
+}: {
+  lowPerfMode?: boolean;
+  isRadarHint?: boolean;
+}) {
+  return (
+    <g pointerEvents="none" opacity={isRadarHint ? 0.92 : 1}>
+      {/* Irregular dark basalt rim covering the tile face */}
+      <rect
+        x="1.5"
+        y="1.5"
+        width={TILE_SIZE - 3}
+        height={TILE_SIZE - 8}
+        rx="9"
+        fill="#241B29"
+        stroke="#0f0a12"
+        strokeWidth="1.2"
+      />
+      {/* Outer crimson magma crust fractures */}
+      <path
+        d="M6 12 L14 6 L28 9 L42 5 L54 11 L52 24 L56 36 L47 46 L34 44 L22 49 L9 44 L5 31 Z"
+        fill="#DC2626"
+      />
+      {/* Secondary basalt corner boulders encroaching into pool */}
+      <polygon points="2,2 17,2 11,11 2,14" fill="#241B29" />
+      <polygon points="58,2 44,2 49,10 58,12" fill="#241B29" />
+      <polygon points="2,53 16,53 10,44 2,40" fill="#241B29" />
+      <polygon points="58,53 43,53 48,43 58,39" fill="#241B29" />
+      {/* Mid volcanic orange magma flow */}
+      <path
+        d="M11 19 C15 11, 27 10, 36 13 C45 10, 50 18, 48 28 C51 36, 42 42, 31 41 C20 44, 10 38, 12 28 Z"
+        fill="#F97316"
+      />
+      {/* Small side fissure glow */}
+      <path
+        d="M8 28 L16 26 M44 25 L52 27 M29 9 L30 15"
+        stroke="#F97316"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+      />
+      {/* Inner incandescent yellow core (gentle Desktop-only GPU pulse) */}
+      <g
+        className={lowPerfMode ? undefined : 'lava-core-pulse'}
+        style={{ transformOrigin: '30px 27px' }}
+      >
+        <path
+          d="M18 24 C20 17, 30 16, 39 20 C44 25, 42 34, 33 36 C23 38, 15 33, 18 24 Z"
+          fill="#FACC15"
+        />
+        {/* Crisp geometric magma bubbles & ripples */}
+        <ellipse cx="26" cy="25" rx="4.2" ry="2.8" fill="#FEF08A" />
+        <circle cx="36" cy="30" r="2.6" fill="#FEF08A" />
+        <circle cx="29" cy="32.5" r="1.4" fill="#FFFBEB" />
+      </g>
+      {isRadarHint && (
+        <rect
+          x="2.5"
+          y="2.5"
+          width={TILE_SIZE - 5}
+          height={TILE_SIZE - 10}
+          rx="8"
+          fill="none"
+          stroke="#fb923c"
+          strokeWidth="1.6"
+          strokeDasharray="5 3"
+        />
+      )}
+    </g>
+  );
+}
 
 interface DungeonTile2DProps {
   tile: Tile;
@@ -884,13 +961,15 @@ function PowerupIcon2D({
         <g>
           <rect x="-3" y="-11" width="6" height="4" rx="1.5" fill="#fde047" />
           <polygon
-            points="0,-7 9,5 6,11 -6,11 -9,5"
+            points="0,-7 9,4.5 6,11 -6,11 -9,4.5"
             fill="#e11d48"
             stroke="#fde047"
             strokeWidth="1.8"
             strokeLinejoin="round"
           />
-          <path d="M-3 5 L3 -1 M0 -1 L3 -1 L3 2" stroke="#fef08a" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+          <polygon points="0,-4.5 2,0 1.4,4.4 -1.4,4.4 -2,0" fill="#fffbeb" stroke="#7c2d12" strokeWidth="0.7" strokeLinejoin="round" />
+          <rect x="-3.4" y="4.2" width="6.8" height="1.8" rx="0.8" fill="#fde047" stroke="#7c2d12" strokeWidth="0.6" />
+          <rect x="-0.9" y="6" width="1.8" height="2.4" rx="0.5" fill="#fef08a" />
         </g>
       )}
       {payload.kind === 'consumable' && payload.itemId === 'clarity_elixir' && (
@@ -962,7 +1041,7 @@ function PowerupIcon2D({
           <circle cx="2.4" cy="0" r="1.3" fill="#4ade80" />
         </g>
       )}
-      {payload.kind === 'consumable' && payload.itemId === 'arcane_blessing_scroll' && (
+      {payload.kind === 'consumable' && payload.itemId === 'shield_scroll' && (
         <g>
           <rect x="-8.5" y="-9.5" width="17" height="19" rx="3.8" fill="#fef3c7" stroke="#38e4ff" strokeWidth="2" />
           <path
@@ -975,7 +1054,7 @@ function PowerupIcon2D({
           <path d="M0 -2.4 V3 M-2.4 0.3 H2.4" stroke="#e0f2fe" strokeWidth="1.5" strokeLinecap="round" />
         </g>
       )}
-      {payload.kind === 'consumable' && payload.itemId === 'phoenix_scroll' && (
+      {payload.kind === 'consumable' && payload.itemId === 'phoenix_feather' && (
         <g>
           <path
             d="M8.5 -9.5 C3 -9.5, -2.5 -6.2, -6 -1 L-3.6 0 L-7.2 2 C-8.2 4, -8.4 6.2, -7.6 8 C-5.4 8.6, -2.6 8, 0 6.2 L-0.7 3.8 L2.2 4.4 C6.6 0.8, 9.2 -4.2, 8.5 -9.5 Z"
@@ -991,30 +1070,34 @@ function PowerupIcon2D({
           <path d="M7.6 -8.5 C3.6 -4.5, -1.8 1.2, -9.2 9.4" stroke="#fffbeb" strokeWidth="1.9" strokeLinecap="round" />
         </g>
       )}
-      {payload.kind === 'consumable' &&
-        (payload.itemId === 'scroll_power' ||
-          payload.itemId === 'scroll_perception' ||
-          payload.itemId === 'scroll_vitality' ||
-          payload.itemId === 'scroll_mana') && (
-          <g>
-            <polygon
-              points="0,-11 9.5,-3 6,10.5 -6,10.5 -9.5,-3"
-              fill={
-                payload.itemId === 'scroll_power'
-                  ? '#ff4d79'
-                  : payload.itemId === 'scroll_perception'
-                    ? '#38e4ff'
-                    : payload.itemId === 'scroll_vitality'
-                      ? '#2ceaa3'
-                      : '#a855f7'
-              }
-              stroke="#ffffff"
-              strokeWidth="1.7"
-              strokeLinejoin="round"
-            />
-            <polygon points="0,-11 4.5,-3 0,10.5 -4.5,-3" fill="#ffffff" opacity="0.25" />
-          </g>
-        )}
+      {payload.kind === 'consumable' && payload.itemId === 'gem_power' && (
+        <g>
+          <polygon points="-10,-5.5 0,-9.5 10,-5.5 7,3 0,10.5 -7,3" fill="#e11d48" stroke="#ffe4e6" strokeWidth="1.7" strokeLinejoin="round" />
+          <polygon points="0,-9.5 6,-4 0,10.5 -6,-4" fill="#ff4d79" />
+          <polygon points="-6.5,-4.5 -0.5,-7.5 -3,-0.5" fill="#ffffff" opacity="0.68" />
+        </g>
+      )}
+      {payload.kind === 'consumable' && payload.itemId === 'gem_perception' && (
+        <g>
+          <polygon points="-12,0 -4.5,-6.5 4.5,-6.5 12,0 4.5,6.5 -4.5,6.5" fill="#0284c7" stroke="#e0f2fe" strokeWidth="1.7" strokeLinejoin="round" />
+          <polygon points="-8,0 0,-4.5 8,0 0,4.5" fill="#38e4ff" />
+          <polygon points="0,-2.8 4,0 0,2.8 -4,0" fill="#e0f2fe" />
+        </g>
+      )}
+      {payload.kind === 'consumable' && payload.itemId === 'gem_vitality' && (
+        <g>
+          <polygon points="-5,-9.5 5,-9.5 9.5,-5 9.5,5 5,9.5 -5,9.5 -9.5,5 -9.5,-5" fill="#059669" stroke="#d1fae5" strokeWidth="1.7" strokeLinejoin="round" />
+          <polygon points="-3,-6.2 3,-6.2 6.2,-3 6.2,3 3,6.2 -3,6.2 -6.2,3 -6.2,-3" fill="#2ceaa3" />
+          <polygon points="-6.2,-3 -3,-6.2 3,-6.2 0,0 -6.2,0" fill="#ffffff" opacity="0.42" />
+        </g>
+      )}
+      {payload.kind === 'consumable' && payload.itemId === 'gem_mana' && (
+        <g>
+          <polygon points="0,-11 7.5,-3.5 6.2,6.5 0,11 -6.2,6.5 -7.5,-3.5" fill="#7e22ce" stroke="#f3e8ff" strokeWidth="1.7" strokeLinejoin="round" />
+          <polygon points="0,-11 4.2,-2.5 0,11 -4.2,-2.5" fill="#c084fc" />
+          <polygon points="0,-11 -4.2,-2.5 0,-2.5" fill="#ffffff" opacity="0.7" />
+        </g>
+      )}
       {payload.kind === 'consumable' && payload.itemId === 'kings_gem' && (
         <g>
           <path d="M-5 -10 L-2.5 -7 L0 -12 L2.5 -7 L5 -10 L4 -6 H-4 Z" fill="#fde047" />
@@ -1137,7 +1220,9 @@ function DroppedItemIcon2D({ itemId }: { itemId: ConsumableItemId }) {
         {itemId === 'power_elixir' && (
           <g>
             <rect x="-3" y="-11" width="6" height="4" rx="1.5" fill="#fde047" />
-            <polygon points="0,-7 9,5 6,11 -6,11 -9,5" fill="#e11d48" stroke="#fde047" strokeWidth="1.8" />
+            <polygon points="0,-7 9,4.5 6,11 -6,11 -9,4.5" fill="#e11d48" stroke="#fde047" strokeWidth="1.8" strokeLinejoin="round" />
+            <polygon points="0,-4.5 2,0 1.4,4.4 -1.4,4.4 -2,0" fill="#fffbeb" stroke="#7c2d12" strokeWidth="0.7" strokeLinejoin="round" />
+            <rect x="-3.4" y="4.2" width="6.8" height="1.8" rx="0.8" fill="#fde047" />
           </g>
         )}
         {itemId === 'clarity_elixir' && (
@@ -1176,7 +1261,7 @@ function DroppedItemIcon2D({ itemId }: { itemId: ConsumableItemId }) {
             <circle cx="0" cy="4.2" r="2.6" fill="#22c55e" />
           </g>
         )}
-        {itemId === 'arcane_blessing_scroll' && (
+        {itemId === 'shield_scroll' && (
           <g>
             <rect x="-8.5" y="-9.5" width="17" height="19" rx="3.8" fill="#fef3c7" stroke="#38e4ff" strokeWidth="2" />
             <path
@@ -1187,7 +1272,7 @@ function DroppedItemIcon2D({ itemId }: { itemId: ConsumableItemId }) {
             />
           </g>
         )}
-        {itemId === 'phoenix_scroll' && (
+        {itemId === 'phoenix_feather' && (
           <g>
             <path
               d="M8.5 -9.5 C3 -9.5, -2.5 -6.2, -6 -1 L-3.6 0 L-7.2 2 C-8.2 4, -8.4 6.2, -7.6 8 C-5.4 8.6, -2.6 8, 0 6.2 L-0.7 3.8 L2.2 4.4 C6.6 0.8, 9.2 -4.2, 8.5 -9.5 Z"
@@ -1199,14 +1284,17 @@ function DroppedItemIcon2D({ itemId }: { itemId: ConsumableItemId }) {
             <path d="M7.6 -8.5 C3.6 -4.5, -1.8 1.2, -9.2 9.4" stroke="#fffbeb" strokeWidth="1.9" strokeLinecap="round" />
           </g>
         )}
-        {(itemId === 'scroll_power' ||
-          itemId === 'scroll_perception' ||
-          itemId === 'scroll_vitality' ||
-          itemId === 'scroll_mana') && (
-          <g>
-            <rect x="-9" y="-10" width="18" height="20" rx="4" fill="#fef3c7" stroke="#a855f7" strokeWidth="2" />
-            <polygon points="0,-4.5 1.8,-1.2 5.2,-0.6 2.6,1.6 3.3,5 0,3.2 -3.3,5 -2.6,1.6 -5.2,-0.6 -1.8,-1.2" fill="#f59e0b" />
-          </g>
+        {itemId === 'gem_power' && (
+          <polygon points="-10,-5.5 0,-9.5 10,-5.5 7,3 0,10.5 -7,3" fill="#e11d48" stroke="#ffe4e6" strokeWidth="1.7" strokeLinejoin="round" />
+        )}
+        {itemId === 'gem_perception' && (
+          <polygon points="-12,0 -4.5,-6.5 4.5,-6.5 12,0 4.5,6.5 -4.5,6.5" fill="#0284c7" stroke="#e0f2fe" strokeWidth="1.7" strokeLinejoin="round" />
+        )}
+        {itemId === 'gem_vitality' && (
+          <polygon points="-5,-9.5 5,-9.5 9.5,-5 9.5,5 5,9.5 -5,9.5 -9.5,5 -9.5,-5" fill="#059669" stroke="#d1fae5" strokeWidth="1.7" strokeLinejoin="round" />
+        )}
+        {itemId === 'gem_mana' && (
+          <polygon points="0,-11 7.5,-3.5 6.2,6.5 0,11 -6.2,6.5 -7.5,-3.5" fill="#7e22ce" stroke="#f3e8ff" strokeWidth="1.7" strokeLinejoin="round" />
         )}
       </g>
     </g>
@@ -1337,9 +1425,9 @@ function DungeonTile2DInner({
     lipFill = palette.hiddenLip;
     strokeColor = palette.hiddenStroke;
   } else if (isRevealedLava) {
-    faceFill = '#7c1d11';
-    lipFill = '#3b0a04';
-    strokeColor = '#f97316';
+    faceFill = '#241B29';
+    lipFill = '#120b14';
+    strokeColor = '#7f1d1d';
   } else if (isRevealedActiveTrap) {
     faceFill = '#6b1a3b';
     lipFill = '#3b0b20';
@@ -1463,8 +1551,28 @@ function DungeonTile2DInner({
           />
         )}
 
+        {/* v0.14.16: Single-node subtle biome SVG pattern texture on revealed floor tiles */}
+        {!isHidden &&
+          !isRevealedExit &&
+          !isBrokenIce &&
+          !isRevealedLava &&
+          !isRevealedActiveTrap && (
+            <rect
+              x="2"
+              y="2"
+              width={TILE_SIZE - 4}
+              height={TILE_SIZE - 9}
+              rx="8"
+              fill={`url(#biome-tex-${biomeId})`}
+              pointerEvents="none"
+            />
+          )}
+
         {/* Revealed floor stone hairline cracks */}
-        {!isHidden && !isRevealedExit && !isBrokenIce && <StoneCracks variant={tile.crackVariant} />}
+        {!isHidden &&
+          !isRevealedExit &&
+          !isBrokenIce &&
+          !isRevealedLava && <StoneCracks variant={tile.crackVariant} />}
 
         {/* Hito 10C: Fragile Ice cracks & remaining uses badge (3 -> 2 -> 1) */}
         {!isHidden && hasFragileIce && (
@@ -1622,12 +1730,7 @@ function DungeonTile2DInner({
         {/* Radar-scanned / Sello-revealed hidden danger type signature */}
         {showRadarSignature && tile.dangerSubtype && (
           tile.dangerSubtype === 'LAVA' ? (
-            <g pointerEvents="none">
-              <rect x="4" y="4" width="52" height="48" rx="8" fill="#5c140c" stroke="#f97316" strokeWidth="2" />
-              <path d="M10 38 Q22 18 30 30 Q38 14 50 36" fill="none" stroke="#fdba74" strokeWidth="2.4" strokeLinecap="round" />
-              <path d="M12 42 Q26 28 34 38 Q42 26 48 40" fill="none" stroke="#fb923c" strokeWidth="1.8" strokeLinecap="round" />
-              <text x="30" y="18" textAnchor="middle" fontFamily="'JetBrains Mono', monospace" fontWeight="700" fontSize="9.5" fill="#fed7aa">LAVA</text>
-            </g>
+            <LavaTile2D lowPerfMode={lowPerfMode} isRadarHint={true} />
           ) : (
             <RadarDangerSignature
               subtype={tile.dangerSubtype}
@@ -1875,25 +1978,8 @@ function DungeonTile2DInner({
           />
         )}
 
-        {/* Revealed active Lava tile (distinct magma cracks, un-disarmable) */}
-        {isRevealedLava && (
-          <g pointerEvents="none">
-            <rect x="4" y="4" width="52" height="47" rx="8" fill="#4f120b" stroke="#fb923c" strokeWidth="1.8" />
-            <path d="M9 36 Q20 18 30 30 Q40 16 51 34" fill="none" stroke="#f97316" strokeWidth="3.2" strokeLinecap="round" />
-            <path d="M12 36 Q21 20 30 30 Q40 18 49 34" fill="none" stroke="#fde047" strokeWidth="1.5" strokeLinecap="round" />
-            <text
-              x="30"
-              y="16.5"
-              textAnchor="middle"
-              fontFamily="'JetBrains Mono', monospace"
-              fontWeight="700"
-              fontSize="9.5"
-              fill="#fed7aa"
-            >
-              LAVA
-            </text>
-          </g>
-        )}
+        {/* Revealed active Lava tile (v0.14.16: Kurzgesagt fluid magma pool, zero "LAVA" text) */}
+        {isRevealedLava && <LavaTile2D lowPerfMode={lowPerfMode} />}
 
         {/* Revealed active trap (from Rogue Cloak of Shadows or post-mortem reveal) */}
         {isRevealedActiveTrap && (

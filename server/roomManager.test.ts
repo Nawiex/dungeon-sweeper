@@ -106,7 +106,7 @@ describe('RoomManager — Hito 6A (LAN Rooms, Lobby, Reconnection & Memory Clean
     expect(onRunFinished).toHaveBeenCalledTimes(1);
     expect(onRunFinished).toHaveBeenCalledWith(
       expect.objectContaining({
-        appVersion: '0.14.3',
+        appVersion: '0.14.16',
         mode: 'MP',
         expedition_length: 'MEDIUM',
         player_count: 1,

@@ -1,14 +1,57 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60" fill="none">
-  <!-- Tier 5: Vampiro -->
-  <polygon points="12,48 16,22 30,28 44,22 48,48" fill="#1e1b4b" stroke="#09071a" stroke-width="2.1" stroke-linejoin="round"/>
-  <polygon points="16,22 11,13 24,20" fill="#991b1b" stroke="#09071a" stroke-width="1.8" stroke-linejoin="round"/>
-  <polygon points="44,22 49,13 36,20" fill="#991b1b" stroke="#09071a" stroke-width="1.8" stroke-linejoin="round"/>
-  <circle cx="30" cy="24" r="10.5" fill="#e2e8f0" stroke="#09071a" stroke-width="2"/>
-  <path d="M20 22 C22 12, 38 12, 40 22 L30 16 Z" fill="#0f172a"/>
-  <circle cx="26" cy="25" r="2.2" fill="#dc2626"/>
-  <circle cx="34" cy="25" r="2.2" fill="#dc2626"/>
-  <path d="M26 31 L34 31" stroke="#0f172a" stroke-width="1.8" stroke-linecap="round"/>
-  <polygon points="27,31 28,34 29.2,31" fill="#ffffff"/>
-  <polygon points="30.8,31 32,34 33,31" fill="#ffffff"/>
-  <polygon points="30,36 33.5,41 30,45 26.5,41" fill="#dc2626" stroke="#fde047" stroke-width="1.2"/>
+  <style>
+    .vp-cape { transform-origin: 30px 24px; animation: vpCapeSway 3s ease-in-out infinite; }
+    @keyframes vpCapeSway { 0%, 100% { transform: scaleX(1); } 50% { transform: scaleX(1.05); } }
+  </style>
+  <defs>
+    <linearGradient id="vp-lining" x1="30" y1="14" x2="30" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#dc2626"/>
+      <stop offset="55%" stop-color="#991b1b"/>
+      <stop offset="100%" stop-color="#450a0a"/>
+    </linearGradient>
+    <linearGradient id="vp-cloak" x1="30" y1="10" x2="30" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#27273a"/>
+      <stop offset="100%" stop-color="#0f0e17"/>
+    </linearGradient>
+  </defs>
+  <!-- Tier 5: Vampiro — Tall-collared black/blood-red cape (GPU sway), pale widow's peak face, fangs, clawed hands, zero filters -->
+
+  <!-- Billowing Tall-Collared Black Cape with Blood-Red Lining -->
+  <g class="vp-cape">
+    <path d="M18 18 L12 10 L4 34 L12 52 L30 48 L48 52 L56 34 L48 10 L42 18 Z" fill="url(#vp-cloak)" stroke="#1E1B2E" stroke-width="2.1" stroke-linejoin="round"/>
+    <path d="M19 20 L14 14 L8 34 L15 48 L30 45 L45 48 L52 34 L46 14 L41 20 Z" fill="url(#vp-lining)"/>
+  </g>
+
+  <!-- Floating Dark Legs & Boots -->
+  <path d="M25 40 L29 40 L28 52 L24 53 Z M31 40 L35 40 L36 53 L32 52 Z" fill="#181825" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+
+  <!-- Sleek Dark Vest & Blood-Red Chest Gem -->
+  <path d="M22 25 L38 25 L36 42 L30 45 L24 42 Z" fill="#1e1b2e" stroke="#1E1B2E" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M24 25 L30 33 L36 25" stroke="#dc2626" stroke-width="1.8" fill="none" stroke-linejoin="round"/>
+  <polygon points="30,27 33.2,30.5 30,34 26.8,30.5" fill="#ef4444" stroke="#fde047" stroke-width="1.1" stroke-linejoin="round"/>
+
+  <!-- Raised Stalking Pale Clawed Hands -->
+  <path d="M22 27 L12 31 L14 36 L22 33 Z" fill="#181825" stroke="#1E1B2E" stroke-width="1.7" stroke-linejoin="round"/>
+  <path d="M13 31 L8 28 L10 33 L8 36 L14 36 Z" fill="#e2e8f0" stroke="#1E1B2E" stroke-width="1.3" stroke-linejoin="round"/>
+  <path d="M38 27 L48 31 L46 36 L38 33 Z" fill="#181825" stroke="#1E1B2E" stroke-width="1.7" stroke-linejoin="round"/>
+  <path d="M47 31 L52 28 L50 33 L52 36 L46 36 Z" fill="#e2e8f0" stroke="#1E1B2E" stroke-width="1.3" stroke-linejoin="round"/>
+
+  <!-- Pale Face & Sharp Widow's Peak Black Hair -->
+  <path d="M23 18 C23 11, 26 9, 30 9 C34 9, 37 11, 37 18 L35 26 L30 29 L25 26 Z" fill="#f1f5f9" stroke="#1E1B2E" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M21 18 C21 10, 25 6, 30 6 C35 6, 39 10, 39 18 L36 14 L30 18 L24 14 Z" fill="#11111b" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+  <!-- Pointed vampire ears -->
+  <polygon points="23,18 18,16 23,22" fill="#e2e8f0" stroke="#1E1B2E" stroke-width="1.3" stroke-linejoin="round"/>
+  <polygon points="37,18 42,16 37,22" fill="#e2e8f0" stroke="#1E1B2E" stroke-width="1.3" stroke-linejoin="round"/>
+
+  <!-- Sharp Brows & Glowing Crimson Eyes -->
+  <polygon points="24,18.2 29,20 25,21.5" fill="#ef4444" stroke="#1E1B2E" stroke-width="0.9"/>
+  <polygon points="36,18.2 31,20 35,21.5" fill="#ef4444" stroke="#1E1B2E" stroke-width="0.9"/>
+  <circle cx="26.5" cy="19.8" r="0.85" fill="#fee2e2"/>
+  <circle cx="33.5" cy="19.8" r="0.85" fill="#fee2e2"/>
+  <path d="M23.5 17 L29.2 19.2 M36.5 17 L30.8 19.2" stroke="#1E1B2E" stroke-width="1.8" stroke-linecap="round"/>
+
+  <!-- Smirk Showing Two Crisp White Fangs -->
+  <path d="M26 24.2 Q30 26.5 34 24.2" stroke="#1E1B2E" stroke-width="1.8" stroke-linecap="round"/>
+  <polygon points="26.8,24.6 28,27.5 29.2,24.8" fill="#ffffff" stroke="#1E1B2E" stroke-width="0.6"/>
+  <polygon points="33.2,24.6 32,27.5 30.8,24.8" fill="#ffffff" stroke="#1E1B2E" stroke-width="0.6"/>
 </svg>

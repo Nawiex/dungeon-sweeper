@@ -1,12 +1,61 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60" fill="none">
-  <!-- Tier 5: Caballero Caído -->
-  <path d="M13 48 L16 30 Q30 25 44 30 L47 48 Z" fill="#1e293b" stroke="#020617" stroke-width="2.2" stroke-linejoin="round"/>
-  <polygon points="14,32 8,24 20,27" fill="#334155" stroke="#020617" stroke-width="1.8" stroke-linejoin="round"/>
-  <polygon points="46,32 52,24 40,27" fill="#334155" stroke="#020617" stroke-width="1.8" stroke-linejoin="round"/>
-  <path d="M19 14 L30 9 L41 14 L40 31 L30 35 L20 31 Z" fill="#334155" stroke="#020617" stroke-width="2.2" stroke-linejoin="round"/>
-  <path d="M23 11 L20 5 L27 10 Z M37 11 L40 5 L33 10 Z" fill="#dc2626"/>
-  <rect x="21" y="21" width="18" height="4.5" rx="1.5" fill="#020617"/>
-  <rect x="23" y="22.1" width="5.5" height="2.3" rx="1" fill="#ff3b6b"/>
-  <rect x="31.5" y="22.1" width="5.5" height="2.3" rx="1" fill="#ff3b6b"/>
-  <path d="M30 36 L30 47" stroke="#dc2626" stroke-width="2.4" stroke-linecap="round"/>
+  <defs>
+    <linearGradient id="fk-steel" x1="30" y1="8" x2="30" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#64748b"/>
+      <stop offset="50%" stop-color="#334155"/>
+      <stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+    <linearGradient id="fk-cape" x1="30" y1="20" x2="30" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#991b1b"/>
+      <stop offset="100%" stop-color="#450a0a"/>
+    </linearGradient>
+  </defs>
+  <!-- Tier 5: Caballero Caído — Cracked dark steel armor, crimson tattered cape, notched sword & broken shield, zero filters -->
+
+  <!-- Tattered Dark Crimson Cape Behind -->
+  <path d="M18 22 L42 22 L48 51 L41 47 L36 53 L30 48 L24 53 L19 47 L12 51 Z" fill="url(#fk-cape)" stroke="#1E1B2E" stroke-width="2" stroke-linejoin="round"/>
+
+  <!-- Planted Heavy Armored Boots & Legs -->
+  <polygon points="20,38 28,38 27,52 19,52" fill="url(#fk-steel)" stroke="#1E1B2E" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="32,38 40,38 41,52 33,52" fill="url(#fk-steel)" stroke="#1E1B2E" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M17 51 L27 51 L27 55 L16 55 Z" fill="#0f172a" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+  <path d="M33 51 L43 51 L44 55 L33 55 Z" fill="#0f172a" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+
+  <!-- Cracked Heavy Breastplate -->
+  <path d="M18 22 L42 22 L39 40 L30 43 L21 40 Z" fill="url(#fk-steel)" stroke="#1E1B2E" stroke-width="2.2" stroke-linejoin="round"/>
+  <!-- Crimson cross crack / scar -->
+  <path d="M24 26 L30 33 L36 28 M30 33 L28 40" stroke="#1E1B2E" stroke-width="1.8" stroke-linecap="round"/>
+  <path d="M25 27 L30 32.5 L34 29" stroke="#ef4444" stroke-width="1" stroke-linecap="round" opacity="0.75"/>
+  <rect x="20" y="36" width="20" height="4" rx="1" fill="#1e293b" stroke="#1E1B2E" stroke-width="1.4"/>
+  <rect x="27.5" y="35.5" width="5" height="5" rx="1" fill="#dc2626" stroke="#1E1B2E" stroke-width="1.2"/>
+
+  <!-- Asymmetric Spiked Pauldrons -->
+  <path d="M20 20 L10 23 L12 33 L22 30 Z" fill="#475569" stroke="#1E1B2E" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="14,22 9,14 19,20" fill="#64748b" stroke="#1E1B2E" stroke-width="1.6" stroke-linejoin="round"/>
+  <path d="M40 20 L50 23 L48 33 L38 30 Z" fill="#475569" stroke="#1E1B2E" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="46,22 50,15 41,20" fill="#64748b" stroke="#1E1B2E" stroke-width="1.6" stroke-linejoin="round"/>
+
+  <!-- Notched Broadsword (Viewer Left) -->
+  <g transform="rotate(-14 13 38)">
+    <polygon points="9,6 12,4 14.5,11 12.5,14 15,18 14.5,33 9.5,33 9.5,16 11,14" fill="#cbd5e1" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+    <path d="M12 8 L12 32" stroke="#64748b" stroke-width="1.2"/>
+    <rect x="6" y="32" width="12" height="3.6" rx="1.2" fill="#475569" stroke="#1E1B2E" stroke-width="1.4"/>
+    <rect x="10.2" y="35.6" width="3.6" height="6" rx="1" fill="#450a0a" stroke="#1E1B2E" stroke-width="1.3"/>
+  </g>
+
+  <!-- Broken Shield with Crimson Emblem (Viewer Right) -->
+  <path d="M40 28 L53 28 L52 38 L47 41 L50 44 L46 48 L40 43 Z" fill="#334155" stroke="#1E1B2E" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M44 31 L48 36 L44 41" stroke="#dc2626" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Closed Horned Helm (One Broken Short Horn) -->
+  <polygon points="23,12 18,4 26,10" fill="#475569" stroke="#1E1B2E" stroke-width="1.6" stroke-linejoin="round"/>
+  <polygon points="37,12 41,8 34,10" fill="#475569" stroke="#1E1B2E" stroke-width="1.6" stroke-linejoin="round"/>
+  <path d="M21 15 C21 9, 25 8, 30 8 C35 8, 39 9, 39 15 L38 25 L30 28 L22 25 Z" fill="url(#fk-steel)" stroke="#1E1B2E" stroke-width="2.2" stroke-linejoin="round"/>
+  <!-- Glowing Blood-Red Horizontal Visor Crack -->
+  <polygon points="23,16 37,16 36,20.5 24,20.5" fill="#090a14" stroke="#1E1B2E" stroke-width="1.3" stroke-linejoin="round"/>
+  <path d="M24.2 18.2 L35.8 18.2" stroke="#ef4444" stroke-width="2.2" stroke-linecap="round"/>
+  <circle cx="27" cy="18.2" r="1.2" fill="#fecaca"/>
+  <circle cx="33" cy="18.2" r="1.2" fill="#fecaca"/>
+  <!-- Breath grille slits -->
+  <path d="M27 23 L27 25.5 M30 23 L30 26 M33 23 L33 25.5" stroke="#1E1B2E" stroke-width="1.4" stroke-linecap="round"/>
 </svg>

@@ -597,6 +597,29 @@ function generateResurrect() {
   );
 }
 
+/** 22. coin_gain.wav — Crisp metallic 3-coin clink (~235ms, 22.05kHz mono). */
+function generateCoinGain() {
+  const strikes = [
+    { at: 0, hz: 1975.5, overtone: 4186.0, amp: 0.34 },
+    { at: 0.064, hz: 2489.0, overtone: 5274.0, amp: 0.38 },
+    { at: 0.128, hz: 3136.0, overtone: 6271.9, amp: 0.32 },
+  ];
+  return generateSfx(0.24, (t) => {
+    let mix = 0;
+    for (const strike of strikes) {
+      if (t >= strike.at) {
+        const dt = t - strike.at;
+        const env = Math.min(1, dt / 0.002) * Math.exp(-dt * 28);
+        const shimmer =
+          Math.sin(2 * Math.PI * strike.hz * dt) * 0.68 +
+          Math.sin(2 * Math.PI * strike.overtone * dt) * 0.32;
+        mix += shimmer * env * strike.amp;
+      }
+    }
+    return mix;
+  });
+}
+
 console.log('Generating Dungeon Sweeper WAV audio assets...');
 writeWav('public/assets/audio/music/bgm_exploration.wav', generateBgmExploration());
 writeWav('public/assets/audio/sfx/disarm_success.wav', generateDisarmSuccess());
@@ -620,4 +643,5 @@ writeWav('public/assets/audio/sfx/objective_complete.wav', generateObjectiveComp
 writeWav('public/assets/audio/sfx/perception_ping.wav', generatePerceptionPing());
 writeWav('public/assets/audio/sfx/perception_boss.wav', generatePerceptionBoss());
 writeWav('public/assets/audio/sfx/resurrect.wav', generateResurrect());
+writeWav('public/assets/audio/sfx/coin_gain.wav', generateCoinGain());
 console.log('Done! All .wav assets are ready in /public/assets/audio/.');

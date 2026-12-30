@@ -1165,12 +1165,12 @@ export function applyCampfireSupply(
     case 'give_health_potion':
     case 'give_mana_potion':
     case 'give_radar_scroll':
-    case 'give_arcane_blessing_scroll':
+    case 'give_shield_scroll':
     case 'give_venom_vial':
     case 'give_power_elixir':
     case 'give_clarity_elixir':
     case 'give_cleanse_elixir':
-    case 'give_phoenix_scroll': {
+    case 'give_phoenix_feather': {
       const consumableId =
         supplyId === 'give_health_potion'
           ? 'health_potion'
@@ -1178,8 +1178,8 @@ export function applyCampfireSupply(
             ? 'mana_potion'
             : supplyId === 'give_radar_scroll'
               ? 'radar_scroll'
-              : supplyId === 'give_arcane_blessing_scroll'
-                ? 'arcane_blessing_scroll'
+              : supplyId === 'give_shield_scroll'
+                ? 'shield_scroll'
                 : supplyId === 'give_venom_vial'
                   ? 'venom_vial'
                   : supplyId === 'give_power_elixir'
@@ -1188,7 +1188,7 @@ export function applyCampfireSupply(
                       ? 'clarity_elixir'
                       : supplyId === 'give_cleanse_elixir'
                         ? 'cleanse_elixir'
-                        : 'phoenix_scroll';
+                        : 'phoenix_feather';
       const res = addConsumableToInventory(hero, consumableId);
       if (res.added) {
         return {

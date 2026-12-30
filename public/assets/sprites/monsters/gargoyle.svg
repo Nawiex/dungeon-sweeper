@@ -1,11 +1,72 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60" fill="none">
-  <!-- Tier 3: Gárgola -->
-  <polygon points="24,27 6,13 10,33 22,36" fill="#475569" stroke="#0f172a" stroke-width="2" stroke-linejoin="round"/>
-  <polygon points="36,27 54,13 50,33 38,36" fill="#475569" stroke="#0f172a" stroke-width="2" stroke-linejoin="round"/>
-  <polygon points="21,16 17,8 26,14" fill="#64748b" stroke="#0f172a" stroke-width="1.8" stroke-linejoin="round"/>
-  <polygon points="39,16 43,8 34,14" fill="#64748b" stroke="#0f172a" stroke-width="1.8" stroke-linejoin="round"/>
-  <polygon points="30,13 41,24 38,45 22,45 19,24" fill="#64748b" stroke="#0f172a" stroke-width="2.1" stroke-linejoin="round"/>
-  <circle cx="25.5" cy="24" r="2.4" fill="#fde047"/>
-  <circle cx="34.5" cy="24" r="2.4" fill="#fde047"/>
-  <path d="M24 33 L36 33" stroke="#0f172a" stroke-width="2.2" stroke-linecap="round"/>
+  <style>
+    .gg-wing-l { transform-origin: 24px 25px; animation: ggFlapL 2.8s ease-in-out infinite; }
+    .gg-wing-r { transform-origin: 36px 25px; animation: ggFlapR 2.8s ease-in-out infinite; }
+    @keyframes ggFlapL { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(-7deg); } }
+    @keyframes ggFlapR { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(7deg); } }
+  </style>
+  <defs>
+    <linearGradient id="gg-stone" x1="30" y1="8" x2="30" y2="50" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#94a3b8"/>
+      <stop offset="48%" stop-color="#475569"/>
+      <stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+    <linearGradient id="gg-wing" x1="6" y1="8" x2="30" y2="38" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#64748b"/>
+      <stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+  </defs>
+  <!-- Tier 3: Gárgola — Full-body floating gothic stone gargoyle, angular stone wings (GPU flap), zero filters -->
+
+  <!-- Pointed Stone Tail -->
+  <path d="M35 42 C46 46, 51 40, 48 33 L44 37 L46 43 C42 44, 38 42, 35 40 Z" fill="#334155" stroke="#1E1B2E" stroke-width="1.6" stroke-linejoin="round"/>
+  <polygon points="48,33 52,29 50,37" fill="#64748b" stroke="#1E1B2E" stroke-width="1.4" stroke-linejoin="round"/>
+
+  <!-- Wide Angular Stone Bat Wing (Left) -->
+  <g class="gg-wing-l">
+    <path d="M24 25 L10 8 L3 18 C7 22, 6 29, 7 35 C12 31, 16 32, 19 36 C21 32, 23 31, 24 31 Z" fill="url(#gg-wing)" stroke="#1E1B2E" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M10 8 L17 32 M10 8 L8 31 M22 25 L10 8" stroke="#1E1B2E" stroke-width="1.4" stroke-linecap="round"/>
+    <polygon points="10,8 6,6 11,11" fill="#94a3b8" stroke="#1E1B2E" stroke-width="1.1"/>
+  </g>
+
+  <!-- Wide Angular Stone Bat Wing (Right) -->
+  <g class="gg-wing-r">
+    <path d="M36 25 L50 8 L57 18 C53 22, 54 29, 53 35 C48 31, 44 32, 41 36 C39 32, 37 31, 36 31 Z" fill="url(#gg-wing)" stroke="#1E1B2E" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M50 8 L43 32 M50 8 L52 31 M38 25 L50 8" stroke="#1E1B2E" stroke-width="1.4" stroke-linecap="round"/>
+    <polygon points="50,8 54,6 49,11" fill="#94a3b8" stroke="#1E1B2E" stroke-width="1.1"/>
+  </g>
+
+  <!-- Tucked Floating Stone Hind Legs & Talons -->
+  <path d="M22 36 L17 44 L22 50 L26 48 L24 44 L27 38 Z" fill="#334155" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+  <path d="M38 36 L43 44 L38 50 L34 48 L36 44 L33 38 Z" fill="#334155" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+
+  <!-- Muscular Compact Stone Torso with Cracks -->
+  <path d="M21 23 L39 23 L36 42 L30 45 L24 42 Z" fill="url(#gg-stone)" stroke="#1E1B2E" stroke-width="2.1" stroke-linejoin="round"/>
+  <path d="M26 27 L30 33 L34 27 M28 36 L32 39 L30 42" stroke="#1E1B2E" stroke-width="1.3" stroke-linecap="round"/>
+
+  <!-- Ready-to-Strike Clawed Stone Forearms -->
+  <path d="M22 25 L14 33 L16 42 L21 40 L20 35 L25 29 Z" fill="#475569" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+  <polygon points="16,42 13,45 17,43 18,46 20,42" fill="#cbd5e1" stroke="#1E1B2E" stroke-width="1"/>
+  <path d="M38 25 L46 33 L44 42 L39 40 L40 35 L35 29 Z" fill="#475569" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+  <polygon points="44,42 47,45 43,43 42,46 40,42" fill="#cbd5e1" stroke="#1E1B2E" stroke-width="1"/>
+
+  <!-- Horned Gothic Stone Head -->
+  <polygon points="22,16 17,7 25,13" fill="#334155" stroke="#1E1B2E" stroke-width="1.7" stroke-linejoin="round"/>
+  <polygon points="38,16 43,7 35,13" fill="#334155" stroke="#1E1B2E" stroke-width="1.7" stroke-linejoin="round"/>
+  <path d="M22 16 C22 10, 26 9, 30 9 C34 9, 38 10, 38 16 L37 26 L30 29 L23 26 Z" fill="url(#gg-stone)" stroke="#1E1B2E" stroke-width="2.1" stroke-linejoin="round"/>
+  <!-- Pointed ears -->
+  <polygon points="22,16 17,15 22,20" fill="#475569" stroke="#1E1B2E" stroke-width="1.4" stroke-linejoin="round"/>
+  <polygon points="38,16 43,15 38,20" fill="#475569" stroke="#1E1B2E" stroke-width="1.4" stroke-linejoin="round"/>
+
+  <!-- Glowing Amber-Orange Eyes & Furious Brow -->
+  <polygon points="24,16.8 29,19 25,20.6" fill="#f97316" stroke="#1E1B2E" stroke-width="0.9"/>
+  <polygon points="36,16.8 31,19 35,20.6" fill="#f97316" stroke="#1E1B2E" stroke-width="0.9"/>
+  <circle cx="26.5" cy="18.8" r="1" fill="#fef08a"/>
+  <circle cx="33.5" cy="18.8" r="1" fill="#fef08a"/>
+  <path d="M23 15.5 L29.2 18.2 M37 15.5 L30.8 18.2" stroke="#1E1B2E" stroke-width="2" stroke-linecap="round"/>
+
+  <!-- Snarling Open Mouth with Fangs -->
+  <path d="M25 22.8 Q30 21 35 22.8 L34 27 L30 28 L26 27 Z" fill="#1E1B2E"/>
+  <polygon points="26.2,22.6 27.6,25.6 29,22.6" fill="#f8fafc"/>
+  <polygon points="33.8,22.6 32.4,25.6 31,22.6" fill="#f8fafc"/>
 </svg>

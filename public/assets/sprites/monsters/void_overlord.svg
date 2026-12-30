@@ -1,12 +1,63 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60" fill="none">
-  <!-- Tier 7: Señor del Vacío / Void Overlord -->
-  <circle cx="30" cy="29" r="21" fill="#1e0836" opacity="0.55"/>
-  <circle cx="30" cy="29" r="19" stroke="#e879f9" stroke-width="1.8" stroke-dasharray="6 3"/>
-  <polygon points="15,24 10,10 23,17 30,6 37,17 50,10 45,24" fill="#110926" stroke="#f43f5e" stroke-width="1.9" stroke-linejoin="round"/>
-  <polygon points="30,15 44,29 30,47 16,29" fill="#090617" stroke="#c084fc" stroke-width="2.2" stroke-linejoin="round"/>
-  <path d="M20 29 Q30 21 40 29 Q30 37 20 29 Z" fill="#4c1d95" stroke="#f0abfc" stroke-width="1.6"/>
-  <circle cx="30" cy="29" r="4.2" fill="#ff2e5b"/>
-  <polygon points="30,25.5 31.6,29 30,32.5 28.4,29" fill="#fef08a"/>
-  <circle cx="13" cy="36" r="2.6" fill="#38e4ff"/>
-  <circle cx="47" cy="36" r="2.6" fill="#38e4ff"/>
+  <style>
+    .vo-orbit { transform-origin: 30px 30px; animation: voHover 3s ease-in-out infinite; }
+    .vo-eye { transform-origin: 30px 26px; animation: voEye 2.2s ease-in-out infinite; }
+    @keyframes voHover { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-1.8px); } }
+    @keyframes voEye { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+  </style>
+  <!-- Tier 7: Void Overlord (Señor del Vacío) — Strongest 1x1 levitating cosmic cyclops overlord, zero filters -->
+  <defs>
+    <linearGradient id="vo-armor" x1="12" y1="8" x2="48" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3b0764"/>
+      <stop offset="50%" stop-color="#1a152e"/>
+      <stop offset="100%" stop-color="#090614"/>
+    </linearGradient>
+    <linearGradient id="vo-crown" x1="16" y1="2" x2="44" y2="18" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ff2e5b"/>
+      <stop offset="60%" stop-color="#9f1239"/>
+      <stop offset="100%" stop-color="#1a152e"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Orbiting Geometric Cyan & Magenta Rune Shards -->
+  <g class="vo-orbit">
+    <polygon points="8,10 11,14 8,18 5,14" fill="#38e4ff" stroke="#1E1B2E" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="52,10 55,14 52,18 49,14" fill="#e879f9" stroke="#1E1B2E" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="10,44 12.5,48 10,52 7.5,48" fill="#e879f9" stroke="#1E1B2E" stroke-width="1.1" stroke-linejoin="round"/>
+    <polygon points="50,44 52.5,48 50,52 47.5,48" fill="#38e4ff" stroke="#1E1B2E" stroke-width="1.1" stroke-linejoin="round"/>
+  </g>
+
+  <!-- Floating Dark Energy Tendril / Claw Arms -->
+  <path d="M17 26 L6 22 L4 35 L11 39 L15 32 Z" fill="#1a152e" stroke="#1E1B2E" stroke-width="1.9" stroke-linejoin="round"/>
+  <path d="M4 35 L2 42 L9 38" fill="#e879f9" stroke="#1E1B2E" stroke-width="1.2" stroke-linejoin="round"/>
+  <path d="M43 26 L54 22 L56 35 L49 39 L45 32 Z" fill="#1a152e" stroke="#1E1B2E" stroke-width="1.9" stroke-linejoin="round"/>
+  <path d="M56 35 L58 42 L51 38" fill="#38e4ff" stroke="#1E1B2E" stroke-width="1.2" stroke-linejoin="round"/>
+
+  <!-- Lower Floating Armored Shards / Tail Plates -->
+  <polygon points="30,56 22,42 38,42" fill="#1a152e" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+  <polygon points="30,53 26,44 34,44" fill="#9f1239"/>
+  <polygon points="19,48 15,38 24,41" fill="#3b0764" stroke="#1E1B2E" stroke-width="1.5" stroke-linejoin="round"/>
+  <polygon points="41,48 45,38 36,41" fill="#3b0764" stroke="#1E1B2E" stroke-width="1.5" stroke-linejoin="round"/>
+
+  <!-- Armored Floating Torso & Spiky Shoulders -->
+  <polygon points="14,19 30,11 46,19 42,40 30,46 18,40" fill="url(#vo-armor)" stroke="#1E1B2E" stroke-width="2.1" stroke-linejoin="round"/>
+  <!-- Crimson rim accents -->
+  <path d="M18 22 L21 38 M42 22 L39 38" stroke="#e11d48" stroke-width="1.6" stroke-linecap="round"/>
+
+  <!-- Razor-Sharp Crimson & Obsidian Crown aloft -->
+  <polygon points="16,17 14,5 23,12 30,2 37,12 46,5 44,17" fill="url(#vo-crown)" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+
+  <!-- Huge Central Crimson-Gold Cyclopean Eye with Severe Brow -->
+  <g class="vo-eye">
+    <path d="M19 26 Q30 16 41 26 Q30 36 19 26 Z" fill="#090614" stroke="#fbbf24" stroke-width="1.6" stroke-linejoin="round"/>
+    <circle cx="30" cy="26" r="5.2" fill="#ff2e5b"/>
+    <circle cx="30" cy="26" r="2.8" fill="#fbbf24"/>
+    <polygon points="30,23.2 31.3,26 30,28.8 28.7,26" fill="#090614"/>
+    <circle cx="31.5" cy="24.5" r="0.9" fill="#ffffff"/>
+    <!-- Severe angled brow lid -->
+    <path d="M18 21 L30 24 L42 21" stroke="#1E1B2E" stroke-width="2.2" stroke-linecap="round"/>
+  </g>
+
+  <!-- Chest Void Maw / Rune -->
+  <path d="M24 38 L27 40 L30 37 L33 40 L36 38" stroke="#38e4ff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

@@ -1,12 +1,59 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60" fill="none">
-  <!-- Tier 6: Coloso de Magma / Magma Colossus -->
-  <polygon points="10,24 19,12 41,12 50,24 46,47 14,47" fill="#1f172a" stroke="#f97316" stroke-width="2.2" stroke-linejoin="round"/>
-  <polygon points="10,24 18,20 19,43 13,46" fill="#2d1b2e" stroke="#fb923c" stroke-width="1.4" stroke-linejoin="round"/>
-  <polygon points="50,24 42,20 41,43 47,46" fill="#2d1b2e" stroke="#fb923c" stroke-width="1.4" stroke-linejoin="round"/>
-  <path d="M21 15 L25 23 M39 15 L35 23 M20 38 L26 34 M40 38 L34 34" stroke="#ff5e1a" stroke-width="2" stroke-linecap="round"/>
-  <polygon points="30,23 38,31 30,41 22,31" fill="#ea580c" stroke="#fde047" stroke-width="1.8" stroke-linejoin="round"/>
-  <polygon points="30,27 34,31 30,36 26,31" fill="#fef08a"/>
-  <rect x="21" y="17" width="18" height="4.2" rx="2" fill="#09071a" stroke="#f97316" stroke-width="1.2"/>
-  <circle cx="25.5" cy="19.1" r="1.5" fill="#fde047"/>
-  <circle cx="34.5" cy="19.1" r="1.5" fill="#fde047"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <defs>
+    <linearGradient id="mc-basalt" x1="60" y1="12" x2="60" y2="114" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4e3830" />
+      <stop offset="50%" stop-color="#2b1e19" />
+      <stop offset="100%" stop-color="#17100d" />
+    </linearGradient>
+    <linearGradient id="mc-lava" x1="60" y1="16" x2="60" y2="86" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fef08a" />
+      <stop offset="45%" stop-color="#f97316" />
+      <stop offset="100%" stop-color="#dc2626" />
+    </linearGradient>
+  </defs>
+
+  <!-- Subtle Geometric Lava Vents Rising Behind Shoulders (zero blur) -->
+  <path d="M22 28 L18 10 L32 22 L42 6 L50 24 Z" fill="#f97316" stroke="#1E1B2E" stroke-width="2" stroke-linejoin="round" opacity="0.9" />
+  <path d="M98 28 L102 10 L88 22 L78 6 L70 24 Z" fill="#f97316" stroke="#1E1B2E" stroke-width="2" stroke-linejoin="round" opacity="0.9" />
+
+  <!-- Grounded Dark Basalt Legs & Hip Plates -->
+  <polygon points="34,74 56,74 52,110 30,110" fill="url(#mc-basalt)" stroke="#1E1B2E" stroke-width="3" stroke-linejoin="round" />
+  <polygon points="64,74 86,74 90,110 68,110" fill="url(#mc-basalt)" stroke="#1E1B2E" stroke-width="3" stroke-linejoin="round" />
+  <path d="M38 86 L48 92 M82 86 L72 92" stroke="#f97316" stroke-width="2.2" stroke-linecap="round" />
+  <path d="M26 108 L52 108 L52 114 L24 114 Z" fill="#140e0b" stroke="#1E1B2E" stroke-width="2.4" stroke-linejoin="round" />
+  <path d="M68 108 L94 108 L96 114 L68 114 Z" fill="#140e0b" stroke="#1E1B2E" stroke-width="2.4" stroke-linejoin="round" />
+
+  <!-- Incandescent Lava Core (Chest, Neck, Joints) -->
+  <g>
+    <polygon points="28,32 92,32 76,84 60,92 44,84" fill="url(#mc-lava)" stroke="#1E1B2E" stroke-width="2.4" stroke-linejoin="round" />
+    <!-- Glowing Lava Upper Arms Connecting Shoulders to Gauntlets -->
+    <polygon points="18,46 36,42 32,68 16,66" fill="url(#mc-lava)" stroke="#1E1B2E" stroke-width="2.2" stroke-linejoin="round" />
+    <polygon points="102,46 84,42 88,68 104,66" fill="url(#mc-lava)" stroke="#1E1B2E" stroke-width="2.2" stroke-linejoin="round" />
+    <!-- White-Hot Heart Core -->
+    <polygon points="60,40 72,54 60,72 48,54" fill="#fef08a" opacity="0.85" />
+  </g>
+
+  <!-- Towering V-Shaped Basalt Chest Plates Over Lava Core -->
+  <polygon points="34,38 60,52 86,38 82,56 60,68 38,56" fill="url(#mc-basalt)" stroke="#1E1B2E" stroke-width="3" stroke-linejoin="round" />
+  <polygon points="40,62 60,74 80,62 74,80 60,88 46,80" fill="url(#mc-basalt)" stroke="#1E1B2E" stroke-width="2.8" stroke-linejoin="round" />
+  <path d="M44 48 L60 58 L76 48 M50 72 L60 79 L70 72" stroke="#f97316" stroke-width="2" stroke-linecap="round" />
+
+  <!-- Enormous Jagged Basalt Shoulder Plates -->
+  <path d="M46 32 L18 14 L8 34 L14 52 L40 46 Z" fill="url(#mc-basalt)" stroke="#1E1B2E" stroke-width="3.2" stroke-linejoin="round" />
+  <path d="M74 32 L102 14 L112 34 L106 52 L80 46 Z" fill="url(#mc-basalt)" stroke="#1E1B2E" stroke-width="3.2" stroke-linejoin="round" />
+  <path d="M18 30 L34 38 M102 30 L86 38" stroke="#f97316" stroke-width="2.2" stroke-linecap="round" />
+
+  <!-- Giant Magma-Veined Basalt Fists -->
+  <path d="M10 60 L34 58 L38 84 L26 98 L8 94 L6 74 Z" fill="url(#mc-basalt)" stroke="#1E1B2E" stroke-width="3.2" stroke-linejoin="round" />
+  <path d="M14 68 L28 74 L22 86 M12 80 L28 84" stroke="#f97316" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M110 60 L86 58 L82 84 L94 98 L112 94 L114 74 Z" fill="url(#mc-basalt)" stroke="#1E1B2E" stroke-width="3.2" stroke-linejoin="round" />
+  <path d="M106 68 L92 74 L98 86 M108 80 L92 84" stroke="#f97316" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+
+  <!-- Compact Terrifying Basalt Head Between Colossal Shoulders -->
+  <polygon points="48,20 53,12 60,16 67,12 72,20 74,34 60,42 46,34" fill="url(#mc-basalt)" stroke="#1E1B2E" stroke-width="3" stroke-linejoin="round" />
+  <!-- Glowing Fiery Slit Eyes -->
+  <polygon points="49,24 58,27 50,29" fill="#fef08a" stroke="#1E1B2E" stroke-width="0.9" />
+  <polygon points="71,24 62,27 70,29" fill="#fef08a" stroke="#1E1B2E" stroke-width="0.9" />
+  <!-- Jagged Zigzag Lava Grin -->
+  <polygon points="49,33 53,36 56,33 60,36.5 64,33 67,36 71,33 68,38.5 60,40.5 52,38.5" fill="#fef08a" stroke="#1E1B2E" stroke-width="1.2" stroke-linejoin="round" />
 </svg>

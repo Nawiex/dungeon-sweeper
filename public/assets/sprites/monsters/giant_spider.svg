@@ -1,18 +1,61 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60" fill="none">
-  <!-- Tier 2: Araña Gigante -->
-  <g stroke="#1e1b4b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M21 28 L10 19 L6 26"/>
-    <path d="M19 32 L7 29 L5 37"/>
-    <path d="M21 36 L10 41 L8 49"/>
-    <path d="M39 28 L50 19 L54 26"/>
-    <path d="M41 32 L53 29 L55 37"/>
-    <path d="M39 36 L50 41 L52 49"/>
-  </g>
-  <ellipse cx="30" cy="35" rx="13" ry="11" fill="#312e81" stroke="#0f0c29" stroke-width="2"/>
-  <polygon points="30,30 34,35 30,40 26,35" fill="#ff3366"/>
-  <circle cx="30" cy="24" r="9.5" fill="#1e1b4b" stroke="#0f0c29" stroke-width="2"/>
-  <circle cx="25.5" cy="24" r="2.3" fill="#ff3366"/>
-  <circle cx="34.5" cy="24" r="2.3" fill="#ff3366"/>
-  <circle cx="28.5" cy="21" r="1.4" fill="#fde047"/>
-  <circle cx="31.5" cy="21" r="1.4" fill="#fde047"/>
+  <defs>
+    <linearGradient id="sp-abdomen" x1="30" y1="7" x2="30" y2="34" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4b3630"/>
+      <stop offset="55%" stop-color="#2c1e20"/>
+      <stop offset="100%" stop-color="#171117"/>
+    </linearGradient>
+    <linearGradient id="sp-head" x1="30" y1="22" x2="30" y2="42" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3f2c2a"/>
+      <stop offset="100%" stop-color="#1a131a"/>
+    </linearGradient>
+  </defs>
+  <!-- Tier 2: Araña Gigante — Thick segmented angular legs, raised abdomen, red eye cluster, venom fangs, zero filters -->
+
+  <!-- Rear Pair of Segmented Legs -->
+  <path d="M22 28 L12 14 L5 24 L8 25 L13 19 L21 31 Z" fill="#2c1e20" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+  <path d="M38 28 L48 14 L55 24 L52 25 L47 19 L39 31 Z" fill="#2c1e20" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+
+  <!-- Mid-Rear Thick Angled Legs -->
+  <path d="M20 32 L7 22 L3 39 L6 42 L10 28 L20 36 Z" fill="#3b2a26" stroke="#1E1B2E" stroke-width="1.9" stroke-linejoin="round"/>
+  <path d="M40 32 L53 22 L57 39 L54 42 L50 28 L40 36 Z" fill="#3b2a26" stroke="#1E1B2E" stroke-width="1.9" stroke-linejoin="round"/>
+
+  <!-- Mid-Front Thick Angled Legs Grounded -->
+  <path d="M20 35 L9 34 L6 52 L10 53 L13 39 L22 39 Z" fill="#2c1e20" stroke="#1E1B2E" stroke-width="1.9" stroke-linejoin="round"/>
+  <path d="M40 35 L51 34 L54 52 L50 53 L47 39 L38 39 Z" fill="#2c1e20" stroke="#1E1B2E" stroke-width="1.9" stroke-linejoin="round"/>
+
+  <!-- Front Threatening Spiked Legs Grounded -->
+  <path d="M22 38 L15 41 L14 55 L18 54 L19 45 L24 41 Z" fill="#3b2a26" stroke="#1E1B2E" stroke-width="1.9" stroke-linejoin="round"/>
+  <path d="M38 38 L45 41 L46 55 L42 54 L41 45 L36 41 Z" fill="#3b2a26" stroke="#1E1B2E" stroke-width="1.9" stroke-linejoin="round"/>
+
+  <!-- Large Raised Chitin Abdomen Behind Head -->
+  <ellipse cx="30" cy="19.5" rx="13.5" ry="11.5" fill="url(#sp-abdomen)" stroke="#1E1B2E" stroke-width="2.2"/>
+  <!-- Sharp crimson geometric hourglass / markings -->
+  <polygon points="30,10.5 34.5,16 30,22 25.5,16" fill="#dc2626" stroke="#1E1B2E" stroke-width="1.2" stroke-linejoin="round"/>
+  <polygon points="22,16 25,19 21,21" fill="#991b1b"/>
+  <polygon points="38,16 35,19 39,21" fill="#991b1b"/>
+  <path d="M20 14 Q26 10 31 11" stroke="#7c5d56" stroke-width="1.4" stroke-linecap="round" opacity="0.55"/>
+
+  <!-- Front Cephalothorax -->
+  <path d="M19 31 C19 24, 24 21, 30 21 C36 21, 41 24, 41 31 L38 41 L30 44 L22 41 Z" fill="url(#sp-head)" stroke="#1E1B2E" stroke-width="2.1" stroke-linejoin="round"/>
+
+  <!-- Glowing Red Arachnid Eye Cluster (2 fierce main + 4 secondary) -->
+  <circle cx="22.8" cy="30.2" r="1.4" fill="#ef4444" stroke="#1E1B2E" stroke-width="0.8"/>
+  <circle cx="37.2" cy="30.2" r="1.4" fill="#ef4444" stroke="#1E1B2E" stroke-width="0.8"/>
+  <circle cx="24" cy="34.2" r="1.2" fill="#f87171"/>
+  <circle cx="36" cy="34.2" r="1.2" fill="#f87171"/>
+  <polygon points="24.4,28.8 29.5,31.2 25.2,33.2" fill="#ef4444" stroke="#1E1B2E" stroke-width="0.8"/>
+  <polygon points="35.6,28.8 30.5,31.2 34.8,33.2" fill="#ef4444" stroke="#1E1B2E" stroke-width="0.8"/>
+  <circle cx="26.8" cy="31" r="0.9" fill="#fef2f2"/>
+  <circle cx="33.2" cy="31" r="0.9" fill="#fef2f2"/>
+  <path d="M23.5 27.5 L29.6 30.5 M36.5 27.5 L30.4 30.5" stroke="#1E1B2E" stroke-width="2" stroke-linecap="round"/>
+
+  <!-- Large Curved Chelicerae / Fangs + Bright Green Venom Drop -->
+  <path d="M24 38 L21.5 46 L26 49.5 L27.8 45 L26.6 39 Z" fill="#1E1B2E" stroke="#1E1B2E" stroke-width="1.2" stroke-linejoin="round"/>
+  <path d="M36 38 L38.5 46 L34 49.5 L32.2 45 L33.4 39 Z" fill="#1E1B2E" stroke="#1E1B2E" stroke-width="1.2" stroke-linejoin="round"/>
+  <path d="M24.2 41 L25.6 47.6" stroke="#f1f5f9" stroke-width="1.4" stroke-linecap="round"/>
+  <path d="M35.8 41 L34.4 47.6" stroke="#f1f5f9" stroke-width="1.4" stroke-linecap="round"/>
+  <!-- Geometric venom drop dripping from fang -->
+  <path d="M26 49.5 C24.5 52, 24.5 54.8, 26.8 54.8 C29 54.8, 29 52, 27.2 49.8 Z" fill="#4ade80" stroke="#1E1B2E" stroke-width="1.2" stroke-linejoin="round"/>
+  <circle cx="26.2" cy="52.8" r="0.7" fill="#dcfce7"/>
 </svg>

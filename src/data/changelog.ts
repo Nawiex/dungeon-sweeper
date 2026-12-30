@@ -18,6 +18,264 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '0.14.16',
+    date: '2026-12-30',
+    title: {
+      es: 'Fondos por Bioma, Losetas y Lava',
+      en: 'Biome Scenery, Tile Textures & Lava',
+    },
+    items: {
+      es: [
+        'Nueva baldosa de Lava de magma fluido estilo Kurzgesagt (sin texto "LAVA") con pulso lento solo en Desktop.',
+        'Texturas SVG sutiles y paletas por bioma en las losetas reveladas conservando contraste total del radar.',
+        'Siluetas laterales temáticas en HUD Safe Zones con partículas ligeras (desactivadas automáticamente en móvil).',
+      ],
+      en: [
+        'New Kurzgesagt fluid magma Lava tile (no "LAVA" text) with a subtle Desktop-only GPU pulse.',
+        'Subtle per-biome SVG tile textures and palettes preserving full radar number contrast.',
+        'HUD-safe lateral biome scenery with light particles (automatically hidden on mobile viewports).',
+      ],
+    },
+  },
+  {
+    version: '0.14.15',
+    date: '2026-12-30',
+    title: {
+      es: 'Destaque de Héroes y Sonido de Monedas',
+      en: 'Hero Board Standout & Coin Gain SFX',
+    },
+    items: {
+      es: [
+        'Sticker Rim por clase, pedestal táctico doble con 4 marcas cardinales y mini-chevrón flotante sobre tu héroe.',
+        'Compatible con Escudo Azul y oculto en Modo Fantasma (sin blur ni filtros SVG).',
+        'Nuevo sonido metálico coin_gain.wav al lootear oro y vender ítems en la Tienda (personal en MP).',
+      ],
+      en: [
+        'Class-tinted Sticker Rim, double-ring tactical pedestal with cardinal ticks & bobbing local hero chevron.',
+        'Compatible with Blue Shield and cleanly hidden in Ghost Mode (zero blur or SVG filters).',
+        'New metallic coin_gain.wav SFX when looting gold or selling items in the Shop (personal in MP).',
+      ],
+    },
+  },
+  {
+    version: '0.14.14',
+    date: '2026-12-30',
+    title: {
+      es: 'Cierre del Rework de Bestiario (Tiers 4–6)',
+      en: 'Bestiary Visual Rework Complete (Tiers 4–6)',
+    },
+    items: {
+      es: [
+        'Bruja del Pantano (orbe GPU) y Demonio Menor alado de cuerpo completo en Tier 4.',
+        'Caballero Caído (espada mellada y escudo roto) y Vampiro de capa alta carmesí en Tier 5.',
+        'Caballero del Vacío de obsidiana con espada energética en Tier 6. 100% del bestiario unificado.',
+      ],
+      en: [
+        'Swamp Witch (GPU orb) & full-body winged Lesser Demon in Tier 4.',
+        'Fallen Knight (notched blade & broken shield) & tall-collared Vampire in Tier 5.',
+        'Obsidian Void Knight with energy greatsword in Tier 6. 100% of the bestiary is now unified.',
+      ],
+    },
+  },
+  {
+    version: '0.14.13',
+    date: '2026-12-30',
+    title: {
+      es: 'Rework de 5 Monstruos de Tiers 2 y 3',
+      en: '5 Tier 2 & 3 Monsters Rework',
+    },
+    items: {
+      es: [
+        'Sapo Gigante gruñón y Araña Gigante con patas segmentadas, racimo de ojos rojos y veneno en Tier 2.',
+        'Mímico de Cristal con tapa mordedora GPU, Momia con collar egipcio y vendajes sueltos, y Gárgola de piedra flotante.',
+        'Cuerpo completo con contorno #1E1B2E uniforme y cero filtros/blur.',
+      ],
+      en: [
+        'Grumpy Giant Toad & segmented Giant Spider with crimson eye cluster and venom drop in Tier 2.',
+        'Crystal Mimic with GPU chomping lid, Mummy with Egyptian collar & swaying wraps, and floating stone Gargoyle.',
+        'Full-body silhouettes with uniform #1E1B2E outlines and zero filters/blur.',
+      ],
+    },
+  },
+  {
+    version: '0.14.12',
+    date: '2026-12-30',
+    title: {
+      es: 'Limpieza de Ítems, Gemas y Retoque Final',
+      en: 'Item IDs, Stat Gems & Final Sprite Polish',
+    },
+    items: {
+      es: [
+        'IDs limpios: gem_power/perception/vitality/mana, phoenix_feather y shield_scroll (Pergamino de Escudo).',
+        '4 cortes geométricos distintos para las Gemas de Stat y nueva mini espada dorada en el Elixir de Fuerza.',
+        'Retoque de Slime Índigo, Murciélago Sombrío (aleteo GPU) y Mercader Gnomo armonizado con los 4 Héroes.',
+      ],
+      en: [
+        'Clean item IDs: gem_power/perception/vitality/mana, phoenix_feather & shield_scroll (Scroll of Shield).',
+        '4 distinct geometric cuts for Stat Gems and a crisp golden mini-sword inside Power Elixir.',
+        'Polished Indigo Slime, Shadow Bat (GPU wing flap) & Gnome Merchant harmonized with the 4 Hero portraits.',
+      ],
+    },
+  },
+  {
+    version: '0.14.11',
+    date: '2026-12-30',
+    title: {
+      es: 'Rework de los 4 Mini-Bosses 2×2 restantes',
+      en: '4 Remaining Mini-Bosses 2×2 Rework',
+    },
+    items: {
+      es: [
+        'Árbol Guardián rediseñado como Ent oscuro retorcido con ramas como cuernos, ojos ámbar y barba de raíces.',
+        'Yeti peludo encorvado con cuernos negros y fauces rugiendo; Gigante de Fuego con espadón y corona llameante.',
+        'Coloso de Magma en V de basalto oscuro y núcleo de lava pulsante. Los 8 Mini-Bosses 2×2 ya usan animación GPU sin blur.',
+      ],
+      en: [
+        'Guardian Tree reworked into a dark twisted Ent with splintered antler branches, amber eyes & root beard.',
+        'Hunched shaggy Yeti with curved black horns & roaring jaws; Fire Giant with iron crown & flaming greatsword.',
+        'V-shaped basalt Magma Colossus with pulsing lava core. All 8 Mini-Bosses 2×2 now share GPU animation with zero blur.',
+      ],
+    },
+  },
+  {
+    version: '0.14.10',
+    date: '2026-12-30',
+    title: {
+      es: 'Rework de 6 Monstruos de Tiers 1 y 2',
+      en: '6 Tier 1 & 2 Monsters Rework',
+    },
+    items: {
+      es: [
+        'Cuerpo completo expresivo para Zombie, Bandido y Hada Oscura (alas animadas GPU) en Tier 1.',
+        'Cuerpo completo y armas claras para Goblin Acechador, Esqueleto Rúnico y Orco en Tier 2.',
+        'Contorno uniforme #1E1B2E coherente con Héroes, Elementales y Bosses (cero filtros ni blur).',
+      ],
+      en: [
+        'Expressive full-body sprites for Zombie, Bandit & Dark Fairy (GPU-animated wings) in Tier 1.',
+        'Full-body armed silhouettes for Goblin Stalker, Runic Skeleton & Orc in Tier 2.',
+        'Uniform #1E1B2E outlines matching Heroes, Elementals & Bosses (zero filters or blur).',
+      ],
+    },
+  },
+  {
+    version: '0.14.9',
+    date: '2026-12-30',
+    title: {
+      es: 'Rework de 5 Mini-Bosses 2×2',
+      en: '5 Mini-Bosses 2×2 Visual Rework',
+    },
+    items: {
+      es: [
+        'Tortuga Gigante (frontal con caparazón con púas), Árbol Guardián asimétrico y Gigante con garrote.',
+        'Hidra Cristalina de 3 cabezas sinuosas y Titán del Eclipse con disco solar dorado y núcleo pectoral.',
+        'Animaciones CSS GPU y base apoyada exacto sobre la sombra elíptica del suelo (cero filtros ni blur).',
+      ],
+      en: [
+        'Giant Turtle (frontal spiked shell), asymmetric Guardian Tree & club-wielding Mountain Giant.',
+        '3-headed Crystal Hydra & Eclipse Titan with blazing solar disc head and chest core.',
+        'GPU-only CSS animations grounded cleanly over the floor shadow ellipse (zero filters or blur).',
+      ],
+    },
+  },
+  {
+    version: '0.14.8',
+    date: '2026-12-30',
+    title: {
+      es: 'Rework de Lobos, Liches y Señor del Vacío',
+      en: 'Wolves, Liches & Void Overlord Rework',
+    },
+    items: {
+      es: [
+        'Cuerpo completo y posturas distintas para Lobo Sombrío (T2) y Lobo Albino (T3).',
+        'Hechiceros no-muertos rediseñados: Liche Astral (T5) y Archiliche Abisal (T6) con magia animada GPU.',
+        'Señor del Vacío (T7) con ojo ciclópeo carmesí-dorado, corona afilada y runas orbitales (cero blur).',
+      ],
+      en: [
+        'Full-body distinct stances for Shadow Wolf (T2) and Winter Wolf (T3).',
+        'Reworked undead casters: Astral Lich (T5) & Abyssal Archlich (T6) with GPU-animated magic.',
+        'Void Overlord (T7) with crimson-gold cyclopean eye, razor crown & orbiting rune shards (zero blur).',
+      ],
+    },
+  },
+  {
+    version: '0.14.7',
+    date: '2026-12-30',
+    title: {
+      es: 'Rework Visual de los 4 Héroes y Retratos',
+      en: '4 Heroes & Portraits Visual Rework',
+    },
+    items: {
+      es: [
+        'Sprites de cuerpo completo y retratos 1:1 con rostros expresivos para Guerrero, Pícara, Mago y Clériga.',
+        'Contorno uniforme #1E1B2E coherente con el Mercader Gnomo y los Bosses 3×3 (cero filtros ni blur).',
+        'Animaciones de caminar/combate, Escudo Azul y Modo Fantasma 100% intactos.',
+      ],
+      en: [
+        'Full-body sprites and 1:1 bust portraits with expressive faces for Warrior, Rogue, Mage & Cleric.',
+        'Uniform #1E1B2E outlines matching the Gnome Merchant and 3×3 Bosses (zero filters or blur).',
+        'Walk/combat animations, Blue Shield aura & Ghost Mode preserved 100%.',
+      ],
+    },
+  },
+  {
+    version: '0.14.6',
+    date: '2026-12-30',
+    title: {
+      es: 'Rework de Gólem, 4 Elementales y Espectro',
+      en: 'Golem, 4 Elementals & Wraith Rework',
+    },
+    items: {
+      es: [
+        'Cuerpo completo y siluetas expresivas para Gólem Abisal, Tierra, Agua, Hielo, Fuego y Espectro del Vacío.',
+        'Contorno uniforme #1E1B2E y lectura clara incluso en pantallas móviles (cero filtros ni blur).',
+      ],
+      en: [
+        'Full-body expressive silhouettes for Abyssal Golem, Earth, Water, Ice, Fire & Void Wraith.',
+        'Uniform #1E1B2E outlines for crisp readability even on mobile screens (zero filters or blur).',
+      ],
+    },
+  },
+  {
+    version: '0.14.5',
+    date: '2026-12-30',
+    title: {
+      es: 'Rework de los 3 Bosses Colosales de Hito',
+      en: '3 Milestone Colossal Bosses Rework',
+    },
+    items: {
+      es: [
+        'Señor del Ritual: caballero demoníaco con capa rasgada, cuernos rojos y espadón de energía animado.',
+        'Acechador de las Sombras: asesino encapuchado con dos cimitarras curvas y volutas de sombra.',
+        'Soberano del Abismo: entidad de obsidiana con corona de fuego violeta, núcleo pectoral y cadenas oscilantes.',
+      ],
+      en: [
+        'Ritual Lord: demon knight with torn crimson-lined cape, tall horns & animated energy greatsword.',
+        'Shadow Stalker: hooded assassin with dual curved scimitars & geometric shadow wisps.',
+        'Abyss Sovereign: obsidian void lord with neon-violet flame crown, chest rift & swaying chains.',
+      ],
+    },
+  },
+  {
+    version: '0.14.4',
+    date: '2026-12-30',
+    title: {
+      es: 'Bestiario Limpio y Rework de los 3 Dragones Colosales',
+      en: 'Bestiary Cleanup & Colossal Dragons Rework',
+    },
+    items: {
+      es: [
+        'Eliminados duplicados 1×1: Coloso de Magma, Hidra Cristalina y Titán del Eclipse ahora son exclusivos de Mini-Bosses 2×2.',
+        'Nuevos monstruos 1×1 con arte frontal expresivo: Acechador de Escarcha (T4) y Acólito del Eclipse (T5).',
+        'Rework completo de los 3 Dragones Colosales 3×3 (Rojo, Cristal y Abisal) con alas, núcleo y aliento animados por GPU.',
+      ],
+      en: [
+        'Removed 1×1 duplicates: Magma Colossus, Crystal Hydra & Eclipse Titan now live exclusively as 2×2 Mini-Bosses.',
+        'New expressive frontal 1×1 monsters: Frost Stalker (T4) and Eclipse Acolyte (T5).',
+        'Full rework of all 3 Colossal 3×3 Dragons (Red, Crystal & Abyssal) with GPU-animated wings, core & breath.',
+      ],
+    },
+  },
+  {
     version: '0.14.3',
     date: '2026-12-30',
     title: {

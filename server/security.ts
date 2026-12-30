@@ -59,7 +59,7 @@ const VALID_ABILITY_IDS: ReadonlySet<string> = new Set<AbilityId>([
 const VALID_SUPPLY_IDS: ReadonlySet<string> = new Set<CampfireSupplyId>([
   'heal_2_hp',
   'add_2_lockpicks',
-  'give_arcane_blessing_scroll',
+  'give_shield_scroll',
   'give_health_potion',
   'give_mana_potion',
   'give_radar_scroll',
@@ -67,7 +67,7 @@ const VALID_SUPPLY_IDS: ReadonlySet<string> = new Set<CampfireSupplyId>([
   'give_power_elixir',
   'give_clarity_elixir',
   'give_cleanse_elixir',
-  'give_phoenix_scroll',
+  'give_phoenix_feather',
 ]);
 
 const VALID_EXPEDITION_LENGTHS: ReadonlySet<string> = new Set<ExpeditionLength>([

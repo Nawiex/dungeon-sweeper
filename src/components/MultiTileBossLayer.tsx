@@ -10,6 +10,7 @@ import {
 import type { FloorMechanicsState, MultiTileBossState, RoomRect, Tile } from '../engine';
 import { useI18n } from '../i18n/I18nProvider';
 import { TILE_GAP, TILE_PITCH, TILE_SIZE } from './DungeonTile2D';
+import { ColossalBossSvg, MiniBossSvg, isColossalBossVisual, isMiniBossVisual } from './MonsterSprite';
 import { SIGNAL_PALETTE } from './signalPalette';
 
 interface MultiTileBossLayerProps {
@@ -175,16 +176,36 @@ export const MultiTileBossLayer = memo(function MultiTileBossLayer({
               );
             })}
 
-            {/* Protagonist Giant 2x2 or 3x3 Kurzgesagt SVG Sprite (102% scale, unobstructed center) */}
-            <image
-              href={getMonsterSpritePath(boss.visualId)}
-              x={spriteOffset}
-              y={spriteY}
-              width={spriteSize}
-              height={spriteSize}
-              preserveAspectRatio="xMidYMid meet"
-              opacity={coreVulnerable ? 1 : 0.96}
-            />
+            {/* Protagonist Giant 2x2 or 3x3 Kurzgesagt SVG Sprite (inline animated for 3x3 Bosses & reworked 2x2 Mini-Bosses) */}
+            {isColossalBossVisual(boss.visualId) ? (
+              <ColossalBossSvg
+                visualId={boss.visualId}
+                x={spriteOffset}
+                y={spriteY}
+                width={spriteSize}
+                height={spriteSize}
+                opacity={coreVulnerable ? 1 : 0.96}
+              />
+            ) : isMiniBossVisual(boss.visualId) ? (
+              <MiniBossSvg
+                visualId={boss.visualId}
+                x={spriteOffset}
+                y={spriteY}
+                width={spriteSize}
+                height={spriteSize}
+                opacity={coreVulnerable ? 1 : 0.96}
+              />
+            ) : (
+              <image
+                href={getMonsterSpritePath(boss.visualId)}
+                x={spriteOffset}
+                y={spriteY}
+                width={spriteSize}
+                height={spriteSize}
+                preserveAspectRatio="xMidYMid meet"
+                opacity={coreVulnerable ? 1 : 0.96}
+              />
+            )}
 
             {/* Per-Flank compact outer-corner pills ONLY (no cell frames at rest) */}
             {boss.flanks.map((flank) => {

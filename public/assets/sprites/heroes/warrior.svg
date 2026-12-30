@@ -1,34 +1,73 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <!-- Kurzgesagt Warrior Board Sprite — aligned 1:1 with warrior_portrait.svg -->
-  <!-- Crimson Cape -->
-  <path d="M16 35 L8 55 L26 51 L29 36 Z" fill="#9f1239"/>
-  <path d="M17 35 L12 52 L24 49 L27 36 Z" fill="#b91c4a"/>
-  <!-- Armored Torso & Metallic Pauldrons -->
-  <rect x="20" y="34" width="24" height="17" rx="7" fill="#334155" stroke="#0f172a" stroke-width="1.6"/>
-  <rect x="25" y="36" width="14" height="14" rx="4" fill="#64748b"/>
-  <ellipse cx="18" cy="40" rx="6.5" ry="4.8" fill="#94a3b8" stroke="#1e293b" stroke-width="1.6"/>
-  <ellipse cx="46" cy="40" rx="6.5" ry="4.8" fill="#94a3b8" stroke="#1e293b" stroke-width="1.6"/>
-  <!-- Crimson & Gold Waistband -->
-  <rect x="20" y="44" width="24" height="3.8" rx="1.9" fill="#b91c4a"/>
-  <rect x="29.5" y="43.5" width="5" height="4.8" rx="1.2" fill="#ffd84d"/>
-  <!-- Steel Boots -->
-  <rect x="22" y="50" width="7" height="6.5" rx="3" fill="#1e293b"/>
-  <rect x="35" y="50" width="7" height="6.5" rx="3" fill="#1e293b"/>
-  <!-- Crimson Crest Plume -->
-  <path d="M27 11 Q32 3 39 9 Q41 14 36 17 L27 17 Z" fill="#ff3b6b"/>
-  <path d="M29 12 Q33 6 37 10 Q38 13 35 15 L29 15 Z" fill="#ff7597"/>
-  <!-- Silver Knight Helmet (exact match with warrior_portrait.svg) -->
-  <rect x="18" y="14" width="28" height="24" rx="11" fill="#e2e8f0" stroke="#0f172a" stroke-width="2"/>
-  <path d="M22 21 C22 17, 27 15.5, 32 15.5 C37 15.5, 42 17, 42 21 Z" fill="#ffffff" opacity="0.65"/>
-  <!-- Dark Rectangular Visor + Glowing Cyan Eyes -->
-  <rect x="21" y="23" width="22" height="7.5" rx="3.2" fill="#0f172a"/>
-  <circle cx="27" cy="26.8" r="2.2" fill="#38e4ff"/>
-  <circle cx="37" cy="26.8" r="2.2" fill="#38e4ff"/>
-  <circle cx="27.6" cy="26.2" r="0.7" fill="#ffffff"/>
-  <circle cx="37.6" cy="26.2" r="0.7" fill="#ffffff"/>
-  <!-- Raised Silver Broadsword with Gold Crossguard -->
-  <path d="M49 16 L54 38" stroke="#f8fafc" stroke-width="3.4" stroke-linecap="round"/>
-  <path d="M49 16 L54 38" stroke="#94a3b8" stroke-width="1" stroke-linecap="round"/>
-  <path d="M46 33 L57 30.5" stroke="#ffd84d" stroke-width="2.8" stroke-linecap="round"/>
-  <circle cx="54.5" cy="40" r="2.2" fill="#ffd84d"/>
+  <!-- Warrior Board Sprite (Full Body) — Red-scarfed chestnut-haired swordsman, zero filters -->
+  <defs>
+    <linearGradient id="ws-cape" x1="10" y1="22" x2="54" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ef4444"/>
+      <stop offset="55%" stop-color="#dc2626"/>
+      <stop offset="100%" stop-color="#991b1b"/>
+    </linearGradient>
+    <linearGradient id="ws-steel" x1="14" y1="22" x2="50" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#e2e8f0"/>
+      <stop offset="55%" stop-color="#94a3b8"/>
+      <stop offset="100%" stop-color="#475569"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Vibrant Flowing Red Scarf / Cape billowing behind shoulders -->
+  <path d="M18 25 C8 22, 4 30, 8 42 L15 39 L12 54 L30 48 L36 52 L54 44 L48 26 Z" fill="url(#ws-cape)" stroke="#1E1B2E" stroke-width="1.9" stroke-linejoin="round"/>
+  <path d="M18 28 C12 28, 10 34, 14 40" stroke="#fca5a5" stroke-width="1.3" stroke-linecap="round" opacity="0.6"/>
+
+  <!-- Armored Steel Boots & Legs -->
+  <path d="M22 45 L29 45 L28 58 L20 58 Z" fill="#475569" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+  <path d="M35 45 L42 45 L44 58 L36 58 Z" fill="#475569" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+  <path d="M20 55 L29 55 L29 59 L18 59 Z" fill="#94a3b8" stroke="#1E1B2E" stroke-width="1.6" stroke-linejoin="round"/>
+  <path d="M35 55 L44 55 L46 59 L35 59 Z" fill="#94a3b8" stroke="#1E1B2E" stroke-width="1.6" stroke-linejoin="round"/>
+
+  <!-- Cream-White Surcoat / Tabard with Crimson Chest Emblem -->
+  <path d="M21 28 L43 28 L41 49 L32 52 L23 49 Z" fill="#f5efe6" stroke="#1E1B2E" stroke-width="1.9" stroke-linejoin="round"/>
+  <path d="M32 30 L32 49 M26 33 L32 38 L38 33" stroke="#b91c1c" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Leather Belt & Gold Buckle -->
+  <rect x="21" y="40" width="22" height="4.2" rx="1.2" fill="#78350f" stroke="#1E1B2E" stroke-width="1.5"/>
+  <rect x="29.5" y="39.5" width="5" height="5.2" rx="1" fill="#fbbf24" stroke="#1E1B2E" stroke-width="1.2"/>
+
+  <!-- Silver Steel Pauldrons & Wrapped Red Scarf Collar -->
+  <path d="M22 25 L13 28 L13 36 L22 35 Z" fill="url(#ws-steel)" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+  <path d="M42 25 L51 28 L51 36 L42 35 Z" fill="url(#ws-steel)" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+  <path d="M19 25 Q32 31 45 25 L43 31 Q32 36 21 31 Z" fill="#dc2626" stroke="#1E1B2E" stroke-width="1.7" stroke-linejoin="round"/>
+  <circle cx="39" cy="29.5" r="2.6" fill="#64748b" stroke="#1E1B2E" stroke-width="1.3"/>
+
+  <!-- Silver Gauntlets & Arms -->
+  <path d="M14 35 L12 43 L19 45 L21 36 Z" fill="url(#ws-steel)" stroke="#1E1B2E" stroke-width="1.7" stroke-linejoin="round"/>
+  <path d="M50 35 L52 43 L44 45 L42 36 Z" fill="url(#ws-steel)" stroke="#1E1B2E" stroke-width="1.7" stroke-linejoin="round"/>
+
+  <!-- Head: Swept Chestnut Hair, Determined Eyes & Short Geometric Beard -->
+  <!-- Back Hair -->
+  <path d="M21 15 C20 9, 25 5, 32 5 C39 5, 44 9, 43 15 L44 25 L20 25 Z" fill="#5c3317" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
+  <!-- Face -->
+  <path d="M23 14 C23 10, 27 8.5, 32 8.5 C37 8.5, 41 10, 41 14 L41 21 C41 25, 37 28, 32 28 C27 28, 23 25, 23 21 Z" fill="#f3c6a5" stroke="#1E1B2E" stroke-width="1.7" stroke-linejoin="round"/>
+  <!-- Short Geometric Beard -->
+  <path d="M23 21 C23 26, 27 28.5, 32 28.5 C37 28.5, 41 26, 41 21 L38 22.5 C36 25.2, 28 25.2, 26 22.5 Z" fill="#4a2810" stroke="#1E1B2E" stroke-width="1.2" stroke-linejoin="round"/>
+  <!-- Swept-back Chestnut Hair Fringe -->
+  <path d="M21 14 C22 7, 29 5, 36 6 C40 7, 43 10, 42 15 L39 13 C36 10.5, 30 10.5, 26 12.5 L23 15 Z" fill="#7c4722" stroke="#1E1B2E" stroke-width="1.6" stroke-linejoin="round"/>
+  <path d="M27 8.5 Q32 7 37 9" stroke="#a16236" stroke-width="1.3" stroke-linecap="round"/>
+
+  <!-- Determined Angled Brows & Intense Blue Eyes -->
+  <circle cx="28" cy="18.2" r="1.9" fill="#ffffff" stroke="#1E1B2E" stroke-width="0.9"/>
+  <circle cx="36" cy="18.2" r="1.9" fill="#ffffff" stroke="#1E1B2E" stroke-width="0.9"/>
+  <circle cx="28.3" cy="18.3" r="1.15" fill="#2563eb"/>
+  <circle cx="36.3" cy="18.3" r="1.15" fill="#2563eb"/>
+  <circle cx="28.7" cy="17.8" r="0.45" fill="#ffffff"/>
+  <circle cx="36.7" cy="17.8" r="0.45" fill="#ffffff"/>
+  <path d="M25.5 15.6 L30.2 17 M38.5 15.6 L33.8 17" stroke="#3b1f0d" stroke-width="1.7" stroke-linecap="round"/>
+  <!-- Determined Mouth -->
+  <path d="M29.5 23.8 L34.5 23.5" stroke="#5c3317" stroke-width="1.3" stroke-linecap="round"/>
+
+  <!-- Diagonal Broad Steel Sword with Gold Crossguard held across the front -->
+  <g transform="rotate(-48 39 42)">
+    <polygon points="36.2,6 39,2 41.8,6 41.5,38 36.5,38" fill="#f1f5f9" stroke="#1E1B2E" stroke-width="1.7" stroke-linejoin="round"/>
+    <path d="M39 5 L39 36" stroke="#94a3b8" stroke-width="1.3"/>
+    <rect x="33" y="37" width="12" height="3.8" rx="1.2" fill="#fbbf24" stroke="#1E1B2E" stroke-width="1.4"/>
+    <rect x="37.4" y="40.8" width="3.2" height="8" rx="1" fill="#7f1d1d" stroke="#1E1B2E" stroke-width="1.3"/>
+    <circle cx="39" cy="49.5" r="2.1" fill="#fbbf24" stroke="#1E1B2E" stroke-width="1.2"/>
+  </g>
 </svg>

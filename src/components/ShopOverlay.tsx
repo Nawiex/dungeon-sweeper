@@ -167,7 +167,7 @@ export function ShopOverlay({
             <div className="shop-grid-6">
               {offers.map((offer) => {
                 const isGhostPhoenix = Boolean(
-                  offer.isGhostPhoenixGuarantee || (hero.isGhost && offer.itemId === 'phoenix_scroll'),
+                  offer.isGhostPhoenixGuarantee || (hero.isGhost && offer.itemId === 'phoenix_feather'),
                 );
                 const meta =
                   offer.kind === 'lockpicks'
@@ -197,7 +197,7 @@ export function ShopOverlay({
                           : { name: '?', shortTag: '', desc: '' };
 
                 const needsInvSpace =
-                  offer.kind === 'consumable' && !(hero.isGhost && offer.itemId === 'phoenix_scroll');
+                  offer.kind === 'consumable' && !(hero.isGhost && offer.itemId === 'phoenix_feather');
                 const bagFull = needsInvSpace && usedSlots >= hero.inventorySlots;
                 const canAfford = hero.gold >= offer.price;
                 const disabled = offer.sold || !canAfford || bagFull;

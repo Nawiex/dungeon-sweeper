@@ -1208,13 +1208,13 @@ const IN_GAME_ES: InGameTranslations = {
         shortTag: '-2 POD · alcance 2',
         shortDesc: 'Reduce permanentemente -2 POD (mín. 1) a un monstruo revelado o sombrío a hasta 2 casillas.',
       },
-      arcane_blessing_scroll: {
-        name: 'Pergamino de Bendición Arcana',
+      shield_scroll: {
+        name: 'Pergamino de Escudo',
         slotLabel: 'Escudo',
         shortTag: '+1 Escudo',
         shortDesc: 'Al usarlo otorga +1 Escudo Arcano que absorbe daño y bloquea estados.',
       },
-      phoenix_scroll: {
+      phoenix_feather: {
         name: 'Pluma de Fénix',
         slotLabel: 'Revivir',
         shortTag: 'Revive',
@@ -1238,25 +1238,25 @@ const IN_GAME_ES: InGameTranslations = {
         shortTag: 'Destierro 3×3',
         shortDesc: 'Expulsa a un monstruo adyacente (0 XP) y recalcula el radar. No afecta Bosses.',
       },
-      scroll_power: {
+      gem_power: {
         name: 'Gema de Poder',
         slotLabel: 'Gema POD',
         shortTag: '+1 POD perm.',
         shortDesc: 'Gema épica: aumenta permanentemente +1 POD (respeta tope).',
       },
-      scroll_perception: {
+      gem_perception: {
         name: 'Gema de Percepción',
         slotLabel: 'Gema PER',
         shortTag: '+1 PER perm.',
         shortDesc: 'Gema épica: aumenta permanentemente +1 PER (respeta tope).',
       },
-      scroll_vitality: {
+      gem_vitality: {
         name: 'Gema de Vitalidad',
         slotLabel: 'Gema HP',
         shortTag: '+1 HP máx.',
         shortDesc: 'Gema épica: aumenta +1 HP máximo y cura +1 HP.',
       },
-      scroll_mana: {
+      gem_mana: {
         name: 'Gema de Maná',
         slotLabel: 'Gema MP',
         shortTag: '+1 MP máx.',
@@ -1410,8 +1410,9 @@ const IN_GAME_ES: InGameTranslations = {
       crystal_mimic: 'Mímico de Cristal',
       abyss_golem: 'Gólem Abisal',
       void_wraith: 'Espectro del Vacío',
-      crystal_wyrm: 'Dragón de Cristal',
+      frost_stalker: 'Acechador de Escarcha',
       astral_lich: 'Liche Astral',
+      eclipse_acolyte: 'Acólito del Eclipse',
       eclipse_titan: 'Titán del Eclipse',
       abyssal_archlich: 'Archiliche Abisal',
       magma_colossus: 'Coloso de Magma',
@@ -1574,8 +1575,8 @@ const IN_GAME_ES: InGameTranslations = {
     items: {
       heal_2_hp: { name: 'Descanso Reparador', shortTag: '+2 HP · +2 MP', destination: 'instant' },
       add_2_lockpicks: { name: 'Estuche de Ganzúas', shortTag: '+3 Ganzúas', destination: 'instant' },
-      give_arcane_blessing_scroll: {
-        name: 'Pergamino de Bendición Arcana',
+      give_shield_scroll: {
+        name: 'Pergamino de Escudo',
         shortTag: '+1 Escudo',
         destination: 'inventory',
       },
@@ -1586,7 +1587,7 @@ const IN_GAME_ES: InGameTranslations = {
       give_clarity_elixir: { name: 'Elixir de Claridad', shortTag: '+2 PER · 1 piso', destination: 'inventory' },
       give_cleanse_elixir: { name: 'Elixir de Purificación', shortTag: 'Autolimpieza', destination: 'inventory' },
       give_venom_vial: { name: 'Vial de Veneno', shortTag: '-2 POD · alcance 2', destination: 'inventory' },
-      give_phoenix_scroll: { name: 'Pluma de Fénix', shortTag: 'Revive', destination: 'inventory' },
+      give_phoenix_feather: { name: 'Pluma de Fénix', shortTag: 'Revive', destination: 'inventory' },
     },
   },
   shop: {
@@ -2021,13 +2022,13 @@ const IN_GAME_EN: InGameTranslations = {
         shortTag: '-2 PWR · range 2',
         shortDesc: 'Permanently reduces a revealed or shadow monster’s Power by -2 (min 1) up to 2 tiles away.',
       },
-      arcane_blessing_scroll: {
-        name: 'Scroll of Arcane Blessing',
+      shield_scroll: {
+        name: 'Scroll of Shield',
         slotLabel: 'Shield',
         shortTag: '+1 Shield',
         shortDesc: 'Grants +1 Arcane Shield on use, absorbing damage and blocking debuffs.',
       },
-      phoenix_scroll: {
+      phoenix_feather: {
         name: 'Phoenix Feather',
         slotLabel: 'Revive',
         shortTag: 'Revive',
@@ -2051,25 +2052,25 @@ const IN_GAME_EN: InGameTranslations = {
         shortTag: 'Banish 3×3',
         shortDesc: 'Expels an adjacent monster (0 XP) and updates radar. Bosses are immune.',
       },
-      scroll_power: {
+      gem_power: {
         name: 'Power Gem',
         slotLabel: 'PWR Gem',
         shortTag: '+1 PWR perm.',
         shortDesc: 'Epic gem: permanently increases Power by +1 (respects cap).',
       },
-      scroll_perception: {
+      gem_perception: {
         name: 'Perception Gem',
         slotLabel: 'PER Gem',
         shortTag: '+1 PER perm.',
         shortDesc: 'Epic gem: permanently increases Perception by +1 (respects cap).',
       },
-      scroll_vitality: {
+      gem_vitality: {
         name: 'Vitality Gem',
         slotLabel: 'HP Gem',
         shortTag: '+1 Max HP',
         shortDesc: 'Epic gem: increases Max HP by +1 and heals +1 HP.',
       },
-      scroll_mana: {
+      gem_mana: {
         name: 'Mana Gem',
         slotLabel: 'MP Gem',
         shortTag: '+1 Max MP',
@@ -2223,8 +2224,9 @@ const IN_GAME_EN: InGameTranslations = {
       crystal_mimic: 'Crystal Mimic',
       abyss_golem: 'Abyssal Golem',
       void_wraith: 'Void Wraith',
-      crystal_wyrm: 'Crystal Wyrm',
+      frost_stalker: 'Frost Stalker',
       astral_lich: 'Astral Lich',
+      eclipse_acolyte: 'Eclipse Acolyte',
       eclipse_titan: 'Eclipse Titan',
       abyssal_archlich: 'Abyssal Archlich',
       magma_colossus: 'Magma Colossus',
@@ -2387,8 +2389,8 @@ const IN_GAME_EN: InGameTranslations = {
     items: {
       heal_2_hp: { name: 'Restorative Rest', shortTag: '+2 HP · +2 MP', destination: 'instant' },
       add_2_lockpicks: { name: 'Lockpick Kit', shortTag: '+3 Lockpicks', destination: 'instant' },
-      give_arcane_blessing_scroll: {
-        name: 'Scroll of Arcane Blessing',
+      give_shield_scroll: {
+        name: 'Scroll of Shield',
         shortTag: '+1 Shield',
         destination: 'inventory',
       },
@@ -2399,7 +2401,7 @@ const IN_GAME_EN: InGameTranslations = {
       give_clarity_elixir: { name: 'Elixir of Clarity', shortTag: '+2 PER · 1 floor', destination: 'inventory' },
       give_cleanse_elixir: { name: 'Cleanse Elixir', shortTag: 'Self Cleanse', destination: 'inventory' },
       give_venom_vial: { name: 'Venom Vial', shortTag: '-2 PWR · range 2', destination: 'inventory' },
-      give_phoenix_scroll: { name: 'Phoenix Feather', shortTag: 'Revive', destination: 'inventory' },
+      give_phoenix_feather: { name: 'Phoenix Feather', shortTag: 'Revive', destination: 'inventory' },
     },
   },
   shop: {

@@ -39,10 +39,10 @@ export function SupplyCardSvg({ id }: { id: CampfireSupplyId }) {
       return <ConsumableGlyph itemId="cleanse_elixir" size={38} />;
     case 'give_venom_vial':
       return <ConsumableGlyph itemId="venom_vial" size={38} />;
-    case 'give_arcane_blessing_scroll':
-      return <ConsumableGlyph itemId="arcane_blessing_scroll" size={38} />;
-    case 'give_phoenix_scroll':
-      return <ConsumableGlyph itemId="phoenix_scroll" size={38} />;
+    case 'give_shield_scroll':
+      return <ConsumableGlyph itemId="shield_scroll" size={38} />;
+    case 'give_phoenix_feather':
+      return <ConsumableGlyph itemId="phoenix_feather" size={38} />;
     case 'add_2_lockpicks':
       return <LockpickDockIcon size={36} />;
     case 'heal_2_hp':
@@ -267,7 +267,7 @@ export function FloorOverlay({
                       key={supply.id}
                       type="button"
                       className={`campfire-card is-clean-card ${
-                        supply.id === 'give_phoenix_scroll' ? 'is-phoenix-supply' : ''
+                        supply.id === 'give_phoenix_feather' ? 'is-phoenix-supply' : ''
                       } ${isSelected ? 'is-selected' : ''}`}
                       aria-pressed={isSelected}
                       onClick={() => setSelectedSupplyId(supply.id)}
