@@ -21,6 +21,7 @@ import {
   getNeighbors,
   isInBounds,
   isOctagonallyAdjacent,
+  isTileActiveLava,
   isTileActiveTrap,
   isTileLivingMonster,
 } from './grid';
@@ -58,6 +59,12 @@ import {
   getMonsterKillGold,
   resolveMonsterCombat,
 } from './systems/combatSystem';
+import { BIOME_BALANCE } from './config/biomeBalance';
+import {
+  crackFragileIceOnDeparture,
+  deactivateBiomeAltarRoom,
+  getHeroManaCostSurcharge,
+} from './systems/biomeSystem';
 import { recalculateRoomAffixAuras } from './systems/roomAffixSystem';
 import { generateOrganicDungeon } from './systems/dungeonGenerator';
 import {
@@ -78,6 +85,7 @@ import { appendEventsToLog } from './systems/logSystem';
 import {
   inspectHiddenTileWithRuneSeal,
   inspectShadowMonsterWithRuneSeal,
+  runLavaPerceptionDetection,
   runPerceptionDetection,
 } from './systems/perceptionSystem';
 import {
@@ -613,18 +621,20 @@ function resolveStepOntoTile(
   if (
     baseHero.shadowCloakActive &&
     baseHero.shadowCloakCharges > 0 &&
-    (isTileLivingMonster(tile) || isTileActiveTrap(tile))
+    (isTileLivingMonster(tile) || isTileActiveTrap(tile) || isTileActiveLava(tile))
   ) {
     tile.visibility = 'revealed';
     tile.sealed = false;
     if (isTileLivingMonster(tile) && tile.monster) {
       tile.monster.revealLevel = 'full';
-    } else if (isTileActiveTrap(tile)) {
+    } else if (isTileActiveTrap(tile) || isTileActiveLava(tile)) {
       tile.radarScanned = true;
       tile.disarmed = false;
       tile.destroyed = false;
     }
-    computeRadarSignals(nextGrid);
+    const iceEv = crackFragileIceOnDeparture(nextGrid, from, target, baseHero.id);
+    if (iceEv) events.push(iceEv);
+    computeRadarSignals(nextGrid, state.rooms);
     return {
       ...state,
       grid: nextGrid,
@@ -636,7 +646,7 @@ function resolveStepOntoTile(
         shadowCloakCharges: baseHero.shadowCloakCharges - 1,
       },
       turn: state.turn + 1,
-      events: [],
+      events,
     };
   }
 
@@ -654,8 +664,8 @@ function resolveStepOntoTile(
       tile.visibility = 'revealed';
       tile.sealed = false;
       tile.justUnlocked = false;
-      recalculateRoomAffixAuras(nextGrid, tile.roomId);
-      computeRadarSignals(nextGrid);
+      recalculateRoomAffixAuras(nextGrid, tile.roomId, state.rooms);
+      computeRadarSignals(nextGrid, state.rooms);
       nextRunStats.monstersDefeated += 1;
 
       let nextMechanics = state.floorMechanics;
@@ -802,7 +812,7 @@ function resolveStepOntoTile(
       monster.permanentWeakening = (monster.permanentWeakening ?? 0) + combat.powerLost;
     }
     monster.abilities = combat.remainingTraits;
-    recalculateRoomAffixAuras(nextGrid, tile.roomId);
+    recalculateRoomAffixAuras(nextGrid, tile.roomId, state.rooms);
 
     let damagedHero: HeroState = {
       ...combat.damage.hero,
@@ -865,13 +875,95 @@ function resolveStepOntoTile(
     );
   }
 
+  // 2a. Active LAVA tile (Hito 10C): deals damage EVERY time stepped on; never destroyed/cleared
+  if (isTileActiveLava(tile)) {
+    tile.visibility = 'revealed';
+    tile.radarScanned = true;
+    tile.sealed = false;
+    const iceEv = crackFragileIceOnDeparture(nextGrid, from, target, baseHero.id);
+    if (iceEv) events.push(iceEv);
+
+    const damage = applyDamageToHero(baseHero, BIOME_BALANCE.lava.damage);
+    let nextHero: HeroState = {
+      ...damage.hero,
+      position: { ...target },
+      facing: nextFacing,
+      steps: baseHero.steps + 1,
+    };
+
+    events.push({
+      type: 'lava_triggered',
+      heroId: nextHero.id,
+      at: target,
+      damageTaken: damage.damageTaken,
+      shieldAbsorbed: damage.shieldAbsorbed,
+      hpLost: damage.hpLost,
+    });
+
+    let died = damage.isDead;
+    if (died) {
+      const phoenix = tryConsumePhoenixAutoRevive(nextHero);
+      if (phoenix.revived) {
+        nextHero = phoenix.hero;
+        died = false;
+        events.push({
+          type: 'phoenix_auto_revive',
+          at: nextHero.position,
+          heroId: nextHero.id,
+          heroName: nextHero.name,
+          hp: phoenix.hp,
+          mana: phoenix.mana,
+        });
+      } else {
+        nextHero = { ...nextHero, isGhost: true };
+        const deathCause = `Calcinado en Lava en el Piso ${String(state.floor).padStart(2, '0')}.`;
+        nextRunStats.deathCause = deathCause;
+        revealAllPoisOnPermadeath(nextGrid);
+        events.push({ type: 'game_lost', deathCause });
+      }
+    }
+
+    if (!died) {
+      const effPer = getEffectivePerception(nextHero);
+      const detected = runPerceptionDetection(nextGrid, nextHero.position, effPer);
+      for (const d of detected) {
+        events.push({
+          type: 'monster_detected',
+          heroId: nextHero.id,
+          source: 'passive',
+          at: d.at,
+          level: d.level,
+          monsterName: d.monsterName,
+          power: d.power,
+        });
+      }
+      for (const lc of runLavaPerceptionDetection(nextGrid, nextHero.position, effPer)) {
+        events.push({ type: 'lava_detected', heroId: nextHero.id, at: lc, source: 'passive' });
+      }
+    }
+
+    return withLoggedEvents(
+      state,
+      {
+        grid: nextGrid,
+        hero: nextHero,
+        runStats: nextRunStats,
+        status: died ? 'lost' : 'playing',
+        turn: state.turn + 1,
+      },
+      events,
+    );
+  }
+
   // 2. Active Trap: detonates (shield first), destroyed & walkable (Phoenix Scroll auto-revives on lethal hit!)
   if (isTileActiveTrap(tile)) {
     const trapVariant = tile.trapVariant ?? 'NORMAL';
     tile.visibility = 'revealed';
     tile.destroyed = true;
     tile.sealed = false;
-    computeRadarSignals(nextGrid);
+    const iceEv = crackFragileIceOnDeparture(nextGrid, from, target, baseHero.id);
+    if (iceEv) events.push(iceEv);
+    computeRadarSignals(nextGrid, state.rooms);
 
     const rawDamage =
       trapVariant === 'DEADLY'
@@ -1191,6 +1283,47 @@ function resolveStepOntoTile(
           events.push({ type: 'passive_objective_proc', ...proc });
         }
       }
+    } else if (tile.specialFeature.kind === 'biome_altar' && !tile.specialFeature.activated) {
+      const deactivated = deactivateBiomeAltarRoom(state.rooms, tile);
+      if (deactivated) {
+        const nextRooms = deactivated.nextRooms;
+        const altarAuraRes = recalculateRoomAffixAuras(nextGrid, deactivated.targetRoomId, nextRooms);
+        computeRadarSignals(nextGrid, nextRooms);
+        events.push({
+          type: 'biome_altar_activated',
+          at: target,
+          heroId: steppedHero.id,
+          heroName: steppedHero.name,
+          targetRoomId: deactivated.targetRoomId,
+          effect: deactivated.effect,
+          altarName: deactivated.altarName,
+        });
+        if (altarAuraRes.stealthDropped) {
+          const detectedAfter = runPerceptionDetection(
+            nextGrid,
+            steppedHero.position,
+            getEffectivePerception(steppedHero),
+          );
+          for (const d of detectedAfter) {
+            events.push({
+              type: 'monster_detected',
+              heroId: steppedHero.id,
+              source: 'passive',
+              at: d.at,
+              level: d.level,
+              monsterName: d.monsterName,
+              power: d.power,
+            });
+          }
+        }
+        const iceEv = crackFragileIceOnDeparture(nextGrid, from, target, steppedHero.id);
+        if (iceEv) events.push(iceEv);
+        return withLoggedEvents(
+          state,
+          { grid: nextGrid, rooms: nextRooms, hero: steppedHero, turn: state.turn + 1 },
+          events,
+        );
+      }
     } else if (tile.specialFeature.kind === 'ritual_altar' && !tile.specialFeature.activated) {
       const res = destroyRitualAltarInGrid(nextGrid, tile, nextMechanics);
       if (res.destroyed) {
@@ -1413,6 +1546,8 @@ function resolveStepOntoTile(
   };
 
   events.push({ type: 'hero_moved', from, to: target, revealedCoords });
+  const iceEv = crackFragileIceOnDeparture(nextGrid, from, target, nextHero.id);
+  if (iceEv) events.push(iceEv);
 
   if (tile.droppedItem && (from.row !== target.row || from.col !== target.col)) {
     const def = getItemDefinition(tile.droppedItem);
@@ -1443,6 +1578,9 @@ function resolveStepOntoTile(
       monsterName: d.monsterName,
       power: d.power,
     });
+  }
+  for (const lc of runLavaPerceptionDetection(nextGrid, nextHero.position, getEffectivePerception(nextHero))) {
+    events.push({ type: 'lava_detected', heroId: nextHero.id, at: lc, source: 'passive' });
   }
 
   return withLoggedEvents(
@@ -1500,6 +1638,14 @@ export function moveHeroByDelta(
     };
   }
 
+  if (currentTarget.brokenIce) {
+    return {
+      ...state,
+      hero: { ...state.hero, facing: nextFacing },
+      events: [{ type: 'move_blocked', at: target, reason: 'broken_ice' }],
+    };
+  }
+
   if (currentTarget.visibility === 'hidden' && currentTarget.sealed) {
     return {
       ...state,
@@ -1543,6 +1689,16 @@ function executeDisableDeviceInternal(
         },
       ]
     : [];
+
+  // Case L: Lava cannot be disarmed with Lockpicks (reveals tile safely without spending lockpick)
+  if (isTileActiveLava(tile)) {
+    tile.visibility = 'revealed';
+    tile.radarScanned = true;
+    return withLoggedEvents(state, { grid: nextGrid }, [
+      { type: 'lava_detected', heroId: baseHero.id, at: target, source: 'passive' },
+      { type: 'disarm_blocked', heroId: baseHero.id, at: target, reason: 'cannot_disarm_lava' },
+    ]);
+  }
 
   // Case A: Active TRAP -> ALWAYS consumes 1 lockpick (unless viaShadowHands), awards XP (no Mana!)
   if (isTileActiveTrap(tile)) {
@@ -1743,7 +1899,36 @@ export function disableDevice(state: GameState, target: Coord): GameState {
 /**
  * Activates an active Job power (cost 1 Maná, unlocked at Lv 3 / 10).
  */
+function applySilenceSurcharge(state: GameState, manaSurcharge: number): GameState {
+  if (manaSurcharge <= 0) return state;
+  const didUseAbility = state.events.some(
+    (e) => e.type === 'ability_used' && e.abilityId !== 'rogue_shadow_cloak',
+  ) || state.events.some((e) => e.type === 'ability_used' && state.hero.mana > 0);
+  if (!didUseAbility) return state;
+  const nextMana = Math.max(0, state.hero.mana - manaSurcharge);
+  const nextHero = { ...state.hero, mana: nextMana };
+  const nextParty = state.party.map((m) => (m.id === nextHero.id ? nextHero : m));
+  return { ...state, hero: nextHero, party: nextParty };
+}
+
 export function activateJobAbility(
+  state: GameState,
+  abilityId: AbilityId,
+  target?: Coord,
+): GameState {
+  const ability = getJobAbility(state.hero.job, abilityId);
+  const manaSurcharge =
+    ability && ability.kind === 'active' && ability.manaCost > 0 && !(abilityId === 'rogue_shadow_cloak' && state.hero.shadowCloakActive)
+      ? getHeroManaCostSurcharge(state.grid, state.rooms, state.hero.position)
+      : 0;
+  const next = activateJobAbilityInner(state, abilityId, target);
+  if (next.hero.mana < state.hero.mana) {
+    return applySilenceSurcharge(next, manaSurcharge);
+  }
+  return next;
+}
+
+function activateJobAbilityInner(
   state: GameState,
   abilityId: AbilityId,
   target?: Coord,
@@ -1829,12 +2014,17 @@ export function activateJobAbility(
     );
   }
 
-  if (state.hero.mana < ability.manaCost) {
+  const manaSurcharge =
+    ability.manaCost > 0
+      ? getHeroManaCostSurcharge(state.grid, state.rooms, state.hero.position)
+      : 0;
+  const totalAbilityManaCost = ability.manaCost + manaSurcharge;
+  if (state.hero.mana < totalAbilityManaCost) {
     return withLoggedEvents(state, {}, [
       {
         type: 'mana_insufficient',
         at,
-        required: ability.manaCost,
+        required: totalAbilityManaCost,
         current: state.hero.mana,
       },
     ]);
@@ -1957,8 +2147,8 @@ export function activateJobAbility(
       });
     }
     // Recalculate room aura bonuses & radar signals immediately since the monster left the battlefield
-    const stunAuraRes = recalculateRoomAffixAuras(nextGrid, expelledTile?.roomId);
-    computeRadarSignals(nextGrid);
+    const stunAuraRes = recalculateRoomAffixAuras(nextGrid, expelledTile?.roomId, state.rooms);
+    computeRadarSignals(nextGrid, state.rooms);
     if (stunAuraRes.stealthDropped) {
       const detected = runPerceptionDetection(
         nextGrid,
@@ -2272,7 +2462,8 @@ export function castRuneSeal(state: GameState, target: Coord): GameState {
     ]);
   }
 
-  const manaCost = MANA_BALANCE.runeSealCost;
+  const manaSurcharge = getHeroManaCostSurcharge(state.grid, state.rooms, state.hero.position);
+  const manaCost = MANA_BALANCE.runeSealCost + manaSurcharge;
   if (state.hero.mana < manaCost) {
     return withLoggedEvents(state, {}, [
       {
@@ -2293,23 +2484,27 @@ export function castRuneSeal(state: GameState, target: Coord): GameState {
 
   if (isUnsealedHidden) {
     const result = inspectHiddenTileWithRuneSeal(nextGrid, target, hasMageArcaneRune(state.hero));
+    const runeEvents: GameEvent[] = [
+      {
+        type: 'rune_seal_cast',
+        heroId: nextHero.id,
+        at: target,
+        mode: 'inspect_hidden',
+        manaSpent: manaCost,
+        outcome: result.outcome,
+        revealedCategory: result.revealedCategory,
+        revealedCoords: result.revealedCoords,
+        monsterName: result.monsterName,
+        power: result.power,
+      },
+    ];
+    if (result.isLava) {
+      runeEvents.push({ type: 'lava_detected', heroId: nextHero.id, at: target, source: 'rune' });
+    }
     return withLoggedEvents(
       state,
       { grid: nextGrid, hero: nextHero, turn: state.turn + 1 },
-      [
-        {
-          type: 'rune_seal_cast',
-          heroId: nextHero.id,
-          at: target,
-          mode: 'inspect_hidden',
-          manaSpent: manaCost,
-          outcome: result.outcome,
-          revealedCategory: result.revealedCategory,
-          revealedCoords: result.revealedCoords,
-          monsterName: result.monsterName,
-          power: result.power,
-        },
-      ],
+      runeEvents,
     );
   }
 
@@ -2589,8 +2784,12 @@ export function useInventorySlot(
         ],
       };
     }
-    const banishAuraRes = recalculateRoomAffixAuras(nextGrid, nextGrid[targetCoord.row]?.[targetCoord.col]?.roomId);
-    computeRadarSignals(nextGrid);
+    const banishAuraRes = recalculateRoomAffixAuras(
+      nextGrid,
+      nextGrid[targetCoord.row]?.[targetCoord.col]?.roomId,
+      state.rooms,
+    );
+    computeRadarSignals(nextGrid, state.rooms);
     const nextInventory = sanitizeInventory(
       state.hero.inventory.filter((_, idx) => idx !== slotIndex),
     );

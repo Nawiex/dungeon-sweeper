@@ -855,7 +855,13 @@ export function useCoopGameBridge({
         }
 
         case 'disarm_blocked':
-          if (event.reason === 'no_lockpicks') {
+          if (event.reason === 'cannot_disarm_lava') {
+            if (!event.heroId || event.heroId === hero.id) {
+              const msg = tRef.current.inGame.biomes.cannotDisarmLava;
+              pushFeedback(event.at, msg, 'warning');
+              pushToast('🔥', msg, 'power');
+            }
+          } else if (event.reason === 'no_lockpicks') {
             setLockpickPulse((p) => p + 1);
             pushFeedback(event.at, '¡Sin ganzúas!', 'danger');
           }
@@ -1388,6 +1394,46 @@ export function useCoopGameBridge({
             window.setTimeout(() => setSealedBlockedTileId(null), 420);
           }
           break;
+
+        case 'biome_altar_activated': {
+          triggerAreaPulse(event.at, 1.5, '#38e4ff');
+          const bt = tRef.current.inGame.biomes;
+          showFloorBanner('✦', bt.altarBanner(event.altarName), bt.altarActivated(event.altarName), 'seal');
+          pushToast('✦', bt.altarActivated(event.altarName), 'power');
+          break;
+        }
+
+        case 'ice_cracked': {
+          const bt = tRef.current.inGame.biomes;
+          pushFeedback(
+            event.at,
+            event.broken ? bt.iceBroken : bt.iceCracked(event.remainingUses),
+            event.broken ? 'danger' : 'cyan',
+          );
+          break;
+        }
+
+        case 'lava_triggered': {
+          const isLocalLavaVictim = !event.heroId || event.heroId === hero.id;
+          if (isLocalLavaVictim) {
+            setDamagePulse((p) => p + 1);
+            if (event.shieldAbsorbed > 0) setShieldBreakPulse((p) => p + 1);
+          }
+          const bt = tRef.current.inGame.biomes;
+          pushFeedback(
+            event.at,
+            event.hpLost > 0 ? bt.lavaDamaged(event.hpLost) : `-${event.shieldAbsorbed} 🛡`,
+            event.hpLost > 0 ? 'danger' : 'cyan',
+          );
+          break;
+        }
+
+        case 'lava_detected': {
+          if (!event.heroId || event.heroId === hero.id) {
+            pushToast('🔥', tRef.current.inGame.biomes.lavaDetected, 'power');
+          }
+          break;
+        }
 
         case 'ritual_altar_destroyed': {
           triggerAreaPulse(event.at, 1, '#38e4ff');

@@ -66,7 +66,25 @@ export type TileCategory =
   | 'MAGIC_WELL'
   | 'SPECIAL';
 
-export type BiomeId = 'standard' | 'haunted_castle' | 'swamp' | 'fairy_forest';
+export type BiomeId =
+  | 'CATACOMBS'
+  | 'ENCHANTED_FOREST'
+  | 'SPORE_SWAMP'
+  | 'FROZEN_PEAK'
+  | 'VOLCANIC_ABYSS';
+
+export type BiomeTier = 1 | 2 | 3 | 4 | 5 | 6;
+
+export type BiomeRoomEffect =
+  | 'DARKNESS'
+  | 'TRAPS_DENSE'
+  | 'OVERGROWTH'
+  | 'SILENCE_ZONE'
+  | 'SPORE_FOG'
+  | 'TOXIC_MIASMA'
+  | 'FRAGILE_ICE'
+  | 'CRYSTAL_MIRROR'
+  | 'LAVA_TILES';
 
 export type ExpeditionLength = 'SHORT' | 'MEDIUM' | 'LONG';
 
@@ -95,6 +113,7 @@ export interface FloorModifiers {
 
 export interface FloorConfig {
   biomeId?: BiomeId;
+  biomeTier?: BiomeTier;
   expeditionId?: string;
   expeditionLength?: ExpeditionLength;
   totalFloors?: number;
@@ -103,6 +122,8 @@ export interface FloorConfig {
 
 export interface FloorMechanicsState {
   biomeId: BiomeId;
+  biomeTier: BiomeTier;
+  activeBiomeEffects: BiomeRoomEffect[];
   portalSealed: boolean;
   /** Total seals required to unlock the EXIT portal on this floor (0, 1, or 2). */
   portalSealsTotal: number;
@@ -148,6 +169,13 @@ export type SpecialFeatureState =
       grantedTrait?: MonsterTrait;
       isMinor?: boolean;
       activated: boolean;
+    }
+  | {
+      kind: 'biome_altar';
+      name: string;
+      targetRoomId: string;
+      effect: BiomeRoomEffect;
+      activated: boolean;
     };
 
 export interface SecretAnnexCell {
@@ -161,7 +189,7 @@ export interface SecretAnnexCell {
   hiddenSpecialFeature?: SpecialFeatureState;
 }
 
-export type DangerSubtype = 'TRAP' | 'MONSTER';
+export type DangerSubtype = 'TRAP' | 'MONSTER' | 'LAVA';
 
 export type TrapVariant = 'NORMAL' | 'DEADLY' | 'DRAIN' | 'CURSED' | 'BLINDING';
 
@@ -291,6 +319,8 @@ export interface TileMonsterInstance {
   avatarPowerBonus?: number;
   /** Hito 10B: Room aura STEALTH bonus (+1 from living AMBUSHER ally in same roomId). */
   ambusherStealthBonus?: number;
+  /** Hito 10C: Biome room aura STEALTH bonus (+1 from active OVERGROWTH in same roomId). */
+  biomeStealthBonus?: number;
 }
 
 export type PassiveItemId = 'arcane_shield' | 'magic_pouch';
@@ -413,6 +443,16 @@ export interface Tile {
   roomId?: string | null;
   /** Hito 10B: True when a NORMAL trap was temporarily upgraded by a living TRAPMASTER in the same room. */
   trapmasterUpgraded?: boolean;
+  /** Hito 10C: Remaining departures before a fragile ice tile breaks (3 -> 2 -> 1 -> 0). */
+  iceDurability?: number;
+  /** Hito 10C: True once a fragile ice tile has shattered and become impassable. */
+  brokenIce?: boolean;
+  /** Hito 10C: True when this tile reflects a neighboring tile's radar clue (CRYSTAL_MIRROR). */
+  isMirrorTile?: boolean;
+  /** Hito 10C: Source coord whose true signal is copied onto this mirror tile (stripped by server sanitizer). */
+  mirrorSource?: Coord;
+  /** Hito 10C: Passive perception stealth threshold for revealing hidden Lava tiles. */
+  lavaStealth?: number;
   /** Hito 6B: Player-dropped consumable item (separate entity that NEVER affects yellow radar counts). */
   droppedItem?: ConsumableItemId;
   visibility: TileVisibility;
@@ -452,9 +492,10 @@ export interface RoomRect {
   connectedRoomIds: string[];
   /** Hito 10B: Corridor access coordinates (`roomId === null`) orthogonally bordering this room. */
   entrances: Coord[];
-  /** Reserved extensible field for Hito 10C Biomes. */
-  biomeEffect?: string | null;
-  /** Reserved extensible field for Hito 10C Biomes. */
+  /** Hito 10C: Active environmental biome effect(s) assigned to this room. */
+  biomeEffect?: BiomeRoomEffect | null;
+  biomeEffects?: BiomeRoomEffect[];
+  /** Hito 10C: True while this room's environmental biome effect(s) are still active. */
   effectActive?: boolean;
 }
 
@@ -606,6 +647,7 @@ export interface ResolvedDungeonConfig extends Omit<DungeonConfig, 'heroName' | 
 export type MoveBlockReason =
   | 'out_of_bounds'
   | 'void'
+  | 'broken_ice'
   | 'sealed'
   | 'not_adjacent'
   | 'level_up_pending'
@@ -614,6 +656,7 @@ export type MoveBlockReason =
 export type DisarmBlockReason =
   | 'out_of_bounds'
   | 'void'
+  | 'cannot_disarm_lava'
   | 'not_adjacent'
   | 'not_hidden'
   | 'no_lockpicks'
@@ -990,6 +1033,36 @@ export type GameEvent =
       wellMana: number;
       curseCleansed?: boolean;
       blindCleansed?: boolean;
+    }
+  | {
+      type: 'biome_altar_activated';
+      at: Coord;
+      heroId: string;
+      heroName: string;
+      targetRoomId: string;
+      effect: BiomeRoomEffect;
+      altarName: string;
+    }
+  | {
+      type: 'ice_cracked';
+      at: Coord;
+      heroId?: string;
+      remainingUses: number;
+      broken: boolean;
+    }
+  | {
+      type: 'lava_triggered';
+      heroId?: string;
+      at: Coord;
+      damageTaken: number;
+      shieldAbsorbed: number;
+      hpLost: number;
+    }
+  | {
+      type: 'lava_detected';
+      heroId?: string;
+      at: Coord;
+      source: 'passive' | 'rune';
     }
   | {
       type: 'ritual_altar_destroyed';

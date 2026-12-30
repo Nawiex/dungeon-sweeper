@@ -55,6 +55,8 @@ import {
 } from '../engine';
 import type {
   AbilityId,
+  BiomeId,
+  BiomeTier,
   CampfireSupplyId,
   Coord,
   ExpeditionLength,
@@ -257,6 +259,7 @@ export interface UseDungeonGameResult {
   handleLeaveMagicWell: () => void;
   devSandbox?: {
     applyPreset: (mode: 'shop' | 'shop-ghost' | 'levelup' | 'affixes') => void;
+  loadBiomePreset: (biomeId: BiomeId, tier: BiomeTier) => void;
     openShop: () => void;
     addGold: (amount: number) => void;
     grantLevelUp: () => void;
@@ -785,7 +788,11 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
             break;
 
           case 'disarm_blocked':
-            if (event.reason === 'no_lockpicks') {
+            if (event.reason === 'cannot_disarm_lava') {
+              const msg = tRef.current.inGame.biomes.cannotDisarmLava;
+              pushFeedback(event.at, msg, 'warning');
+              pushToast('🔥', msg, 'power');
+            } else if (event.reason === 'no_lockpicks') {
               setLockpickPulse((p) => p + 1);
               pushFeedback(event.at, '¡Sin ganzúas!', 'danger');
             }
@@ -1006,6 +1013,41 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
                 pushFeedback(event.at, `${wearLabel}${drainLabel}`, 'warning');
               },
             );
+            break;
+          }
+
+          case 'biome_altar_activated': {
+            triggerAreaPulse(event.at, 1.5, '#38e4ff');
+            const bt = tRef.current.inGame.biomes;
+            showFloorBanner('✦', bt.altarBanner(event.altarName), bt.altarActivated(event.altarName), 'seal');
+            pushToast('✦', bt.altarActivated(event.altarName), 'power');
+            break;
+          }
+
+          case 'ice_cracked': {
+            const bt = tRef.current.inGame.biomes;
+            pushFeedback(
+              event.at,
+              event.broken ? bt.iceBroken : bt.iceCracked(event.remainingUses),
+              event.broken ? 'danger' : 'cyan',
+            );
+            break;
+          }
+
+          case 'lava_triggered': {
+            setDamagePulse((p) => p + 1);
+            if (event.shieldAbsorbed > 0) setShieldBreakPulse((p) => p + 1);
+            const bt = tRef.current.inGame.biomes;
+            pushFeedback(
+              event.at,
+              event.hpLost > 0 ? bt.lavaDamaged(event.hpLost) : `-${event.shieldAbsorbed} 🛡`,
+              event.hpLost > 0 ? 'danger' : 'cyan',
+            );
+            break;
+          }
+
+          case 'lava_detected': {
+            pushToast('🔥', tRef.current.inGame.biomes.lavaDetected, 'power');
             break;
           }
 
@@ -2672,6 +2714,78 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
           lastFloorClearGold: 26,
         });
         setIsLevelUpModalOpen(mode === 'levelup');
+        setScreen('playing');
+      },
+      loadBiomePreset: (biomeId: BiomeId, tier: BiomeTier) => {
+        activateDev();
+        const floorNum = tier <= 2 ? 4 : tier <= 4 ? 8 : 12;
+        const base = createFloor({
+          floor: floorNum,
+          seed: 70700 + tier * 31 + biomeId.length,
+          heroName: 'Tester',
+          job: 'MAGE',
+          floorConfig: {
+            biomeId,
+            biomeTier: tier,
+          },
+        });
+        const nextGrid = base.grid.map((row) => row.map((tile) => ({ ...tile })));
+        const affectedRoom = base.rooms.find((r) => r.effectActive);
+        let heroPos = { ...base.hero.position };
+        if (affectedRoom) {
+          let placed = false;
+          for (let r = affectedRoom.row; r < affectedRoom.row + affectedRoom.height; r += 1) {
+            for (let c = affectedRoom.col; c < affectedRoom.col + affectedRoom.width; c += 1) {
+              const t = nextGrid[r]?.[c];
+              if (!t || t.category === 'VOID') continue;
+              t.visibility = 'revealed';
+              t.sealed = false;
+              if (t.dangerSubtype === 'MONSTER' && t.monster) {
+                t.monster = { ...t.monster, revealLevel: 'full' };
+              }
+              if (t.dangerSubtype === 'LAVA') {
+                t.radarScanned = true;
+              }
+              if (!placed && t.category === 'EMPTY' && !t.brokenIce) {
+                heroPos = { row: r, col: c };
+                placed = true;
+              }
+            }
+          }
+          // Reveal any biome_altar linked to this affected room
+          for (const row of nextGrid) {
+            for (const t of row) {
+              if (
+                t.specialFeature?.kind === 'biome_altar' &&
+                t.specialFeature.targetRoomId === affectedRoom.roomId
+              ) {
+                t.visibility = 'revealed';
+              }
+            }
+          }
+        }
+        const hero: GameState['hero'] = {
+          ...base.hero,
+          position: heroPos,
+          level: 5,
+          power: 5,
+          perception: 4,
+          maxHp: 6,
+          hp: 6,
+          maxMana: 6,
+          mana: 6,
+          lockpicks: 6,
+          inventorySlots: 6,
+          inventory: ['mana_potion', 'health_potion', 'radar_scroll', 'dispel_scroll'],
+        };
+        setState({
+          ...base,
+          grid: nextGrid,
+          hero,
+          party: [hero],
+          status: 'playing',
+        });
+        setIsLevelUpModalOpen(false);
         setScreen('playing');
       },
       openShop: () => {

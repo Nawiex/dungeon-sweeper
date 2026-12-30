@@ -230,6 +230,53 @@ export function appendEventsToLog(
         break;
       }
 
+      case 'biome_altar_activated': {
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'perception',
+            `✦ ${event.altarName} activado: efecto ambiental ${event.effect} desactivado en la sala.`,
+          ),
+        );
+        break;
+      }
+
+      case 'ice_cracked': {
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'trap',
+            event.broken
+              ? '❄ Hielo quebrado: la casilla ahora es intransitable.'
+              : `❄ El hielo se agrieta (quedan ${event.remainingUses} usos).`,
+          ),
+        );
+        break;
+      }
+
+      case 'lava_triggered': {
+        const dmgLabel =
+          event.shieldAbsorbed > 0 && event.hpLost === 0
+            ? 'Escudo absorbió el daño'
+            : `-${event.hpLost} HP`;
+        added.push(makeEntry(idCounter++, ctx, 'trap', `🔥 Pisaste Lava (${dmgLabel}).`));
+        break;
+      }
+
+      case 'lava_detected': {
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'perception',
+            '🔥 Lava detectada: no se puede desarmar con ganzúa.',
+          ),
+        );
+        break;
+      }
+
       case 'ability_unlocked': {
         added.push(
           makeEntry(

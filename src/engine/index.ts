@@ -14,6 +14,30 @@ export type {
   MusicTrackId,
   SoundEffectId,
 } from './config/assetManifest';
+export {
+  ALL_BIOME_IDS,
+  BIOME_ALTAR_DEFAULT_NAMES,
+  BIOME_BALANCE,
+  BIOME_CATALOG,
+  BIOME_TIER_RANGES_BY_FLOOR,
+  DISABLEABLE_BIOME_EFFECTS,
+  MAX_AFFECTED_ROOMS_BY_FLOOR,
+  TIER_1_DENSITY_COMPENSATION,
+  getAffectedRoomCountRange,
+  getBiomeEffectsForTier,
+  getBiomeTierRangeForFloor,
+  getTier1DensityCompensation,
+} from './config/biomeBalance';
+export type { BiomeDefinition } from './config/biomeBalance';
+export {
+  getBiomeAltarName,
+  getHeroManaCostSurcharge,
+  getRoomById,
+  getRoomEffects,
+  isDisableableBiomeEffect,
+  rollFloorBiomeAndTier,
+  roomHasActiveBiomeEffect,
+} from './systems/biomeSystem';
 export { APP_VERSION } from './config/version';
 export {
   AFFIX_BALANCE,
@@ -123,6 +147,7 @@ export {
   isOrthogonallyAdjacent,
   isTileActiveBlueFeature,
   isTileActiveDanger,
+  isTileActiveLava,
   isTileActiveMagicWell,
   isTileActiveTrap,
   isTileLivingMonster,
@@ -242,6 +267,7 @@ export {
   inspectHiddenTileWithRuneSeal,
   inspectShadowMonsterWithRuneSeal,
   inspectTileWithPerception,
+  runLavaPerceptionDetection,
   runPerceptionDetection,
 } from './systems/perceptionSystem';
 export {
@@ -286,6 +312,8 @@ export type {
   AbilityKind,
   AbilityTargeting,
   BiomeId,
+  BiomeRoomEffect,
+  BiomeTier,
   CampfireSupplyId,
   CampfireSupplyOption,
   ConsumableItemId,

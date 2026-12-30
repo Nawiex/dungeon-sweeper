@@ -3,6 +3,7 @@ import { memo } from 'react';
 import type { MouseEvent } from 'react';
 import { isTileLivingMonster } from '../engine';
 import type {
+  BiomeId,
   ConsumableItemId,
   Coord,
   MagicWellState,
@@ -19,9 +20,89 @@ export const TILE_SIZE = 60;
 export const TILE_GAP = 5;
 export const TILE_PITCH = TILE_SIZE + TILE_GAP;
 
+interface BiomeTilePalette {
+  evenFace: string;
+  evenLip: string;
+  evenStroke: string;
+  oddFace: string;
+  oddLip: string;
+  oddStroke: string;
+  hiddenFace: string;
+  hiddenLip: string;
+  hiddenStroke: string;
+  hiddenHover: string;
+}
+
+const BIOME_TILE_PALETTE: Record<BiomeId, BiomeTilePalette> = {
+  CATACOMBS: {
+    evenFace: '#d5cbb6',
+    evenLip: '#8c806a',
+    evenStroke: '#e7dfcd',
+    oddFace: '#adc3c9',
+    oddLip: '#637d86',
+    oddStroke: '#c6dce2',
+    hiddenFace: '#293059',
+    hiddenLip: '#141835',
+    hiddenStroke: '#4a558c',
+    hiddenHover: '#333d6e',
+  },
+  ENCHANTED_FOREST: {
+    evenFace: '#c8d6be',
+    evenLip: '#6f8264',
+    evenStroke: '#dfe9d8',
+    oddFace: '#a7bfb0',
+    oddLip: '#536e5d',
+    oddStroke: '#c4d8cb',
+    hiddenFace: '#1e382c',
+    hiddenLip: '#0e2018',
+    hiddenStroke: '#3a6952',
+    hiddenHover: '#284a3a',
+  },
+  SPORE_SWAMP: {
+    evenFace: '#cdc9a8',
+    evenLip: '#787350',
+    evenStroke: '#e1dec5',
+    oddFace: '#b6b0c4',
+    oddLip: '#655f78',
+    oddStroke: '#cdc8da',
+    hiddenFace: '#2e2640',
+    hiddenLip: '#181324',
+    hiddenStroke: '#5b4c78',
+    hiddenHover: '#3c3252',
+  },
+  FROZEN_PEAK: {
+    evenFace: '#cfe3ee',
+    evenLip: '#6e8fa3',
+    evenStroke: '#e6f3fa',
+    oddFace: '#b2cedf',
+    oddLip: '#527387',
+    oddStroke: '#d0e5f2',
+    hiddenFace: '#1d344a',
+    hiddenLip: '#0d1b2b',
+    hiddenStroke: '#3f6c8f',
+    hiddenHover: '#264663',
+  },
+  VOLCANIC_ABYSS: {
+    evenFace: '#d1beb6',
+    evenLip: '#7a5d54',
+    evenStroke: '#e3d3cc',
+    oddFace: '#b9a6ab',
+    oddLip: '#665057',
+    oddStroke: '#d1c0c5',
+    hiddenFace: '#382028',
+    hiddenLip: '#1d0f14',
+    hiddenStroke: '#6e3a46',
+    hiddenHover: '#4a2a35',
+  },
+};
+
 interface DungeonTile2DProps {
   tile: Tile;
   heroPower: number;
+  biomeId?: BiomeId;
+  isDarkened?: boolean;
+  isSporeFogged?: boolean;
+  isMirrorActive?: boolean;
   /** True ONLY when Cleric Heal is armed and this is the caster's tile (decoupled from normal walking). */
   isClericSelfTarget?: boolean;
   isDisarmable: boolean;
@@ -657,6 +738,46 @@ function SpecialFeature2D({
     );
   }
 
+  // biome_altar (Hito 10C Blue-channel room switch / altar)
+  if (feature.kind === 'biome_altar') {
+    const active = !feature.activated;
+    const isLight = feature.effect === 'DARKNESS';
+    const isSpore = feature.effect === 'SPORE_FOG';
+    const isMirror = feature.effect === 'CRYSTAL_MIRROR';
+    const core = isLight
+      ? '#fde047'
+      : isSpore
+        ? '#4ade80'
+        : isMirror
+          ? '#67e8f9'
+          : '#38e4ff';
+    return (
+      <g transform="translate(30, 30)" opacity={active ? 1 : 0.44} pointerEvents="none">
+        <rect
+          x="-13"
+          y="3"
+          width="26"
+          height="10"
+          rx="3"
+          fill={active ? '#0c4a6e' : '#1e293b'}
+          stroke={active ? '#38e4ff' : '#475569'}
+          strokeWidth="1.6"
+        />
+        <polygon
+          points="0,-15 10,-2 6,4 -6,4 -10,-2"
+          fill={active ? '#0e3758' : '#334155'}
+          stroke={active ? core : '#64748b'}
+          strokeWidth="2"
+          strokeLinejoin="round"
+        />
+        <circle cx="0" cy="-4" r={active ? '4' : '2.5'} fill={active ? core : '#64748b'} />
+        {!active && (
+          <path d="M-5 -8 L5 2 M5 -8 L-5 2" stroke="#94a3b8" strokeWidth="1.6" strokeLinecap="round" />
+        )}
+      </g>
+    );
+  }
+
   // secret_switch
   const active = !feature.activated;
   return (
@@ -1052,6 +1173,10 @@ function DroppedItemIcon2D({ itemId }: { itemId: ConsumableItemId }) {
 function DungeonTile2DInner({
   tile,
   heroPower,
+  biomeId = 'CATACOMBS',
+  isDarkened = false,
+  isSporeFogged = false,
+  isMirrorActive = false,
   isClericSelfTarget = false,
   isDisarmable,
   isCrushingTarget,
@@ -1093,6 +1218,11 @@ function DungeonTile2DInner({
     tile.dangerSubtype === 'TRAP' &&
     !tile.disarmed &&
     !tile.destroyed;
+  const isRevealedLava =
+    !isHidden && tile.category === 'DANGER' && tile.dangerSubtype === 'LAVA';
+  const isBrokenIce = Boolean(tile.brokenIce);
+  const hasFragileIce = !isBrokenIce && (tile.iceDurability ?? 0) > 0;
+  const showMirrorFrame = !isHidden && Boolean(tile.isMirrorTile) && isMirrorActive;
 
   const showRadarSignature =
     isHidden &&
@@ -1103,19 +1233,28 @@ function DungeonTile2DInner({
     !tile.destroyed &&
     !(tile.monster?.defeated);
 
-  // Rich beveled stone palette inspired by the Kurzgesagt reference image
-  let faceFill = isCheckerEven ? '#d5cbb6' : '#adc3c9';
-  let lipFill = isCheckerEven ? '#8c806a' : '#637d86';
-  let strokeColor = isCheckerEven ? '#e7dfcd' : '#c6dce2';
+  // Biome-aware beveled stone palette (preserves high contrast for all 7 radar colors)
+  const palette = BIOME_TILE_PALETTE[biomeId] ?? BIOME_TILE_PALETTE.CATACOMBS;
+  let faceFill = isCheckerEven ? palette.evenFace : palette.oddFace;
+  let lipFill = isCheckerEven ? palette.evenLip : palette.oddLip;
+  let strokeColor = isCheckerEven ? palette.evenStroke : palette.oddStroke;
 
-  if (isHidden) {
+  if (isBrokenIce) {
+    faceFill = '#0a1628';
+    lipFill = '#050c17';
+    strokeColor = '#1e3a5f';
+  } else if (isHidden) {
     faceFill = isHovered
       ? isDisarmable
         ? '#3e4d88'
-        : '#333d6e'
-      : '#293059';
-    lipFill = '#141835';
-    strokeColor = '#4a558c';
+        : palette.hiddenHover
+      : palette.hiddenFace;
+    lipFill = palette.hiddenLip;
+    strokeColor = palette.hiddenStroke;
+  } else if (isRevealedLava) {
+    faceFill = '#7c1d11';
+    lipFill = '#3b0a04';
+    strokeColor = '#f97316';
   } else if (isRevealedActiveTrap) {
     faceFill = '#6b1a3b';
     lipFill = '#3b0b20';
@@ -1124,6 +1263,10 @@ function DungeonTile2DInner({
     faceFill = '#15476b';
     lipFill = '#0b2840';
     strokeColor = '#38e4ff';
+  } else if (hasFragileIce) {
+    faceFill = '#b7e6fa';
+    lipFill = '#4b9ec2';
+    strokeColor = '#e0f7ff';
   }
 
   const signalColor = tile.signals.color;
@@ -1134,20 +1277,29 @@ function DungeonTile2DInner({
     isRevealedSpecial ||
     Boolean(tile.droppedItem) ||
     tile.disarmed ||
-    tile.destroyed;
+    tile.destroyed ||
+    hasFragileIce ||
+    showMirrorFrame;
 
   const canShowRadar =
     !isHidden &&
+    !isBrokenIce &&
     tile.signals.total > 0 &&
     signalColor !== 'none' &&
     !isRevealedMonster &&
-    !isRevealedActiveTrap;
+    !isRevealedActiveTrap &&
+    !isRevealedLava;
 
   // Center radar number on clean floor tiles; top-right circular radar badge on tiles with any floor element!
   const showCenteredSignalNumber = canShowRadar && !hasFloorElement;
   const showCornerSignalBadge = canShowRadar && hasFloorElement;
 
-  const signalStyle = signalColor !== 'none' ? SIGNAL_PALETTE[signalColor] : null;
+  const signalStyle =
+    signalColor !== 'none'
+      ? isSporeFogged
+        ? { fill: '#e2e8f0', stroke: '#1e293b' }
+        : SIGNAL_PALETTE[signalColor]
+      : null;
 
   const handleContextMenu = (event: MouseEvent<SVGGElement>) => {
     event.preventDefault();
@@ -1225,7 +1377,73 @@ function DungeonTile2DInner({
         )}
 
         {/* Revealed floor stone hairline cracks */}
-        {!isHidden && !isRevealedExit && <StoneCracks variant={tile.crackVariant} />}
+        {!isHidden && !isRevealedExit && !isBrokenIce && <StoneCracks variant={tile.crackVariant} />}
+
+        {/* Hito 10C: Fragile Ice cracks & remaining uses badge (3 -> 2 -> 1) */}
+        {!isHidden && hasFragileIce && (
+          <g pointerEvents="none">
+            <rect
+              x="2.5"
+              y="2.5"
+              width={TILE_SIZE - 5}
+              height={TILE_SIZE - 10}
+              rx="8"
+              fill="none"
+              stroke="#38bdf8"
+              strokeWidth="1.9"
+            />
+            <g stroke="#0369a1" strokeWidth="1.6" strokeLinecap="round" fill="none">
+              <path d="M12 10 L24 22 L18 32" />
+              {(tile.iceDurability ?? 3) <= 2 && <path d="M24 22 L38 18 L46 28" />}
+              {(tile.iceDurability ?? 3) <= 1 && (
+                <>
+                  <path d="M18 32 L34 40 L48 36" />
+                  <path d="M32 10 L38 18 L34 40" />
+                </>
+              )}
+            </g>
+            <g transform="translate(12, 43)">
+              <rect x="-8" y="-7.5" width="16" height="15" rx="5" fill="#082f49" stroke="#38bdf8" strokeWidth="1.3" />
+              <text
+                x="0"
+                y="3.8"
+                textAnchor="middle"
+                fontFamily="'JetBrains Mono', monospace"
+                fontWeight="700"
+                fontSize="10"
+                fill="#e0f2fe"
+              >
+                {tile.iceDurability}
+              </text>
+            </g>
+          </g>
+        )}
+
+        {/* Hito 10C: Broken Ice chasm (impassable) */}
+        {isBrokenIce && (
+          <g pointerEvents="none">
+            <polygon points="8,8 28,16 48,10 52,32 34,46 10,40" fill="#040914" stroke="#38bdf8" strokeWidth="1.2" opacity="0.9" />
+            <path d="M14 14 L28 28 L44 16 M28 28 L18 38 M28 28 L44 38" stroke="#1e3a5f" strokeWidth="1.8" strokeLinecap="round" />
+          </g>
+        )}
+
+        {/* Hito 10C: Crystal Mirror diagonal reflection sheen */}
+        {showMirrorFrame && (
+          <g pointerEvents="none">
+            <rect
+              x="2"
+              y="2"
+              width={TILE_SIZE - 4}
+              height={TILE_SIZE - 9}
+              rx="8.5"
+              fill="rgba(103, 232, 249, 0.16)"
+              stroke="#67e8f9"
+              strokeWidth="2.2"
+            />
+            <polygon points="10,4 22,4 8,30 4,24" fill="rgba(255,255,255,0.42)" />
+            <polygon points="28,4 36,4 12,48 6,48" fill="rgba(224,242,254,0.28)" />
+          </g>
+        )}
 
         {/* Hidden fog etched rune */}
         {isHidden && !tile.sealed && !showRadarSignature && (
@@ -1234,10 +1452,19 @@ function DungeonTile2DInner({
 
         {/* Radar-scanned / Sello-revealed hidden danger type signature */}
         {showRadarSignature && tile.dangerSubtype && (
-          <RadarDangerSignature
-            subtype={tile.dangerSubtype}
-            trapVariant={tile.trapVariant ?? 'NORMAL'}
-          />
+          tile.dangerSubtype === 'LAVA' ? (
+            <g pointerEvents="none">
+              <rect x="4" y="4" width="52" height="48" rx="8" fill="#5c140c" stroke="#f97316" strokeWidth="2" />
+              <path d="M10 38 Q22 18 30 30 Q38 14 50 36" fill="none" stroke="#fdba74" strokeWidth="2.4" strokeLinecap="round" />
+              <path d="M12 42 Q26 28 34 38 Q42 26 48 40" fill="none" stroke="#fb923c" strokeWidth="1.8" strokeLinecap="round" />
+              <text x="30" y="18" textAnchor="middle" fontFamily="'JetBrains Mono', monospace" fontWeight="700" fontSize="9.5" fill="#fed7aa">LAVA</text>
+            </g>
+          ) : (
+            <RadarDangerSignature
+              subtype={tile.dangerSubtype}
+              trapVariant={tile.trapVariant ?? 'NORMAL'}
+            />
+          )
         )}
 
         {/* Sello Rúnico (right-click): compact corner lock badge when trap is already revealed, full center seal otherwise */}
@@ -1479,6 +1706,26 @@ function DungeonTile2DInner({
           />
         )}
 
+        {/* Revealed active Lava tile (distinct magma cracks, un-disarmable) */}
+        {isRevealedLava && (
+          <g pointerEvents="none">
+            <rect x="4" y="4" width="52" height="47" rx="8" fill="#4f120b" stroke="#fb923c" strokeWidth="1.8" />
+            <path d="M9 36 Q20 18 30 30 Q40 16 51 34" fill="none" stroke="#f97316" strokeWidth="3.2" strokeLinecap="round" />
+            <path d="M12 36 Q21 20 30 30 Q40 18 49 34" fill="none" stroke="#fde047" strokeWidth="1.5" strokeLinecap="round" />
+            <text
+              x="30"
+              y="16.5"
+              textAnchor="middle"
+              fontFamily="'JetBrains Mono', monospace"
+              fontWeight="700"
+              fontSize="9.5"
+              fill="#fed7aa"
+            >
+              LAVA
+            </text>
+          </g>
+        )}
+
         {/* Revealed active trap (from Rogue Cloak of Shadows or post-mortem reveal) */}
         {isRevealedActiveTrap && (
           <RadarDangerSignature
@@ -1552,6 +1799,21 @@ function DungeonTile2DInner({
             </g>
           );
         })()}
+
+        {/* Hito 10C: Flat Darkness Shroud (Catacombs DARKNESS outside 5×5 around hero) */}
+        {isDarkened && (
+          <rect
+            x="0"
+            y="0"
+            width={TILE_SIZE}
+            height={TILE_SIZE - 1}
+            rx="10"
+            fill="rgba(7, 9, 24, 0.88)"
+            stroke="rgba(30, 36, 72, 0.72)"
+            strokeWidth="1"
+            pointerEvents="none"
+          />
+        )}
     </>
   );
 
@@ -1627,6 +1889,10 @@ function areTilePropsEqual(
   next: Readonly<DungeonTile2DProps>,
 ): boolean {
   if (
+    prev.biomeId !== next.biomeId ||
+    prev.isDarkened !== next.isDarkened ||
+    prev.isSporeFogged !== next.isSporeFogged ||
+    prev.isMirrorActive !== next.isMirrorActive ||
     prev.isClericSelfTarget !== next.isClericSelfTarget ||
     prev.isDisarmable !== next.isDisarmable ||
     prev.isCrushingTarget !== next.isCrushingTarget ||
@@ -1660,6 +1926,9 @@ function areTilePropsEqual(
       a.category !== b.category ||
       a.dangerSubtype !== b.dangerSubtype ||
       a.trapVariant !== b.trapVariant ||
+      a.iceDurability !== b.iceDurability ||
+      a.brokenIce !== b.brokenIce ||
+      a.isMirrorTile !== b.isMirrorTile ||
       a.sealed !== b.sealed ||
       a.disarmed !== b.disarmed ||
       a.destroyed !== b.destroyed ||

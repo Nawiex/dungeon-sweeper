@@ -285,5 +285,12 @@
 
 ---
 
+### Hito 10C: Los 5 Biomas en Tiers 1–6 y Mecánicas Ambientales por Sala *(Completado — v0.12.0)*
+- [x] **Balance y Documentación (`biomeBalance.ts`, `docs/BIOMES_BALANCE.md`):** Tiers `1–6` por bloque de pisos (`0` salas afectadas en Piso 1, `+10%` compensación Tier 1 en Pisos `2+`), `MAX_AFFECTED_ROOMS_BY_FLOOR` y parámetros centralizados por mecánica.
+- [x] **5 Biomas y Variantes A/B (`biomeSystem.ts`, `dungeonGenerator.ts`, `radarSystem.ts`, `perceptionSystem.ts`, `roomAffixSystem.ts`):** `CATACOMBS` (`DARKNESS`, `TRAPS_DENSE`), `ENCHANTED_FOREST` (`OVERGROWTH`, `SILENCE_ZONE`), `SPORE_SWAMP` (`SPORE_FOG`, `TOXIC_MIASMA`), `FROZEN_PEAK` (`FRAGILE_ICE`, `CRYSTAL_MIRROR`) y `VOLCANIC_ABYSS` (`LAVA_TILES`, `SILENCE_ZONE`), con `biome_altar` azul y garantías BFS anti-softlock.
+- [x] **Seguridad MP, UI y DEV (`security.ts`, `stateDelta.ts`, `DungeonTile2D.tsx`, `Hud.tsx`, `translations.ts`, `DevSandbox.tsx`):** Anti-MapHack, `metaDelta.rooms`, paletas planas por bioma, badge `Bioma · T#`, tooltips de Lava/Espejo y `?test=biome&biome=<ID>&tier=<1-6>`.
+
+---
+
 ### Hito 7B: Despliegue en la Nube (Vercel + Render) *(Actual)*
 - [ ] Publicación del frontend en Vercel y del servidor autoritativo en Render/Koyeb con monitoreo continuo.

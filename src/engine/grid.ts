@@ -88,8 +88,12 @@ export function isTileLivingMonster(tile: Tile): boolean {
   );
 }
 
+export function isTileActiveLava(tile: Tile): boolean {
+  return tile.category === 'DANGER' && tile.dangerSubtype === 'LAVA';
+}
+
 export function isTileActiveDanger(tile: Tile): boolean {
-  return isTileActiveTrap(tile) || isTileLivingMonster(tile);
+  return isTileActiveTrap(tile) || isTileLivingMonster(tile) || isTileActiveLava(tile);
 }
 
 export function cloneGrid(grid: readonly (readonly Tile[])[]): Tile[][] {
@@ -109,6 +113,7 @@ export function cloneGrid(grid: readonly (readonly Tile[])[]): Tile[][] {
       powerup: tile.powerup ? { ...tile.powerup } : undefined,
       magicWell: tile.magicWell ? { ...tile.magicWell } : undefined,
       specialFeature: tile.specialFeature ? { ...tile.specialFeature } : undefined,
+      mirrorSource: tile.mirrorSource ? { ...tile.mirrorSource } : undefined,
       secretAnnex: tile.secretAnnex
         ? {
             ...tile.secretAnnex,
@@ -159,6 +164,7 @@ export function floodFillReveal(grid: Tile[][], start: Coord): Coord[] {
 
   if (
     startTile.category === 'VOID' ||
+    startTile.brokenIce ||
     startTile.visibility === 'revealed' ||
     isTileActiveDanger(startTile) ||
     isTileActiveBlueFeature(startTile) ||
@@ -192,7 +198,8 @@ export function floodFillReveal(grid: Tile[][], start: Coord): Coord[] {
         if (visited.has(key)) continue;
         const nTile = grid[n.row][n.col];
         const isPlainWalkable =
-          nTile.category === 'EMPTY' || (nTile.category === 'EXIT' && Boolean(nTile.portalHidden));
+          !nTile.brokenIce &&
+          (nTile.category === 'EMPTY' || (nTile.category === 'EXIT' && Boolean(nTile.portalHidden)));
         if (isPlainWalkable && nTile.visibility === 'hidden') {
           visited.add(key);
           queue.push(n);

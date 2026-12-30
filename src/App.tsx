@@ -489,9 +489,31 @@ export function App() {
     void import('./dev/DevSandbox').then((mod) => {
       if (cancelled) return;
       setDevMod(mod);
-      const param = new URLSearchParams(window.location.search).get('test');
+      const params = new URLSearchParams(window.location.search);
+      const param = params.get('test');
       if (param === 'sprites') {
         setIsDevSpritesOpen(true);
+      } else if (param === 'biome' && devSandbox) {
+        const rawBiome = params.get('biome')?.toUpperCase() ?? 'CATACOMBS';
+        const validBiomes = [
+          'CATACOMBS',
+          'ENCHANTED_FOREST',
+          'SPORE_SWAMP',
+          'FROZEN_PEAK',
+          'VOLCANIC_ABYSS',
+        ] as const;
+        const biome = (validBiomes as readonly string[]).includes(rawBiome)
+          ? (rawBiome as (typeof validBiomes)[number])
+          : 'CATACOMBS';
+        const rawTier = Number(params.get('tier') ?? 4);
+        const tier = Math.max(1, Math.min(6, Number.isFinite(rawTier) ? Math.round(rawTier) : 4)) as
+          | 1
+          | 2
+          | 3
+          | 4
+          | 5
+          | 6;
+        devSandbox.loadBiomePreset(biome, tier);
       } else if (
         (param === 'shop' ||
           param === 'shop-ghost' ||

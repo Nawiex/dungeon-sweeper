@@ -12,6 +12,7 @@ import type {
   HeroState,
   JobId,
   LevelUpChoice,
+  RoomRect,
   RunLogEntry,
   RunStats,
   Tile,
@@ -34,6 +35,7 @@ export interface GameStateMetaDelta {
   infiniteMode?: boolean;
   exitCoord?: Coord;
   floorMechanics?: FloorMechanicsState;
+  rooms?: RoomRect[];
   runStats?: RunStats;
   lastFloorClearXp?: number;
   lastFloorClearGold?: number;

@@ -12385,6 +12385,146 @@ body,
   color: #e0f2fe;
 }
 
+/* Hito 10C: Flat lightweight biome background gradients (ZERO blur / ZERO outer glows / ZERO infinite anims) */
+.stage-frame[data-biome='CATACOMBS'] {
+  background: radial-gradient(circle at 50% 42%, #1d1f47 0%, #0d0f28 72%);
+}
+.stage-frame[data-biome='ENCHANTED_FOREST'] {
+  background: radial-gradient(circle at 50% 42%, #153328 0%, #0a1813 72%);
+}
+.stage-frame[data-biome='SPORE_SWAMP'] {
+  background: radial-gradient(circle at 50% 42%, #292238 0%, #14111d 72%);
+}
+.stage-frame[data-biome='FROZEN_PEAK'] {
+  background: radial-gradient(circle at 50% 42%, #142f45 0%, #091624 72%);
+}
+.stage-frame[data-biome='VOLCANIC_ABYSS'] {
+  background: radial-gradient(circle at 50% 42%, #361920 0%, #170a0d 72%);
+}
+
+/* HUD Biome · Tier pill + flat popover */
+.hud-biome-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.hud-biome-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(148, 163, 184, 0.45);
+  background: rgba(15, 18, 40, 0.92);
+  color: #e2e8f0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.hud-biome-badge.is-catacombs { border-color: #818cf8; color: #e0e7ff; }
+.hud-biome-badge.is-enchanted_forest { border-color: #4ade80; color: #dcfce7; }
+.hud-biome-badge.is-spore_swamp { border-color: #c084fc; color: #f3e8ff; }
+.hud-biome-badge.is-frozen_peak { border-color: #38e4ff; color: #cffafe; }
+.hud-biome-badge.is-volcanic_abyss { border-color: #fb923c; color: #ffedd5; }
+
+.hud-biome-tier {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.66rem;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.hud-biome-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 240px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(12, 15, 34, 0.97);
+  border: 1.5px solid rgba(148, 163, 184, 0.4);
+  color: #e2e8f0;
+  z-index: 45;
+  pointer-events: auto;
+}
+
+.hbp-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.78rem;
+  margin-bottom: 6px;
+  color: #f8fafc;
+}
+
+.hbp-head span {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.68rem;
+  color: #38e4ff;
+}
+
+.hbp-empty {
+  margin: 0;
+  font-size: 0.72rem;
+  color: #cbd5e1;
+}
+
+.hbp-list {
+  margin: 0;
+  padding-left: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.72rem;
+  line-height: 1.3;
+  color: #cbd5e1;
+}
+
+.silence-room-banner {
+  position: fixed;
+  top: 96px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(46, 16, 101, 0.95);
+  border: 1.5px solid #c084fc;
+  color: #f3e8ff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  z-index: 25;
+  pointer-events: none;
+}
+
+.trap-variant-pill.is-mirror {
+  background: rgba(8, 51, 68, 0.95);
+  border: 1px solid #67e8f9;
+  color: #cffafe;
+}
+
+.dev-biome-row {
+  display: flex;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.dev-biome-select {
+  flex: 1;
+  min-width: 0;
+  background: #0f172a;
+  color: #e2e8f0;
+  border: 1px solid #475569;
+  border-radius: 6px;
+  padding: 4px 6px;
+  font-size: 0.72rem;
+}
+
 .mt-boss-hint-row {
   padding: 6px 9px;
   border-radius: 8px;

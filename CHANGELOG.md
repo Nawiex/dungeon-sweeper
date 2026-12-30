@@ -8,6 +8,14 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 > 2. `CHANGELOG.md` (registro histórico completo)
 > 3. `src/data/changelog.ts` (resumen bilingüe `ES | EN` de las últimas 3–4 versiones mostradas en el modal de Novedades)
 
+## [0.12.0] - 2026-12-30
+
+### Added
+- **5 Biomas en Tiers 1–6 (`/src/engine/config/biomeBalance.ts` + `/docs/BIOMES_BALANCE.md`):** *Catacumbas*, *Bosque Encantado*, *Pantano de Esporas*, *Cumbre Helada* y *Abismo Volcánico* con Variantes A y B combinadas según Tier (`1–2` Pisos 1–5, `3–4` Pisos 6–10, `5–6` Pisos 11–15), `0` salas afectadas en Piso 1 y compensación `+10%` en Tier 1 desde Piso 2.
+- **Mecánicas Ambientales por Sala y Altares Azules (`biome_altar`):** `DARKNESS` (visión `5×5`), `TRAPS_DENSE`, `OVERGROWTH` (`+1 SIG`), `SILENCE_ZONE` (`+1 MP`), `SPORE_FOG` (radar gris neutro), `TOXIC_MIASMA`, `FRAGILE_ICE` (`3` pasos + `BROKEN_ICE` con `+2` bucles extra anti-softlock), `CRYSTAL_MIRROR` (pista vecina reflejada) y `LAVA_TILES` (`1 HP` en cada paso, revelable por Percepción/Runa, no desarmable).
+- **Seguridad y `state_delta` Multiplayer:** Sanitización anti-maphack ocultando Lava sin revelar, `mirrorSource`, `iceDurability` y `roomId` ocultos; sincronización de `room.effectActive = false` vía `metaDelta.rooms`.
+- **Paletas Planas (Hito 8D), Badge HUD y DEV Selector:** Paletas CSS y de baldosas por bioma con alto contraste del radar, badge `Bioma · T#` con popover bilingüe (`ES | EN`), tooltips de Lava/Espejo y atajo `?test=biome&biome=<ID>&tier=<1-6>` en `DevToolbar`.
+
 ## [0.11.0] - 2026-12-30
 
 ### Added

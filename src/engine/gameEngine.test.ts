@@ -35,6 +35,7 @@ import {
   computeArticulationPointKeys,
   computeBfsDistances,
   computeFloorAverageStealth,
+  computeRadarSignals,
   computeScaledDungeonParams,
   confirmExitPortal,
   continueEndlessMode,
@@ -54,7 +55,11 @@ import {
   getItemSellPrice,
   getEffectiveMonsterPower,
   getEffectiveMonsterStealth,
+  getAffectedRoomCountRange,
+  getBiomeTierRangeForFloor,
+  getHeroManaCostSurcharge,
   getMonsterKillGold,
+  getTier1DensityCompensation,
   recalculateRoomAffixAuras,
   rollShopOffers,
   sellInventoryItemInShop,
@@ -1003,6 +1008,8 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
         { id: 'p2', name: 'Sera', job: 'CLERIC' },
       ],
       6202,
+      undefined,
+      { modifiers: { sealedPortal: false, hiddenPortal: false } },
     );
     const exit = coop.exitCoord;
     const adj = [
@@ -4495,5 +4502,265 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     state = moveHeroByDelta(state, 0, -1);
     expect(state.grid[1][1].monster!.defeated).toBe(true);
     expect(state.grid[5][5].monster!.power).toBe(t2Def.power + 5); // 6->5 other living allies (including adjHidden)
+  });
+
+  it('Hito 10C: Floor 1 has 0 affected biome rooms & 0% Tier-1 penalty; Tiers 1–6 and MAX_AFFECTED_ROOMS_BY_FLOOR hold across floors', () => {
+    expect(getTier1DensityCompensation(1, 1)).toBe(0);
+    expect(getTier1DensityCompensation(2, 1)).toBeGreaterThan(0);
+    expect(getTier1DensityCompensation(4, 2)).toBe(0);
+
+    for (const seed of [11, 22, 33, 44]) {
+      const f1 = createFloor({ floor: 1, seed });
+      expect(f1.rooms.filter((r) => r.effectActive).length).toBe(0);
+      expect(f1.floorMechanics.activeBiomeEffects).toHaveLength(0);
+      expect(f1.floorMechanics.biomeTier).toBeGreaterThanOrEqual(1);
+      expect(f1.floorMechanics.biomeTier).toBeLessThanOrEqual(2);
+
+      for (const floor of [3, 4, 7, 9, 12, 14]) {
+        const f = createFloor({ floor, seed: seed * 100 + floor });
+        const [minT, maxT] = getBiomeTierRangeForFloor(floor);
+        expect(f.floorMechanics.biomeTier).toBeGreaterThanOrEqual(minT);
+        expect(f.floorMechanics.biomeTier).toBeLessThanOrEqual(maxT);
+        const affected = f.rooms.filter((r) => r.effectActive).length;
+        const range = getAffectedRoomCountRange(floor);
+        if (f.floorMechanics.biomeTier > 1) {
+          expect(affected).toBeGreaterThanOrEqual(range.min);
+          expect(affected).toBeLessThanOrEqual(range.max);
+        } else {
+          expect(affected).toBe(0);
+        }
+      }
+    }
+  });
+
+  it('Hito 10C: biome_altar disables DARKNESS, OVERGROWTH (+1 STL), SILENCE_ZONE (+1 MP), SPORE_FOG, and CRYSTAL_MIRROR live', () => {
+    const base = createFloor({ floor: 4, seed: 12001, job: 'MAGE' });
+    const roomId = 'room-bio-test';
+    const size = 6;
+    const grid: Tile[][] = Array.from({ length: size }, (_, r) =>
+      Array.from({ length: size }, (_, c) => ({
+        id: `${r}-${c}`,
+        row: r,
+        col: c,
+        category: (r >= 1 && r <= 4 && c >= 1 && c <= 4 ? 'EMPTY' : 'VOID') as Tile['category'],
+        roomId: r >= 1 && r <= 4 && c >= 1 && c <= 4 ? roomId : undefined,
+        visibility: 'revealed' as const,
+        sealed: false,
+        disarmed: false,
+        destroyed: false,
+        collected: false,
+        radarScanned: false,
+        runeVariant: 0,
+        crackVariant: 0,
+        signals: { danger: 0, exit: 0, powerup: 0, total: 0, color: 'none' as const },
+      })),
+    );
+
+    const t1Def = MONSTER_CATALOG.find((m) => m.id === 'slime_indigo')!;
+    const mon = createMonsterInstance(t1Def, []);
+    mon.revealLevel = 'hidden';
+    grid[1][1] = { ...grid[1][1], category: 'DANGER', dangerSubtype: 'MONSTER', visibility: 'hidden', monster: mon };
+
+    // Put a mirror tile at (2, 2) reflecting (1, 2) (which is adjacent to the monster at (1, 1) -> danger=1)
+    grid[2][2] = { ...grid[2][2], isMirrorTile: true, mirrorSource: { row: 1, col: 2 } };
+    // Put a hidden tile at (4, 4) for Rune cost testing
+    grid[4][4].visibility = 'hidden';
+    // Put biome_altar at (2, 3) disabling OVERGROWTH
+    grid[2][3] = {
+      ...grid[2][3],
+      category: 'SPECIAL',
+      specialFeature: {
+        kind: 'biome_altar',
+        name: 'Tótem de Prueba',
+        targetRoomId: roomId,
+        effect: 'OVERGROWTH',
+        activated: false,
+      },
+    };
+
+    const rooms: GameState['rooms'] = [
+      {
+        id: 0,
+        roomId,
+        row: 1,
+        col: 1,
+        height: 4,
+        width: 4,
+        center: { row: 2, col: 2 },
+        bounds: { x: 1, y: 1, width: 4, height: 4 },
+        role: 'NORMAL',
+        connectedRoomIds: [],
+        entrances: [],
+        biomeEffect: 'OVERGROWTH',
+        biomeEffects: ['DARKNESS', 'OVERGROWTH', 'SILENCE_ZONE', 'SPORE_FOG', 'CRYSTAL_MIRROR'],
+        effectActive: true,
+      },
+    ];
+
+    recalculateRoomAffixAuras(grid, roomId, rooms);
+    computeRadarSignals(grid, rooms);
+
+    // OVERGROWTH adds +1 STL
+    expect(grid[1][1].monster!.stealth).toBe(t1Def.stealth + 1);
+    expect(getEffectiveMonsterStealth(grid, { row: 1, col: 1 }, grid[1][1].monster!, rooms)).toBe(t1Def.stealth + 1);
+    // CRYSTAL_MIRROR reflects (1, 2)'s signal (danger >= 1) onto (2, 2)
+    expect(grid[2][2].signals.danger).toBeGreaterThanOrEqual(1);
+    // SILENCE_ZONE adds +1 MP surcharge
+    expect(getHeroManaCostSurcharge(grid, rooms, { row: 2, col: 2 })).toBe(1);
+
+    let state: GameState = {
+      ...base,
+      grid,
+      rooms,
+      hero: {
+        ...base.hero,
+        job: 'MAGE',
+        level: 3,
+        position: { row: 3, col: 3 },
+        perception: t1Def.stealth,
+        mana: 4,
+        maxMana: 4,
+      },
+      party: [],
+    };
+    state.party = [state.hero];
+
+    // Casting Rune inside SILENCE_ZONE costs 1 + 1 = 2 MP
+    state = castRuneSeal(state, { row: 4, col: 4 });
+    expect(state.hero.mana).toBe(2);
+
+    // Walk onto biome_altar at (2, 3) -> disables room effectActive, clears +1 STL & +1 MP, restores mirror signal
+    state = moveHeroByDelta(state, -1, 0);
+    expect(state.rooms[0].effectActive).toBe(false);
+    expect(state.grid[1][1].monster!.stealth).toBe(t1Def.stealth);
+    expect(getHeroManaCostSurcharge(state.grid, state.rooms, state.hero.position)).toBe(0);
+    expect(state.events.some((e) => e.type === 'biome_altar_activated')).toBe(true);
+  });
+
+  it('Hito 10C: FRAGILE_ICE cracks 3->2->1->brokenIce (blocking movement) and LAVA rejects disarm & damages every step with 100% BFS solvability', () => {
+    // 1. Multi-seed FROZEN_PEAK T4 & VOLCANIC_ABYSS T4 BFS anti-softlock checks
+    for (const seed of [121, 232, 343]) {
+      const iceFloor = createFloor({
+        floor: 8,
+        seed,
+        floorConfig: { biomeId: 'FROZEN_PEAK', biomeTier: 4 },
+      });
+      expect(iceFloor.floorMechanics.biomeId).toBe('FROZEN_PEAK');
+      for (const t of iceFloor.grid.flat()) {
+        if (t.iceDurability) {
+          expect(isNarrowCorridorTile(iceFloor.grid, { row: t.row, col: t.col })).toBe(false);
+        }
+      }
+      expect(
+        validateFloorSolvability(
+          iceFloor.grid,
+          iceFloor.hero.position,
+          iceFloor.exitCoord,
+          DUNGEON_BALANCE.maxCriticalPathMonsterPower(8),
+        ).solvable,
+      ).toBe(true);
+
+      const lavaFloor = createFloor({
+        floor: 8,
+        seed,
+        floorConfig: { biomeId: 'VOLCANIC_ABYSS', biomeTier: 4 },
+      });
+      expect(lavaFloor.floorMechanics.biomeId).toBe('VOLCANIC_ABYSS');
+      for (const t of lavaFloor.grid.flat()) {
+        if (t.dangerSubtype === 'LAVA') {
+          expect(isNarrowCorridorTile(lavaFloor.grid, { row: t.row, col: t.col })).toBe(false);
+        }
+      }
+      expect(
+        validateFloorSolvability(
+          lavaFloor.grid,
+          lavaFloor.hero.position,
+          lavaFloor.exitCoord,
+          DUNGEON_BALANCE.maxCriticalPathMonsterPower(8),
+        ).solvable,
+      ).toBe(true);
+    }
+
+    // 2. Deterministic FRAGILE_ICE 3 -> 2 -> 1 -> brokenIce & LAVA repeated damage + cannot_disarm_lava
+    const base = createFloor({ floor: 4, seed: 13001, job: 'WARRIOR' });
+    const size = 4;
+    const grid: Tile[][] = Array.from({ length: size }, (_, r) =>
+      Array.from({ length: size }, (_, c) => ({
+        id: `${r}-${c}`,
+        row: r,
+        col: c,
+        category: 'EMPTY' as Tile['category'],
+        visibility: 'revealed' as const,
+        sealed: false,
+        disarmed: false,
+        destroyed: false,
+        collected: false,
+        radarScanned: false,
+        runeVariant: 0,
+        crackVariant: 0,
+        signals: { danger: 0, exit: 0, powerup: 0, total: 0, color: 'none' as const },
+      })),
+    );
+    grid[1][1].iceDurability = 3;
+    grid[1][2] = {
+      ...grid[1][2],
+      category: 'DANGER',
+      dangerSubtype: 'LAVA',
+      lavaStealth: 2,
+      visibility: 'hidden',
+    };
+
+    let state: GameState = {
+      ...base,
+      grid,
+      rooms: [],
+      hero: {
+        ...base.hero,
+        position: { row: 1, col: 0 },
+        hp: 5,
+        maxHp: 5,
+        shield: 0,
+        perception: 1,
+        lockpicks: 3,
+      },
+      party: [],
+    };
+    state.party = [state.hero];
+
+    // Step onto fragile ice (1,1), then depart -> durability 3->2, step back & off -> 2->1, step back & off -> 1->0 (broken!)
+    state = moveHeroByDelta(state, 0, 1); // on ice (1,1)
+    state = moveHeroByDelta(state, 0, -1); // off ice -> 2
+    expect(state.grid[1][1].iceDurability).toBe(2);
+    expect(state.grid[1][1].brokenIce).toBeFalsy();
+
+    state = moveHeroByDelta(state, 0, 1);
+    state = moveHeroByDelta(state, 0, -1); // off ice -> 1
+    expect(state.grid[1][1].iceDurability).toBe(1);
+
+    state = moveHeroByDelta(state, 0, 1);
+    state = moveHeroByDelta(state, 0, -1); // off ice -> 0 (broken!)
+    expect(state.grid[1][1].iceDurability).toBe(0);
+    expect(state.grid[1][1].brokenIce).toBe(true);
+
+    // Stepping back onto broken ice is blocked!
+    state = moveHeroByDelta(state, 0, 1);
+    expect(state.hero.position).toEqual({ row: 1, col: 0 });
+    expect(state.events.some((e) => e.type === 'move_blocked' && e.reason === 'broken_ice')).toBe(true);
+
+    // Move to (0, 2) above LAVA (1, 2), try disarm -> rejected without spending lockpick!
+    state = { ...state, hero: { ...state.hero, position: { row: 0, col: 2 } } };
+    state.party = [state.hero];
+    state = disableDevice(state, { row: 1, col: 2 });
+    expect(state.hero.lockpicks).toBe(3);
+    expect(state.grid[1][2].visibility).toBe('revealed');
+    expect(state.events.some((e) => e.type === 'disarm_blocked' && e.reason === 'cannot_disarm_lava')).toBe(true);
+
+    // Step onto LAVA twice -> takes 1 HP each time (5 -> 4 -> 3) and LAVA stays active
+    state = moveHeroByDelta(state, 1, 0); // onto lava
+    expect(state.hero.hp).toBe(4);
+    expect(state.grid[1][2].dangerSubtype).toBe('LAVA');
+    state = moveHeroByDelta(state, -1, 0);
+    state = moveHeroByDelta(state, 1, 0); // onto lava again
+    expect(state.hero.hp).toBe(3);
   });
 });

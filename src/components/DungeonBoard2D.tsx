@@ -4,20 +4,25 @@ import type { PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { clampMapZoom } from '../hooks/useUiPreferences';
 import {
+  BIOME_BALANCE,
   COMBAT_BALANCE,
   MOVEMENT_BALANCE,
   getEffectivePower,
   getFloorClearXp,
   getMonsterKillXp,
   getMonsterSpritePath,
+  getRoomById,
   getRuneSealRange,
   isTileLivingMonster,
+  roomHasActiveBiomeEffect,
 } from '../engine';
 import type {
+  BiomeId,
   CampfireSupplyId,
   Coord,
   GameState,
   LevelUpChoice,
+  RoomRect,
   Tile,
 } from '../engine';
 import { useI18n } from '../i18n/I18nProvider';
@@ -144,6 +149,9 @@ const EMPTY_TILE_SET = new Set<string>();
 
 interface DungeonTilesLayerProps {
   walkableTiles: readonly Tile[];
+  rooms: readonly RoomRect[];
+  biomeId: BiomeId;
+  darknessCenter: Coord | null;
   heroPower: number;
   clericSelfTileId: string | null;
   disarmableTileIds: ReadonlySet<string>;
@@ -174,6 +182,9 @@ interface DungeonTilesLayerProps {
  */
 const DungeonTilesLayer = memo(function DungeonTilesLayer({
   walkableTiles,
+  rooms,
+  biomeId,
+  darknessCenter,
   heroPower,
   clericSelfTileId,
   disarmableTileIds,
@@ -215,10 +226,26 @@ const DungeonTilesLayer = memo(function DungeonTilesLayer({
 
       {/* 2D Top-Down Beveled Stone Tiles */}
       <g>
-        {walkableTiles.map((tile) => (
+        {walkableTiles.map((tile) => {
+          const room = tile.roomId ? getRoomById(rooms, tile.roomId) : undefined;
+          const isSporeFogged = roomHasActiveBiomeEffect(room, 'SPORE_FOG');
+          const isMirrorActive = roomHasActiveBiomeEffect(room, 'CRYSTAL_MIRROR');
+          const isDarkRoom = roomHasActiveBiomeEffect(room, 'DARKNESS');
+          const isDarkened =
+            isDarkRoom &&
+            darknessCenter !== null &&
+            Math.max(
+              Math.abs(tile.row - darknessCenter.row),
+              Math.abs(tile.col - darknessCenter.col),
+            ) > BIOME_BALANCE.darkness.visionRadius;
+          return (
           <DungeonTile2D
             key={tile.id}
             tile={tile}
+            biomeId={biomeId}
+            isDarkened={isDarkened}
+            isSporeFogged={isSporeFogged}
+            isMirrorActive={isMirrorActive}
             heroPower={heroPower}
             isClericSelfTarget={clericSelfTileId === tile.id}
             isDisarmable={disarmableTileIds.has(tile.id)}
@@ -241,7 +268,8 @@ const DungeonTilesLayer = memo(function DungeonTilesLayer({
             onLeftClick={onLeftClick}
             onRightClick={onRightClick}
           />
-        ))}
+          );
+        })}
       </g>
     </>
   );
@@ -661,6 +689,32 @@ export function DungeonBoard2D({
     return null;
   }, [hoveredMonsterTile, hoveredTileId, isLogOpen, isTouchMode, touchInspectedTileId, walkableTiles]);
 
+  const hoveredBiomeFeatureTile = useMemo(() => {
+    if (isLogOpen || hoveredMonsterTile || hoveredTrapTile) return null;
+    const activeId = isTouchMode ? touchInspectedTileId : hoveredTileId;
+    if (!activeId) return null;
+    const found = walkableTiles.find((t) => t.id === activeId);
+    if (!found) return null;
+    const isLava =
+      found.category === 'DANGER' &&
+      found.dangerSubtype === 'LAVA' &&
+      (found.visibility === 'revealed' || found.radarScanned);
+    const isMirror =
+      Boolean(found.isMirrorTile) &&
+      found.visibility === 'revealed' &&
+      roomHasActiveBiomeEffect(getRoomById(state.rooms, found.roomId), 'CRYSTAL_MIRROR');
+    if (isLava) return { kind: 'lava' as const, tile: found };
+    if (isMirror) return { kind: 'mirror' as const, tile: found };
+    return null;
+  }, [hoveredMonsterTile, hoveredTileId, hoveredTrapTile, isLogOpen, isTouchMode, state.rooms, touchInspectedTileId, walkableTiles]);
+
+  const heroRoom = useMemo(() => {
+    const tHero = state.grid[state.hero.position.row]?.[state.hero.position.col];
+    return tHero?.roomId ? getRoomById(state.rooms, tHero.roomId) : undefined;
+  }, [state.grid, state.hero.position.col, state.hero.position.row, state.rooms]);
+  const isHeroInDarkRoom = roomHasActiveBiomeEffect(heroRoom, 'DARKNESS');
+  const isHeroInSilenceRoom = roomHasActiveBiomeEffect(heroRoom, 'SILENCE_ZONE');
+
   const heroCenterX = visualHeroPosition.col * TILE_PITCH + TILE_SIZE / 2;
   const heroCenterY = visualHeroPosition.row * TILE_PITCH + TILE_SIZE / 2;
   const effectiveHeroPower = getEffectivePower(state.hero);
@@ -768,6 +822,7 @@ export function DungeonBoard2D({
     <motion.section
       ref={stageFrameRef}
       className="stage-frame is-fullscreen"
+      data-biome={state.floorMechanics.biomeId}
       animate={shakeControls}
       aria-label="Tablero cenital 2D del dungeon"
       onContextMenu={(e) => e.preventDefault()}
@@ -975,9 +1030,10 @@ export function DungeonBoard2D({
                       const mAltarPwr = mon.altarMinionPowerBonus ?? 0;
                       const mWeak = mon.permanentWeakening ?? 0;
                       const mAmbStl = mon.ambusherStealthBonus ?? 0;
+                      const mBioStl = mon.biomeStealthBonus ?? 0;
                       const hasPwrParts =
                         mAffixPwr > 0 || mCmdPwr > 0 || mAvatarPwr > 0 || mAltarPwr > 0 || mWeak > 0;
-                      const hasStlParts = mAmbStl > 0;
+                      const hasStlParts = mAmbStl > 0 || mBioStl > 0;
                       if (!hasPwrParts && !hasStlParts) return null;
                       const pwrParts: string[] = [`${mc.breakdown.base} ${mBasePwr}`];
                       if (mAffixPwr > 0) {
@@ -990,6 +1046,9 @@ export function DungeonBoard2D({
                       if (mAvatarPwr > 0) pwrParts.push(`+ ${mAvatarPwr} ${mc.breakdown.avatar}`);
                       if (mAltarPwr > 0) pwrParts.push(`+ ${mAltarPwr} ${mc.breakdown.altar}`);
                       if (mWeak > 0) pwrParts.push(`− ${mWeak} ${mc.breakdown.weakened}`);
+                      const stlParts: string[] = [`${mc.breakdown.base} ${mBaseStl}`];
+                      if (mAmbStl > 0) stlParts.push(`+ ${mAmbStl} ${mc.breakdown.ambusher}`);
+                      if (mBioStl > 0) stlParts.push(`+ ${mBioStl} ${t.inGame.biomes.overgrowthLabel}`);
                       return (
                         <div className="mt-boss-breakdown mt-affix-breakdown">
                           {hasPwrParts && (
@@ -999,8 +1058,7 @@ export function DungeonBoard2D({
                           )}
                           {hasStlParts && (
                             <span>
-                              {mc.stealthChip(mon.stealth)} ({mc.breakdown.base} {mBaseStl} + {mAmbStl}{' '}
-                              {mc.breakdown.ambusher})
+                              {mc.stealthChip(mon.stealth)} ({stlParts.join(' ')})
                             </span>
                           )}
                         </div>
@@ -1097,6 +1155,50 @@ export function DungeonBoard2D({
         )}
       </AnimatePresence>
 
+      {/* Active SILENCE_ZONE indicator pill when standing inside silenced room */}
+      {isHeroInSilenceRoom && !combatSequence && (
+        <div className="silence-room-banner" role="status">
+          {t.inGame.biomes.silenceActivePill}
+        </div>
+      )}
+
+      {/* Lava / Crystal Mirror Inspection Card */}
+      <AnimatePresence>
+        {hoveredBiomeFeatureTile && !combatSequence && (
+          <motion.div
+            className={`game-tooltip-box trap-board-tooltip ${
+              hoveredBiomeFeatureTile.kind === 'lava' ? 'is-cat-trap' : 'is-cat-mirror'
+            }`}
+            initial={{ opacity: 0, y: 8, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.96 }}
+            transition={{ duration: 0.14 }}
+          >
+            <div className="mt-tactical-head">
+              <div className="mt-tactical-ident">
+                <div className="mt-tactical-name">
+                  {hoveredBiomeFeatureTile.kind === 'lava'
+                    ? t.inGame.biomes.lavaTooltipTitle
+                    : t.inGame.biomes.mirrorTooltipTitle}
+                </div>
+              </div>
+              <span
+                className={`trap-variant-pill ${
+                  hoveredBiomeFeatureTile.kind === 'lava' ? 'is-deadly' : 'is-mirror'
+                }`}
+              >
+                {hoveredBiomeFeatureTile.kind === 'lava' ? '1 HP' : 'MIRROR'}
+              </span>
+            </div>
+            <p className="mt-shadow-desc">
+              {hoveredBiomeFeatureTile.kind === 'lava'
+                ? t.inGame.biomes.lavaTooltipDesc
+                : t.inGame.biomes.mirrorTooltipDesc}
+            </p>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       <svg
         ref={svgRef}
         className="stage-svg is-fullscreen"
@@ -1180,6 +1282,9 @@ export function DungeonBoard2D({
           {/* Memoized Board Grid Layer (0 tile re-renders when walking over revealed tiles!) */}
           <DungeonTilesLayer
             walkableTiles={walkableTiles}
+            rooms={state.rooms}
+            biomeId={state.floorMechanics.biomeId}
+            darknessCenter={isHeroInDarkRoom ? visualHeroPosition : null}
             heroPower={effectiveHeroPower}
             clericSelfTileId={clericSelfTileId}
             disarmableTileIds={activeDisarmableTileIds}

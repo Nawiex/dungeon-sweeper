@@ -32,6 +32,7 @@ export function Hud({
 }: HudProps) {
   const { t } = useI18n();
   const h = t.inGame.hud;
+  const biomesT = t.inGame.biomes;
   const zoomPct = Math.round(mapZoom * 100);
   const targetFloors = EXPEDITION_LENGTH_CONFIG[expeditionLength].totalFloors;
   const paddedFloor = String(floor).padStart(2, '0');
@@ -42,18 +43,23 @@ export function Hud({
         ? `${h.floorWord} ${paddedFloor} ${h.endlessSuffix}`
         : `${h.floorWord} ${paddedFloor}/${String(targetFloors).padStart(2, '0')}`;
   const [mixesOpen, setMixesOpen] = useState(false);
+  const [biomeInfoOpen, setBiomeInfoOpen] = useState(false);
   const mixesWrapRef = useRef<HTMLDivElement | null>(null);
+  const biomeWrapRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!mixesOpen) return undefined;
+    if (!mixesOpen && !biomeInfoOpen) return undefined;
     const handleOutside = (event: PointerEvent) => {
       if (mixesWrapRef.current && !mixesWrapRef.current.contains(event.target as Node)) {
         setMixesOpen(false);
       }
+      if (biomeWrapRef.current && !biomeWrapRef.current.contains(event.target as Node)) {
+        setBiomeInfoOpen(false);
+      }
     };
     window.addEventListener('pointerdown', handleOutside);
     return () => window.removeEventListener('pointerdown', handleOutside);
-  }, [mixesOpen]);
+  }, [mixesOpen, biomeInfoOpen]);
 
   const mechanicBadge = (() => {
     if (!floorMechanics) return null;
@@ -141,6 +147,53 @@ export function Hud({
           <span className="floor-title">{floorLabel}</span>
           <span className="floor-dot" />
         </div>
+
+        {floor > 0 && floorMechanics && (
+          <div
+            className="hud-biome-wrap"
+            ref={biomeWrapRef}
+            onMouseEnter={() => setBiomeInfoOpen(true)}
+            onMouseLeave={() => setBiomeInfoOpen(false)}
+          >
+            <button
+              type="button"
+              className={`hud-biome-badge is-${floorMechanics.biomeId.toLowerCase()}`}
+              onClick={() => setBiomeInfoOpen((v) => !v)}
+              aria-expanded={biomeInfoOpen}
+            >
+              <span>{biomesT.names[floorMechanics.biomeId]}</span>
+              <span className="hud-biome-tier">T{floorMechanics.biomeTier ?? 1}</span>
+            </button>
+            <AnimatePresence>
+              {biomeInfoOpen && (
+                <motion.div
+                  className="hud-biome-popover"
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 4 }}
+                  transition={{ duration: 0.12 }}
+                >
+                  <div className="hbp-head">
+                    <strong>{biomesT.names[floorMechanics.biomeId]}</strong>
+                    <span>Tier {floorMechanics.biomeTier ?? 1}</span>
+                  </div>
+                  {(floorMechanics.activeBiomeEffects ?? []).length === 0 ? (
+                    <p className="hbp-empty">{biomesT.noActiveEffects}</p>
+                  ) : (
+                    <ul className="hbp-list">
+                      {(floorMechanics.activeBiomeEffects ?? []).map((eff) => (
+                        <li key={eff}>
+                          <strong>{biomesT.effects[eff].name}:</strong>{' '}
+                          <span>{biomesT.effects[eff].desc}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        )}
 
         {mechanicBadge && (
           <div className={`hud-mechanic-badge ${mechanicBadge.tone}`}>

@@ -20,6 +20,7 @@ import {
   floodFillReveal,
   isInBounds,
   isOctagonallyAdjacent,
+  isTileActiveLava,
   isTileActiveTrap,
   isTileLivingMonster,
 } from '../grid';
@@ -68,6 +69,12 @@ import {
   getMonsterKillGold,
   resolveMonsterCombat,
 } from './combatSystem';
+import { BIOME_BALANCE } from '../config/biomeBalance';
+import {
+  crackFragileIceOnDeparture,
+  deactivateBiomeAltarRoom,
+  getHeroManaCostSurcharge,
+} from './biomeSystem';
 import { recalculateRoomAffixAuras } from './roomAffixSystem';
 import { generateOrganicDungeon } from './dungeonGenerator';
 import {
@@ -89,6 +96,7 @@ import { appendEventsToLog } from './logSystem';
 import {
   inspectHiddenTileWithRuneSeal,
   inspectShadowMonsterWithRuneSeal,
+  runLavaPerceptionDetection,
   runPerceptionDetection,
 } from './perceptionSystem';
 import {
@@ -575,18 +583,20 @@ function resolveCoopStepOntoTile(
   if (
     actor.shadowCloakActive &&
     actor.shadowCloakCharges > 0 &&
-    (isTileLivingMonster(tile) || isTileActiveTrap(tile))
+    (isTileLivingMonster(tile) || isTileActiveTrap(tile) || isTileActiveLava(tile))
   ) {
     tile.visibility = 'revealed';
     tile.sealed = false;
     if (isTileLivingMonster(tile) && tile.monster) {
       tile.monster.revealLevel = 'full';
-    } else if (isTileActiveTrap(tile)) {
+    } else if (isTileActiveTrap(tile) || isTileActiveLava(tile)) {
       tile.radarScanned = true;
       tile.disarmed = false;
       tile.destroyed = false;
     }
-    computeRadarSignals(nextGrid);
+    const iceEv = crackFragileIceOnDeparture(nextGrid, from, target, actor.id);
+    if (iceEv) events.push(iceEv);
+    computeRadarSignals(nextGrid, state.rooms);
     const updatedActor: HeroState = {
       ...actor,
       position: { ...target },
@@ -617,8 +627,8 @@ function resolveCoopStepOntoTile(
       tile.visibility = 'revealed';
       tile.sealed = false;
       tile.justUnlocked = false;
-      const combatAuraRes = recalculateRoomAffixAuras(nextGrid, tile.roomId);
-      computeRadarSignals(nextGrid);
+      const combatAuraRes = recalculateRoomAffixAuras(nextGrid, tile.roomId, state.rooms);
+      computeRadarSignals(nextGrid, state.rooms);
       nextRunStats.monstersDefeated += 1;
 
       let nextMechanics = state.floorMechanics;
@@ -762,7 +772,7 @@ function resolveCoopStepOntoTile(
       monster.permanentWeakening = (monster.permanentWeakening ?? 0) + combat.powerLost;
     }
     monster.abilities = combat.remainingTraits;
-    recalculateRoomAffixAuras(nextGrid, tile.roomId);
+    recalculateRoomAffixAuras(nextGrid, tile.roomId, state.rooms);
 
     let damagedActor: HeroState = {
       ...combat.damage.hero,
@@ -834,13 +844,95 @@ function resolveCoopStepOntoTile(
     );
   }
 
+  // 2a. Active Lava tile (Hito 10C)
+  if (isTileActiveLava(tile)) {
+    tile.visibility = 'revealed';
+    tile.radarScanned = true;
+    tile.sealed = false;
+    const iceEv = crackFragileIceOnDeparture(nextGrid, from, target, actor.id);
+    if (iceEv) events.push(iceEv);
+    const damage = applyDamageToHero(actor, BIOME_BALANCE.lava.damage);
+    let nextActor: HeroState = {
+      ...damage.hero,
+      position: { ...target },
+      facing: nextFacing,
+      steps: actor.steps + 1,
+    };
+    events.push({
+      type: 'lava_triggered',
+      heroId: nextActor.id,
+      at: target,
+      damageTaken: damage.damageTaken,
+      shieldAbsorbed: damage.shieldAbsorbed,
+      hpLost: damage.hpLost,
+    });
+    if (damage.isDead) {
+      const phoenix = tryConsumePhoenixAutoRevive(nextActor);
+      if (phoenix.revived) {
+        nextActor = phoenix.hero;
+        events.push({
+          type: 'phoenix_auto_revive',
+          at: nextActor.position,
+          heroId: nextActor.id,
+          heroName: nextActor.name,
+          hp: phoenix.hp,
+          mana: phoenix.mana,
+        });
+      } else {
+        nextActor = { ...nextActor, isGhost: true, atExitPortal: false };
+        events.push({
+          type: 'player_became_ghost',
+          at: nextActor.position,
+          heroId: nextActor.id,
+          heroName: nextActor.name,
+          cause: 'Calcinado en Lava',
+        });
+      }
+    }
+    party = replaceHeroInParty(party, nextActor);
+    const livingRemaining = party.filter((m) => !m.isGhost).length;
+    let nextStatus = state.status;
+    if (livingRemaining === 0) {
+      const deathCause = `Todo el equipo cayó en Lava en el Piso ${String(state.floor).padStart(2, '0')}.`;
+      nextRunStats.deathCause = deathCause;
+      revealAllPoisOnPartyWipe(nextGrid);
+      events.push({ type: 'game_lost', deathCause });
+      nextStatus = 'lost';
+    } else if (!nextActor.isGhost) {
+      const effPer = getEffectivePerception(nextActor);
+      const detected = runPerceptionDetection(nextGrid, nextActor.position, effPer);
+      for (const d of detected) {
+        events.push({
+          type: 'monster_detected',
+          heroId: nextActor.id,
+          source: 'passive',
+          at: d.at,
+          level: d.level,
+          monsterName: d.monsterName,
+          power: d.power,
+        });
+      }
+      for (const lc of runLavaPerceptionDetection(nextGrid, nextActor.position, effPer)) {
+        events.push({ type: 'lava_detected', heroId: nextActor.id, at: lc, source: 'passive' });
+      }
+    }
+    return commitCoopState(
+      state,
+      nextActor,
+      { grid: nextGrid, party, runStats: nextRunStats, status: nextStatus, turn: state.turn + 1 },
+      events,
+    );
+  }
+
   // 2. Active Trap
   if (isTileActiveTrap(tile)) {
     const trapVariant = tile.trapVariant ?? 'NORMAL';
     tile.visibility = 'revealed';
     tile.destroyed = true;
     tile.sealed = false;
-    computeRadarSignals(nextGrid);
+    const iceEv = crackFragileIceOnDeparture(nextGrid, from, target, actor.id);
+    if (iceEv) events.push(iceEv);
+    computeRadarSignals(nextGrid, state.rooms);
 
     const rawDamage =
       trapVariant === 'DEADLY'
@@ -1158,6 +1250,52 @@ function resolveCoopStepOntoTile(
         heroName: steppedActor.name,
         obeliskName: tile.specialFeature.name,
       });
+    } else if (tile.specialFeature.kind === 'biome_altar' && !tile.specialFeature.activated) {
+      const deactivated = deactivateBiomeAltarRoom(state.rooms, tile);
+      if (deactivated) {
+        const nextRooms = deactivated.nextRooms;
+        const altarAuraRes = recalculateRoomAffixAuras(nextGrid, deactivated.targetRoomId, nextRooms);
+        computeRadarSignals(nextGrid, nextRooms);
+        events.push({
+          type: 'biome_altar_activated',
+          at: target,
+          heroId: steppedActor.id,
+          heroName: steppedActor.name,
+          targetRoomId: deactivated.targetRoomId,
+          effect: deactivated.effect,
+          altarName: deactivated.altarName,
+        });
+        party = replaceHeroInParty(party, steppedActor);
+        if (altarAuraRes.stealthDropped) {
+          for (const member of party) {
+            if (member.isGhost) continue;
+            const detectedAfter = runPerceptionDetection(
+              nextGrid,
+              member.position,
+              getEffectivePerception(member),
+            );
+            for (const d of detectedAfter) {
+              events.push({
+                type: 'monster_detected',
+                heroId: member.id,
+                source: 'passive',
+                at: d.at,
+                level: d.level,
+                monsterName: d.monsterName,
+                power: d.power,
+              });
+            }
+          }
+        }
+        const iceEv = crackFragileIceOnDeparture(nextGrid, from, target, steppedActor.id);
+        if (iceEv) events.push(iceEv);
+        return commitCoopState(
+          state,
+          steppedActor,
+          { grid: nextGrid, rooms: nextRooms, party, turn: state.turn + 1 },
+          events,
+        );
+      }
     } else if (tile.specialFeature.kind === 'ritual_altar' && !tile.specialFeature.activated) {
       const res = destroyRitualAltarInGrid(nextGrid, tile, nextMechanics);
       if (res.destroyed) {
@@ -1455,6 +1593,8 @@ function resolveCoopStepOntoTile(
   };
 
   events.push({ type: 'hero_moved', from, to: target, revealedCoords });
+  const iceEv = crackFragileIceOnDeparture(nextGrid, from, target, nextActor.id);
+  if (iceEv) events.push(iceEv);
 
   if (tile.droppedItem && (from.row !== target.row || from.col !== target.col)) {
     const def = getItemDefinition(tile.droppedItem);
@@ -1567,14 +1707,23 @@ export function coopMovePlayer(
       ? { ...actor, shadowCloakActive: false }
       : actor;
 
+  if (tile.brokenIce && !actor.isGhost) {
+    return {
+      ...state,
+      events: [{ type: 'move_blocked', heroId: actor.id, at: target, reason: 'broken_ice' }],
+    };
+  }
+
   // Hito 7.1 Fast-Path: moving onto an already-revealed empty tile with no dropped item,
-  // no living player occupying it, and no unrevealed monster detectable in 3x3 skips
-  // full grid cloning and redundant EXIT re-evaluation for minimal server latency.
+  // no fragile ice departure, no living player occupying it, and no unrevealed monster/lava detectable in 3x3
+  const fromTile = state.grid[actor.position.row]?.[actor.position.col];
   const canTryFastStep =
     tile.visibility === 'revealed' &&
     tile.category === 'EMPTY' &&
+    !tile.brokenIce &&
     !tile.justUnlocked &&
-    !tile.droppedItem;
+    !tile.droppedItem &&
+    !(fromTile?.iceDurability && fromTile.iceDurability > 0);
 
   if (canTryFastStep) {
     const occupiedKeys = getLivingOccupiedKeys(state.party, actor.id);
@@ -1754,6 +1903,16 @@ function executeCoopDisableDeviceInternal(
     ? { ...actor, mana: actor.mana - JOB_BALANCE.activeAbilityManaCost }
     : { ...actor };
 
+  // Case L: Lava cannot be disarmed with Lockpicks
+  if (isTileActiveLava(tile)) {
+    tile.visibility = 'revealed';
+    tile.radarScanned = true;
+    return commitCoopState(state, actor, { grid: nextGrid }, [
+      { type: 'lava_detected', heroId: actor.id, at: target, source: 'passive' },
+      { type: 'disarm_blocked', heroId: actor.id, at: target, reason: 'cannot_disarm_lava' },
+    ]);
+  }
+
   if (isTileActiveTrap(tile)) {
     tile.disarmed = true;
     tile.visibility = 'revealed';
@@ -1922,7 +2081,8 @@ export function coopCastRuneSeal(
     ]);
   }
 
-  const manaCost = MANA_BALANCE.runeSealCost;
+  const manaSurcharge = getHeroManaCostSurcharge(state.grid, state.rooms, actor.position);
+  const manaCost = MANA_BALANCE.runeSealCost + manaSurcharge;
   if (actor.mana < manaCost) {
     return commitCoopState(state, actor, {}, [
       {
@@ -1946,24 +2106,28 @@ export function coopCastRuneSeal(
       target,
       hasMageArcaneRune(updatedActor),
     );
+    const runeEvents: GameEvent[] = [
+      {
+        type: 'rune_seal_cast',
+        heroId: updatedActor.id,
+        at: target,
+        mode: 'inspect_hidden',
+        manaSpent: manaCost,
+        outcome: result.outcome,
+        revealedCategory: result.revealedCategory,
+        revealedCoords: result.revealedCoords,
+        monsterName: result.monsterName,
+        power: result.power,
+      },
+    ];
+    if (result.isLava) {
+      runeEvents.push({ type: 'lava_detected', heroId: updatedActor.id, at: target, source: 'rune' });
+    }
     return commitCoopState(
       state,
       updatedActor,
       { grid: nextGrid, party, turn: state.turn + 1 },
-      [
-        {
-          type: 'rune_seal_cast',
-          heroId: updatedActor.id,
-          at: target,
-          mode: 'inspect_hidden',
-          manaSpent: manaCost,
-          outcome: result.outcome,
-          revealedCategory: result.revealedCategory,
-          revealedCoords: result.revealedCoords,
-          monsterName: result.monsterName,
-          power: result.power,
-        },
-      ],
+      runeEvents,
     );
   }
 
@@ -1988,6 +2152,39 @@ export function coopCastRuneSeal(
 }
 
 export function coopActivateAbility(
+  state: GameState,
+  playerId: string,
+  abilityId: AbilityId,
+  target?: Coord,
+  targetHeroId?: string,
+): GameState {
+  const actor = state.party.find((m) => m.id === playerId);
+  const ability = actor ? getJobAbility(actor.job, abilityId) : undefined;
+  const manaSurcharge =
+    actor &&
+    ability &&
+    ability.kind === 'active' &&
+    ability.manaCost > 0 &&
+    !(abilityId === 'rogue_shadow_cloak' && actor.shadowCloakActive)
+      ? getHeroManaCostSurcharge(state.grid, state.rooms, actor.position)
+      : 0;
+  const next = coopActivateAbilityInner(state, playerId, abilityId, target, targetHeroId);
+  if (actor && manaSurcharge > 0) {
+    const afterActor = next.party.find((m) => m.id === playerId);
+    if (afterActor && afterActor.mana < actor.mana) {
+      const charged = { ...afterActor, mana: Math.max(0, afterActor.mana - manaSurcharge) };
+      const nextParty = replaceHeroInParty(next.party, charged);
+      return {
+        ...next,
+        party: nextParty,
+        hero: next.hero.id === playerId ? charged : next.hero,
+      };
+    }
+  }
+  return next;
+}
+
+function coopActivateAbilityInner(
   state: GameState,
   playerId: string,
   abilityId: AbilityId,
@@ -2022,7 +2219,12 @@ export function coopActivateAbility(
     ]);
   }
 
-  if (actor.mana < ability.manaCost) {
+  const manaSurcharge =
+    ability.manaCost > 0
+      ? getHeroManaCostSurcharge(state.grid, state.rooms, actor.position)
+      : 0;
+  const totalAbilityManaCost = ability.manaCost + manaSurcharge;
+  if (actor.mana < totalAbilityManaCost) {
     return commitCoopState(state, actor, {}, [
       { type: 'mana_insufficient', heroId: actor.id, at, required: ability.manaCost, current: actor.mana },
     ]);
@@ -2113,8 +2315,8 @@ export function coopActivateAbility(
           stunEvents.push({ type: 'passive_objective_proc', ...proc });
         }
       }
-      const stunAuraRes = recalculateRoomAffixAuras(nextGrid, expelledTile?.roomId);
-      computeRadarSignals(nextGrid);
+      const stunAuraRes = recalculateRoomAffixAuras(nextGrid, expelledTile?.roomId, state.rooms);
+      computeRadarSignals(nextGrid, state.rooms);
       if (stunAuraRes.stealthDropped) {
         for (const member of party) {
           if (member.isGhost) continue;
@@ -2506,8 +2708,12 @@ export function coopUseInventorySlot(
         ],
       };
     }
-    const banishAuraRes = recalculateRoomAffixAuras(nextGrid, nextGrid[targetCoord.row]?.[targetCoord.col]?.roomId);
-    computeRadarSignals(nextGrid);
+    const banishAuraRes = recalculateRoomAffixAuras(
+      nextGrid,
+      nextGrid[targetCoord.row]?.[targetCoord.col]?.roomId,
+      state.rooms,
+    );
+    computeRadarSignals(nextGrid, state.rooms);
     const updatedActor: HeroState = {
       ...actor,
       inventory: sanitizeInventory(actor.inventory.filter((_, idx) => idx !== slotIndex)),

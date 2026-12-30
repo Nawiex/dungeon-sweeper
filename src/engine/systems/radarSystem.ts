@@ -4,7 +4,8 @@ import {
   isTileActiveDanger,
   isTileActiveMagicWell,
 } from '../grid';
-import type { SignalColor, Tile } from '../types';
+import type { RoomRect, SignalColor, Tile, TileSignals } from '../types';
+import { getRoomById, roomHasActiveBiomeEffect } from './biomeSystem';
 
 /**
  * Resolves the primary/secondary/white signal color from adjacent counts (Hito 9A):
@@ -38,8 +39,10 @@ export function resolveSignalColor(
 /**
  * Computes color-mixed clues on every non-VOID tile using the 8 surrounding
  * valid neighbors (ignoring VOID and unopened secret-annex walls).
+ * Hito 10C: When `rooms` is provided and a tile carries `mirrorSource` inside a room
+ * with active `CRYSTAL_MIRROR`, copies the neighbor's true signal onto this tile.
  */
-export function computeRadarSignals(grid: Tile[][]): void {
+export function computeRadarSignals(grid: Tile[][], rooms?: readonly RoomRect[]): void {
   const rows = grid.length;
   const cols = grid[0]?.length ?? 0;
 
@@ -83,5 +86,25 @@ export function computeRadarSignals(grid: Tile[][]): void {
         color: resolveSignalColor(danger, exit, powerup),
       };
     }
+  }
+
+  // Pass 2: Crystal Mirror reflection (reads from true Pass-1 snapshot so mirrors never chain-corrupt)
+  if (!rooms || rooms.length === 0) return;
+
+  const mirrorTargets: Array<{ tile: Tile; reflected: TileSignals }> = [];
+  for (let row = 0; row < rows; row += 1) {
+    for (let col = 0; col < cols; col += 1) {
+      const tile = grid[row][col];
+      if (!tile.isMirrorTile || !tile.mirrorSource) continue;
+      const room = getRoomById(rooms, tile.roomId);
+      if (!roomHasActiveBiomeEffect(room, 'CRYSTAL_MIRROR')) continue;
+      const src = grid[tile.mirrorSource.row]?.[tile.mirrorSource.col];
+      if (!src || src.category === 'VOID') continue;
+      mirrorTargets.push({ tile, reflected: { ...src.signals } });
+    }
+  }
+
+  for (const entry of mirrorTargets) {
+    entry.tile.signals = entry.reflected;
   }
 }

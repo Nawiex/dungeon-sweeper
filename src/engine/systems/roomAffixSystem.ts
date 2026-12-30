@@ -1,6 +1,8 @@
 import { AFFIX_BALANCE, COMBAT_BALANCE } from '../config/balance';
+import { BIOME_BALANCE } from '../config/biomeBalance';
 import { isTileActiveTrap, isTileLivingMonster } from '../grid';
-import type { Coord, MonsterTrait, Tile, TileMonsterInstance, TrapVariant } from '../types';
+import type { Coord, MonsterTrait, RoomRect, Tile, TileMonsterInstance, TrapVariant } from '../types';
+import { getRoomById, roomHasActiveBiomeEffect } from './biomeSystem';
 
 export const INDIVIDUAL_AFFIXES: readonly MonsterTrait[] = ['ELITE', 'CHAMPION'];
 
@@ -38,6 +40,7 @@ export interface MonsterStatBreakdown {
   avatarPowerBonus: number;
   altarPowerBonus: number;
   ambusherStealthBonus: number;
+  biomeStealthBonus: number;
   effectivePower: number;
   effectiveStealth: number;
   hasCommanderInRoom: boolean;
@@ -69,6 +72,7 @@ function computeNonBossBreakdownInRoom(
   monster: TileMonsterInstance,
   roomLivingMonsters: ReadonlyArray<{ coord: Coord; monster: TileMonsterInstance }>,
   selfCoord: Coord,
+  hasOvergrowthBiome = false,
 ): MonsterStatBreakdown {
   const basePower = monster.basePower ?? monster.power;
   const baseStealth = monster.baseStealth ?? monster.stealth;
@@ -102,6 +106,7 @@ function computeNonBossBreakdownInRoom(
     ? otherAlliesCount * AFFIX_BALANCE.avatarPowerPerAlly
     : 0;
   const ambusherStealthBonus = hasOtherAmbusher ? AFFIX_BALANCE.ambusherAuraStealthBonus : 0;
+  const biomeStealthBonus = hasOvergrowthBiome ? BIOME_BALANCE.overgrowth.stealthBonus : 0;
 
   const effectivePower = Math.max(
     COMBAT_BALANCE.minMonsterPower,
@@ -112,7 +117,7 @@ function computeNonBossBreakdownInRoom(
       altarPowerBonus -
       permanentWeakening,
   );
-  const effectiveStealth = Math.max(0, baseStealth + ambusherStealthBonus);
+  const effectiveStealth = Math.max(0, baseStealth + ambusherStealthBonus + biomeStealthBonus);
 
   return {
     basePower,
@@ -123,6 +128,7 @@ function computeNonBossBreakdownInRoom(
     avatarPowerBonus,
     altarPowerBonus,
     ambusherStealthBonus,
+    biomeStealthBonus,
     effectivePower,
     effectiveStealth,
     hasCommanderInRoom: hasOtherCommander || monster.abilities.includes('COMMANDER'),
@@ -139,6 +145,7 @@ export function getMonsterStatBreakdown(
   grid: readonly (readonly Tile[])[],
   coord: Coord,
   monster: TileMonsterInstance,
+  rooms?: readonly RoomRect[],
 ): MonsterStatBreakdown {
   if (monster.isBoss) {
     const altarPowerBonus = monster.bossAltarPowerBonus ?? 0;
@@ -154,6 +161,7 @@ export function getMonsterStatBreakdown(
       avatarPowerBonus: 0,
       altarPowerBonus,
       ambusherStealthBonus: 0,
+      biomeStealthBonus: 0,
       effectivePower: monster.power,
       effectiveStealth: monster.stealth,
       hasCommanderInRoom: false,
@@ -181,6 +189,7 @@ export function getMonsterStatBreakdown(
       avatarPowerBonus: 0,
       altarPowerBonus,
       ambusherStealthBonus: 0,
+      biomeStealthBonus: 0,
       effectivePower: Math.max(
         COMBAT_BALANCE.minMonsterPower,
         basePower + affixPowerBonus + altarPowerBonus - permanentWeakening,
@@ -204,7 +213,9 @@ export function getMonsterStatBreakdown(
     }
   }
 
-  return computeNonBossBreakdownInRoom(monster, roomLivingMonsters, coord);
+  const room = rooms ? getRoomById(rooms, roomId) : undefined;
+  const hasOvergrowth = roomHasActiveBiomeEffect(room, 'OVERGROWTH');
+  return computeNonBossBreakdownInRoom(monster, roomLivingMonsters, coord, hasOvergrowth);
 }
 
 /**
@@ -226,8 +237,9 @@ export function getEffectiveMonsterStealth(
   grid: readonly (readonly Tile[])[],
   coord: Coord,
   monster: TileMonsterInstance,
+  rooms?: readonly RoomRect[],
 ): number {
-  return getMonsterStatBreakdown(grid, coord, monster).effectiveStealth;
+  return getMonsterStatBreakdown(grid, coord, monster, rooms).effectiveStealth;
 }
 
 /**
@@ -238,6 +250,7 @@ export function getEffectiveMonsterStealth(
 export function recalculateRoomAffixAuras(
   grid: Tile[][],
   targetRoomId?: string | null,
+  rooms?: readonly RoomRect[],
 ): RoomAuraRecalcResult {
   let weakenedMonsters = 0;
   let revertedTraps = 0;
@@ -297,6 +310,10 @@ export function recalculateRoomAffixAuras(
     const hasTrapmaster = living.some((entry) =>
       entry.monster.abilities.includes('TRAPMASTER'),
     );
+    const roomObj = rooms ? getRoomById(rooms, roomId) : undefined;
+    const hasOvergrowth = roomObj
+      ? roomHasActiveBiomeEffect(roomObj, 'OVERGROWTH')
+      : false;
 
     // 1. Update living non-boss monsters in this room
     for (const entry of living) {
@@ -305,7 +322,14 @@ export function recalculateRoomAffixAuras(
 
       const prevPower = mon.power;
       const prevStealth = mon.stealth;
-      const breakdown = computeNonBossBreakdownInRoom(mon, living, entry.coord);
+      const effectiveOvergrowth =
+        roomObj !== undefined ? hasOvergrowth : (mon.biomeStealthBonus ?? 0) > 0;
+      const breakdown = computeNonBossBreakdownInRoom(
+        mon,
+        living,
+        entry.coord,
+        effectiveOvergrowth,
+      );
 
       if (breakdown.effectivePower < prevPower) {
         weakenedMonsters += 1;
@@ -324,6 +348,7 @@ export function recalculateRoomAffixAuras(
         mon.commanderPowerBonus !== breakdown.commanderPowerBonus ||
         mon.avatarPowerBonus !== breakdown.avatarPowerBonus ||
         mon.ambusherStealthBonus !== breakdown.ambusherStealthBonus ||
+        mon.biomeStealthBonus !== breakdown.biomeStealthBonus ||
         mon.power !== breakdown.effectivePower ||
         mon.stealth !== breakdown.effectiveStealth;
 
@@ -335,6 +360,7 @@ export function recalculateRoomAffixAuras(
         mon.commanderPowerBonus = breakdown.commanderPowerBonus;
         mon.avatarPowerBonus = breakdown.avatarPowerBonus;
         mon.ambusherStealthBonus = breakdown.ambusherStealthBonus;
+        mon.biomeStealthBonus = breakdown.biomeStealthBonus;
         mon.power = breakdown.effectivePower;
         mon.stealth = breakdown.effectiveStealth;
         mon.hasSpecialTraits = mon.abilities.length > 0;

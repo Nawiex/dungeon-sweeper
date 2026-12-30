@@ -1,5 +1,7 @@
 import type {
   AbilityId,
+  BiomeId,
+  BiomeRoomEffect,
   CampfireSupplyId,
   EquipmentSlotId,
   ExpeditionLength,
@@ -445,6 +447,24 @@ export interface InGameTranslations {
     disarmHint: string;
     dispelHint: string;
     variants: Record<TrapVariant, { name: string; badge: string; desc: string }>;
+  };
+  biomes: {
+    names: Record<BiomeId, string>;
+    noActiveEffects: string;
+    overgrowthLabel: string;
+    silenceActivePill: string;
+    lavaTooltipTitle: string;
+    lavaTooltipDesc: string;
+    mirrorTooltipTitle: string;
+    mirrorTooltipDesc: string;
+    effects: Record<BiomeRoomEffect, { name: string; desc: string }>;
+    altarActivated: (altarName: string) => string;
+    altarBanner: (altarName: string) => string;
+    iceCracked: (remaining: number) => string;
+    iceBroken: string;
+    lavaDamaged: (dmg: number) => string;
+    lavaDetected: string;
+    cannotDisarmLava: string;
   };
   supplies: {
     startingKicker: (jobName: string) => string;
@@ -1419,6 +1439,40 @@ const IN_GAME_ES: InGameTranslations = {
       },
     },
   },
+  biomes: {
+    names: {
+      CATACOMBS: 'Catacumbas',
+      ENCHANTED_FOREST: 'Bosque Encantado',
+      SPORE_SWAMP: 'Pantano de Esporas',
+      FROZEN_PEAK: 'Cumbre Helada',
+      VOLCANIC_ABYSS: 'Abismo Volcánico',
+    },
+    noActiveEffects: 'Solo ambiente visual en este piso (sin efectos de sala activos).',
+    overgrowthLabel: 'Maleza',
+    silenceActivePill: 'Zona de Silencio · +1 MP',
+    lavaTooltipTitle: 'Baldosa de Lava',
+    lavaTooltipDesc: 'Inflige 1 HP (absorbible por Escudo) cada vez que pasas sobre ella. No se puede desarmar con Ganzúa.',
+    mirrorTooltipTitle: 'Baldosa Espejo',
+    mirrorTooltipDesc: 'Refleja la pista de radar de una casilla vecina. Desactiva el Cristal Espejo para restaurarla.',
+    effects: {
+      DARKNESS: { name: 'Oscuridad', desc: 'Visión limitada a 5×5 dentro de la sala hasta encender el Brasero.' },
+      TRAPS_DENSE: { name: 'Mecanismos Antiguos', desc: 'Mayor probabilidad de trampas especiales en la sala.' },
+      OVERGROWTH: { name: 'Maleza', desc: '+1 SIGILO a los monstruos de la sala hasta desactivar el Tótem.' },
+      SILENCE_ZONE: { name: 'Zona de Silencio', desc: 'Runa y habilidades cuestan +1 MP dentro de la sala.' },
+      SPORE_FOG: { name: 'Niebla de Esporas', desc: 'Radar en gris neutro en la sala hasta activar el Altar de Purga.' },
+      TOXIC_MIASMA: { name: 'Ecosistema Tóxico', desc: 'Más rasgos y trampas de Maldición y Drenaje en la sala.' },
+      FRAGILE_ICE: { name: 'Hielo Quebradizo', desc: 'Se rompe tras 3 pasos, volviéndose intransitable.' },
+      CRYSTAL_MIRROR: { name: 'Salas Espejo', desc: 'Algunas baldosas reflejan la pista de una casilla vecina.' },
+      LAVA_TILES: { name: 'Baldosas de Lava', desc: 'Dañan 1 HP en cada paso y no se pueden desarmar.' },
+    },
+    altarActivated: (name) => `${name} activado · Efecto de sala desactivado`,
+    altarBanner: (name) => `🔥 ${name} activado`,
+    iceCracked: (rem) => `Hielo agrietado (${rem} usos)`,
+    iceBroken: 'Hielo roto · Bloqueado',
+    lavaDamaged: (dmg) => `Lava: -${dmg} HP`,
+    lavaDetected: 'Lava detectada (no desarmable)',
+    cannotDisarmLava: 'No puedes desarmar Lava con Ganzúa',
+  },
   supplies: {
     startingKicker: (jobName) => `PISO 01 · ${jobName.toUpperCase()}`,
     clearedKicker: (floor) => `PISO ${String(floor).padStart(2, '0')} COMPLETADO`,
@@ -2127,6 +2181,40 @@ const IN_GAME_EN: InGameTranslations = {
         desc: 'Deals 1 HP damage and applies Blinded (-2 PER for the rest of the floor, min 0).',
       },
     },
+  },
+  biomes: {
+    names: {
+      CATACOMBS: 'Catacombs',
+      ENCHANTED_FOREST: 'Enchanted Forest',
+      SPORE_SWAMP: 'Spore Swamp',
+      FROZEN_PEAK: 'Frozen Peak',
+      VOLCANIC_ABYSS: 'Volcanic Abyss',
+    },
+    noActiveEffects: 'Visual theme only on this floor (no active room effects).',
+    overgrowthLabel: 'Overgrowth',
+    silenceActivePill: 'Silence Zone · +1 MP',
+    lavaTooltipTitle: 'Lava Tile',
+    lavaTooltipDesc: 'Deals 1 HP (Shield-absorbable) every time you step on it. Cannot be disarmed with a Lockpick.',
+    mirrorTooltipTitle: 'Mirror Tile',
+    mirrorTooltipDesc: 'Reflects a neighboring tile’s radar clue. Disable the Mirror Crystal to restore true readings.',
+    effects: {
+      DARKNESS: { name: 'Darkness', desc: 'Vision limited to 5×5 inside the room until lighting the Brazier.' },
+      TRAPS_DENSE: { name: 'Ancient Traps', desc: 'Higher special trap chance inside the affected room.' },
+      OVERGROWTH: { name: 'Overgrowth', desc: '+1 STL to monsters in the room until deactivating the Totem.' },
+      SILENCE_ZONE: { name: 'Silence Zone', desc: 'Rune and abilities cost +1 MP while inside the room.' },
+      SPORE_FOG: { name: 'Spore Fog', desc: 'Neutral gray radar numbers until activating the Purge Altar.' },
+      TOXIC_MIASMA: { name: 'Toxic Miasma', desc: 'Higher Curse and Drain odds on monsters and traps in the room.' },
+      FRAGILE_ICE: { name: 'Fragile Ice', desc: 'Shatters after 3 steps, becoming impassable.' },
+      CRYSTAL_MIRROR: { name: 'Crystal Mirror', desc: 'Some tiles reflect a neighboring tile’s radar clue.' },
+      LAVA_TILES: { name: 'Lava Tiles', desc: 'Deal 1 HP per step and cannot be disarmed.' },
+    },
+    altarActivated: (name) => `${name} activated · Room effect disabled`,
+    altarBanner: (name) => `🔥 ${name} activated`,
+    iceCracked: (rem) => `Ice cracked (${rem} left)`,
+    iceBroken: 'Ice shattered · Blocked',
+    lavaDamaged: (dmg) => `Lava: -${dmg} HP`,
+    lavaDetected: 'Lava detected (cannot disarm)',
+    cannotDisarmLava: 'Cannot disarm Lava with a Lockpick',
   },
   supplies: {
     startingKicker: (jobName) => `FLOOR 01 · ${jobName.toUpperCase()}`,

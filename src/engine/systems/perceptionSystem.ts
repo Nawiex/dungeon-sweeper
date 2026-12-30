@@ -1,7 +1,9 @@
 import { PERCEPTION_BALANCE } from '../config/balance';
+import { BIOME_BALANCE } from '../config/biomeBalance';
 import {
   floodFillReveal,
   getNeighbors,
+  isTileActiveLava,
   isTileActiveTrap,
   isTileLivingMonster,
 } from '../grid';
@@ -80,6 +82,7 @@ export function inspectTileWithPerception(
 
 export interface RuneSealHiddenResult {
   outcome: 'safe_revealed' | 'trap_revealed' | 'shadow' | 'full';
+  isLava?: boolean;
   revealedCategory?: 'EMPTY' | 'POWERUP' | 'EXIT' | 'MAGIC_WELL' | 'SPECIAL';
   revealedCoords?: Coord[];
   monsterName?: string;
@@ -101,7 +104,17 @@ export function inspectHiddenTileWithRuneSeal(
 ): RuneSealHiddenResult {
   const tile = grid[target.row][target.col];
 
-  // Layer 2: Hidden Trap -> permanently revealed & sealed (ready to disarm with lockpick)
+  // Layer 2: Hidden Trap or Lava -> permanently revealed & sealed
+  if (isTileActiveLava(tile)) {
+    tile.visibility = 'revealed';
+    tile.radarScanned = true;
+    tile.sealed = true;
+    return {
+      outcome: 'trap_revealed',
+      isLava: true,
+    };
+  }
+
   if (isTileActiveTrap(tile)) {
     tile.radarScanned = true;
     tile.sealed = true;
@@ -249,4 +262,38 @@ export function runPerceptionDetection(
   }
 
   return detected;
+}
+
+/**
+ * Passive perception scan for adjacent hidden Lava tiles (Hito 10C).
+ * Reveals lava permanently when `heroPerception >= (tile.lavaStealth ?? BIOME_BALANCE.lava.stealth)`.
+ */
+export function runLavaPerceptionDetection(
+  grid: Tile[][],
+  heroPosition: Coord,
+  heroPerception: number,
+): Coord[] {
+  const rows = grid.length;
+  const cols = grid[0]?.length ?? 0;
+  const neighbors = getNeighbors(
+    heroPosition,
+    rows,
+    cols,
+    PERCEPTION_BALANCE.detectionNeighborhood,
+  );
+  const revealed: Coord[] = [];
+
+  for (const coord of neighbors) {
+    const tile = grid[coord.row][coord.col];
+    if (!isTileActiveLava(tile) || tile.visibility === 'revealed') continue;
+    const stealth = tile.lavaStealth ?? BIOME_BALANCE.lava.stealth;
+    if (heroPerception >= stealth) {
+      tile.visibility = 'revealed';
+      tile.radarScanned = true;
+      tile.sealed = false;
+      revealed.push(coord);
+    }
+  }
+
+  return revealed;
 }

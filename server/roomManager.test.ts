@@ -104,7 +104,7 @@ describe('RoomManager — Hito 6A (LAN Rooms, Lobby, Reconnection & Memory Clean
     expect(onRunFinished).toHaveBeenCalledTimes(1);
     expect(onRunFinished).toHaveBeenCalledWith(
       expect.objectContaining({
-        appVersion: '0.11.0',
+        appVersion: '0.12.0',
         mode: 'MP',
         expedition_length: 'MEDIUM',
         player_count: 1,
@@ -1143,5 +1143,95 @@ describe('RoomManager — Hito 6A (LAN Rooms, Lobby, Reconnection & Memory Clean
     expect(clientAfter.grid[aPos.row][aPos.col].monster!.abilities).toEqual([]);
     expect(clientAfter.grid[bPos.row][bPos.col].monster!.power).toBe(1);
     expect(clientAfter.grid[bPos.row][bPos.col].monster!.commanderPowerBonus).toBe(0);
+  });
+
+  it('Hito 10C: Anti-MapHack strips hidden Lava, mirrorSource, iceDurability, and state_delta syncs biome_altar metaDelta.rooms & brokenIce', () => {
+    const raw = createCoopFloor(
+      8,
+      [
+        { id: 'p1', name: 'Hero', job: 'MAGE' },
+        { id: 'p2', name: 'Ally', job: 'WARRIOR' },
+      ],
+      11800,
+      undefined,
+      { biomeId: 'FROZEN_PEAK', biomeTier: 4 },
+    );
+
+    const room = raw.rooms.find((r) => r.role !== 'START' && r.role !== 'SECRET')!;
+    const lavaCoord = { row: room.row, col: room.col };
+    const mirrorCoord = { row: room.row, col: room.col + 1 };
+    const altarCoord = { row: room.row + 1, col: room.col };
+    const iceCoord = { row: room.row + 1, col: room.col + 1 };
+    const nextCoord = { row: room.row + 1, col: room.col + 2 };
+
+    raw.grid[lavaCoord.row][lavaCoord.col] = {
+      ...raw.grid[lavaCoord.row][lavaCoord.col],
+      category: 'DANGER',
+      dangerSubtype: 'LAVA',
+      lavaStealth: 2,
+      visibility: 'hidden',
+      radarScanned: false,
+    };
+    raw.grid[mirrorCoord.row][mirrorCoord.col] = {
+      ...raw.grid[mirrorCoord.row][mirrorCoord.col],
+      category: 'EMPTY',
+      visibility: 'hidden',
+      isMirrorTile: true,
+      mirrorSource: { row: room.row, col: room.col },
+    };
+    raw.grid[altarCoord.row][altarCoord.col] = {
+      ...raw.grid[altarCoord.row][altarCoord.col],
+      category: 'SPECIAL',
+      visibility: 'revealed',
+      specialFeature: {
+        kind: 'biome_altar',
+        name: 'Cristal Espejo',
+        targetRoomId: room.roomId,
+        effect: 'CRYSTAL_MIRROR',
+        activated: false,
+      },
+    };
+    raw.grid[iceCoord.row][iceCoord.col] = {
+      ...raw.grid[iceCoord.row][iceCoord.col],
+      category: 'EMPTY',
+      visibility: 'revealed',
+      iceDurability: 1,
+      brokenIce: false,
+    };
+    raw.grid[nextCoord.row][nextCoord.col] = {
+      ...raw.grid[nextCoord.row][nextCoord.col],
+      category: 'EMPTY',
+      visibility: 'revealed',
+    };
+    raw.rooms = raw.rooms.map((r) =>
+      r.roomId === room.roomId
+        ? { ...r, effectActive: true, biomeEffects: ['CRYSTAL_MIRROR'], biomeEffect: 'CRYSTAL_MIRROR' }
+        : r,
+    );
+    raw.party = raw.party.map((h) =>
+      h.id === 'p1' ? { ...h, position: iceCoord } : h,
+    );
+
+    const cache = sanitizeGridForClient(raw.grid);
+    const client = sanitizeStateForPlayer(
+      raw,
+      'p1',
+      cache.map((r) => r.slice()),
+    );
+
+    // Hidden lava & hidden mirrorSource stripped completely
+    expect(client.grid[lavaCoord.row][lavaCoord.col].dangerSubtype).toBeUndefined();
+    expect(client.grid[lavaCoord.row][lavaCoord.col].lavaStealth).toBeUndefined();
+    expect(client.grid[mirrorCoord.row][mirrorCoord.col].isMirrorTile).toBeUndefined();
+    expect(client.grid[mirrorCoord.row][mirrorCoord.col].mirrorSource).toBeUndefined();
+
+    // Stepping off fragile ice (1->0) onto biome_altar syncs BOTH brokenIce via tilesDelta AND effectActive=false via metaDelta.rooms!
+    const afterStep = coopMovePlayer(raw, 'p1', 0, -1); // (iceCoord) -> (altarCoord)
+    const delta = computeGameStateDelta(raw, afterStep, cache, 2);
+    expect(delta).not.toBeNull();
+    expect(delta!.metaDelta.rooms).toBeDefined();
+    const clientAfter = applyStateDelta(client, delta!, 'p1');
+    expect(clientAfter.grid[iceCoord.row][iceCoord.col].brokenIce).toBe(true);
+    expect(clientAfter.rooms.find((r) => r.roomId === room.roomId)?.effectActive).toBe(false);
   });
 });

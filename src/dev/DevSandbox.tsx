@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  ALL_BIOME_IDS,
   BOSS_CATALOG,
   CONSUMABLE_ITEM_IDS,
   JOB_LIST,
@@ -8,11 +9,13 @@ import {
   getHeroSpritePath,
   getMonsterSpritePath,
 } from '../engine';
+import type { BiomeId, BiomeTier } from '../engine';
 import { GnomeMerchantSvg } from '../components/GnomeMerchantSvg';
 import { ConsumableGlyph, GoldCoinIcon } from '../components/InventoryBar';
 
 export interface DevSandboxActions {
   applyPreset: (mode: 'shop' | 'shop-ghost' | 'levelup' | 'affixes') => void;
+  loadBiomePreset: (biomeId: BiomeId, tier: BiomeTier) => void;
   openShop: () => void;
   addGold: (amount: number) => void;
   grantLevelUp: () => void;
@@ -28,6 +31,8 @@ interface DevToolbarProps {
 
 export function DevToolbar({ actions, onOpenSprites }: DevToolbarProps) {
   const [open, setOpen] = useState(false);
+  const [biomeId, setBiomeId] = useState<BiomeId>('CATACOMBS');
+  const [biomeTier, setBiomeTier] = useState<BiomeTier>(4);
 
   return (
     <div className="dev-toolbar-anchor" aria-label="DEV Sandbox">
@@ -113,6 +118,43 @@ export function DevToolbar({ actions, onOpenSprites }: DevToolbarProps) {
             }}
           >
             Sala de Affixes
+          </button>
+          <div className="dev-biome-row">
+            <select
+              className="dev-biome-select"
+              value={biomeId}
+              onChange={(e) => setBiomeId(e.target.value as BiomeId)}
+              aria-label="DEV Biome"
+            >
+              {ALL_BIOME_IDS.map((id) => (
+                <option key={id} value={id}>
+                  {id}
+                </option>
+              ))}
+            </select>
+            <select
+              className="dev-biome-select"
+              style={{ maxWidth: '52px' }}
+              value={biomeTier}
+              onChange={(e) => setBiomeTier(Number(e.target.value) as BiomeTier)}
+              aria-label="DEV Biome Tier"
+            >
+              {[1, 2, 3, 4, 5, 6].map((tier) => (
+                <option key={tier} value={tier}>
+                  T{tier}
+                </option>
+              ))}
+            </select>
+          </div>
+          <button
+            type="button"
+            className="dev-action-btn"
+            onClick={() => {
+              actions.loadBiomePreset(biomeId, biomeTier);
+              setOpen(false);
+            }}
+          >
+            Cargar Bioma
           </button>
           <button
             type="button"

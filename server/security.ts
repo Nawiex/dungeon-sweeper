@@ -310,6 +310,8 @@ export function sanitizeTileForClient(tile: Tile): Tile {
       category: 'EMPTY',
       portalHidden: undefined,
       secretAnnex: undefined,
+      mirrorSource: undefined,
+      lavaStealth: undefined,
       signals: { ...tile.signals },
     };
   }
@@ -325,15 +327,19 @@ export function sanitizeTileForClient(tile: Tile): Tile {
     return {
       ...tile,
       secretAnnex: undefined,
+      mirrorSource: undefined,
+      lavaStealth: undefined,
       monster: sanitizeShadowMonster(tile.monster),
       signals: { ...tile.signals },
     };
   }
 
-  // 3. Fully revealed tile
+  // 3. Fully revealed tile (NEVER leak mirrorSource or lavaStealth)
   return {
     ...tile,
     secretAnnex: undefined,
+    mirrorSource: undefined,
+    lavaStealth: undefined,
     monster: tile.monster
       ? {
           ...tile.monster,
@@ -395,6 +401,9 @@ function areTilesFieldEqual(a: Tile, b: Tile): boolean {
     a.dangerSubtype !== b.dangerSubtype ||
     a.trapVariant !== b.trapVariant ||
     a.trapmasterUpgraded !== b.trapmasterUpgraded ||
+    a.iceDurability !== b.iceDurability ||
+    a.brokenIce !== b.brokenIce ||
+    a.isMirrorTile !== b.isMirrorTile ||
     a.roomId !== b.roomId ||
     a.sealed !== b.sealed ||
     a.disarmed !== b.disarmed ||
@@ -438,6 +447,7 @@ function areTilesFieldEqual(a: Tile, b: Tile): boolean {
       ma.commanderPowerBonus !== mb.commanderPowerBonus ||
       ma.avatarPowerBonus !== mb.avatarPowerBonus ||
       ma.ambusherStealthBonus !== mb.ambusherStealthBonus ||
+      ma.biomeStealthBonus !== mb.biomeStealthBonus ||
       ma.hasSpecialTraits !== mb.hasSpecialTraits ||
       !areStringArraysEqual(ma.abilities, mb.abilities) ||
       !areStringArraysEqual(ma.bossAltarTraits ?? [], mb.bossAltarTraits ?? [])
@@ -645,6 +655,8 @@ export function computeGameStateDelta(
   if (
     prevFm !== nextFm &&
     (prevFm.biomeId !== nextFm.biomeId ||
+      prevFm.biomeTier !== nextFm.biomeTier ||
+      !areStringArraysEqual(prevFm.activeBiomeEffects, nextFm.activeBiomeEffects) ||
       prevFm.portalSealed !== nextFm.portalSealed ||
       prevFm.portalSealsBroken !== nextFm.portalSealsBroken ||
       prevFm.portalSealsTotal !== nextFm.portalSealsTotal ||
@@ -665,6 +677,26 @@ export function computeGameStateDelta(
       prevFm.minorRitualAltarActive !== nextFm.minorRitualAltarActive)
   ) {
     metaDelta.floorMechanics = { ...nextFm };
+  }
+
+  const roomsChanged =
+    prevState.rooms !== nextState.rooms &&
+    (prevState.rooms.length !== nextState.rooms.length ||
+      prevState.rooms.some((r, idx) => {
+        const nr = nextState.rooms[idx];
+        return !nr || r.roomId !== nr.roomId || r.effectActive !== nr.effectActive;
+      }));
+  if (roomsChanged) {
+    metaDelta.rooms = nextState.rooms.filter((room) => {
+      if (room.role !== 'SECRET') return true;
+      for (let r = room.row; r < room.row + room.height; r += 1) {
+        for (let c = room.col; c < room.col + room.width; c += 1) {
+          const t = nextState.grid[r]?.[c];
+          if (t && t.category !== 'VOID') return true;
+        }
+      }
+      return false;
+    });
   }
 
   const prevRs = prevState.runStats;

@@ -9,6 +9,12 @@ import {
   ROOM_BALANCE,
 } from '../config/balance';
 import {
+  BIOME_BALANCE,
+  getAffectedRoomCountRange,
+  getBiomeEffectsForTier,
+  getTier1DensityCompensation,
+} from '../config/biomeBalance';
+import {
   MONSTERS_BY_TIER,
   MONSTER_CATALOG,
   createBossInstance,
@@ -17,9 +23,10 @@ import {
   rollMonsterAffixes,
   rollProceduralMonsterTraits,
 } from '../data/monsters';
-import { coordKey, getNeighbors, isTileLivingMonster } from '../grid';
+import { coordKey, getNeighbors, isTileActiveLava, isTileLivingMonster } from '../grid';
 import type { SeededRNG } from '../rng';
 import type {
+  BiomeRoomEffect,
   Coord,
   FloorMechanicsState,
   MonsterTier,
@@ -31,6 +38,12 @@ import type {
   Tile,
   TrapVariant,
 } from '../types';
+import {
+  getBiomeAltarName,
+  isDisableableBiomeEffect,
+  rollFloorBiomeAndTier,
+  roomHasActiveBiomeEffect,
+} from './biomeSystem';
 import {
   createSealGuardianInstance,
   resolveFloorModifiers,
@@ -322,9 +335,24 @@ function pickWeightedTier(floor: number, rng: SeededRNG, maxTier?: MonsterTier):
   return active[0].tier;
 }
 
-function rollTrapVariant(floor: number, rng: SeededRNG): TrapVariant {
-  if (floor < COMBAT_BALANCE.specialTrapMinFloor) return 'NORMAL';
-  if (rng.next() >= COMBAT_BALANCE.specialTrapChance(floor)) return 'NORMAL';
+function rollTrapVariant(
+  floor: number,
+  rng: SeededRNG,
+  extraSpecialChance = 0,
+  toxicBias = 0,
+): TrapVariant {
+  if (floor < COMBAT_BALANCE.specialTrapMinFloor && extraSpecialChance <= 0 && toxicBias <= 0) {
+    return 'NORMAL';
+  }
+  const effectiveChance = Math.min(
+    0.85,
+    COMBAT_BALANCE.specialTrapChance(floor) + extraSpecialChance,
+  );
+  if (rng.next() >= effectiveChance) return 'NORMAL';
+
+  if (toxicBias > 0 && rng.next() < toxicBias) {
+    return rng.next() < 0.5 ? 'CURSED' : 'DRAIN';
+  }
 
   const weights = COMBAT_BALANCE.specialTrapVariantWeights;
   const totalWeight = weights.reduce((acc, w) => acc + w.weight, 0);
@@ -512,6 +540,14 @@ export function generateOrganicDungeon(
   rng: SeededRNG,
 ): GeneratedDungeon {
   const size = config.gridSize;
+  const { biomeId, biomeTier } = rollFloorBiomeAndTier(config.floor, config.floorConfig, rng);
+  const floorBiomeEffects = getBiomeEffectsForTier(biomeId, biomeTier);
+  const tier1DensityBonus = getTier1DensityCompensation(config.floor, biomeTier);
+  const effectiveDangerDensity = Math.min(
+    0.45,
+    config.dangerDensity * (1 + tier1DensityBonus),
+  );
+  const hasFragileIceBiome = floorBiomeEffects.includes('FRAGILE_ICE');
 
   // 1. Initialize matrix with VOID
   const grid: Tile[][] = [];
@@ -729,7 +765,8 @@ export function generateOrganicDungeon(
 
   const loopTarget =
     DUNGEON_BALANCE.extraLoopCorridors +
-    (MULTIPLAYER_SCALING.extraLoopCorridorsBonus[config.playerCount] ?? 0);
+    (MULTIPLAYER_SCALING.extraLoopCorridorsBonus[config.playerCount] ?? 0) +
+    (hasFragileIceBiome ? BIOME_BALANCE.fragileIce.extraLoopCorridors : 0);
   let loopsAdded = 0;
   for (const loop of candidateLoops) {
     if (loopsAdded >= loopTarget) break;
@@ -1726,10 +1763,36 @@ export function generateOrganicDungeon(
     6,
     Math.min(
       Math.floor(dangerCandidates.length * 0.45),
-      Math.round(dangerCandidates.length * config.dangerDensity),
+      Math.round(dangerCandidates.length * effectiveDangerDensity),
     ),
   );
   const targetMonsterCount = Math.max(2, Math.round(totalDangerCount * config.monsterRatio));
+
+  // Hito 10C: Assign environmental biome effects to selected non-START, non-SECRET rooms
+  // Strictly 0 affected rooms on Floor 1 (gentle onboarding curve — visual theme only!)
+  const affectedRange = getAffectedRoomCountRange(config.floor);
+  const targetAffectedCount =
+    floorBiomeEffects.length === 0 || affectedRange.max <= 0
+      ? 0
+      : affectedRange.min + rng.nextInt(affectedRange.max - affectedRange.min + 1);
+  const eligibleBiomeRooms = rng.shuffle(
+    rooms.filter((r) => r.role !== 'START' && r.role !== 'SECRET' && r.role !== 'BOSS'),
+  );
+  const affectedRooms = eligibleBiomeRooms.slice(
+    0,
+    Math.min(targetAffectedCount, eligibleBiomeRooms.length),
+  );
+  const affectedRoomMap = new Map<string, RoomRect>();
+  for (const room of affectedRooms) {
+    room.biomeEffects = [...floorBiomeEffects];
+    room.biomeEffect = floorBiomeEffects[0] ?? null;
+    room.effectActive = true;
+    affectedRoomMap.set(room.roomId, room);
+  }
+  const activeBiomeEffectsSet = new Set<BiomeRoomEffect>();
+  for (const room of affectedRooms) {
+    for (const eff of room.biomeEffects ?? []) activeBiomeEffectsSet.add(eff);
+  }
 
   const selectedDangers = dangerCandidates.slice(0, totalDangerCount);
   const openRoomDangerCandidates = selectedDangers.filter((c) =>
@@ -1789,13 +1852,38 @@ export function generateOrganicDungeon(
         }
       }
       const mergedTraits = Array.from(new Set<MonsterTrait>([...baseTraits, ...affixes]));
+      // Hito 10C TOXIC_MIASMA (Spore Swamp): mild extra CURSED/MANA_DRAIN chance on Tier 2+ inside affected room
+      const tileRoom = tile.roomId ? affectedRoomMap.get(tile.roomId) : undefined;
+      if (
+        def.tier >= 2 &&
+        roomHasActiveBiomeEffect(tileRoom, 'TOXIC_MIASMA')
+      ) {
+        const toxicBonus = BIOME_BALANCE.toxicMiasma.cursedDrainBonusByTier[biomeTier] ?? 0;
+        if (rng.next() < toxicBonus) {
+          const candidateTrait: MonsterTrait = rng.next() < 0.5 ? 'CURSED' : 'MANA_DRAIN';
+          const forbiddenCombo =
+            config.floor <= COMBAT_BALANCE.forbidCurseDrainComboMaxFloor &&
+            ((candidateTrait === 'CURSED' && mergedTraits.includes('MANA_DRAIN')) ||
+              (candidateTrait === 'MANA_DRAIN' && mergedTraits.includes('CURSED')));
+          if (!forbiddenCombo && !mergedTraits.includes(candidateTrait)) {
+            mergedTraits.push(candidateTrait);
+          }
+        }
+      }
       recordMonsterAuras(tile.roomId, mergedTraits);
       tile.dangerSubtype = 'MONSTER';
       tile.monster = createMonsterInstance(def, mergedTraits);
       monstersPlaced += 1;
     } else {
+      const tileRoom = tile.roomId ? affectedRoomMap.get(tile.roomId) : undefined;
+      const trapBonus = roomHasActiveBiomeEffect(tileRoom, 'TRAPS_DENSE')
+        ? (BIOME_BALANCE.trapsDense.extraSpecialTrapBonusByTier[biomeTier] ?? 0)
+        : 0;
+      const toxicBias = roomHasActiveBiomeEffect(tileRoom, 'TOXIC_MIASMA')
+        ? (BIOME_BALANCE.toxicMiasma.cursedDrainBonusByTier[biomeTier] ?? 0)
+        : 0;
       tile.dangerSubtype = 'TRAP';
-      tile.trapVariant = rollTrapVariant(config.floor, rng);
+      tile.trapVariant = rollTrapVariant(config.floor, rng, trapBonus, toxicBias);
     }
   }
 
@@ -1818,13 +1906,189 @@ export function generateOrganicDungeon(
       );
       monstersPlaced += 1;
     } else {
+      const tileRoom = tile.roomId ? affectedRoomMap.get(tile.roomId) : undefined;
+      const trapBonus = roomHasActiveBiomeEffect(tileRoom, 'TRAPS_DENSE')
+        ? (BIOME_BALANCE.trapsDense.extraSpecialTrapBonusByTier[biomeTier] ?? 0)
+        : 0;
+      const toxicBias = roomHasActiveBiomeEffect(tileRoom, 'TOXIC_MIASMA')
+        ? (BIOME_BALANCE.toxicMiasma.cursedDrainBonusByTier[biomeTier] ?? 0)
+        : 0;
       tile.dangerSubtype = 'TRAP';
-      tile.trapVariant = rollTrapVariant(config.floor, rng);
+      tile.trapVariant = rollTrapVariant(config.floor, rng, trapBonus, toxicBias);
     }
   }
 
-  // Sync live room aura bonuses & TRAPMASTER upgrades BEFORE critical path BFS validation
-  recalculateRoomAffixAuras(grid);
+  // Hito 10C: Place per-room environmental features (FRAGILE_ICE, CRYSTAL_MIRROR, LAVA_TILES)
+  // and BFS-reachable Blue-channel Room Switch / Altar (`biome_altar`) for every disableable room!
+  const canBypassWithoutBlockedSet = (blocked: ReadonlySet<string>): boolean => {
+    for (const obj of criticalObjectiveCoords) {
+      const objKey = coordKey(obj);
+      if (blocked.has(objKey)) return false;
+      const q: Coord[] = [startCoord];
+      const vis = new Set<string>([coordKey(startCoord)]);
+      while (q.length > 0) {
+        const curr = q.shift()!;
+        if (coordKey(curr) === objKey) break;
+        for (const n of getNeighbors(curr, size, size, 'orthogonal')) {
+          const nk = coordKey(n);
+          if (vis.has(nk) || blocked.has(nk)) continue;
+          const nt = grid[n.row][n.col];
+          if (nt.category === 'VOID' || nt.brokenIce || isTileActiveLava(nt)) continue;
+          vis.add(nk);
+          q.push(n);
+        }
+      }
+      if (!vis.has(objKey)) return false;
+    }
+    return true;
+  };
+
+  const hazardBlockedKeys = new Set<string>();
+  const isEntranceOrAdjacent = (room: RoomRect, coord: Coord): boolean =>
+    room.entrances.some(
+      (e) => Math.abs(e.row - coord.row) + Math.abs(e.col - coord.col) <= 1,
+    );
+
+  for (const room of affectedRooms) {
+    const interiorEmpty: Coord[] = [];
+    for (let r = room.row; r < room.row + room.height; r += 1) {
+      for (let c = room.col; c < room.col + room.width; c += 1) {
+        const coord = { row: r, col: c };
+        const key = coordKey(coord);
+        const t = grid[r][c];
+        if (
+          t.category === 'EMPTY' &&
+          !protectedKeys.has(key) &&
+          !usedSpecialKeys.has(key) &&
+          !t.secretAnnex
+        ) {
+          interiorEmpty.push(coord);
+        }
+      }
+    }
+    const shuffledInterior = rng.shuffle(interiorEmpty);
+
+    // A. FRAGILE_ICE (Frozen Peak) — strictly bypass-safe, never in narrow corridors / entrances / articulation points
+    if (roomHasActiveBiomeEffect(room, 'FRAGILE_ICE')) {
+      const targetIce = BIOME_BALANCE.fragileIce.tilesPerRoomByTier[biomeTier] ?? 0;
+      let placedIce = 0;
+      for (const coord of shuffledInterior) {
+        if (placedIce >= targetIce) break;
+        const key = coordKey(coord);
+        if (
+          isNarrowCorridorTile(grid, coord) ||
+          articulationKeys.has(key) ||
+          isEntranceOrAdjacent(room, coord)
+        ) {
+          continue;
+        }
+        const testSet = new Set(hazardBlockedKeys);
+        testSet.add(key);
+        if (!canBypassWithoutBlockedSet(testSet)) continue;
+        grid[coord.row][coord.col].iceDurability = BIOME_BALANCE.fragileIce.maxUses;
+        grid[coord.row][coord.col].brokenIce = false;
+        hazardBlockedKeys.add(key);
+        placedIce += 1;
+      }
+    }
+
+    // B. LAVA_TILES (Volcanic Abyss) — un-disarmable environmental hazard, strictly bypass-safe
+    if (roomHasActiveBiomeEffect(room, 'LAVA_TILES')) {
+      const targetLava = BIOME_BALANCE.lava.tilesPerRoomByTier[biomeTier] ?? 0;
+      let placedLava = 0;
+      for (const coord of shuffledInterior) {
+        if (placedLava >= targetLava) break;
+        const key = coordKey(coord);
+        if (
+          grid[coord.row][coord.col].category !== 'EMPTY' ||
+          grid[coord.row][coord.col].iceDurability ||
+          isNarrowCorridorTile(grid, coord) ||
+          articulationKeys.has(key) ||
+          isEntranceOrAdjacent(room, coord)
+        ) {
+          continue;
+        }
+        const testSet = new Set(hazardBlockedKeys);
+        testSet.add(key);
+        if (!canBypassWithoutBlockedSet(testSet)) continue;
+        const lt = grid[coord.row][coord.col];
+        lt.category = 'DANGER';
+        lt.dangerSubtype = 'LAVA';
+        lt.lavaStealth = BIOME_BALANCE.lava.stealth;
+        hazardBlockedKeys.add(key);
+        placedLava += 1;
+      }
+    }
+
+    // C. CRYSTAL_MIRROR (Frozen Peak) — reflects a non-VOID neighbor's true radar clue
+    if (roomHasActiveBiomeEffect(room, 'CRYSTAL_MIRROR')) {
+      const targetMirrors = BIOME_BALANCE.crystalMirror.tilesPerRoomByTier[biomeTier] ?? 0;
+      let placedMirrors = 0;
+      for (const coord of shuffledInterior) {
+        if (placedMirrors >= targetMirrors) break;
+        const t = grid[coord.row][coord.col];
+        if (t.category !== 'EMPTY' || t.isMirrorTile) continue;
+        const ortho = rng.shuffle(
+          getNeighbors(coord, size, size, 'orthogonal').filter(
+            (n) => grid[n.row][n.col].category !== 'VOID' && !grid[n.row][n.col].isMirrorTile,
+          ),
+        );
+        if (ortho.length === 0) continue;
+        t.isMirrorTile = true;
+        t.mirrorSource = ortho[0];
+        placedMirrors += 1;
+      }
+    }
+
+    // D. Blue-channel Room Switch / Altar (`biome_altar`) for disableable room effects
+    const primaryDisableable = (room.biomeEffects ?? []).find(isDisableableBiomeEffect);
+    if (primaryDisableable) {
+      const sameRoomSlot = shuffledInterior.find(
+        (c) =>
+          grid[c.row][c.col].category === 'EMPTY' &&
+          !grid[c.row][c.col].iceDurability &&
+          !grid[c.row][c.col].isMirrorTile &&
+          !usedSpecialKeys.has(coordKey(c)),
+      );
+      let altarCoord: Coord | undefined = sameRoomSlot;
+      if (!altarCoord) {
+        for (const connId of room.connectedRoomIds) {
+          const adjRoom = rooms.find((r) => r.roomId === connId);
+          if (!adjRoom || adjRoom.role === 'SECRET') continue;
+          for (let r = adjRoom.row; r < adjRoom.row + adjRoom.height && !altarCoord; r += 1) {
+            for (let c = adjRoom.col; c < adjRoom.col + adjRoom.width && !altarCoord; c += 1) {
+              const key = coordKey({ row: r, col: c });
+              if (
+                grid[r][c].category === 'EMPTY' &&
+                !protectedKeys.has(key) &&
+                !usedSpecialKeys.has(key) &&
+                !grid[r][c].iceDurability
+              ) {
+                altarCoord = { row: r, col: c };
+              }
+            }
+          }
+          if (altarCoord) break;
+        }
+      }
+      if (altarCoord) {
+        usedSpecialKeys.add(coordKey(altarCoord));
+        const aTile = grid[altarCoord.row][altarCoord.col];
+        aTile.category = 'SPECIAL';
+        aTile.specialFeature = {
+          kind: 'biome_altar',
+          name: getBiomeAltarName(primaryDisableable),
+          targetRoomId: room.roomId,
+          effect: primaryDisableable,
+          activated: false,
+        };
+        criticalObjectiveCoords.push(altarCoord);
+      }
+    }
+  }
+
+  // Sync live room aura bonuses & OVERGROWTH/TRAPMASTER BEFORE critical path BFS validation
+  recalculateRoomAffixAuras(grid, undefined, rooms);
 
   // 8. BFS critical-path & Staged Solvability Anti-Softlock Validation:
   //    Ensures EXIT, Switch A, Vision Obelisk, Altars & Seal Guardians are ALL reachable without impossible monsters!
@@ -1863,7 +2127,7 @@ export function generateOrganicDungeon(
           }
         }
       }
-      recalculateRoomAffixAuras(grid);
+      recalculateRoomAffixAuras(grid, undefined, rooms);
     }
   }
 
@@ -1983,16 +2247,18 @@ export function generateOrganicDungeon(
     }
   }
 
-  // Final sync of room affix auras & TRAPMASTER trap upgrades before computing radar signals
-  recalculateRoomAffixAuras(grid);
+  // Final sync of room affix auras, OVERGROWTH stealth & TRAPMASTER upgrades before radar signals
+  recalculateRoomAffixAuras(grid, undefined, rooms);
 
-  // 9. Compute radar signals across all non-VOID tiles
-  computeRadarSignals(grid);
+  // 9. Compute radar signals across all non-VOID tiles (including CRYSTAL_MIRROR reflections)
+  computeRadarSignals(grid, rooms);
 
   const isBossFloorActive = Boolean(resolvedMods.isBossFloor && bossCoord);
   const portalSealed = isBossFloorActive || portalSealsTotal > 0;
   const floorMechanics: FloorMechanicsState = {
-    biomeId: resolvedMods.biomeId,
+    biomeId,
+    biomeTier,
+    activeBiomeEffects: Array.from(activeBiomeEffectsSet),
     portalSealed,
     portalSealsTotal,
     portalSealsBroken: 0,

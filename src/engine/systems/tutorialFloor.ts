@@ -239,7 +239,9 @@ export function createTutorialFloor(heroName = 'Recluta'): GameState {
   };
 
   const floorMechanics: FloorMechanicsState = {
-    biomeId: 'standard',
+    biomeId: 'CATACOMBS',
+    biomeTier: 1,
+    activeBiomeEffects: [],
     portalSealed: false,
     portalSealsTotal: 0,
     portalSealsBroken: 0,

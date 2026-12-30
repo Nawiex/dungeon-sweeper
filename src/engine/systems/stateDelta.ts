@@ -119,6 +119,7 @@ export function applyStateDelta(
     expeditionLength: meta.expeditionLength ?? prev.expeditionLength,
     infiniteMode: meta.infiniteMode ?? prev.infiniteMode,
     exitCoord: meta.exitCoord ?? prev.exitCoord,
+    rooms: meta.rooms ?? prev.rooms,
     floorMechanics: meta.floorMechanics ?? prev.floorMechanics,
     runStats: meta.runStats ?? prev.runStats,
     lastFloorClearXp: meta.lastFloorClearXp ?? prev.lastFloorClearXp,

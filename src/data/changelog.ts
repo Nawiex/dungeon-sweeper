@@ -18,6 +18,28 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '0.12.0',
+    date: '2026-12-30',
+    title: {
+      es: '5 Biomas en Tiers 1–6 y Efectos de Sala',
+      en: '5 Biomes in Tiers 1–6 & Room Effects',
+    },
+    items: {
+      es: [
+        'Catacumbas, Bosque Encantado, Pantano de Esporas, Cumbre Helada y Abismo Volcánico (Tiers 1–6).',
+        'Mecánicas por sala: Oscuridad, Maleza (+1 SIG), Silencio (+1 MP), Niebla gris, Hielo (3 usos), Espejos y Lava.',
+        'Altares azules de sala para desactivar efectos ambientales en vivo (SP y MP vía state_delta).',
+        'Balance centralizado en biomeBalance.ts, guía en docs/BIOMES_BALANCE.md y selector DEV ?test=biome.',
+      ],
+      en: [
+        'Catacombs, Enchanted Forest, Spore Swamp, Frozen Peak, and Volcanic Abyss (Tiers 1–6).',
+        'Room effects: Darkness, Overgrowth (+1 STL), Silence (+1 MP), Spore Fog, Ice (3 uses), Mirrors & Lava.',
+        'Blue-channel room altars disable environmental effects live (SP & MP via state_delta).',
+        'Central balance in biomeBalance.ts, docs/BIOMES_BALANCE.md, and DEV ?test=biome selector.',
+      ],
+    },
+  },
+  {
     version: '0.11.0',
     date: '2026-12-30',
     title: {
@@ -80,28 +102,6 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
         'Configurable HUD size (S / M / L) and collapsible Mini hero card.',
         'Map zoom (0.55x–1.40x) with pinch-to-zoom on mobile and wheel on desktop.',
         'Consolidated Settings menu (⚙), 1-tap Mute/Unmute, and uniform inventory icons.',
-      ],
-    },
-  },
-  {
-    version: '0.8.0',
-    date: '2026-12-20',
-    title: {
-      es: 'Bosses, Expediciones y Pozos Mágicos',
-      en: 'Bosses, Expeditions & Magic Wells',
-    },
-    items: {
-      es: [
-        'Bosses en Pisos 5, 10 y 15 con Altares de Ritual y Modo Infinito.',
-        'Selector de duración de expedición (Corta / Media / Larga).',
-        'Pozos Mágicos, Portales Sellados/Ocultos, Salas Secretas y Guardianes.',
-        'Progresión 3/5/7, variantes de trampas y nuevos ítems (Veneno, Fénix, Bendición Arcana).',
-      ],
-      en: [
-        'Milestone Bosses on Floors 5, 10, and 15 with Ritual Altars and Endless Mode.',
-        'Expedition length selector (Short / Medium / Long).',
-        'Magic Wells, Sealed/Hidden Portals, Secret Rooms, and Guardian monsters.',
-        '3/5/7 progression, trap variants, and new items (Venom, Phoenix, Arcane Blessing).',
       ],
     },
   },

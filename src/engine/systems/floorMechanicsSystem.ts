@@ -57,7 +57,7 @@ export function resolveFloorModifiers(
   playerCount = 1,
 ): ResolvedFloorModifiers {
   const mods: FloorModifiers = floorConfig?.modifiers ?? {};
-  const biomeId: BiomeId = floorConfig?.biomeId ?? 'standard';
+  const biomeId: BiomeId = floorConfig?.biomeId ?? 'CATACOMBS';
   const isBossFloor = BOSS_BALANCE.isBossFloor(floor);
   const safePlayers = Math.max(1, Math.min(4, Math.floor(playerCount)));
   const entityScale = MULTIPLAYER_SCALING.entityScale[safePlayers] ?? 1.0;
