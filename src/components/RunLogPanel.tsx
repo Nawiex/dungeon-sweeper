@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useRef, useState } from 'react';
-import { audioSystem } from '../engine';
+import { APP_VERSION, audioSystem } from '../engine';
 import type { AudioSettings, LogCategory, RunLogEntry } from '../engine';
 import { MAP_ZOOM_MAX, MAP_ZOOM_MIN } from '../hooks/useUiPreferences';
 import type { HudSizePreset } from '../hooks/useUiPreferences';
@@ -600,6 +600,10 @@ export function TopRightControls({
                     </button>
                   </div>
                 </div>
+              </div>
+
+              <div className="settings-version-footer">
+                Dungeon Sweeper · v{APP_VERSION}
               </div>
             </motion.div>
           )}

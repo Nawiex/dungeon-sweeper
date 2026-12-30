@@ -54,6 +54,7 @@ import {
   sanitizeRoomCode,
   sanitizeStateForPlayer,
 } from './security';
+import { SERVER_APP_VERSION } from './version';
 
 export type RoomBroadcastPlan =
   | { kind: 'none' }
@@ -230,6 +231,7 @@ export class RoomManager {
     const players = room.runPlayers;
 
     this.hooks.onRunFinished?.({
+      appVersion: SERVER_APP_VERSION,
       mode: 'MP',
       expedition_length: room.expeditionLength,
       player_count: Math.max(1, Math.min(MAX_ROOM_PLAYERS, players.length)),

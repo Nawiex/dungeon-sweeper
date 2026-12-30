@@ -60,6 +60,7 @@ export interface GameStateDelta {
 }
 
 export interface RunTelemetryPayload {
+  appVersion: string;
   mode: 'SP' | 'MP';
   expedition_length: ExpeditionLength;
   player_count: number;

@@ -4,12 +4,14 @@
  * ready to execute on Render/Koyeb via `npm run start:server`.
  */
 import { build } from 'esbuild';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT = path.resolve(__dirname, '..');
+const pkg = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 
 await build({
   entryPoints: [path.join(ROOT, 'server', 'index.ts')],
@@ -21,4 +23,7 @@ await build({
   packages: 'external',
   sourcemap: true,
   logLevel: 'info',
+  define: {
+    __APP_VERSION__: JSON.stringify(pkg.version),
+  },
 });

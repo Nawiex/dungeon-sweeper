@@ -14,6 +14,7 @@ export type {
   MusicTrackId,
   SoundEffectId,
 } from './config/assetManifest';
+export { APP_VERSION } from './config/version';
 export {
   BOSS_BALANCE,
   CAMPFIRE_SUPPLY_POOL,

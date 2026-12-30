@@ -514,8 +514,16 @@ export interface Translations {
     multiplayer: string;
     tutorial: string;
     signature: string;
+    whatsNewAria: string;
     activeMatchKicker: string;
     reconnectTo: string;
+  };
+  whatsNew: {
+    title: string;
+    subtitle: string;
+    latestBadge: string;
+    close: string;
+    closeAria: string;
   };
   // New Expedition (SP Setup)
   setup: {
@@ -2193,8 +2201,16 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       multiplayer: 'Multijugador',
       tutorial: 'Tutorial',
       signature: 'by nawiex',
+      whatsNewAria: 'Ver novedades de la versión',
       activeMatchKicker: 'PARTIDA ACTIVA',
       reconnectTo: 'Reconectar a',
+    },
+    whatsNew: {
+      title: 'Novedades',
+      subtitle: 'Cambios recientes en Dungeon Sweeper',
+      latestBadge: 'ACTUAL',
+      close: 'Cerrar',
+      closeAria: 'Cerrar novedades',
     },
     setup: {
       ariaLabel: 'Nueva Expedición',
@@ -2421,8 +2437,16 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       multiplayer: 'Multiplayer',
       tutorial: 'Tutorial',
       signature: 'by nawiex',
+      whatsNewAria: 'View version changelog',
       activeMatchKicker: 'ACTIVE MATCH',
       reconnectTo: 'Reconnect to',
+    },
+    whatsNew: {
+      title: "What's New",
+      subtitle: 'Recent changes in Dungeon Sweeper',
+      latestBadge: 'LATEST',
+      close: 'Close',
+      closeAria: 'Close changelog',
     },
     setup: {
       ariaLabel: 'New Expedition',

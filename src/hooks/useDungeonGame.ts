@@ -3,6 +3,7 @@ import { useI18n } from '../i18n/I18nProvider';
 import { getOrInitHeroName, saveHeroName } from '../utils/playerNameStorage';
 import { setTutorialFloorDismissed } from '../utils/tutorialStorage';
 import {
+  APP_VERSION,
   COMBAT_BALANCE,
   DEFAULT_EXPEDITION_LENGTH,
   INITIAL_PLAYER_STATS,
@@ -328,6 +329,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
     const nick = snapshot.hero.name;
 
     sendRunTelemetry({
+      appVersion: APP_VERSION,
       mode: 'SP',
       expedition_length: snapshot.expeditionLength,
       player_count: 1,

@@ -11,6 +11,7 @@ import {
 } from '../src/engine/netProtocol';
 import { RoomManager } from './roomManager';
 import { sendRunTelemetry } from './runTelemetry';
+import { SERVER_APP_VERSION } from './version';
 import {
   SocketCooldownLimiter,
   SocketRateLimiter,
@@ -57,7 +58,13 @@ const httpServer = http.createServer((req, res) => {
       'Access-Control-Allow-Origin': allowOriginHeader,
       'Cache-Control': 'no-store',
     });
-    res.end(JSON.stringify({ status: 'ok', rooms: roomManager.getRoomCount() }));
+    res.end(
+      JSON.stringify({
+        status: 'ok',
+        version: SERVER_APP_VERSION,
+        rooms: roomManager.getRoomCount(),
+      }),
+    );
     return;
   }
 

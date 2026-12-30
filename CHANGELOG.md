@@ -1,0 +1,92 @@
+# Changelog
+
+Todos los cambios notables de **Dungeon Sweeper** se documentan en este archivo.
+El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y este proyecto usa [Versionamiento Semántico (`SemVer`)](https://semver.org/lang/es/).
+
+> **Regla de mantenimiento:** Cada vez que se cierre un hito o parche, actualizar en el mismo commit:
+> 1. `package.json` (`"version"`, fuente única de verdad para Vite, servidor `/health` y telemetría)
+> 2. `CHANGELOG.md` (registro histórico completo)
+> 3. `src/data/changelog.ts` (resumen bilingüe `ES | EN` de las últimas 3–4 versiones mostradas en el modal de Novedades)
+
+## [0.9.0] - 2026-12-29
+
+### Added
+- **Piso 0 Interactivo (Tutorial Guiado):** Mapa fijo determinista (`6×15`) con héroe predefinido que enseña paso a paso trampas rojas, mezcla naranja, Runa, Poción de Maná, inspección del Gólem sombrío y portal final, accesible la primera vez desde Un Jugador o permanentemente desde Cómo Jugar.
+- **HUD Configurable (`S / M / L`) y Tarjeta de Héroe Colapsable (`Mini`):** Ajuste de escala global del HUD sin deformar el tablero y botón `▾/▴` para alternar la tarjeta de héroe entre vista completa y compacta, persistidos en `localStorage`.
+- **Zoom del Mapa (`0.55x` – `1.40x`):** *Pinch-to-Zoom* con 2 dedos en móvil, rueda del mouse en escritorio y píldora rápida de reinicio al `100%`, aplicado mediante GPU (`transform: scale`) sin re-renderizar casillas.
+- **Menú Consolidado de Ajustes (`⚙`):** Barra superior derecha limpia de 4 botones (`Bitácora`, `Mute`, `Ajustes`, `Salir`) con popover de 2 columnas en móvil horizontal (`Vista y HUD`, `Controles e Idioma`, `Audio`) y pie informativo de versión.
+- **Sistema Formal de Versionamiento (`SemVer`) y `CHANGELOG.md`:** Fuente única de verdad en `package.json` inyectada en el frontend (`__APP_VERSION__`), endpoint `GET /health` del servidor y telemetría (`appVersion`), más modal **Novedades / What's New** desde el badge `v0.9.0` del Menú Principal.
+
+### Changed
+- **Botón Global Mute / Unmute:** Toggle inmediato de 1 toque persistido en `localStorage` disponible tanto en partida como en Menú Principal y Lobby.
+- **Estandarización de Inventario:** Íconos SVG uniformes y nombres cortos de 1 línea por slot en la barra de inventario.
+- **Redacción del Piso 0:** Textos reescritos en lenguaje natural (`ES | EN`), banner compacto de 2 filas y resaltado visual brillante en `GANZÚA` y `RUNA`.
+
+## [0.8.0] - 2026-12-20
+
+### Added
+- **Bosses de Hito y Altares de Ritual:** Jefes en los Pisos 5 (*Señor del Ritual*), 10 (*Acechador de las Sombras*) y 15 (*Soberano del Abismo*) vinculados a Altares de Ritual en el canal Azul, más Altar de Ritual Menor en pisos avanzados y validación BFS anti-softlock.
+- **Duración de Expedición y Modo Infinito:** Selector `Corta` (5 pisos), `Media` (10 pisos) y `Larga` (15 pisos) sincronizado en Nueva Expedición y Lobby Multijugador, con pantalla de victoria y opción de continuar en Modo Infinito.
+- **Pozos Mágicos y Mecánicas de Piso Complejo:** Pozos raros de recuperación (HP/MP + limpieza de estados), Portales Sellados (Altares de Sello) y Ocultos (Obelisco de Visión), Salas Secretas completas, Interruptores y Monstruos Guardianes.
+- **Variantes de Trampas y Rasgos Procedurales:** Trampas `NORMAL`, `DEADLY`, `DRAIN`, `CURSED` y `BLINDING`; rasgos procedurales por instancia (`DRAIN` siempre activo, `CURSED`, `BLINDING`) y bestiario ampliado hasta **Tier 6 y Tier 7**.
+- **Nuevos Consumibles:** `Vial de Veneno`, `Pluma de Fénix`, `Pergamino de Bendición Arcana` y `Elixir de Purificación`, junto con `Bolsa Mágica` con conversión automática al tope `8/8`.
+
+### Changed
+- **Progresión `3 / 5 / 7` y Curva de XP Suave:** Habilidad 1 en Nv 3, Pasiva personal en Nv 5 y Ultimate en Nv 7; crecimiento lineal moderado a partir de Nv 6; tope determinista de atributos permanentes por nivel (`base + ceil(nv / 2)`).
+- **Rework de Pasivas y Ultimates:** Nuevas pasivas personales de Nv 5 por clase, `Escudo Antimágico` para el Mago, `Capa de Sombras` para el Pícaro y tope global `MAX_SHIELD = 1`.
+- **Scrolls Permanentes en Inventario:** Los pergaminos de stat permanente pasan a guardarse y compartirse como consumibles.
+
+## [0.7.0] - 2026-12-18
+
+### Added
+- **Soporte Bilingüe Completo (`ES | EN`):** Detección automática de idioma, persistencia en `localStorage` y diccionario centralizado para menús, HUD, Tutorial, tooltips, toasts y modales.
+- **Controles Táctiles y PWA Instalable:** Cruceta virtual (D-Pad) con DAS táctico, clúster radial unificado "Patita de Gato" (en PC y móvil), **Modo Táctil Neutro** por defecto, `manifest.webmanifest`, `sw.js` e íconos PWA.
+- **Toasts Efímeros y Confirmaciones Anti-Accidente:** Feed ligero de notificaciones no intrusivas, confirmación explícita al pisar el Portal (`Descender` / `Seguir explorando`), Pozos Mágicos y selección de suministros.
+
+### Changed
+- **Optimización de Rendimiento Móvil:** Eliminación de `backdrop-filter: blur`, sombras difusas pesadas y animaciones ambientales; uso de `transform: translate3d`, `contain: layout style paint` y `React.memo`.
+- **Runa de Exploración Determinista por Capas:** Revela permanentemente casillas seguras/trampas y transforma monstruos ocultos en Sombríos (`?`), revelándolos por completo en el segundo lanzamiento.
+- **Rediseño Visual de Menús, HUD y Tutorial de 7 Slides:** Interfaz plana de alto contraste estilo Kurzgesagt, badge de número sobre el héroe y cola estricta de prioridad entre Recompensa de Piso y `LEVEL UP!`.
+
+## [0.6.0] - 2026-12-12
+
+### Added
+- **Despliegue Web Dual (LAN / Producción):** Variables de entorno (`.env.example`), endpoint `GET /health`, salas privadas por código de 5 caracteres, `vercel.json` y build aislado del servidor (`tsconfig.server.json` + `scripts/buildServer.mjs`).
+- **Actualizaciones Delta (`state_delta`) y *Structural Sharing*:** Sincronización parcial ligera por versión en cada acción dentro del piso, reduciendo tráfico WebSocket y evitando re-renders completos del tablero.
+- **Seguridad Anti-MapHack y Telemetría:** Sanitización estricta por jugador en el servidor, validación de payloads, *rate limiting* por socket, compresión `perMessageDeflate`, cooldown de resincronización y telemetría opcional SP/MP.
+
+### Changed
+- **Reconexión y Respuesta en Nube:** Temporizador de gracia de `60 s` al desconectarse, predicción local de movimiento, *input buffering* con DAS (`260 ms`), indicador de ping (`ms`) y reconciliación `moveSeq`.
+
+## [0.5.0] - 2026-12-06
+
+### Added
+- **Modo Multijugador Cooperativo (1–4 Jugadores):** Servidor autoritativo en Node.js + TypeScript + Socket.io, menús de Crear/Unirse a partida, Lobby con selector de clase y estado *Listo*, y gestión automática de memoria/TTL en salas vacías.
+- **Cooperación y Supervivencia:** XP compartida, drop de ítems al suelo con Clic Derecho, Modo Fantasma al caer, resurrección con `Pergamino de Fénix`, portal `EXIT` coordinado y escalado horizontal para 1–4 jugadores.
+
+### Changed
+- **Botón No Bloqueante `LEVEL UP!`:** Permite reclamar subidas de nivel sin congelar el tablero (incluso en Modo Fantasma) y evita choques con la recompensa de fin de piso.
+
+## [0.4.0] - 2026-11-28
+
+### Added
+- **Menú Inicial y Tutorial Gráfico:** Pantalla de bienvenida estilo Kurzgesagt y guía visual ilustrada accesible desde el Menú y durante la partida.
+- **HUD Overlay a Pantalla Completa:** Ficha de héroe, barra de piso, bitácora deslizable, barra de inventario y sistema de tooltips propios (`GameTooltip`).
+- **Assets Reemplazables, Animaciones y Audio:** Carpeta `/public/assets/` centralizada mediante `assetManifest.ts`, sprites vectoriales por clase y monstruo, animaciones *idle* / caminata / combate y motor de audio con `BGM` y `SFX` `.wav`.
+
+## [0.3.0] - 2026-11-20
+
+### Added
+- **Clases (Jobs) y Poderes por Nivel:** Guerrero, Pícaro, Mago y Clérigo con habilidades activas y pasivas desbloqueadas por nivel, además de progresión 1:1 en los 4 stats base (`POD`, `PER`, `HP`, `MP`).
+- **Rasgos de Monstruos y Loop Roguelike:** Rasgos tácticos (`BRUTAL`, `ARMORED`, `MANA_DRAIN`), bestiario expandido por Tiers, descansos/suministros entre pisos y Permadeath.
+
+## [0.2.0] - 2026-11-12
+
+### Added
+- **Dungeons Procedurales 2D Cenitales:** Generación orgánica de salas, pasillos y bucles alternativos con validación BFS anti-softlock y arquitectura desacoplada en `/src/engine`.
+- **Percepción en 3 Niveles, Maná y Combate:** Detección total, sombría (`?`) e indetectable según `PER` vs `SIG`; Sello Rúnico ligado a Maná; desgaste en combate y bitácora de partida (`logSystem`).
+
+## [0.1.0] - 2026-11-05
+
+### Added
+- **Núcleo Base de Exploración:** Proyecto inicial React + TypeScript + Vite con grilla 2D estilo Buscaminas, movimiento con teclado, radar tricolor de proximidad y mecánica `Disable Device` con Ganzúas.

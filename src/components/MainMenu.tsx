@@ -1,8 +1,10 @@
 import { motion } from 'framer-motion';
 import { useEffect, useState } from 'react';
+import { APP_VERSION } from '../engine';
 import { useI18n } from '../i18n/I18nProvider';
 import type { RoomSummary } from '../net/protocol';
 import { QuickMuteButton } from './RunLogPanel';
+import { WhatsNewModal } from './WhatsNewModal';
 
 interface MainMenuProps {
   onSinglePlayer: () => void;
@@ -215,6 +217,8 @@ export function MainMenu({
   const { lang, setLang, t } = useI18n();
   const [nowMs, setNowMs] = useState(() => Date.now());
 
+  const [isWhatsNewOpen, setIsWhatsNewOpen] = useState(false);
+
   useEffect(() => {
     if (!reconnectableRoom?.reconnectExpiresAt) return undefined;
     const id = window.setInterval(() => setNowMs(Date.now()), 1000);
@@ -321,6 +325,20 @@ export function MainMenu({
       </motion.div>
 
       <footer className="menu-footer-signature">{t.menu.signature}</footer>
+
+      <button
+        type="button"
+        className="menu-version-btn"
+        onClick={() => setIsWhatsNewOpen(true)}
+        aria-label={`${t.menu.whatsNewAria} (v${APP_VERSION})`}
+      >
+        v{APP_VERSION}
+      </button>
+
+      <WhatsNewModal
+        isOpen={isWhatsNewOpen}
+        onClose={() => setIsWhatsNewOpen(false)}
+      />
     </motion.div>
   );
 }

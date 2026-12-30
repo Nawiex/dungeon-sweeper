@@ -11,6 +11,7 @@
   - `src/engine/data/`: Catálogos declarativos de Jobs (`jobs.ts`), monstruos Tiers 1–5 (`monsters.ts`) e ítems (`items.ts`).
   - `src/engine/systems/`: Sistemas puros e independientes (`dungeonGenerator`, `radarSystem`, `perceptionSystem`, `combatSystem`, `progressionSystem`, `inventorySystem`, `abilitySystem`, `logSystem`).
 - **Preparado para futuro Hito 6 (Multiplayer):** Las habilidades de soporte del **Clérigo** (*Heal* con `targetEntityId` y *Power Infusion* iterando `party[]`) tienen firmas limpias listas para partidas cooperativas.
+- **Regla de Versionamiento (`SemVer`):** Cada vez que se cierre un hito o parche, actualizar `package.json` (`"version"`), `CHANGELOG.md` y `src/data/changelog.ts` (resumen bilingüe `ES | EN` mostrado en el modal de Novedades).
 
 ---
 
