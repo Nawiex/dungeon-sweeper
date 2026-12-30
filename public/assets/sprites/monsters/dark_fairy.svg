@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60" fill="none">
+  <!-- Tier 1: Hada Oscura -->
+  <path d="M27 28 C14 14, 7 24, 15 33 C9 38, 16 45, 27 36 Z" fill="#a855f7" stroke="#3b0764" stroke-width="1.8" stroke-linejoin="round"/>
+  <path d="M33 28 C46 14, 53 24, 45 33 C51 38, 44 45, 33 36 Z" fill="#a855f7" stroke="#3b0764" stroke-width="1.8" stroke-linejoin="round"/>
+  <polygon points="30,30 37,46 23,46" fill="#4c1d95" stroke="#1e1b4b" stroke-width="1.8" stroke-linejoin="round"/>
+  <circle cx="30" cy="23" r="9.5" fill="#d8b4fe" stroke="#3b0764" stroke-width="2"/>
+  <path d="M21 21 C23 13, 37 13, 39 21 C34 18, 26 18, 21 21 Z" fill="#2e1065"/>
+  <circle cx="26.8" cy="24" r="1.8" fill="#38e4ff"/>
+  <circle cx="33.2" cy="24" r="1.8" fill="#38e4ff"/>
+  <polygon points="30,11 32.2,15 30,17 27.8,15" fill="#fde047"/>
+</svg>

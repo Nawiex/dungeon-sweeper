@@ -15,10 +15,13 @@ export type {
   SoundEffectId,
 } from './config/assetManifest';
 export {
+  COLOSSAL_BOSS_BIOME_MAP,
+  MINIBOSS_BIOME_POOLS,
   ALL_BIOME_IDS,
   BIOME_ALTAR_DEFAULT_NAMES,
   BIOME_BALANCE,
   BIOME_CATALOG,
+  BIOME_SPAWN_BALANCE,
   BIOME_TIER_RANGES_BY_FLOOR,
   DISABLEABLE_BIOME_EFFECTS,
   MAX_AFFECTED_ROOMS_BY_FLOOR,
@@ -59,6 +62,7 @@ export {
   LEVEL_UP_MANA_RECOVER,
   MANA_BALANCE,
   MAX_INVENTORY_SLOTS,
+  MULTITILE_BALANCE,
   MOVEMENT_BALANCE,
   MP_XP_MULTIPLIER,
   MULTIPLAYER_SCALING,
@@ -98,16 +102,20 @@ export {
 } from './data/jobs';
 export {
   BOSS_CATALOG,
+  MINIBOSS_CATALOG,
   MONSTERS_BY_TIER,
   MONSTER_CATALOG,
   MONSTER_TRAIT_META,
   createBossInstance,
   createMonsterInstance,
   getBossArchetypeForFloor,
+  getMonstersForBiomeAndTier,
+  pickBiomeMonsterForTier,
+  pickMiniBossForFloor,
   rollMonsterAffixes,
   rollProceduralMonsterTraits,
 } from './data/monsters';
-export type { BossAltarSpec, BossArchetype } from './data/monsters';
+export type { BossAltarSpec, BossArchetype, MiniBossDefinition } from './data/monsters';
 export {
   buyShopOffer,
   finishShopAndDescend,
@@ -293,6 +301,26 @@ export {
   grantXp,
   isPermanentStatAtCap,
 } from './systems/progressionSystem';
+export {
+  cloneMultiTileBosses,
+  findMultiTileBossAtCoord,
+  findMultiTileBossById,
+  getMultiTileFootprintCoords,
+  getMultiTilePerimeterCoords,
+  getRemainingFlanksCount,
+  isCoordInsideBossRoom,
+  isMonsterStunOrBanishImmune,
+  isMultiTileBodyTile,
+  isMultiTileCoreVulnerable,
+  placeColossalBoss3x3InArena,
+  placeMiniBoss2x2InRoom,
+  resolveMultiTileBossKill,
+  revealMultiTileSilhouettesOnRoomEntry,
+  rollMiniBossRareDrop,
+  triggerBossPhase2,
+  weakenMultiTileBossByAltar,
+} from './systems/multiTileBossSystem';
+export type { SilhouetteRevealResult } from './systems/multiTileBossSystem';
 export { computeRadarSignals, resolveSignalColor } from './systems/radarSystem';
 export { MAX_CLIENT_LOG_ENTRIES, applyStateDelta } from './systems/stateDelta';
 export {
@@ -314,6 +342,7 @@ export type {
   BiomeId,
   BiomeRoomEffect,
   BiomeTier,
+  BossPhase,
   CampfireSupplyId,
   CampfireSupplyOption,
   ConsumableItemId,
@@ -351,6 +380,12 @@ export type {
   MonsterTrait,
   MonsterVisualId,
   MoveBlockReason,
+  MultiTileBossState,
+  MultiTileFlankPart,
+  MultiTileFootprintRef,
+  MultiTileKind,
+  MultiTilePartRole,
+  MultiTileSize,
   PassiveItemId,
   PermanentScrollItemId,
   PowerupPayload,

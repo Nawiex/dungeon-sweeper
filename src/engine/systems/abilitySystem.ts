@@ -312,8 +312,8 @@ export function executeWarriorStun(
     return { ok: false, detail: 'No hay ningún monstruo objetivo en esa casilla.' };
   }
 
-  if (tile.monster.isBoss) {
-    return { ok: false, detail: 'Bosses are immune to Stun.', reason: 'boss_immune' };
+  if (tile.monster.isBoss || tile.monster.isMiniBoss || tile.monster.isMultiTilePart) {
+    return { ok: false, detail: 'Bosses and Mini-Bosses are immune to Stun.', reason: 'boss_immune' };
   }
 
   const monsterName =
@@ -646,8 +646,8 @@ export function executeBanishScroll(
     return { ok: false, detail: 'No hay ningún monstruo objetivo en esa casilla.' };
   }
 
-  if (tile.monster.isBoss) {
-    return { ok: false, detail: 'Los Bosses son inmunes al Destierro.', reason: 'boss_immune' };
+  if (tile.monster.isBoss || tile.monster.isMiniBoss || tile.monster.isMultiTilePart) {
+    return { ok: false, detail: 'Los Bosses y Mini-Bosses son inmunes al Destierro.', reason: 'boss_immune' };
   }
 
   const monsterName =

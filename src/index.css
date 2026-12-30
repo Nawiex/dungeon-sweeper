@@ -7750,6 +7750,12 @@ body,
     0 14px 32px rgba(4, 5, 22, 0.65);
 }
 
+.floor-event-banner.is-tone-boss {
+  background: rgba(45, 9, 20, 0.96);
+  border-color: #fde047;
+  box-shadow: 0 4px 0 #7f1d1d;
+}
+
 .feb-icon {
   font-size: 1.35rem;
   line-height: 1;
@@ -12524,6 +12530,50 @@ body,
   padding: 4px 6px;
   font-size: 0.72rem;
 }
+
+.dev-tile-bg {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 60px;
+  height: 58px;
+  border-radius: 10px;
+  background: #d5cbb6;
+  border: 2px solid #8c806a;
+}
+
+.dev-tile-bg.is-alt {
+  background: #adc3c9;
+  border-color: #637d86;
+}
+
+.dev-gallery-name {
+  font-size: 0.74rem;
+  color: #f8fafc;
+  text-align: center;
+}
+
+.dev-gallery-biomes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 3px;
+  margin-top: 2px;
+}
+
+.dev-bio-tag {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.6rem;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+.dev-bio-tag.is-catacombs { background: #1e1b4b; color: #c7d2fe; border-color: #818cf8; }
+.dev-bio-tag.is-enchanted_forest { background: #14532d; color: #bbf7d0; border-color: #4ade80; }
+.dev-bio-tag.is-spore_swamp { background: #3b0764; color: #e9d5ff; border-color: #c084fc; }
+.dev-bio-tag.is-frozen_peak { background: #082f49; color: #bae6fd; border-color: #38bdf8; }
+.dev-bio-tag.is-volcanic_abyss { background: #450a0a; color: #fed7aa; border-color: #fb923c; }
 
 .mt-boss-hint-row {
   padding: 6px 9px;

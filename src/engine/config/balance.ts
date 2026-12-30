@@ -782,12 +782,49 @@ export const ROOM_BALANCE = {
   isMinibossFloor: (floor: number): boolean =>
     floor >= 3 &&
     !BOSS_BALANCE.isBossFloor(floor) &&
-    (floor % 5 === 3 || (floor >= 7 && floor % 5 === 2)),
+    (floor === 3 || floor === 7 || floor === 12 || (floor >= 17 && (floor - 2) % 5 === 0)),
   bossMinSize: 7,
   bossMaxSize: 9,
   bossMinDistinctSideEntrances: 2,
   bossTargetDistinctSideEntrances: 3,
   bossFloorMinGridSize: 20,
+} as const;
+
+export const MULTITILE_BALANCE = {
+  /** Dedicated 2x2 Mini-Boss spawn floors (plus Endless: 17, 22, 27...). */
+  minibossFloors: [3, 7, 12] as readonly number[],
+  isMiniBossSpawnFloor: (floor: number): boolean =>
+    floor >= 3 &&
+    !BOSS_BALANCE.isBossFloor(floor) &&
+    (floor === 3 || floor === 7 || floor === 12 || (floor >= 17 && (floor - 2) % 5 === 0)),
+  minibossCorePowerOffset: -1,
+  minibossFlankPowerOffset: 0,
+  minibossFlankStealthOffset: -1,
+  minibossBonusXpPerTier: 5,
+  minibossBonusXpFlat: 6,
+  minibossBonusGoldPerTier: 10,
+  minibossBonusGoldFlat: 15,
+  minibossRareDropPool: [
+    'scroll_power',
+    'scroll_perception',
+    'scroll_vitality',
+    'scroll_mana',
+    'runic_sword',
+    'arcane_lenses',
+    'runic_armor',
+    'magic_crown',
+    'kings_gem',
+  ] as readonly ConsumableItemId[],
+  bossFlankPowerOffset: -1,
+  bossFlankStealthOffset: 0,
+  bossPhase2CorePowerReduction: 2,
+  bossPhase2MinCorePower: 2,
+  bossPhase2HazardCount: { min: 4, max: 7 },
+  bossPhase2LavaCount: 3,
+  bossPhase2IceCount: 4,
+  bossBonusGoldFlat: 30,
+  bossBonusGoldPerTier: 12,
+  bossBonusXpFlat: 10,
 } as const;
 
 export const AFFIX_BALANCE = {

@@ -7,12 +7,15 @@ import {
   BIOME_BALANCE,
   COMBAT_BALANCE,
   MOVEMENT_BALANCE,
+  findMultiTileBossById,
   getEffectivePower,
   getFloorClearXp,
   getMonsterKillXp,
   getMonsterSpritePath,
+  getRemainingFlanksCount,
   getRoomById,
   getRuneSealRange,
+  isMultiTileCoreVulnerable,
   isTileLivingMonster,
   roomHasActiveBiomeEffect,
 } from '../engine';
@@ -40,6 +43,7 @@ import { FloorOverlay } from './FloorOverlay';
 import { HeroAvatar } from './HeroAvatar';
 import type { ActiveCombatSequence, PowerCastPulse } from './HeroAvatar';
 import { LevelUpModal } from './LevelUpModal';
+import { MultiTileBossLayer } from './MultiTileBossLayer';
 import { SIGNAL_PALETTE } from './signalPalette';
 
 interface DungeonBoard2DProps {
@@ -689,6 +693,27 @@ export function DungeonBoard2D({
     return null;
   }, [hoveredMonsterTile, hoveredTileId, isLogOpen, isTouchMode, touchInspectedTileId, walkableTiles]);
 
+  // Hito 11B: Hover/inspect card for a revealed Multi-Tile Boss Core or Body cell
+  const hoveredMultiTileCore = useMemo(() => {
+    if (isLogOpen || hoveredMonsterTile) return null;
+    const activeId = isTouchMode ? touchInspectedTileId : (pinnedInspectTileId ?? hoveredTileId);
+    if (!activeId) return null;
+    const found = walkableTiles.find((t) => t.id === activeId);
+    if (!found || !found.multiTileRef) return null;
+    const boss = findMultiTileBossById(state.multiTileBosses, found.multiTileRef.bossId);
+    if (!boss || boss.defeated || !boss.silhouetteRevealed) return null;
+    return boss;
+  }, [
+    hoveredMonsterTile,
+    hoveredTileId,
+    isLogOpen,
+    isTouchMode,
+    pinnedInspectTileId,
+    state.multiTileBosses,
+    touchInspectedTileId,
+    walkableTiles,
+  ]);
+
   const hoveredBiomeFeatureTile = useMemo(() => {
     if (isLogOpen || hoveredMonsterTile || hoveredTrapTile) return null;
     const activeId = isTouchMode ? touchInspectedTileId : hoveredTileId;
@@ -1077,11 +1102,15 @@ export function DungeonBoard2D({
                       <span className="mt-metric-chip is-stl">👁 {mc.stealthChip(mon.stealth)}</span>
                     </div>
 
-                    {isBossMon && (
+                    {(isBossMon || mon.isMiniBoss || mon.isMultiTilePart) && (
                       <div className="mt-boss-hint-row">
-                        {remainingBossAltars > 0
-                          ? mc.bossHintActiveAltars(remainingBossAltars)
-                          : mc.bossHintVulnerable}
+                        <div>
+                          {mon.isMiniBoss || mon.isMultiTilePart
+                            ? mc.multiTileImmuneNotice
+                            : remainingBossAltars > 0
+                              ? mc.bossHintActiveAltars(remainingBossAltars)
+                              : mc.bossHintVulnerable}
+                        </div>
                       </div>
                     )}
 
@@ -1110,6 +1139,78 @@ export function DungeonBoard2D({
                 );
               })()
             )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Hito 11B: Multi-Tile Core / Body Tactical Card */}
+      <AnimatePresence>
+        {hoveredMultiTileCore && !combatSequence && (
+          <motion.div
+            className="game-tooltip-box is-cat-monster monster-board-tooltip"
+            initial={{ opacity: 0, y: 8, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.96 }}
+            transition={{ duration: 0.14 }}
+          >
+            {(() => {
+              const boss = hoveredMultiTileCore;
+              const remFlanks = getRemainingFlanksCount(boss, state.grid);
+              const totalFlanks = boss.flanks.length;
+              const remAltars =
+                boss.kind === 'BOSS' ? state.floorMechanics.ritualAltarsRemaining : 0;
+              const vulnerable = isMultiTileCoreVulnerable(
+                boss,
+                state.grid,
+                state.floorMechanics,
+              );
+              const canWin = effectiveHeroPower >= boss.coreMonster.power;
+
+              return (
+                <>
+                  <div className="mt-tactical-head">
+                    <div className="mt-tactical-ident">
+                      <div className="mt-tactical-name">
+                        {mc.names[boss.definitionId] ?? boss.name}
+                      </div>
+                      <div className="mt-tactical-sub-tags">
+                        <span className="mt-sub-chip is-boss">
+                          {boss.kind === 'BOSS'
+                            ? `${mc.bossBadge} · ${mc.bossPhaseLabel(boss.phase)}`
+                            : mc.miniBossBadge}
+                        </span>
+                        <span className="mt-tier-tag">T{boss.tier}</span>
+                      </div>
+                    </div>
+                    <span
+                      className={`mt-pwr-badge ${
+                        !vulnerable ? 'is-unknown' : canWin ? 'is-win' : 'is-lose'
+                      }`}
+                    >
+                      {t.inGame.powerShort} {vulnerable ? boss.coreMonster.power : '?'}
+                    </span>
+                  </div>
+
+                  <div className={`mt-verdict-banner ${vulnerable ? (canWin ? 'is-win' : 'is-lose') : 'is-shadow-hint'}`}>
+                    {vulnerable
+                      ? mc.multiTileCoreVulnerable
+                      : remFlanks > 0
+                        ? mc.multiTileCoreLockedFlanks(remFlanks)
+                        : mc.multiTileCoreLockedAltars(remAltars)}
+                  </div>
+
+                  <div className="mt-metrics-row">
+                    <span className="mt-metric-chip is-stl">
+                      {mc.multiTileFlanksRemaining(remFlanks, totalFlanks)}
+                    </span>
+                    <span className="mt-metric-chip is-xp">★ +{boss.bonusXp} XP</span>
+                    <span className="mt-metric-chip is-dmg">🪙 +{boss.bonusGold}</span>
+                  </div>
+
+                  <div className="mt-boss-hint-row">{mc.multiTileImmuneNotice}</div>
+                </>
+              );
+            })()}
           </motion.div>
         )}
       </AnimatePresence>
@@ -1306,6 +1407,15 @@ export function DungeonBoard2D({
             onHoverEnd={handleTileHoverEnd}
             onLeftClick={handleBoardTileLeftClick}
             onRightClick={handleBoardTileRightClick}
+          />
+
+          {/* Hito 11B: Single-pass SVG overlay for 2x2 Mini-Bosses & 3x3 Colossal Bosses */}
+          <MultiTileBossLayer
+            bosses={state.multiTileBosses}
+            grid={state.grid}
+            floorMechanics={state.floorMechanics}
+            heroPower={effectiveHeroPower}
+            lowPerfMode={lowPerfMode}
           />
 
           {/* Decoupled Hero 3x3 Tactical Highlight + Under-Hero Stone Veil Overlay */}

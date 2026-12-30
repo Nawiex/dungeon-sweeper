@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60" fill="none">
+  <!-- Tier 4: Bruja del Pantano -->
+  <path d="M16 48 L22 29 L38 29 L44 48 Z" fill="#4c1d95" stroke="#1e1b4b" stroke-width="2" stroke-linejoin="round"/>
+  <circle cx="30" cy="27" r="8.5" fill="#84cc16" stroke="#1a2e05" stroke-width="1.8"/>
+  <circle cx="26.8" cy="27.5" r="2" fill="#fde047"/>
+  <circle cx="33.2" cy="27.5" r="2" fill="#fde047"/>
+  <ellipse cx="30" cy="20.5" rx="18" ry="4.5" fill="#3b0764" stroke="#1e1b4b" stroke-width="1.9"/>
+  <polygon points="18,20 31,4 39,20" fill="#581c87" stroke="#1e1b4b" stroke-width="2" stroke-linejoin="round"/>
+  <rect x="21" y="16" width="17" height="3.2" rx="1.6" fill="#4ade80"/>
+  <circle cx="46" cy="36" r="4.5" fill="#4ade80" stroke="#14532d" stroke-width="1.6"/>
+  <circle cx="46" cy="36" r="1.8" fill="#fef08a"/>
+</svg>

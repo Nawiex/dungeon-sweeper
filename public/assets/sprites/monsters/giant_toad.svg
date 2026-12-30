@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60" fill="none">
+  <!-- Tier 2: Sapo Gigante -->
+  <ellipse cx="30" cy="34" rx="21" ry="13.5" fill="#4d7c0f" stroke="#1a2e05" stroke-width="2.2"/>
+  <ellipse cx="30" cy="40" rx="14" ry="7" fill="#d9f99d" opacity="0.72"/>
+  <circle cx="20" cy="20" r="7" fill="#65a30d" stroke="#1a2e05" stroke-width="2"/>
+  <circle cx="40" cy="20" r="7" fill="#65a30d" stroke="#1a2e05" stroke-width="2"/>
+  <circle cx="20" cy="20" r="3.4" fill="#fde047"/>
+  <circle cx="40" cy="20" r="3.4" fill="#fde047"/>
+  <rect x="18.2" y="18.7" width="3.6" height="2.4" rx="1" fill="#1a2e05"/>
+  <rect x="38.2" y="18.7" width="3.6" height="2.4" rx="1" fill="#1a2e05"/>
+  <circle cx="17" cy="32" r="2.6" fill="#a855f7" stroke="#3b0764" stroke-width="1"/>
+  <circle cx="42" cy="31" r="3" fill="#a855f7" stroke="#3b0764" stroke-width="1"/>
+  <path d="M18 35 Q30 40 42 35" stroke="#1a2e05" stroke-width="2.3" stroke-linecap="round"/>
+</svg>

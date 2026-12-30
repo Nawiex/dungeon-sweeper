@@ -4,6 +4,7 @@ import {
   BOSS_CATALOG,
   CONSUMABLE_ITEM_IDS,
   JOB_LIST,
+  MINIBOSS_CATALOG,
   MONSTER_CATALOG,
   getHeroPortraitPath,
   getHeroSpritePath,
@@ -14,7 +15,7 @@ import { GnomeMerchantSvg } from '../components/GnomeMerchantSvg';
 import { ConsumableGlyph, GoldCoinIcon } from '../components/InventoryBar';
 
 export interface DevSandboxActions {
-  applyPreset: (mode: 'shop' | 'shop-ghost' | 'levelup' | 'affixes') => void;
+  applyPreset: (mode: 'shop' | 'shop-ghost' | 'levelup' | 'affixes' | 'miniboss' | 'boss') => void;
   loadBiomePreset: (biomeId: BiomeId, tier: BiomeTier) => void;
   openShop: () => void;
   addGold: (amount: number) => void;
@@ -119,6 +120,26 @@ export function DevToolbar({ actions, onOpenSprites }: DevToolbarProps) {
           >
             Sala de Affixes
           </button>
+          <button
+            type="button"
+            className="dev-action-btn"
+            onClick={() => {
+              actions.applyPreset('miniboss');
+              setOpen(false);
+            }}
+          >
+            Sala Mini-Boss 2×2
+          </button>
+          <button
+            type="button"
+            className="dev-action-btn"
+            onClick={() => {
+              actions.applyPreset('boss');
+              setOpen(false);
+            }}
+          >
+            Arena Boss 3×3
+          </button>
           <div className="dev-biome-row">
             <select
               className="dev-biome-select"
@@ -174,13 +195,21 @@ export function DevToolbar({ actions, onOpenSprites }: DevToolbarProps) {
 
 export function DevSpriteGallery({ onClose }: { onClose: () => void }) {
   const bosses = Object.values(BOSS_CATALOG);
+  const tiers = [1, 2, 3, 4, 5, 6, 7] as const;
+  const biomeShort: Record<BiomeId, string> = {
+    CATACOMBS: 'CAT',
+    ENCHANTED_FOREST: 'FOR',
+    SPORE_SWAMP: 'SWP',
+    FROZEN_PEAK: 'ICE',
+    VOLCANIC_ABYSS: 'VOL',
+  };
 
   return (
     <div className="dev-sprite-gallery" role="region" aria-label="Dev Sprite Gallery">
       <div className="dev-gallery-head">
         <div>
           <h2>DEV Sprite Gallery</h2>
-          <p>Héroes, Monstruos, Bosses, Mercader Gnomo e Ítems</p>
+          <p>Héroes, {MONSTER_CATALOG.length} Monstruos (Tiers 1–7), Bosses e Ítems</p>
         </div>
         <button type="button" className="dev-gallery-back-btn" onClick={onClose}>
           Volver
@@ -193,7 +222,9 @@ export function DevSpriteGallery({ onClose }: { onClose: () => void }) {
           {JOB_LIST.map((job) => (
             <div key={job.id} className="dev-gallery-card">
               <div className="dev-gallery-pair">
-                <img src={getHeroSpritePath(job.id)} alt={job.name} width={44} height={44} />
+                <span className="dev-tile-bg">
+                  <img src={getHeroSpritePath(job.id)} alt={job.name} width={44} height={44} />
+                </span>
                 <img src={getHeroPortraitPath(job.id)} alt={`${job.name} portrait`} width={44} height={44} />
               </div>
               <code>{job.id}</code>
@@ -210,39 +241,86 @@ export function DevSpriteGallery({ onClose }: { onClose: () => void }) {
         </div>
       </section>
 
+      {tiers.map((tier) => {
+        const list = MONSTER_CATALOG.filter((m) => m.tier === tier);
+        return (
+          <section key={tier} className="dev-gallery-section">
+            <h3>Tier {tier} ({list.length})</h3>
+            <div className="dev-gallery-grid">
+              {list.map((m) => (
+                <div key={m.id} className="dev-gallery-card">
+                  <div className="dev-tile-bg">
+                    <img
+                      src={getMonsterSpritePath(m.visualId)}
+                      alt={m.name}
+                      width={50}
+                      height={50}
+                      draggable={false}
+                    />
+                  </div>
+                  <strong className="dev-gallery-name">{m.name}</strong>
+                  <code>{m.id}</code>
+                  <span>POD {m.power} · SIG {m.stealth}</span>
+                  <div className="dev-gallery-biomes">
+                    {(m.biomes ?? []).map((b) => (
+                      <span key={b} className={`dev-bio-tag is-${b.toLowerCase()}`}>
+                        {biomeShort[b]}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        );
+      })}
+
       <section className="dev-gallery-section">
-        <h3>Monstruos ({MONSTER_CATALOG.length})</h3>
+        <h3>Mini-Bosses 2×2 ({MINIBOSS_CATALOG.length})</h3>
         <div className="dev-gallery-grid">
-          {MONSTER_CATALOG.map((m) => (
-            <div key={m.id} className="dev-gallery-card">
-              <img
-                src={getMonsterSpritePath(m.visualId)}
-                alt={m.name}
-                width={48}
-                height={48}
-                draggable={false}
-              />
-              <code>{m.id}</code>
-              <span>T{m.tier} · POD {m.power}</span>
+          {MINIBOSS_CATALOG.map((mb) => (
+            <div key={mb.id} className="dev-gallery-card">
+              <div className="dev-tile-bg">
+                <img
+                  src={getMonsterSpritePath(mb.visualId)}
+                  alt={mb.name}
+                  width={68}
+                  height={68}
+                  draggable={false}
+                />
+              </div>
+              <strong className="dev-gallery-name">{mb.name}</strong>
+              <code>{mb.id}</code>
+              <span>2×2 · T{mb.tier} · POD {mb.power}</span>
+              <div className="dev-gallery-biomes">
+                {mb.biomes.map((b) => (
+                  <span key={b} className={`dev-bio-tag is-${b.toLowerCase()}`}>
+                    {biomeShort[b]}
+                  </span>
+                ))}
+              </div>
             </div>
           ))}
         </div>
       </section>
 
       <section className="dev-gallery-section">
-        <h3>Bosses ({bosses.length})</h3>
+        <h3>Bosses Colosales 3×3 ({bosses.length})</h3>
         <div className="dev-gallery-grid">
           {bosses.map((b) => (
             <div key={b.id} className="dev-gallery-card is-boss">
-              <img
-                src={getMonsterSpritePath(b.visualId)}
-                alt={b.name}
-                width={54}
-                height={54}
-                draggable={false}
-              />
+              <div className="dev-tile-bg is-alt">
+                <img
+                  src={getMonsterSpritePath(b.visualId)}
+                  alt={b.name}
+                  width={76}
+                  height={76}
+                  draggable={false}
+                />
+              </div>
+              <strong className="dev-gallery-name">{b.name}</strong>
               <code>{b.id}</code>
-              <span>T{b.tier} · POD {b.power}</span>
+              <span>3×3 · T{b.tier} · POD {b.power}</span>
             </div>
           ))}
         </div>

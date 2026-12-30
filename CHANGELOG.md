@@ -8,6 +8,21 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 > 2. `CHANGELOG.md` (registro histórico completo)
 > 3. `src/data/changelog.ts` (resumen bilingüe `ES | EN` de las últimas 3–4 versiones mostradas en el modal de Novedades)
 
+## [0.14.0] - 2026-12-30
+
+### Added
+- **Motor Multi-Casilla (`multiTileBossSystem.ts`):** Arquitectura `2×2` (`MINIBOSS`) y `3×3` (`BOSS`) con `core` invulnerable mientras queden flancos/altares activos, silueta revelada al entrar a la sala sin saturar el radar tricolor, flancos en Sombra (`?`) inspeccionables con Percepción y Runa (`1 MP`), inmunidad a `Stun`/`Banish`, bloqueo de parada para `Cloak of Shadows` y sincronización completa en `/server` (`state_delta` + Anti-MapHack).
+- **Mini-Bosses `2×2` (Pisos 3, 7, 12+):** 5 monstruos nuevos (`giant_turtle`, `guardian_tree`, `giant`, `yeti`, `fire_giant`) + `magma_colossus` y `crystal_hydra` con 2 flancos opuestos, perímetro caminable garantizado y drop raro garantizado al caer el Núcleo.
+- **Bosses Colosales `3×3` + Fase 2 (Pisos 5, 10, 15, Infinito):** Agregados `red_dragon`, `abyssal_dragon` y `crystal_dragon` junto a los 3 Bosses de Hito en Arena `>= 7×7`. Al caer la 4.ª extremidad, **Fase 2** empuja a todos los jugadores fuera de la Arena sin superponerse, cubre la Arena de niebla, genera peligros temáticos (`LAVA`, `FRAGILE_ICE`, trampas especiales), activa `TRAPMASTER` y expone el Núcleo.
+- **Renderizado SVG Plano y Sandbox DEV:** `MultiTileBossLayer.tsx` (Hito 8D, sin blur/filtros), 7 nuevos SVGs Kurzgesagt (`120×120` y `180×180`), tooltips de Flanco/Núcleo (`ES | EN`), galería `?test=sprites` ampliada y atajos DEV `?test=miniboss` y `?test=boss`.
+
+## [0.13.0] - 2026-12-30
+
+### Added
+- **Bestiario `1×1` por Bioma (19 Monstruos Nuevos + Sprites SVG):** Agregados `zombie`, `bandit`, `dark_fairy` (T1), `orc`, `giant_toad`, `giant_spider`, `shadow_wolf` (T2), `mummy`, `gargoyle`, `earth_elemental`, `water_elemental`, `winter_wolf` (T3), `swamp_witch`, `lesser_demon`, `ice_elemental`, `fire_elemental` (T4), `fallen_knight`, `vampire` (T5) y `void_knight` (T6), todos con sprites vectoriales planos estilo Kurzgesagt (sin blur/filtros pesados), animaciones *idle* GPU y nombres `ES | EN`. Las 14 especies previas también quedaron asignadas a biomas coherentes.
+- **Generación Temática y Promoción `ELITE` / `CHAMPION` (`BIOME_SPAWN_BALANCE`):** `pickBiomeMonsterForTier` prioriza el pool nativo del bioma y promueve especies `T-1` a `ELITE` (Piso `2+`) o `CHAMPION` (Piso `3+`, `0%` en Pisos 1–2) cuando el pool del Tier es escaso o como compensación en Biomas Tier 1. Documentado en `/docs/BIOMES_BALANCE.md`.
+- **Galería `?test=sprites` Mejorada:** Agrupada por Héroes, Monstruos por **Tier 1–7** (nombre, ID, `POD`/`SIG` y tags de bioma sobre fondo de baldosa revelada), Bosses e Ítems.
+
 ## [0.12.0] - 2026-12-30
 
 ### Added

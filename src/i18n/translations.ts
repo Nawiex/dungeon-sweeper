@@ -415,6 +415,18 @@ export interface InGameTranslations {
     bossHintActiveAltars: (remaining: number) => string;
     bossHintVulnerable: string;
     bossNoStunNote: string;
+    bossPhaseLabel: (phase: number) => string;
+    miniBossBadge: string;
+    multiTileFlanksRemaining: (remaining: number, total: number) => string;
+    multiTileCoreLockedFlanks: (remaining: number) => string;
+    multiTileCoreLockedAltars: (remaining: number) => string;
+    multiTileCoreVulnerable: string;
+    multiTileImmuneNotice: string;
+    multiTilePhase2BannerTitle: (name: string) => string;
+    multiTilePhase2BannerSub: string;
+    multiTileCoreInvulnToast: (name: string, flanks: number, altars: number) => string;
+    multiTileFlankDefeatedToast: (flank: string, name: string, remaining: number, exposed: boolean) => string;
+    multiTileMiniBossDefeatedToast: (name: string, xp: number, gold: number, dropName?: string) => string;
     verdictSafeWin: string;
     verdictWinPrefix: string;
     verdictWinCurseTag: string;
@@ -1346,7 +1358,32 @@ const IN_GAME_ES: InGameTranslations = {
     bossHintActiveAltars: (remaining) =>
       `Destruye ${remaining === 1 ? 'el Altar de Ritual restante' : `los ${remaining} Altares de Ritual`} (señal azul) para debilitarlo antes de atacar.`,
     bossHintVulnerable: 'Todos los Altares destruidos · Derrota al Boss para abrir el Portal.',
-    bossNoStunNote: 'Inmune a Aturdir',
+    bossNoStunNote: 'Inmune a Aturdir / Destierro',
+    bossPhaseLabel: (phase) => `FASE ${phase}`,
+    miniBossBadge: 'MINI-BOSS 2×2',
+    multiTileFlanksRemaining: (remaining, total) => `Flancos activos: ${remaining}/${total}`,
+    multiTileCoreLockedFlanks: (remaining) =>
+      `Núcleo invulnerable · Derrota ${remaining === 1 ? 'el flanco restante' : `los ${remaining} flancos`} primero.`,
+    multiTileCoreLockedAltars: (remaining) =>
+      `Núcleo protegido · Destruye ${remaining === 1 ? 'el Altar de Ritual restante' : `los ${remaining} Altares`} primero.`,
+    multiTileCoreVulnerable: '¡Núcleo EXPUESTO! Ataca desde cualquier casilla adyacente.',
+    multiTileImmuneNotice: 'Inmune a Aturdir (Guerrero) y Pergamino de Destierro.',
+    multiTilePhase2BannerTitle: (name) => `¡FASE 2 · ${name.toUpperCase()}!`,
+    multiTilePhase2BannerSub: 'Empuja al equipo a las entradas, cubre la Arena de niebla y activa Maestro Trampero.',
+    multiTileCoreInvulnToast: (name, flanks, altars) => {
+      const parts: string[] = [];
+      if (flanks > 0) parts.push(`${flanks} flanco${flanks === 1 ? '' : 's'}`);
+      if (altars > 0) parts.push(`${altars} altar${altars === 1 ? '' : 'es'}`);
+      return `🛡 ${name} invulnerable (restan ${parts.join(' y ')})`;
+    },
+    multiTileFlankDefeatedToast: (flank, name, remaining, exposed) =>
+      exposed
+        ? `⚔ ${flank} de ${name} destruido · ¡Núcleo expuesto!`
+        : `⚔ ${flank} de ${name} destruido (quedan ${remaining})`,
+    multiTileMiniBossDefeatedToast: (name, xp, gold, dropName) =>
+      dropName
+        ? `★ ${name} derrotado · +${xp} XP · +${gold} oro · Soltó ${dropName}`
+        : `★ ${name} derrotado · +${xp} XP · +${gold} oro`,
     verdictSafeWin: '✓ Victoria segura · 0 daño',
     verdictWinPrefix: '✓ Victoria',
     verdictWinCurseTag: 'Maldición (-2 POD)',
@@ -1376,6 +1413,33 @@ const IN_GAME_ES: InGameTranslations = {
       magma_colossus: 'Coloso de Magma',
       void_overlord: 'Señor del Vacío',
       crystal_hydra: 'Hidra Cristalina',
+      zombie: 'Zombie',
+      bandit: 'Bandido',
+      dark_fairy: 'Hada Oscura',
+      orc: 'Orco',
+      giant_toad: 'Sapo Gigante',
+      giant_spider: 'Araña Gigante',
+      shadow_wolf: 'Lobo Sombrío',
+      mummy: 'Momia',
+      gargoyle: 'Gárgola',
+      earth_elemental: 'Elemental de Tierra',
+      water_elemental: 'Elemental de Agua',
+      winter_wolf: 'Lobo Albino',
+      swamp_witch: 'Bruja del Pantano',
+      lesser_demon: 'Demonio Menor',
+      ice_elemental: 'Elemental de Hielo',
+      fire_elemental: 'Elemental de Fuego',
+      fallen_knight: 'Caballero Caído',
+      vampire: 'Vampiro',
+      void_knight: 'Caballero del Vacío',
+      giant_turtle: 'Tortuga Gigante',
+      guardian_tree: 'Árbol Guardián',
+      giant: 'Gigante',
+      yeti: 'Yeti',
+      fire_giant: 'Gigante de Fuego',
+      red_dragon: 'Dragón Rojo',
+      crystal_dragon: 'Dragón de Cristal',
+      abyssal_dragon: 'Dragón Abisal',
       boss_ritual_lord: 'Señor del Ritual',
       boss_shadow_stalker: 'Acechador de las Sombras',
       boss_abyss_sovereign: 'Soberano del Abismo',
@@ -2089,7 +2153,32 @@ const IN_GAME_EN: InGameTranslations = {
     bossHintActiveAltars: (remaining) =>
       `Destroy the ${remaining} remaining Ritual ${remaining === 1 ? 'Altar' : 'Altars'} (blue signal) to weaken it before engaging.`,
     bossHintVulnerable: 'All Altars destroyed · Defeat the Boss to unlock the Portal.',
-    bossNoStunNote: 'Immune to Stun',
+    bossNoStunNote: 'Immune to Stun / Banish',
+    bossPhaseLabel: (phase) => `PHASE ${phase}`,
+    miniBossBadge: 'MINI-BOSS 2×2',
+    multiTileFlanksRemaining: (remaining, total) => `Active flanks: ${remaining}/${total}`,
+    multiTileCoreLockedFlanks: (remaining) =>
+      `Core invulnerable · Defeat the remaining ${remaining} ${remaining === 1 ? 'flank' : 'flanks'} first.`,
+    multiTileCoreLockedAltars: (remaining) =>
+      `Core shielded · Destroy the remaining ${remaining} Ritual ${remaining === 1 ? 'Altar' : 'Altars'} first.`,
+    multiTileCoreVulnerable: 'Core EXPOSED! Attack from any adjacent tile.',
+    multiTileImmuneNotice: 'Immune to Stun (Warrior) and Scroll of Banish.',
+    multiTilePhase2BannerTitle: (name) => `PHASE 2 · ${name.toUpperCase()}!`,
+    multiTilePhase2BannerSub: 'Party pushed to entrances, Arena re-fogged with hazards, Trapmaster active.',
+    multiTileCoreInvulnToast: (name, flanks, altars) => {
+      const parts: string[] = [];
+      if (flanks > 0) parts.push(`${flanks} ${flanks === 1 ? 'flank' : 'flanks'}`);
+      if (altars > 0) parts.push(`${altars} ${altars === 1 ? 'altar' : 'altars'}`);
+      return `🛡 ${name} invulnerable (${parts.join(' & ')} left)`;
+    },
+    multiTileFlankDefeatedToast: (flank, name, remaining, exposed) =>
+      exposed
+        ? `⚔ ${flank} of ${name} destroyed · Core exposed!`
+        : `⚔ ${flank} of ${name} destroyed (${remaining} left)`,
+    multiTileMiniBossDefeatedToast: (name, xp, gold, dropName) =>
+      dropName
+        ? `★ ${name} defeated · +${xp} XP · +${gold}g · Dropped ${dropName}`
+        : `★ ${name} defeated · +${xp} XP · +${gold}g`,
     verdictSafeWin: '✓ Safe victory · 0 damage',
     verdictWinPrefix: '✓ Victory',
     verdictWinCurseTag: 'Curse (-2 PWR)',
@@ -2119,6 +2208,33 @@ const IN_GAME_EN: InGameTranslations = {
       magma_colossus: 'Magma Colossus',
       void_overlord: 'Void Overlord',
       crystal_hydra: 'Crystal Hydra',
+      zombie: 'Zombie',
+      bandit: 'Bandit',
+      dark_fairy: 'Dark Fairy',
+      orc: 'Orc',
+      giant_toad: 'Giant Toad',
+      giant_spider: 'Giant Spider',
+      shadow_wolf: 'Shadow Wolf',
+      mummy: 'Mummy',
+      gargoyle: 'Gargoyle',
+      earth_elemental: 'Earth Elemental',
+      water_elemental: 'Water Elemental',
+      winter_wolf: 'Winter Wolf',
+      swamp_witch: 'Swamp Witch',
+      lesser_demon: 'Lesser Demon',
+      ice_elemental: 'Ice Elemental',
+      fire_elemental: 'Fire Elemental',
+      fallen_knight: 'Fallen Knight',
+      vampire: 'Vampire',
+      void_knight: 'Void Knight',
+      giant_turtle: 'Giant Turtle',
+      guardian_tree: 'Guardian Tree',
+      giant: 'Giant',
+      yeti: 'Yeti',
+      fire_giant: 'Fire Giant',
+      red_dragon: 'Red Dragon',
+      crystal_dragon: 'Crystal Dragon',
+      abyssal_dragon: 'Abyssal Dragon',
       boss_ritual_lord: 'Ritual Lord',
       boss_shadow_stalker: 'Shadow Stalker',
       boss_abyss_sovereign: 'Abyss Sovereign',

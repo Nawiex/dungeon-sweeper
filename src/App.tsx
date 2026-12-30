@@ -518,7 +518,9 @@ export function App() {
         (param === 'shop' ||
           param === 'shop-ghost' ||
           param === 'levelup' ||
-          param === 'affixes') &&
+          param === 'affixes' ||
+          param === 'miniboss' ||
+          param === 'boss') &&
         devSandbox
       ) {
         devSandbox.applyPreset(param);

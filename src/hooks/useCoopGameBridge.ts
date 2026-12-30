@@ -233,9 +233,11 @@ export function useCoopGameBridge({
   isTouchMode = false,
   closeLogDrawer,
 }: UseCoopGameBridgeOptions): UseCoopGameBridgeResult {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const tRef = useRef(t);
   tRef.current = t;
+  const localeRef = useRef(locale);
+  localeRef.current = locale;
   const state = mp.gameState;
   const isTouchModeRef = useRef(isTouchMode);
   isTouchModeRef.current = isTouchMode;
@@ -1457,6 +1459,71 @@ export function useCoopGameBridge({
             ] ?? event.bossName;
           showFloorBanner('☠', tr.bossDefeatedBanner(locBoss), tr.bossDefeated(locBoss), 'portal');
           pushToast('☠', tr.bossDefeated(locBoss), 'loot');
+          break;
+        }
+
+        case 'multitile_core_invulnerable': {
+          if (event.heroId === hero.id) {
+            const mc = tRef.current.inGame.monsterCard;
+            audioSystem.playSfx('action_blocked');
+            pushFeedback(event.at, '🔒', 'warning');
+            pushToast(
+              '🔒',
+              mc.multiTileCoreInvulnToast(
+                event.bossName,
+                event.remainingFlanks,
+                event.remainingAltars,
+              ),
+              'curse',
+            );
+          }
+          break;
+        }
+
+        case 'flank_defeated': {
+          const mc = tRef.current.inGame.monsterCard;
+          const flankLabel =
+            localeRef.current === 'en' ? event.flankLabelEn : event.flankLabelEs;
+          audioSystem.playSfx('objective_complete');
+          pushToast(
+            '⚔',
+            mc.multiTileFlankDefeatedToast(
+              flankLabel,
+              event.bossName,
+              event.remainingFlanks,
+              event.coreNowVulnerable,
+            ),
+            'power',
+          );
+          break;
+        }
+
+        case 'miniboss_defeated': {
+          const mc = tRef.current.inGame.monsterCard;
+          triggerAreaPulse(event.at, 2, '#fbbf24');
+          audioSystem.playSfx('loot_rare');
+          pushToast(
+            '★',
+            mc.multiTileMiniBossDefeatedToast(
+              event.bossName,
+              event.xpBonus,
+              event.goldBonus,
+              event.droppedItemName,
+            ),
+            'loot',
+          );
+          break;
+        }
+
+        case 'boss_phase2_triggered': {
+          const mc = tRef.current.inGame.monsterCard;
+          audioSystem.playSfx('perception_boss');
+          showFloorBanner(
+            '🔥',
+            mc.multiTilePhase2BannerTitle(event.bossName),
+            mc.multiTilePhase2BannerSub,
+            'boss',
+          );
           break;
         }
 

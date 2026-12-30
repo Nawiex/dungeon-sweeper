@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60" fill="none">
+  <!-- Tier 2: Lobo Sombrío -->
+  <polygon points="17,22 12,8 25,16" fill="#312e81" stroke="#0f0c29" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="43,22 48,8 35,16" fill="#312e81" stroke="#0f0c29" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="30,13 46,24 43,43 30,49 17,43 14,24" fill="#1e1b4b" stroke="#0f0c29" stroke-width="2.2" stroke-linejoin="round"/>
+  <polygon points="30,30 39,36 30,46 21,36" fill="#4338ca" stroke="#1e1b4b" stroke-width="1.4" stroke-linejoin="round"/>
+  <polygon points="21,26 27,28 22,30" fill="#c084fc"/>
+  <polygon points="39,26 33,28 38,30" fill="#c084fc"/>
+  <polygon points="30,35 33.5,38 30,40.5 26.5,38" fill="#0f0c29"/>
+</svg>

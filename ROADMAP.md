@@ -292,5 +292,18 @@
 
 ---
 
+### Hito 11A: Bestiario `1×1` por Bioma (19 Monstruos Nuevos, Sprites SVG y Promoción `ELITE`/`CHAMPION`) *(Completado — v0.13.0)*
+- [x] **19 Monstruos Nuevos + Afinidades (`monsters.ts`, `types.ts`, `assetManifest.ts`, `public/assets/sprites/monsters/`):** `zombie`, `bandit`, `dark_fairy`, `orc`, `giant_toad`, `giant_spider`, `shadow_wolf`, `mummy`, `gargoyle`, `earth_elemental`, `water_elemental`, `winter_wolf`, `swamp_witch`, `lesser_demon`, `ice_elemental`, `fire_elemental`, `fallen_knight`, `vampire` y `void_knight`, integrando las 14 especies previas en pools de bioma coherentes con sprites SVG Kurzgesagt sin filtros pesados.
+- [x] **Spawning Temático y Galería DEV (`biomeBalance.ts`, `dungeonGenerator.ts`, `translations.ts`, `DevSandbox.tsx`, `docs/BIOMES_BALANCE.md`):** `pickBiomeMonsterForTier` con promoción `ELITE`/`CHAMPION` controlada (`0% CHAMPION` en Pisos 1–2), nombres `ES | EN` y galería `?test=sprites` agrupada por Tiers `1–7` sobre baldosa revelada.
+
+---
+
+### Hito 11B: Motor Multi-Casilla (`2×2` Mini-Bosses, `3×3` Bosses Colosales y Fase 2) *(Completado — v0.14.0)*
+- [x] **Motor Multi-Casilla (`multiTileBossSystem.ts`, `dungeonGenerator.ts`, `floorMechanicsSystem.ts`, `abilitySystem.ts`):** Entidades `2×2` y `3×3` con flancos independientes, núcleo invulnerable, inmunidad a `Stun`/`Banish`, bloqueo de parada en `Cloak of Shadows`, silueta sin saturar el radar tricolor y debilitamiento sincronizado por Altares de Ritual.
+- [x] **5 Mini-Bosses `2×2` + 2 Dragones Colosales `3×3` + Fase 2:** `giant_turtle`, `guardian_tree`, `giant`, `yeti`, `fire_giant`, `magma_colossus`, `crystal_hydra`, `red_dragon`, `abyssal_dragon` y `crystal_dragon`, con sprites SVG planos (`120×120`/`180×180`), Fase 2 con empuje sin colisiones, niebla y peligros de bioma (`LAVA`/`FRAGILE_ICE`/trampas) + `TRAPMASTER`.
+- [x] **Seguridad MP, UI y DEV (`security.ts`, `stateDelta.ts`, `MultiTileBossLayer.tsx`, `DevSandbox.tsx`):** Anti-MapHack sobre bosses sin descubrir y flancos en Sombra (`?`), `metaDelta.multiTileBosses`, tooltips tácticos (`ES | EN`), banner de Fase 2, `?test=sprites`, `?test=miniboss` y `?test=boss`.
+
+---
+
 ### Hito 7B: Despliegue en la Nube (Vercel + Render) *(Actual)*
 - [ ] Publicación del frontend en Vercel y del servidor autoritativo en Render/Koyeb con monitoreo continuo.

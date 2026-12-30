@@ -73,6 +73,15 @@ import {
   openSecretGroupInGrid,
 } from './systems/floorMechanicsSystem';
 import {
+  cloneMultiTileBosses,
+  findMultiTileBossById,
+  getRemainingFlanksCount,
+  isMultiTileCoreVulnerable,
+  resolveMultiTileBossKill,
+  revealMultiTileSilhouettesOnRoomEntry,
+  triggerBossPhase2,
+} from './systems/multiTileBossSystem';
+import {
   addConsumableToInventory,
   applyPassiveItem,
   dropConsumableFromSlot,
@@ -312,7 +321,7 @@ export function createFloor(
   const config = resolveDungeonConfig(partialConfig);
   const rng = createSeededRNG(config.seed);
 
-  const { grid, rooms, startCoord, exitCoord, floorMechanics } = generateOrganicDungeon(
+  const { grid, rooms, startCoord, exitCoord, floorMechanics, multiTileBosses } = generateOrganicDungeon(
     config,
     rng,
   );
@@ -397,6 +406,27 @@ export function createFloor(
     !carryOver && config.floor === 1 && Boolean(partialConfig?.withStartingSupply);
   const startingChoices = enableStartingSupply ? rollStartingSupplyChoices(rng) : [];
 
+  const silReveal = revealMultiTileSilhouettesOnRoomEntry(
+    grid,
+    multiTileBosses,
+    [hero],
+    getEffectivePerception,
+  );
+  for (const r of silReveal.revealedBosses) {
+    events.push({ type: 'multitile_silhouette_revealed', ...r });
+  }
+  for (const d of silReveal.detectedFlanks) {
+    events.push({
+      type: 'monster_detected',
+      heroId: d.heroId,
+      source: 'passive',
+      at: d.at,
+      level: d.level,
+      monsterName: d.monsterName,
+      power: d.power,
+    });
+  }
+
   return {
     config,
     floor: config.floor,
@@ -406,6 +436,7 @@ export function createFloor(
     rooms,
     exitCoord,
     floorMechanics,
+    multiTileBosses,
     hero,
     party: [hero],
     playerCount: config.playerCount,
@@ -617,6 +648,16 @@ function resolveStepOntoTile(
   const from = { ...baseHero.position };
   const events: GameEvent[] = [...preEvents];
   const nextRunStats: RunStats = { ...state.runStats };
+  const nextMultiTileBosses = cloneMultiTileBosses(state.multiTileBosses);
+
+  // Hito 11B: Prevent Shadow Cloak from stopping inside any occupied multi-tile boss body/footprint tile
+  if (baseHero.shadowCloakActive && baseHero.shadowCloakCharges > 0 && tile.multiTileRef) {
+    return {
+      ...state,
+      hero: { ...baseHero, facing: nextFacing },
+      events: [{ type: 'move_blocked', heroId: baseHero.id, at: target, reason: 'void' }],
+    };
+  }
 
   if (
     baseHero.shadowCloakActive &&
@@ -650,6 +691,221 @@ function resolveStepOntoTile(
     };
   }
 
+  // 0. Hito 11B: Multi-Tile Core / Body / Defeated-Flank collision
+  if (tile.multiTileRef && !isTileLivingMonster(tile)) {
+    const mtBoss = findMultiTileBossById(nextMultiTileBosses, tile.multiTileRef.bossId);
+    if (mtBoss && !mtBoss.defeated) {
+      if (!isMultiTileCoreVulnerable(mtBoss, nextGrid, state.floorMechanics)) {
+        const remainingFlanks = getRemainingFlanksCount(mtBoss, nextGrid);
+        const remainingAltars =
+          mtBoss.kind === 'BOSS' ? state.floorMechanics.ritualAltarsRemaining : 0;
+        events.push({
+          type: 'multitile_core_invulnerable',
+          heroId: baseHero.id,
+          at: target,
+          bossName: mtBoss.name,
+          remainingFlanks,
+          remainingAltars,
+        });
+        return withLoggedEvents(
+          state,
+          { hero: { ...baseHero, facing: nextFacing } },
+          events,
+        );
+      }
+
+      // Vulnerable Core Combat!
+      const coreMon = mtBoss.coreMonster;
+      const combat = resolveMonsterCombat(baseHero, coreMon, state.floor);
+      if (combat.victory) {
+        const equip = baseHero.equipment ?? createEmptyEquipment();
+        const maxedSlots = (['sword', 'lenses', 'armor', 'crown'] as const).filter(
+          (slot) => (equip[slot] ?? 0) >= EQUIPMENT_BALANCE.MAX_TIER,
+        );
+        const killRng = createSeededRNG(state.config.seed ^ (state.turn + 1) * 7919);
+        const killRes = resolveMultiTileBossKill(
+          nextGrid,
+          mtBoss,
+          state.rooms,
+          killRng,
+          maxedSlots,
+        );
+        nextRunStats.monstersDefeated += 1;
+
+        let nextMechanics = state.floorMechanics;
+        if (mtBoss.kind === 'BOSS') {
+          nextMechanics = {
+            ...state.floorMechanics,
+            bossDefeated: true,
+            portalSealed: false,
+            portalKeyCollected: true,
+          };
+          events.push({
+            type: 'boss_defeated',
+            at: { row: mtBoss.coreRow, col: mtBoss.coreCol },
+            heroId: baseHero.id,
+            heroName: baseHero.name,
+            bossName: mtBoss.name,
+            bossDefinitionId: mtBoss.definitionId,
+            portalUnlocked: true,
+          });
+        } else {
+          events.push({
+            type: 'miniboss_defeated',
+            heroId: baseHero.id,
+            at: { row: mtBoss.coreRow, col: mtBoss.coreCol },
+            bossId: mtBoss.id,
+            bossName: mtBoss.name,
+            xpBonus: killRes.xpBonus,
+            goldBonus: killRes.goldBonus,
+            droppedItemId: killRes.droppedItemId,
+            droppedItemName: killRes.droppedItemName,
+          });
+        }
+
+        const totalXp = combat.xpGained + killRes.xpBonus;
+        const totalGold = getMonsterKillGold(coreMon) + killRes.goldBonus;
+        let nextHero: HeroState = {
+          ...baseHero,
+          position: { ...from },
+          facing: nextFacing,
+          steps: baseHero.steps + 1,
+          gold: baseHero.gold + totalGold,
+          shield: Math.max(0, baseHero.shield - combat.shieldAbsorbed),
+          mana: Math.max(0, baseHero.mana - combat.manaDrained),
+          isCursed: baseHero.isCursed || combat.cursedApplied,
+          isBlinded: baseHero.isBlinded || combat.blindedApplied,
+        };
+        const xpResult = grantXp(nextHero, totalXp);
+        nextHero = xpResult.hero;
+
+        if (mtBoss.kind === 'BOSS') {
+          const passiveRes = applyMajorObjectivePassives([nextHero], 'boss');
+          nextHero = passiveRes.party[0];
+          for (const proc of passiveRes.procs) {
+            events.push({ type: 'passive_objective_proc', ...proc });
+          }
+        }
+
+        events.push({
+          type: 'combat_victory',
+          heroId: nextHero.id,
+          from,
+          at: target,
+          monsterName: mtBoss.name,
+          visualId: mtBoss.visualId,
+          tier: mtBoss.tier,
+          xpGained: totalXp,
+          goldGained: totalGold,
+          manaDrained: combat.manaDrained > 0 ? combat.manaDrained : undefined,
+          cursedApplied: combat.cursedApplied ? true : undefined,
+          blindedApplied: combat.blindedApplied ? true : undefined,
+          shieldAbsorbed: combat.shieldAbsorbed > 0 ? combat.shieldAbsorbed : undefined,
+          shieldBlockedCurse: combat.shieldBlockedCurse ? true : undefined,
+          shieldBlockedBlind: combat.shieldBlockedBlind ? true : undefined,
+          shieldBlockedDrain: combat.shieldBlockedDrain ? true : undefined,
+        });
+
+        for (const unlocked of xpResult.unlockedAbilities) {
+          events.push({
+            type: 'ability_unlocked',
+            abilityId: unlocked.id,
+            abilityName: unlocked.name,
+            unlockLevel: unlocked.unlockLevel,
+          });
+        }
+        if (xpResult.leveledUp) {
+          events.push({
+            type: 'level_up_ready',
+            newLevel: nextHero.level,
+            pendingCount: nextHero.pendingLevelUps,
+            manaRefilled: xpResult.manaRefilled,
+          });
+        }
+
+        return withLoggedEvents(
+          state,
+          {
+            grid: nextGrid,
+            hero: nextHero,
+            floorMechanics: nextMechanics,
+            multiTileBosses: nextMultiTileBosses,
+            runStats: nextRunStats,
+            turn: state.turn + 1,
+          },
+          events,
+        );
+      }
+
+      // Core Combat Bounce
+      coreMon.power = combat.newMonsterPower;
+      if (coreMon.bossBasePower !== undefined && combat.powerLost > 0) {
+        coreMon.bossBasePower = Math.max(
+          COMBAT_BALANCE.minMonsterPower,
+          coreMon.bossBasePower - combat.powerLost,
+        );
+      }
+      coreMon.abilities = combat.remainingTraits;
+
+      let damagedHero: HeroState = { ...combat.damage.hero, facing: nextFacing };
+      events.push({
+        type: 'combat_bounce',
+        heroId: damagedHero.id,
+        from,
+        at: target,
+        monsterName: mtBoss.name,
+        visualId: mtBoss.visualId,
+        previousMonsterPower: combat.previousMonsterPower,
+        newMonsterPower: combat.newMonsterPower,
+        powerLost: combat.powerLost,
+        armorBroken: combat.armorBroken,
+        manaDrained: combat.manaDrained,
+        damageTaken: combat.damage.damageTaken,
+        shieldAbsorbed: combat.damage.shieldAbsorbed,
+        hpLost: combat.damage.hpLost,
+        blindedApplied: combat.blindedApplied ? true : undefined,
+        shieldBlockedDrain: combat.shieldBlockedDrain ? true : undefined,
+        shieldBlockedBlind: combat.shieldBlockedBlind ? true : undefined,
+      });
+
+      let died = combat.damage.isDead;
+      if (died) {
+        const phoenix = tryConsumePhoenixAutoRevive(damagedHero);
+        if (phoenix.revived) {
+          damagedHero = phoenix.hero;
+          died = false;
+          events.push({
+            type: 'phoenix_auto_revive',
+            at: damagedHero.position,
+            heroId: damagedHero.id,
+            heroName: damagedHero.name,
+            hp: phoenix.hp,
+            mana: phoenix.mana,
+          });
+        } else {
+          damagedHero = { ...damagedHero, isGhost: true };
+          const deathCause = `Derrotado por ${mtBoss.name} (PWR ${combat.previousMonsterPower}) en el Piso ${String(state.floor).padStart(2, '0')}.`;
+          nextRunStats.deathCause = deathCause;
+          revealAllPoisOnPermadeath(nextGrid);
+          events.push({ type: 'game_lost', deathCause });
+        }
+      }
+
+      return withLoggedEvents(
+        state,
+        {
+          grid: nextGrid,
+          hero: damagedHero,
+          multiTileBosses: nextMultiTileBosses,
+          runStats: nextRunStats,
+          status: died ? 'lost' : 'playing',
+          turn: state.turn + 1,
+        },
+        events,
+      );
+    }
+  }
+
   // 1. Living Monster: deterministic combat + traits + attrition
   if (isTileLivingMonster(tile) && tile.monster) {
     const monster = tile.monster;
@@ -657,7 +913,8 @@ function resolveStepOntoTile(
 
     if (combat.victory) {
       const heldSeal = Boolean(monster.holdsSeal);
-      const wasBoss = Boolean(monster.isBoss);
+      const isFlankPart = Boolean(monster.isMultiTilePart && monster.multiTileBossId);
+      const wasBoss = Boolean(monster.isBoss && !isFlankPart);
       monster.defeated = true;
       monster.holdsSeal = false;
       monster.revealLevel = 'full';
@@ -669,7 +926,51 @@ function resolveStepOntoTile(
       nextRunStats.monstersDefeated += 1;
 
       let nextMechanics = state.floorMechanics;
-      if (wasBoss) {
+      let phase2TriggeredHeroPos: Coord | null = null;
+      if (isFlankPart) {
+        const mtBoss = findMultiTileBossById(nextMultiTileBosses, monster.multiTileBossId);
+        if (mtBoss) {
+          const remainingFlanks = getRemainingFlanksCount(mtBoss, nextGrid);
+          const coreNowVulnerable =
+            remainingFlanks === 0 &&
+            (mtBoss.kind !== 'BOSS' || state.floorMechanics.ritualAltarsRemaining === 0);
+          events.push({
+            type: 'flank_defeated',
+            heroId: baseHero.id,
+            at: target,
+            bossId: mtBoss.id,
+            bossName: mtBoss.name,
+            flankId: monster.multiTileFlankId ?? '',
+            flankLabelEs: monster.flankLabelEs ?? 'Flanco',
+            flankLabelEn: monster.flankLabelEn ?? 'Flank',
+            remainingFlanks,
+            coreNowVulnerable,
+          });
+          if (mtBoss.kind === 'BOSS' && remainingFlanks === 0 && mtBoss.phase === 1) {
+            const p2Rng = createSeededRNG(state.config.seed ^ 0xfa5e2);
+            const p2Res = triggerBossPhase2(
+              nextGrid,
+              mtBoss,
+              state.rooms,
+              [baseHero],
+              state.floorMechanics.biomeId,
+              p2Rng,
+            );
+            const pushed = p2Res.pushedPlayers.find((p) => p.heroId === baseHero.id);
+            if (pushed) phase2TriggeredHeroPos = pushed.to;
+            events.push({
+              type: 'boss_phase2_triggered',
+              bossId: mtBoss.id,
+              bossName: mtBoss.name,
+              visualId: mtBoss.visualId,
+              roomId: mtBoss.roomId,
+              pushedPlayers: p2Res.pushedPlayers,
+              hazardsSpawned: p2Res.hazardsSpawned,
+              biomeId: state.floorMechanics.biomeId,
+            });
+          }
+        }
+      } else if (wasBoss) {
         nextMechanics = {
           ...state.floorMechanics,
           bossDefeated: true,
@@ -714,8 +1015,12 @@ function resolveStepOntoTile(
 
       let nextHero: HeroState = {
         ...baseHero,
-        // Hito 5.2: Hero remains on its original tile upon victory (player decides whether to advance)
-        position: combat.advanceIntoTile ? { ...target } : { ...from },
+        // Hito 5.2: Hero remains on its original tile upon victory (or pushed back on Boss Phase 2!)
+        position: phase2TriggeredHeroPos
+          ? { ...phase2TriggeredHeroPos }
+          : combat.advanceIntoTile
+            ? { ...target }
+            : { ...from },
         facing: nextFacing,
         steps: baseHero.steps + 1,
         shield: Math.max(0, baseHero.shield - combat.shieldAbsorbed),
@@ -792,6 +1097,7 @@ function resolveStepOntoTile(
           grid: nextGrid,
           hero: nextHero,
           floorMechanics: nextMechanics,
+          multiTileBosses: nextMultiTileBosses,
           runStats: nextRunStats,
           turn: state.turn + 1,
         },
@@ -1325,7 +1631,7 @@ function resolveStepOntoTile(
         );
       }
     } else if (tile.specialFeature.kind === 'ritual_altar' && !tile.specialFeature.activated) {
-      const res = destroyRitualAltarInGrid(nextGrid, tile, nextMechanics);
+      const res = destroyRitualAltarInGrid(nextGrid, tile, nextMechanics, nextMultiTileBosses);
       if (res.destroyed) {
         tile.collected = true;
         nextMechanics = res.nextFloorMechanics;
@@ -1375,6 +1681,7 @@ function resolveStepOntoTile(
         grid: nextGrid,
         hero: steppedHero,
         floorMechanics: nextMechanics,
+        multiTileBosses: nextMultiTileBosses,
         turn: state.turn + 1,
       },
       events,
@@ -1583,9 +1890,35 @@ function resolveStepOntoTile(
     events.push({ type: 'lava_detected', heroId: nextHero.id, at: lc, source: 'passive' });
   }
 
+  const silReveal = revealMultiTileSilhouettesOnRoomEntry(
+    nextGrid,
+    nextMultiTileBosses,
+    [nextHero],
+    getEffectivePerception,
+  );
+  for (const r of silReveal.revealedBosses) {
+    events.push({ type: 'multitile_silhouette_revealed', ...r });
+  }
+  for (const d of silReveal.detectedFlanks) {
+    events.push({
+      type: 'monster_detected',
+      heroId: d.heroId,
+      source: 'passive',
+      at: d.at,
+      level: d.level,
+      monsterName: d.monsterName,
+      power: d.power,
+    });
+  }
+
   return withLoggedEvents(
     state,
-    { grid: nextGrid, hero: nextHero, turn: state.turn + 1 },
+    {
+      grid: nextGrid,
+      hero: nextHero,
+      multiTileBosses: nextMultiTileBosses,
+      turn: state.turn + 1,
+    },
     events,
   );
 }

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <!-- Guardian Tree (2x2 Mini-Boss) — Flat Kurzgesagt geometric style, zero filters -->
+  <!-- Roots -->
+  <path d="M40 94 L20 108 L36 108 L48 96 Z" fill="#5c3a21" stroke="#29170b" stroke-width="2.8" stroke-linejoin="round"/>
+  <path d="M80 94 L100 108 L84 108 L72 96 Z" fill="#5c3a21" stroke="#29170b" stroke-width="2.8" stroke-linejoin="round"/>
+  <rect x="44" y="54" width="32" height="48" rx="8" fill="#6b4423" stroke="#29170b" stroke-width="3.2"/>
+  <rect x="52" y="58" width="6" height="38" rx="3" fill="#8b5a2b" opacity="0.5"/>
+  <!-- Branch Arms -->
+  <path d="M44 64 L18 46 L14 30 L24 38 L24 22 L32 42 L44 54 Z" fill="#5c3a21" stroke="#29170b" stroke-width="2.8" stroke-linejoin="round"/>
+  <path d="M76 64 L102 46 L106 30 L96 38 L96 22 L88 42 L76 54 Z" fill="#5c3a21" stroke="#29170b" stroke-width="2.8" stroke-linejoin="round"/>
+  <!-- Foliage Canopy -->
+  <circle cx="38" cy="36" r="20" fill="#15803d" stroke="#0b2e19" stroke-width="3"/>
+  <circle cx="82" cy="36" r="20" fill="#15803d" stroke="#0b2e19" stroke-width="3"/>
+  <circle cx="60" cy="28" r="24" fill="#16a34a" stroke="#0b2e19" stroke-width="3"/>
+  <circle cx="52" cy="22" r="10" fill="#4ade80" opacity="0.55"/>
+  <circle cx="78" cy="30" r="8" fill="#4ade80" opacity="0.45"/>
+  <!-- Glowing Spirit Runes / Leaves -->
+  <circle cx="32" cy="28" r="4" fill="#38e4ff"/>
+  <circle cx="86" cy="26" r="3.5" fill="#fde047"/>
+  <circle cx="60" cy="14" r="3.5" fill="#86efac"/>
+  <!-- Ancient Face -->
+  <polygon points="49,64 57,68 49,73" fill="#fde047"/>
+  <polygon points="71,64 63,68 71,73" fill="#fde047"/>
+  <path d="M51 82 Q60 76 69 82 Q60 88 51 82 Z" fill="#29170b"/>
+  <path d="M55 82 Q60 79 65 82" stroke="#38e4ff" stroke-width="2" fill="none" stroke-linecap="round"/>
+</svg>

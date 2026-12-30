@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60" fill="none">
+  <!-- Tier 2: Araña Gigante -->
+  <g stroke="#1e1b4b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M21 28 L10 19 L6 26"/>
+    <path d="M19 32 L7 29 L5 37"/>
+    <path d="M21 36 L10 41 L8 49"/>
+    <path d="M39 28 L50 19 L54 26"/>
+    <path d="M41 32 L53 29 L55 37"/>
+    <path d="M39 36 L50 41 L52 49"/>
+  </g>
+  <ellipse cx="30" cy="35" rx="13" ry="11" fill="#312e81" stroke="#0f0c29" stroke-width="2"/>
+  <polygon points="30,30 34,35 30,40 26,35" fill="#ff3366"/>
+  <circle cx="30" cy="24" r="9.5" fill="#1e1b4b" stroke="#0f0c29" stroke-width="2"/>
+  <circle cx="25.5" cy="24" r="2.3" fill="#ff3366"/>
+  <circle cx="34.5" cy="24" r="2.3" fill="#ff3366"/>
+  <circle cx="28.5" cy="21" r="1.4" fill="#fde047"/>
+  <circle cx="31.5" cy="21" r="1.4" fill="#fde047"/>
+</svg>

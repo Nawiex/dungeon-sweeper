@@ -258,7 +258,7 @@ export interface UseDungeonGameResult {
   handleDrinkMagicWell: () => void;
   handleLeaveMagicWell: () => void;
   devSandbox?: {
-    applyPreset: (mode: 'shop' | 'shop-ghost' | 'levelup' | 'affixes') => void;
+    applyPreset: (mode: 'shop' | 'shop-ghost' | 'levelup' | 'affixes' | 'miniboss' | 'boss') => void;
   loadBiomePreset: (biomeId: BiomeId, tier: BiomeTier) => void;
     openShop: () => void;
     addGold: (amount: number) => void;
@@ -270,9 +270,11 @@ export interface UseDungeonGameResult {
 }
 
 export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const tRef = useRef(t);
   tRef.current = t;
+  const localeRef = useRef(locale);
+  localeRef.current = locale;
   const isTouchModeRef = useRef(isTouchMode);
   isTouchModeRef.current = isTouchMode;
   const [screen, setScreen] = useState<AppScreen>('menu');
@@ -1073,6 +1075,70 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
               ] ?? event.bossName;
             showFloorBanner('☠', tr.bossDefeatedBanner(locBoss), tr.bossDefeated(locBoss), 'portal');
             pushToast('☠', tr.bossDefeated(locBoss), 'loot');
+            break;
+          }
+
+          case 'multitile_core_invulnerable': {
+            const mc = tRef.current.inGame.monsterCard;
+            audioSystem.playSfx('action_blocked');
+            pushFeedback(event.at, '🔒', 'warning');
+            pushToast(
+              '🔒',
+              mc.multiTileCoreInvulnToast(
+                event.bossName,
+                event.remainingFlanks,
+                event.remainingAltars,
+              ),
+              'curse',
+            );
+            break;
+          }
+
+          case 'flank_defeated': {
+            const mc = tRef.current.inGame.monsterCard;
+            const flankLabel =
+              localeRef.current === 'en' ? event.flankLabelEn : event.flankLabelEs;
+            audioSystem.playSfx('objective_complete');
+            pushToast(
+              '⚔',
+              mc.multiTileFlankDefeatedToast(
+                flankLabel,
+                event.bossName,
+                event.remainingFlanks,
+                event.coreNowVulnerable,
+              ),
+              'power',
+            );
+            break;
+          }
+
+          case 'miniboss_defeated': {
+            const mc = tRef.current.inGame.monsterCard;
+            triggerAreaPulse(event.at, 2, '#fbbf24');
+            audioSystem.playSfx('loot_rare');
+            pushToast(
+              '★',
+              mc.multiTileMiniBossDefeatedToast(
+                event.bossName,
+                event.xpBonus,
+                event.goldBonus,
+                event.droppedItemName,
+              ),
+              'loot',
+            );
+            break;
+          }
+
+          case 'boss_phase2_triggered': {
+            const mc = tRef.current.inGame.monsterCard;
+            audioSystem.playSfx('perception_boss');
+            setClashShakePulse((p) => p + 1);
+            showFloorBanner(
+              '🔥',
+              mc.multiTilePhase2BannerTitle(event.bossName),
+              mc.multiTilePhase2BannerSub,
+              'boss',
+            );
             break;
           }
 
@@ -2535,8 +2601,171 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
       setArmedAction(null);
     };
     return {
-      applyPreset: (mode: 'shop' | 'shop-ghost' | 'levelup' | 'affixes') => {
+      applyPreset: (mode: 'shop' | 'shop-ghost' | 'levelup' | 'affixes' | 'miniboss' | 'boss') => {
         activateDev();
+        if (mode === 'miniboss') {
+          const base = createFloor({
+            floor: 3,
+            seed: 31122,
+            heroName: 'Tester',
+            job: 'WARRIOR',
+            floorConfig: {
+              biomeId: 'SPORE_SWAMP',
+              biomeTier: 2,
+              miniBossOverride: 'giant_turtle',
+            },
+          });
+          const mb = base.multiTileBosses?.find((b) => b.kind === 'MINIBOSS');
+          const room = base.rooms.find((r) => r.roomId === mb?.roomId);
+          const nextGrid = base.grid.map((row) => row.map((tile) => ({ ...tile })));
+          let heroPos = { ...base.hero.position };
+          if (mb && room) {
+            for (let r = room.row; r < room.row + room.height; r += 1) {
+              for (let c = room.col; c < room.col + room.width; c += 1) {
+                const t = nextGrid[r]?.[c];
+                if (t && t.category !== 'VOID') {
+                  t.visibility = 'revealed';
+                  t.sealed = false;
+                }
+              }
+            }
+            const entrance = room.entrances[0];
+            if (entrance && nextGrid[entrance.row]?.[entrance.col]) {
+              nextGrid[entrance.row][entrance.col].visibility = 'revealed';
+              heroPos = { ...entrance };
+            } else {
+              heroPos = { row: Math.max(0, mb.originRow - 1), col: mb.originCol };
+            }
+            const firstFlank = mb.flanks[0];
+            if (firstFlank && nextGrid[firstFlank.row]?.[firstFlank.col]?.monster) {
+              nextGrid[firstFlank.row][firstFlank.col].monster = {
+                ...nextGrid[firstFlank.row][firstFlank.col].monster!,
+                revealLevel: 'full',
+              };
+            }
+          }
+          const hero: GameState['hero'] = {
+            ...base.hero,
+            position: heroPos,
+            level: 7,
+            power: 7,
+            perception: 3,
+            maxHp: 6,
+            hp: 6,
+            maxMana: 5,
+            mana: 5,
+            lockpicks: 4,
+            inventorySlots: 6,
+            inventory: ['venom_vial', 'dispel_scroll', 'banish_scroll'],
+          };
+          const updatedBosses = base.multiTileBosses?.map((b) =>
+            mb && b.id === mb.id ? { ...b, silhouetteRevealed: true } : b,
+          );
+          setState({
+            ...base,
+            grid: nextGrid,
+            multiTileBosses: updatedBosses,
+            hero,
+            party: [hero],
+            status: 'playing',
+          });
+          setScreen('playing');
+          return;
+        }
+        if (mode === 'boss') {
+          const base = createFloor({
+            floor: 5,
+            seed: 51199,
+            heroName: 'Tester',
+            job: 'WARRIOR',
+            expeditionLength: 'SHORT',
+            floorConfig: {
+              biomeId: 'VOLCANIC_ABYSS',
+              biomeTier: 4,
+              bossOverride: 'red_dragon',
+            },
+          });
+          const boss = base.multiTileBosses?.find((b) => b.kind === 'BOSS');
+          const room = base.rooms.find((r) => r.roomId === boss?.roomId);
+          const nextGrid = base.grid.map((row) => row.map((tile) => ({ ...tile })));
+          let heroPos = { ...base.hero.position };
+          let updatedBosses = base.multiTileBosses?.map((b) => ({
+            ...b,
+            coreMonster: { ...b.coreMonster, bossAltarPowerBonus: 0, bossAltarPowerCount: 0, bossAltarTraits: [], abilities: [] },
+          }));
+          if (boss && room) {
+            for (let r = room.row; r < room.row + room.height; r += 1) {
+              for (let c = room.col; c < room.col + room.width; c += 1) {
+                const t = nextGrid[r]?.[c];
+                if (t && t.category !== 'VOID') {
+                  t.visibility = 'revealed';
+                  t.sealed = false;
+                }
+              }
+            }
+            for (const ent of room.entrances) {
+              if (nextGrid[ent.row]?.[ent.col]) {
+                nextGrid[ent.row][ent.col].visibility = 'revealed';
+              }
+            }
+            // Defeat 3 of 4 limbs; leave ONLY the first limb alive with low POD so 1 step triggers Phase 2!
+            boss.flanks.forEach((f, idx) => {
+              const ft = nextGrid[f.row]?.[f.col];
+              if (!ft || !ft.monster) return;
+              if (idx === 0) {
+                ft.monster = {
+                  ...ft.monster,
+                  power: 3,
+                  bossBasePower: 3,
+                  bossAltarPowerBonus: 0,
+                  bossAltarTraits: [],
+                  abilities: [],
+                  revealLevel: 'full',
+                  defeated: false,
+                };
+                heroPos = { row: f.row, col: Math.max(0, f.col - 1) };
+              } else {
+                ft.monster = {
+                  ...ft.monster,
+                  defeated: true,
+                  revealLevel: 'full',
+                };
+              }
+            });
+            updatedBosses = updatedBosses?.map((b) =>
+              b.id === boss.id ? { ...b, silhouetteRevealed: true } : b,
+            );
+          }
+          const hero: GameState['hero'] = {
+            ...base.hero,
+            position: heroPos,
+            level: 7,
+            power: 10,
+            perception: 5,
+            maxHp: 8,
+            hp: 8,
+            maxMana: 6,
+            mana: 6,
+            shield: 1,
+            lockpicks: 6,
+            inventorySlots: 6,
+            inventory: ['health_potion', 'mana_potion', 'venom_vial'],
+          };
+          setState({
+            ...base,
+            grid: nextGrid,
+            multiTileBosses: updatedBosses,
+            floorMechanics: {
+              ...base.floorMechanics,
+              ritualAltarsRemaining: 0,
+            },
+            hero,
+            party: [hero],
+            status: 'playing',
+          });
+          setScreen('playing');
+          return;
+        }
         if (mode === 'affixes') {
           const base = createFloor({
             floor: 4,

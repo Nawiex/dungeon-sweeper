@@ -4,8 +4,11 @@ import {
   COMBAT_BALANCE,
   PROGRESSION_BALANCE,
 } from '../config/balance';
+import { BIOME_SPAWN_BALANCE } from '../config/biomeBalance';
 import type { SeededRNG } from '../rng';
 import type {
+  BiomeId,
+  BiomeTier,
   MonsterDefinition,
   MonsterTier,
   MonsterTrait,
@@ -116,6 +119,7 @@ export const MONSTER_CATALOG: readonly MonsterDefinition[] = [
     idleAnimation: 'slime',
     animationType: 'bounce',
     abilities: [],
+    biomes: ['CATACOMBS', 'SPORE_SWAMP', 'FROZEN_PEAK'],
   },
   {
     id: 'shadow_bat',
@@ -129,6 +133,49 @@ export const MONSTER_CATALOG: readonly MonsterDefinition[] = [
     idleAnimation: 'spirit',
     animationType: 'float',
     abilities: [],
+    biomes: ['CATACOMBS', 'ENCHANTED_FOREST', 'VOLCANIC_ABYSS'],
+  },
+  {
+    id: 'zombie',
+    name: 'Zombie',
+    tier: 1,
+    power: 1,
+    stealth: 1,
+    damage: 1,
+    xpReward: 1 * PROGRESSION_BALANCE.monsterXpPerTier,
+    visualId: 'zombie',
+    idleAnimation: 'beast',
+    animationType: 'sway',
+    abilities: [],
+    biomes: ['CATACOMBS', 'SPORE_SWAMP'],
+  },
+  {
+    id: 'bandit',
+    name: 'Bandido',
+    tier: 1,
+    power: 2,
+    stealth: 2,
+    damage: 1,
+    xpReward: 1 * PROGRESSION_BALANCE.monsterXpPerTier,
+    visualId: 'bandit',
+    idleAnimation: 'beast',
+    animationType: 'breathe',
+    abilities: [],
+    biomes: ['CATACOMBS', 'ENCHANTED_FOREST'],
+  },
+  {
+    id: 'dark_fairy',
+    name: 'Hada Oscura',
+    tier: 1,
+    power: 2,
+    stealth: 3,
+    damage: 1,
+    xpReward: 1 * PROGRESSION_BALANCE.monsterXpPerTier,
+    visualId: 'dark_fairy',
+    idleAnimation: 'spirit',
+    animationType: 'float',
+    abilities: [],
+    biomes: ['ENCHANTED_FOREST'],
   },
 
   // Tier 2 (6 XP)
@@ -144,6 +191,7 @@ export const MONSTER_CATALOG: readonly MonsterDefinition[] = [
     idleAnimation: 'beast',
     animationType: 'sway',
     abilities: [],
+    biomes: ['CATACOMBS', 'ENCHANTED_FOREST', 'SPORE_SWAMP'],
   },
   {
     id: 'runic_skeleton',
@@ -157,6 +205,63 @@ export const MONSTER_CATALOG: readonly MonsterDefinition[] = [
     idleAnimation: 'beast',
     animationType: 'sway',
     abilities: [],
+    biomes: ['CATACOMBS', 'FROZEN_PEAK', 'VOLCANIC_ABYSS'],
+  },
+  {
+    id: 'orc',
+    name: 'Orco',
+    tier: 2,
+    power: 3,
+    stealth: 3,
+    damage: 1,
+    xpReward: 2 * PROGRESSION_BALANCE.monsterXpPerTier,
+    visualId: 'orc',
+    idleAnimation: 'beast',
+    animationType: 'breathe',
+    abilities: [],
+    biomes: ['CATACOMBS', 'ENCHANTED_FOREST'],
+  },
+  {
+    id: 'giant_toad',
+    name: 'Sapo Gigante',
+    tier: 2,
+    power: 3,
+    stealth: 4,
+    damage: 1,
+    xpReward: 2 * PROGRESSION_BALANCE.monsterXpPerTier,
+    visualId: 'giant_toad',
+    idleAnimation: 'slime',
+    animationType: 'bounce',
+    abilities: [],
+    biomes: ['SPORE_SWAMP'],
+  },
+  {
+    id: 'giant_spider',
+    name: 'Araña Gigante',
+    tier: 2,
+    power: 3,
+    stealth: 5,
+    damage: 1,
+    xpReward: 2 * PROGRESSION_BALANCE.monsterXpPerTier,
+    visualId: 'giant_spider',
+    idleAnimation: 'beast',
+    animationType: 'sway',
+    abilities: [],
+    biomes: ['ENCHANTED_FOREST', 'CATACOMBS'],
+  },
+  {
+    id: 'shadow_wolf',
+    name: 'Lobo Sombrío',
+    tier: 2,
+    power: 3,
+    stealth: 5,
+    damage: 1,
+    xpReward: 2 * PROGRESSION_BALANCE.monsterXpPerTier,
+    visualId: 'shadow_wolf',
+    idleAnimation: 'beast',
+    animationType: 'breathe',
+    abilities: [],
+    biomes: ['ENCHANTED_FOREST'],
   },
 
   // Tier 3 (9 XP)
@@ -172,6 +277,7 @@ export const MONSTER_CATALOG: readonly MonsterDefinition[] = [
     idleAnimation: 'slime',
     animationType: 'bounce',
     abilities: [],
+    biomes: ['CATACOMBS', 'FROZEN_PEAK', 'SPORE_SWAMP'],
   },
   {
     id: 'abyss_golem',
@@ -185,6 +291,77 @@ export const MONSTER_CATALOG: readonly MonsterDefinition[] = [
     idleAnimation: 'beast',
     animationType: 'breathe',
     abilities: [],
+    biomes: ['CATACOMBS', 'VOLCANIC_ABYSS', 'FROZEN_PEAK'],
+  },
+  {
+    id: 'mummy',
+    name: 'Momia',
+    tier: 3,
+    power: 4,
+    stealth: 4,
+    damage: 1,
+    xpReward: 3 * PROGRESSION_BALANCE.monsterXpPerTier,
+    visualId: 'mummy',
+    idleAnimation: 'beast',
+    animationType: 'sway',
+    abilities: [],
+    biomes: ['CATACOMBS'],
+  },
+  {
+    id: 'gargoyle',
+    name: 'Gárgola',
+    tier: 3,
+    power: 4,
+    stealth: 5,
+    damage: 1,
+    xpReward: 3 * PROGRESSION_BALANCE.monsterXpPerTier,
+    visualId: 'gargoyle',
+    idleAnimation: 'spirit',
+    animationType: 'float',
+    abilities: [],
+    biomes: ['CATACOMBS'],
+  },
+  {
+    id: 'earth_elemental',
+    name: 'Elemental de Tierra',
+    tier: 3,
+    power: 5,
+    stealth: 4,
+    damage: 1,
+    xpReward: 3 * PROGRESSION_BALANCE.monsterXpPerTier,
+    visualId: 'earth_elemental',
+    idleAnimation: 'beast',
+    animationType: 'breathe',
+    abilities: [],
+    biomes: ['CATACOMBS', 'ENCHANTED_FOREST'],
+  },
+  {
+    id: 'water_elemental',
+    name: 'Elemental de Agua',
+    tier: 3,
+    power: 5,
+    stealth: 5,
+    damage: 1,
+    xpReward: 3 * PROGRESSION_BALANCE.monsterXpPerTier,
+    visualId: 'water_elemental',
+    idleAnimation: 'spirit',
+    animationType: 'float',
+    abilities: [],
+    biomes: ['SPORE_SWAMP', 'FROZEN_PEAK'],
+  },
+  {
+    id: 'winter_wolf',
+    name: 'Lobo Albino',
+    tier: 3,
+    power: 5,
+    stealth: 6,
+    damage: 1,
+    xpReward: 3 * PROGRESSION_BALANCE.monsterXpPerTier,
+    visualId: 'winter_wolf',
+    idleAnimation: 'beast',
+    animationType: 'breathe',
+    abilities: [],
+    biomes: ['FROZEN_PEAK'],
   },
 
   // Tier 4 (12 XP)
@@ -200,6 +377,7 @@ export const MONSTER_CATALOG: readonly MonsterDefinition[] = [
     idleAnimation: 'spirit',
     animationType: 'float',
     abilities: [],
+    biomes: ['CATACOMBS', 'SPORE_SWAMP', 'VOLCANIC_ABYSS'],
   },
   {
     id: 'crystal_wyrm',
@@ -213,6 +391,63 @@ export const MONSTER_CATALOG: readonly MonsterDefinition[] = [
     idleAnimation: 'beast',
     animationType: 'breathe',
     abilities: [],
+    biomes: ['FROZEN_PEAK', 'ENCHANTED_FOREST'],
+  },
+  {
+    id: 'swamp_witch',
+    name: 'Bruja del Pantano',
+    tier: 4,
+    power: 6,
+    stealth: 7,
+    damage: 1,
+    xpReward: 4 * PROGRESSION_BALANCE.monsterXpPerTier,
+    visualId: 'swamp_witch',
+    idleAnimation: 'spirit',
+    animationType: 'float',
+    abilities: [],
+    biomes: ['SPORE_SWAMP'],
+  },
+  {
+    id: 'lesser_demon',
+    name: 'Demonio Menor',
+    tier: 4,
+    power: 6,
+    stealth: 7,
+    damage: 1,
+    xpReward: 4 * PROGRESSION_BALANCE.monsterXpPerTier,
+    visualId: 'lesser_demon',
+    idleAnimation: 'spirit',
+    animationType: 'float',
+    abilities: [],
+    biomes: ['VOLCANIC_ABYSS'],
+  },
+  {
+    id: 'ice_elemental',
+    name: 'Elemental de Hielo',
+    tier: 4,
+    power: 7,
+    stealth: 7,
+    damage: 1,
+    xpReward: 4 * PROGRESSION_BALANCE.monsterXpPerTier,
+    visualId: 'ice_elemental',
+    idleAnimation: 'spirit',
+    animationType: 'float',
+    abilities: [],
+    biomes: ['FROZEN_PEAK'],
+  },
+  {
+    id: 'fire_elemental',
+    name: 'Elemental de Fuego',
+    tier: 4,
+    power: 7,
+    stealth: 7,
+    damage: 1,
+    xpReward: 4 * PROGRESSION_BALANCE.monsterXpPerTier,
+    visualId: 'fire_elemental',
+    idleAnimation: 'spirit',
+    animationType: 'float',
+    abilities: [],
+    biomes: ['VOLCANIC_ABYSS'],
   },
 
   // Tier 5 (15 XP)
@@ -228,6 +463,7 @@ export const MONSTER_CATALOG: readonly MonsterDefinition[] = [
     idleAnimation: 'spirit',
     animationType: 'float',
     abilities: [],
+    biomes: ['CATACOMBS', 'SPORE_SWAMP', 'FROZEN_PEAK'],
   },
   {
     id: 'eclipse_titan',
@@ -241,6 +477,35 @@ export const MONSTER_CATALOG: readonly MonsterDefinition[] = [
     idleAnimation: 'beast',
     animationType: 'breathe',
     abilities: [],
+    biomes: ['VOLCANIC_ABYSS', 'FROZEN_PEAK'],
+  },
+  {
+    id: 'fallen_knight',
+    name: 'Caballero Caído',
+    tier: 5,
+    power: 8,
+    stealth: 8,
+    damage: 1,
+    xpReward: 5 * PROGRESSION_BALANCE.monsterXpPerTier,
+    visualId: 'fallen_knight',
+    idleAnimation: 'beast',
+    animationType: 'breathe',
+    abilities: [],
+    biomes: ['CATACOMBS', 'VOLCANIC_ABYSS'],
+  },
+  {
+    id: 'vampire',
+    name: 'Vampiro',
+    tier: 5,
+    power: 8,
+    stealth: 10,
+    damage: 1,
+    xpReward: 5 * PROGRESSION_BALANCE.monsterXpPerTier,
+    visualId: 'vampire',
+    idleAnimation: 'spirit',
+    animationType: 'float',
+    abilities: [],
+    biomes: ['CATACOMBS', 'ENCHANTED_FOREST'],
   },
 
   // Tier 6 (18 XP, Power 13–16, Stealth 11–12)
@@ -256,6 +521,7 @@ export const MONSTER_CATALOG: readonly MonsterDefinition[] = [
     idleAnimation: 'spirit',
     animationType: 'float',
     abilities: [],
+    biomes: ['CATACOMBS', 'SPORE_SWAMP'],
   },
   {
     id: 'magma_colossus',
@@ -269,6 +535,21 @@ export const MONSTER_CATALOG: readonly MonsterDefinition[] = [
     idleAnimation: 'beast',
     animationType: 'breathe',
     abilities: [],
+    biomes: ['VOLCANIC_ABYSS'],
+  },
+  {
+    id: 'void_knight',
+    name: 'Caballero del Vacío',
+    tier: 6,
+    power: 13,
+    stealth: 11,
+    damage: 1,
+    xpReward: 6 * PROGRESSION_BALANCE.monsterXpPerTier,
+    visualId: 'void_knight',
+    idleAnimation: 'beast',
+    animationType: 'breathe',
+    abilities: [],
+    biomes: ['VOLCANIC_ABYSS'],
   },
 
   // Tier 7 (21 XP, Power 18–22, Stealth 13–14)
@@ -284,6 +565,7 @@ export const MONSTER_CATALOG: readonly MonsterDefinition[] = [
     idleAnimation: 'spirit',
     animationType: 'float',
     abilities: [],
+    biomes: ['VOLCANIC_ABYSS', 'CATACOMBS', 'SPORE_SWAMP'],
   },
   {
     id: 'crystal_hydra',
@@ -297,6 +579,7 @@ export const MONSTER_CATALOG: readonly MonsterDefinition[] = [
     idleAnimation: 'beast',
     animationType: 'sway',
     abilities: [],
+    biomes: ['FROZEN_PEAK', 'ENCHANTED_FOREST'],
   },
 ];
 
@@ -309,6 +592,76 @@ export const MONSTERS_BY_TIER: Record<MonsterTier, readonly MonsterDefinition[]>
   6: MONSTER_CATALOG.filter((m) => m.tier === 6),
   7: MONSTER_CATALOG.filter((m) => m.tier === 7),
 };
+
+/**
+ * Returns all native 1x1 monsters assigned to `biomeId` at `tier`.
+ */
+export function getMonstersForBiomeAndTier(
+  biomeId: BiomeId,
+  tier: MonsterTier,
+): readonly MonsterDefinition[] {
+  return MONSTERS_BY_TIER[tier].filter((m) => m.biomes?.includes(biomeId));
+}
+
+/**
+ * Hito 11A: Thematic biome monster picker with ELITE / CHAMPION promotion fallback:
+ * 1. Prioritizes native biome monsters at `targetTier`.
+ * 2. When `allowPromotion` is true and native pool is empty (`0`) or sparse (`<= 1`),
+ *    promotes a native monster from `targetTier - 1` with `ELITE` (Floor 2+) or `CHAMPION` (Floor 3+).
+ * 3. On Biome Tier 1 (Floor 2+), optionally promotes a native monster to `ELITE` as density compensation.
+ * 4. Strictly 0% `CHAMPION` on Floor 1–2.
+ */
+export function pickBiomeMonsterForTier(
+  biomeId: BiomeId,
+  biomeTier: BiomeTier,
+  targetTier: MonsterTier,
+  floor: number,
+  rng: SeededRNG,
+  allowPromotion = true,
+): { def: MonsterDefinition; promotedAffix?: 'ELITE' | 'CHAMPION' } {
+  const nativeAtTier = getMonstersForBiomeAndTier(biomeId, targetTier);
+  const canPromoteElite = allowPromotion && floor >= BIOME_SPAWN_BALANCE.promotionEliteMinFloor;
+  const canPromoteChamp = allowPromotion && floor >= BIOME_SPAWN_BALANCE.promotionChampionMinFloor;
+
+  const rollPromotionAffix = (): 'ELITE' | 'CHAMPION' => {
+    if (canPromoteChamp && rng.next() < BIOME_SPAWN_BALANCE.getPromotionChampionShare(floor)) {
+      return 'CHAMPION';
+    }
+    return 'ELITE';
+  };
+
+  if (canPromoteElite && targetTier > 1) {
+    const prevTier = (targetTier - 1) as MonsterTier;
+    const nativePrev = getMonstersForBiomeAndTier(biomeId, prevTier);
+    const shouldPromoteSparse =
+      nativeAtTier.length === 0 ||
+      (nativeAtTier.length <= BIOME_SPAWN_BALANCE.sparseNativeThreshold &&
+        rng.next() < (BIOME_SPAWN_BALANCE.sparsePromotionChanceByBiomeTier[biomeTier] ?? 0.3));
+    if (nativePrev.length > 0 && shouldPromoteSparse) {
+      return {
+        def: nativePrev[rng.nextInt(nativePrev.length)],
+        promotedAffix: rollPromotionAffix(),
+      };
+    }
+  }
+
+  if (nativeAtTier.length > 0) {
+    const def = nativeAtTier[rng.nextInt(nativeAtTier.length)];
+    if (
+      canPromoteElite &&
+      biomeTier === 1 &&
+      floor >= 2 &&
+      rng.next() < BIOME_SPAWN_BALANCE.tier1CompensationEliteChance
+    ) {
+      return { def, promotedAffix: 'ELITE' };
+    }
+    return { def };
+  }
+
+  // Fallback to global tier pool only if biome has no native at targetTier or promotable targetTier - 1
+  const globalPool = MONSTERS_BY_TIER[targetTier];
+  return { def: globalPool[rng.nextInt(globalPool.length)] };
+}
 
 /**
  * Procedurally rolls 0, 1, or 2 monster traits for a newly spawned instance based on Tier & Floor:
@@ -452,7 +805,12 @@ export interface BossArchetype {
 }
 
 export const BOSS_CATALOG: Record<
-  'boss_ritual_lord' | 'boss_shadow_stalker' | 'boss_abyss_sovereign',
+  | 'boss_ritual_lord'
+  | 'boss_shadow_stalker'
+  | 'boss_abyss_sovereign'
+  | 'red_dragon'
+  | 'abyssal_dragon'
+  | 'crystal_dragon',
   MonsterDefinition
 > = {
   boss_ritual_lord: {
@@ -494,15 +852,283 @@ export const BOSS_CATALOG: Record<
     animationType: 'breathe',
     abilities: [],
   },
+  red_dragon: {
+    id: 'red_dragon',
+    name: 'Dragón Rojo',
+    tier: 6,
+    power: 10,
+    stealth: 3,
+    damage: 2,
+    xpReward: 40,
+    visualId: 'red_dragon',
+    idleAnimation: 'beast',
+    animationType: 'breathe',
+    abilities: [],
+    biomes: ['VOLCANIC_ABYSS'],
+  },
+  crystal_dragon: {
+    id: 'crystal_dragon',
+    name: 'Dragón de Cristal',
+    tier: 6,
+    power: 11,
+    stealth: 4,
+    damage: 2,
+    xpReward: 42,
+    visualId: 'dragon',
+    idleAnimation: 'beast',
+    animationType: 'float',
+    abilities: [],
+    biomes: ['FROZEN_PEAK'],
+  },
+  abyssal_dragon: {
+    id: 'abyssal_dragon',
+    name: 'Dragón Abisal',
+    tier: 7,
+    power: 13,
+    stealth: 4,
+    damage: 2,
+    xpReward: 55,
+    visualId: 'abyssal_dragon',
+    idleAnimation: 'spirit',
+    animationType: 'breathe',
+    abilities: [],
+    biomes: ['CATACOMBS', 'SPORE_SWAMP'],
+  },
 };
+
+export interface MiniBossDefinition extends MonsterDefinition {
+  size: 2;
+  biomes: readonly BiomeId[];
+}
+
+/**
+ * Hito 11B: Dedicated 2x2 Mini-Boss catalog (5 new species + 2 eligible large creatures).
+ * Stored separately from 1x1 `MONSTER_CATALOG` so existing Tier stat-range tests remain clean.
+ */
+export const MINIBOSS_CATALOG: readonly MiniBossDefinition[] = [
+  {
+    id: 'giant_turtle',
+    name: 'Tortuga Gigante',
+    tier: 3,
+    power: 6,
+    stealth: 3,
+    damage: 2,
+    xpReward: 18,
+    visualId: 'giant_turtle',
+    idleAnimation: 'beast',
+    animationType: 'breathe',
+    abilities: ['ARMORED'],
+    size: 2,
+    biomes: ['SPORE_SWAMP', 'FROZEN_PEAK'],
+  },
+  {
+    id: 'guardian_tree',
+    name: 'Árbol Guardián',
+    tier: 4,
+    power: 7,
+    stealth: 4,
+    damage: 2,
+    xpReward: 22,
+    visualId: 'guardian_tree',
+    idleAnimation: 'beast',
+    animationType: 'sway',
+    abilities: [],
+    size: 2,
+    biomes: ['ENCHANTED_FOREST'],
+  },
+  {
+    id: 'giant',
+    name: 'Gigante',
+    tier: 5,
+    power: 9,
+    stealth: 4,
+    damage: 2,
+    xpReward: 26,
+    visualId: 'giant',
+    idleAnimation: 'beast',
+    animationType: 'breathe',
+    abilities: ['BRUTAL'],
+    size: 2,
+    biomes: ['ENCHANTED_FOREST', 'FROZEN_PEAK', 'CATACOMBS'],
+  },
+  {
+    id: 'yeti',
+    name: 'Yeti',
+    tier: 5,
+    power: 9,
+    stealth: 5,
+    damage: 2,
+    xpReward: 26,
+    visualId: 'yeti',
+    idleAnimation: 'beast',
+    animationType: 'sway',
+    abilities: [],
+    size: 2,
+    biomes: ['FROZEN_PEAK'],
+  },
+  {
+    id: 'fire_giant',
+    name: 'Gigante de Fuego',
+    tier: 6,
+    power: 12,
+    stealth: 5,
+    damage: 2,
+    xpReward: 32,
+    visualId: 'fire_giant',
+    idleAnimation: 'beast',
+    animationType: 'breathe',
+    abilities: ['BRUTAL'],
+    size: 2,
+    biomes: ['VOLCANIC_ABYSS'],
+  },
+  {
+    id: 'magma_colossus',
+    name: 'Coloso de Magma',
+    tier: 6,
+    power: 13,
+    stealth: 4,
+    damage: 2,
+    xpReward: 34,
+    visualId: 'magma_colossus',
+    idleAnimation: 'beast',
+    animationType: 'breathe',
+    abilities: ['ARMORED'],
+    size: 2,
+    biomes: ['VOLCANIC_ABYSS'],
+  },
+  {
+    id: 'crystal_hydra',
+    name: 'Hidra Cristalina',
+    tier: 7,
+    power: 16,
+    stealth: 6,
+    damage: 2,
+    xpReward: 40,
+    visualId: 'crystal_hydra',
+    idleAnimation: 'beast',
+    animationType: 'sway',
+    abilities: ['MANA_DRAIN'],
+    size: 2,
+    biomes: ['FROZEN_PEAK', 'CATACOMBS'],
+  },
+];
+
+export function pickMiniBossForFloor(
+  floor: number,
+  biomeId: BiomeId,
+  rng: SeededRNG,
+  overrideId?: string,
+): MiniBossDefinition {
+  if (overrideId) {
+    const exact = MINIBOSS_CATALOG.find((m) => m.id === overrideId);
+    if (exact) return exact;
+  }
+  const maxTier: MonsterTier =
+    floor <= 4 ? 3 : floor <= 8 ? 5 : floor <= 11 ? 6 : 7;
+  const minTier: MonsterTier =
+    floor <= 4 ? 3 : floor <= 8 ? 4 : 5;
+  const byBiome = MINIBOSS_CATALOG.filter(
+    (m) => m.biomes.includes(biomeId) && m.tier >= minTier && m.tier <= maxTier,
+  );
+  if (byBiome.length > 0) {
+    return byBiome[rng.nextInt(byBiome.length)];
+  }
+  const byBiomeAny = MINIBOSS_CATALOG.filter(
+    (m) => m.biomes.includes(biomeId) && m.tier <= maxTier,
+  );
+  if (byBiomeAny.length > 0) {
+    return byBiomeAny[rng.nextInt(byBiomeAny.length)];
+  }
+  const byTier = MINIBOSS_CATALOG.filter((m) => m.tier <= maxTier);
+  return byTier.length > 0 ? byTier[byTier.length - 1] : MINIBOSS_CATALOG[0];
+}
 
 /**
  * Returns the Milestone Boss archetype and its Ritual Altars for any Boss Floor (5, 10, 15, 20...).
+ * Supports explicit `bossOverride` (`red_dragon`, `crystal_dragon`, `abyssal_dragon`, etc.)
+ * andEndless Colossal Dragon encounters (Floors 20+).
  */
-export function getBossArchetypeForFloor(floor: number): BossArchetype {
+export function getBossArchetypeForFloor(
+  floor: number,
+  biomeId?: BiomeId,
+  bossOverride?: string,
+): BossArchetype {
   const cycleIdx = Math.floor(Math.max(0, floor - 1) / 15);
   const endlessPowerBoost = cycleIdx * BOSS_BALANCE.endlessCyclePowerStep;
   const mod = floor % 15;
+
+  if (bossOverride && bossOverride in BOSS_CATALOG) {
+    const def = BOSS_CATALOG[bossOverride as keyof typeof BOSS_CATALOG];
+    const overrideAltars: readonly BossAltarSpec[] =
+      bossOverride === 'red_dragon'
+        ? [
+            {
+              altarKind: 'strength',
+              name: 'Altar de Fuerza',
+              powerBonus: BOSS_BALANCE.strengthAltarBossPowerBonus,
+            },
+            {
+              altarKind: 'trait',
+              name: 'Altar de Armadura',
+              grantedTrait: 'ARMORED',
+            },
+          ]
+        : bossOverride === 'crystal_dragon'
+          ? [
+              {
+                altarKind: 'veil',
+                name: 'Altar de Velo',
+                stealthBonus: BOSS_BALANCE.veilAltarBossStealthBonus,
+              },
+              {
+                altarKind: 'trait',
+                name: 'Altar de Drenaje',
+                grantedTrait: 'MANA_DRAIN',
+              },
+            ]
+          : [
+              {
+                altarKind: 'strength',
+                name: 'Altar de Fuerza',
+                powerBonus: BOSS_BALANCE.strengthAltarBossPowerBonus,
+              },
+              {
+                altarKind: 'trait',
+                name: 'Altar de Maldición',
+                grantedTrait: 'CURSED',
+              },
+            ];
+    return {
+      definition: { ...def, power: def.power + endlessPowerBoost },
+      altars: overrideAltars,
+    };
+  }
+
+  // Endless mode dragon rotation on floors 20, 25, 35, 40...
+  if (floor >= 20 && mod !== 0) {
+    const dragonKey =
+      biomeId === 'VOLCANIC_ABYSS'
+        ? 'red_dragon'
+        : biomeId === 'FROZEN_PEAK'
+          ? 'crystal_dragon'
+          : 'abyssal_dragon';
+    const def = BOSS_CATALOG[dragonKey];
+    return {
+      definition: { ...def, power: def.power + endlessPowerBoost },
+      altars: [
+        {
+          altarKind: 'strength',
+          name: 'Altar de Fuerza',
+          powerBonus: BOSS_BALANCE.strengthAltarBossPowerBonus,
+        },
+        {
+          altarKind: 'trait',
+          name: 'Altar de Armadura',
+          grantedTrait: 'ARMORED',
+        },
+      ],
+    };
+  }
 
   if (mod === 5) {
     const def = BOSS_CATALOG.boss_ritual_lord;

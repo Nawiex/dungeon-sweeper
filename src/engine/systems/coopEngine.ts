@@ -2,6 +2,7 @@ import {
   COMBAT_BALANCE,
   DEFAULT_EXPEDITION_LENGTH,
   DUNGEON_BALANCE,
+  EQUIPMENT_BALANCE,
   EXPEDITION_LENGTH_CONFIG,
   GOLD_BALANCE,
   INVENTORY_BALANCE,
@@ -82,6 +83,15 @@ import {
   drinkFromMagicWell,
   openSecretGroupInGrid,
 } from './floorMechanicsSystem';
+import {
+  cloneMultiTileBosses,
+  findMultiTileBossById,
+  getRemainingFlanksCount,
+  isMultiTileCoreVulnerable,
+  resolveMultiTileBossKill,
+  revealMultiTileSilhouettesOnRoomEntry,
+  triggerBossPhase2,
+} from './multiTileBossSystem';
 import {
   addConsumableToInventory,
   applyPassiveItem,
@@ -397,7 +407,7 @@ export function createCoopFloor(
   const config = { ...baseConfig, excludeMagicPouch };
   const rng = createSeededRNG(config.seed);
 
-  const { grid, rooms, startCoord, startSpawns, exitCoord, floorMechanics } = generateOrganicDungeon(
+  const { grid, rooms, startCoord, startSpawns, exitCoord, floorMechanics, multiTileBosses } = generateOrganicDungeon(
     config,
     rng,
   );
@@ -516,6 +526,27 @@ export function createCoopFloor(
     },
   );
 
+  const silReveal = revealMultiTileSilhouettesOnRoomEntry(
+    grid,
+    multiTileBosses,
+    party,
+    getEffectivePerception,
+  );
+  for (const r of silReveal.revealedBosses) {
+    events.push({ type: 'multitile_silhouette_revealed', ...r });
+  }
+  for (const d of silReveal.detectedFlanks) {
+    events.push({
+      type: 'monster_detected',
+      heroId: d.heroId,
+      source: 'passive',
+      at: d.at,
+      level: d.level,
+      monsterName: d.monsterName,
+      power: d.power,
+    });
+  }
+
   return {
     config,
     floor: config.floor,
@@ -525,6 +556,7 @@ export function createCoopFloor(
     rooms,
     exitCoord,
     floorMechanics,
+    multiTileBosses,
     hero: primary,
     party,
     playerCount: party.length,
@@ -580,6 +612,15 @@ function resolveCoopStepOntoTile(
     ]);
   }
 
+  const nextMultiTileBosses = cloneMultiTileBosses(state.multiTileBosses);
+
+  // Hito 11B: Prevent Shadow Cloak from stopping inside any occupied multi-tile boss footprint tile
+  if (actor.shadowCloakActive && actor.shadowCloakCharges > 0 && tile.multiTileRef) {
+    return commitCoopState(state, actor, {}, [
+      { type: 'move_blocked', heroId: actor.id, at: target, reason: 'void' },
+    ]);
+  }
+
   if (
     actor.shadowCloakActive &&
     actor.shadowCloakCharges > 0 &&
@@ -613,6 +654,225 @@ function resolveCoopStepOntoTile(
     );
   }
 
+  // 0. Hito 11B: Multi-Tile Core / Body / Defeated-Flank collision
+  if (tile.multiTileRef && !isTileLivingMonster(tile)) {
+    const mtBoss = findMultiTileBossById(nextMultiTileBosses, tile.multiTileRef.bossId);
+    if (mtBoss && !mtBoss.defeated) {
+      if (!isMultiTileCoreVulnerable(mtBoss, nextGrid, state.floorMechanics)) {
+        const remainingFlanks = getRemainingFlanksCount(mtBoss, nextGrid);
+        const remainingAltars =
+          mtBoss.kind === 'BOSS' ? state.floorMechanics.ritualAltarsRemaining : 0;
+        const turnedActor: HeroState = { ...actor, facing: nextFacing };
+        party = replaceHeroInParty(party, turnedActor);
+        return commitCoopState(
+          state,
+          turnedActor,
+          { party },
+          [
+            {
+              type: 'multitile_core_invulnerable',
+              heroId: actor.id,
+              at: target,
+              bossName: mtBoss.name,
+              remainingFlanks,
+              remainingAltars,
+            },
+          ],
+        );
+      }
+
+      // Vulnerable Core combat
+      const coreMon = mtBoss.coreMonster;
+      const combat = resolveMonsterCombat(actor, coreMon, state.floor);
+      if (combat.victory) {
+        const maxedSlots = (['sword', 'lenses', 'armor', 'crown'] as const).filter((slot) =>
+          party.every((m) => m.isGhost || (m.equipment?.[slot] ?? 0) >= EQUIPMENT_BALANCE.MAX_TIER),
+        );
+        const killRng = createSeededRNG(state.config.seed ^ (state.turn + 1) * 7919);
+        const killRes = resolveMultiTileBossKill(
+          nextGrid,
+          mtBoss,
+          state.rooms,
+          killRng,
+          maxedSlots,
+        );
+        nextRunStats.monstersDefeated += 1;
+
+        let nextMechanics = state.floorMechanics;
+        if (mtBoss.kind === 'BOSS') {
+          nextMechanics = {
+            ...state.floorMechanics,
+            bossDefeated: true,
+            portalSealed: false,
+            portalKeyCollected: true,
+          };
+          events.push({
+            type: 'boss_defeated',
+            at: { row: mtBoss.coreRow, col: mtBoss.coreCol },
+            heroId: actor.id,
+            heroName: actor.name,
+            bossName: mtBoss.name,
+            bossDefinitionId: mtBoss.definitionId,
+            portalUnlocked: true,
+          });
+        } else {
+          events.push({
+            type: 'miniboss_defeated',
+            heroId: actor.id,
+            at: { row: mtBoss.coreRow, col: mtBoss.coreCol },
+            bossId: mtBoss.id,
+            bossName: mtBoss.name,
+            xpBonus: killRes.xpBonus,
+            goldBonus: killRes.goldBonus,
+            droppedItemId: killRes.droppedItemId,
+            droppedItemName: killRes.droppedItemName,
+          });
+        }
+
+        const totalXp = combat.xpGained + killRes.xpBonus;
+        const totalGold = getMonsterKillGold(coreMon) + killRes.goldBonus;
+        const updatedActor: HeroState = {
+          ...actor,
+          position: { ...from },
+          facing: nextFacing,
+          steps: actor.steps + 1,
+          gold: actor.gold + totalGold,
+          shield: Math.max(0, actor.shield - combat.shieldAbsorbed),
+          mana: Math.max(0, actor.mana - combat.manaDrained),
+          isCursed: actor.isCursed || combat.cursedApplied,
+          isBlinded: actor.isBlinded || combat.blindedApplied,
+        };
+        party = replaceHeroInParty(party, updatedActor);
+
+        events.push({
+          type: 'combat_victory',
+          heroId: updatedActor.id,
+          from,
+          at: target,
+          monsterName: mtBoss.name,
+          visualId: mtBoss.visualId,
+          tier: mtBoss.tier,
+          xpGained: totalXp,
+          goldGained: totalGold,
+          manaDrained: combat.manaDrained > 0 ? combat.manaDrained : undefined,
+          cursedApplied: combat.cursedApplied ? true : undefined,
+          blindedApplied: combat.blindedApplied ? true : undefined,
+          shieldAbsorbed: combat.shieldAbsorbed > 0 ? combat.shieldAbsorbed : undefined,
+          shieldBlockedCurse: combat.shieldBlockedCurse ? true : undefined,
+          shieldBlockedBlind: combat.shieldBlockedBlind ? true : undefined,
+          shieldBlockedDrain: combat.shieldBlockedDrain ? true : undefined,
+        });
+
+        party = grantSharedPartyXp(party, totalXp, state.playerCount, events);
+
+        if (mtBoss.kind === 'BOSS') {
+          const objRes = applyMajorObjectivePassives(party, 'boss');
+          party = objRes.party;
+          for (const proc of objRes.procs) {
+            events.push({ type: 'passive_objective_proc', ...proc });
+          }
+        }
+
+        const finalActor = party.find((m) => m.id === actor.id) ?? updatedActor;
+        return commitCoopState(
+          state,
+          finalActor,
+          {
+            grid: nextGrid,
+            party,
+            floorMechanics: nextMechanics,
+            multiTileBosses: nextMultiTileBosses,
+            runStats: nextRunStats,
+            turn: state.turn + 1,
+          },
+          events,
+        );
+      }
+
+      // Core Combat Bounce
+      coreMon.power = combat.newMonsterPower;
+      if (coreMon.bossBasePower !== undefined && combat.powerLost > 0) {
+        coreMon.bossBasePower = Math.max(1, coreMon.bossBasePower - combat.powerLost);
+      }
+      coreMon.abilities = combat.remainingTraits;
+
+      let damagedActor: HeroState = { ...combat.damage.hero, facing: nextFacing };
+      events.push({
+        type: 'combat_bounce',
+        heroId: damagedActor.id,
+        from,
+        at: target,
+        monsterName: mtBoss.name,
+        visualId: mtBoss.visualId,
+        previousMonsterPower: combat.previousMonsterPower,
+        newMonsterPower: combat.newMonsterPower,
+        powerLost: combat.powerLost,
+        armorBroken: combat.armorBroken,
+        manaDrained: combat.manaDrained,
+        damageTaken: combat.damage.damageTaken,
+        shieldAbsorbed: combat.damage.shieldAbsorbed,
+        hpLost: combat.damage.hpLost,
+        blindedApplied: combat.blindedApplied ? true : undefined,
+        shieldBlockedDrain: combat.shieldBlockedDrain ? true : undefined,
+        shieldBlockedBlind: combat.shieldBlockedBlind ? true : undefined,
+      });
+
+      if (combat.damage.isDead) {
+        const phoenix = tryConsumePhoenixAutoRevive(damagedActor);
+        if (phoenix.revived) {
+          damagedActor = phoenix.hero;
+          events.push({
+            type: 'phoenix_auto_revive',
+            at: damagedActor.position,
+            heroId: damagedActor.id,
+            heroName: damagedActor.name,
+            hp: phoenix.hp,
+            mana: phoenix.mana,
+          });
+        } else {
+          damagedActor = { ...damagedActor, hp: 0, isGhost: true, atExitPortal: false };
+          events.push({
+            type: 'player_became_ghost',
+            at: damagedActor.position,
+            heroId: damagedActor.id,
+            heroName: damagedActor.name,
+            cause: `Derrotado por ${mtBoss.name} (PWR ${combat.previousMonsterPower}) en el Piso ${String(state.floor).padStart(2, '0')}.`,
+          });
+        }
+      }
+
+      party = replaceHeroInParty(party, damagedActor);
+      const allLost = party.every((m) => m.isGhost);
+      if (allLost) {
+        nextRunStats.deathCause = `Equipo derrotado por ${mtBoss.name} en el Piso ${String(state.floor).padStart(2, '0')}.`;
+        revealAllPoisOnPartyWipe(nextGrid);
+        events.push({ type: 'game_lost', deathCause: nextRunStats.deathCause });
+      }
+      const exitCheck = allLost
+        ? { party, floorCleared: false, expeditionVictory: false, floorClearXp: 0, floorClearGold: 0 }
+        : evaluateCoordinatedExit(state, nextGrid, party, events);
+      return commitCoopState(
+        state,
+        damagedActor,
+        {
+          grid: nextGrid,
+          party: exitCheck.party,
+          multiTileBosses: nextMultiTileBosses,
+          runStats: nextRunStats,
+          status: allLost
+            ? 'lost'
+            : exitCheck.expeditionVictory
+              ? 'expedition_victory'
+              : exitCheck.floorCleared
+                ? 'floor_cleared'
+                : 'playing',
+          turn: state.turn + 1,
+        },
+        events,
+      );
+    }
+  }
+
   // 1. Living Monster: deterministic combat (no auto-advance on victory)
   if (isTileLivingMonster(tile) && tile.monster) {
     const monster = tile.monster;
@@ -620,7 +880,8 @@ function resolveCoopStepOntoTile(
 
     if (combat.victory) {
       const heldSeal = Boolean(monster.holdsSeal);
-      const wasBoss = Boolean(monster.isBoss);
+      const isFlankPart = Boolean(monster.isMultiTilePart && monster.multiTileBossId);
+      const wasBoss = Boolean(monster.isBoss && !isFlankPart);
       monster.defeated = true;
       monster.holdsSeal = false;
       monster.revealLevel = 'full';
@@ -632,7 +893,57 @@ function resolveCoopStepOntoTile(
       nextRunStats.monstersDefeated += 1;
 
       let nextMechanics = state.floorMechanics;
-      if (wasBoss) {
+      let phase2Triggered = false;
+      let phase2Party: HeroState[] | null = null;
+      if (isFlankPart) {
+        const mtBoss = findMultiTileBossById(nextMultiTileBosses, monster.multiTileBossId);
+        if (mtBoss) {
+          const remainingFlanks = getRemainingFlanksCount(mtBoss, nextGrid);
+          const coreNowVulnerable =
+            remainingFlanks === 0 &&
+            (mtBoss.kind !== 'BOSS' || state.floorMechanics.ritualAltarsRemaining === 0);
+          events.push({
+            type: 'flank_defeated',
+            heroId: actor.id,
+            at: target,
+            bossId: mtBoss.id,
+            bossName: mtBoss.name,
+            flankId: monster.multiTileFlankId ?? '',
+            flankLabelEs: monster.flankLabelEs ?? 'Flanco',
+            flankLabelEn: monster.flankLabelEn ?? 'Flank',
+            remainingFlanks,
+            coreNowVulnerable,
+          });
+          if (mtBoss.kind === 'BOSS' && remainingFlanks === 0 && mtBoss.phase === 1) {
+            phase2Triggered = true;
+            const p2Rng = createSeededRNG(state.config.seed ^ 0xfa5e2);
+            const p2PartyInput = replaceHeroInParty(party, {
+              ...actor,
+              position: { ...from },
+              facing: nextFacing,
+            });
+            const p2Res = triggerBossPhase2(
+              nextGrid,
+              mtBoss,
+              state.rooms,
+              p2PartyInput,
+              state.floorMechanics.biomeId,
+              p2Rng,
+            );
+            phase2Party = p2Res.party;
+            events.push({
+              type: 'boss_phase2_triggered',
+              bossId: mtBoss.id,
+              bossName: mtBoss.name,
+              visualId: mtBoss.visualId,
+              roomId: mtBoss.roomId,
+              pushedPlayers: p2Res.pushedPlayers,
+              hazardsSpawned: p2Res.hazardsSpawned,
+              biomeId: state.floorMechanics.biomeId,
+            });
+          }
+        }
+      } else if (wasBoss) {
         nextMechanics = {
           ...state.floorMechanics,
           bossDefeated: true,
@@ -676,9 +987,16 @@ function resolveCoopStepOntoTile(
       }
 
       const goldGained = getMonsterKillGold(monster);
+      const basePartyAfterP2 = phase2Party ?? party;
+      const actorBase =
+        basePartyAfterP2.find((m) => m.id === actor.id) ?? actor;
       const updatedActor: HeroState = {
-        ...actor,
-        position: combat.advanceIntoTile ? { ...target } : { ...from },
+        ...actorBase,
+        position: phase2Triggered
+          ? { ...actorBase.position }
+          : combat.advanceIntoTile
+            ? { ...target }
+            : { ...from },
         facing: nextFacing,
         steps: actor.steps + 1,
         gold: actor.gold + goldGained,
@@ -687,7 +1005,7 @@ function resolveCoopStepOntoTile(
         isCursed: actor.isCursed || combat.cursedApplied,
         isBlinded: actor.isBlinded || combat.blindedApplied,
       };
-      party = replaceHeroInParty(party, updatedActor);
+      party = replaceHeroInParty(basePartyAfterP2, updatedActor);
 
       events.push({
         type: 'combat_victory',
@@ -754,6 +1072,7 @@ function resolveCoopStepOntoTile(
           grid: nextGrid,
           party,
           floorMechanics: nextMechanics,
+          multiTileBosses: nextMultiTileBosses,
           runStats: nextRunStats,
           turn: state.turn + 1,
         },
@@ -1297,7 +1616,7 @@ function resolveCoopStepOntoTile(
         );
       }
     } else if (tile.specialFeature.kind === 'ritual_altar' && !tile.specialFeature.activated) {
-      const res = destroyRitualAltarInGrid(nextGrid, tile, nextMechanics);
+      const res = destroyRitualAltarInGrid(nextGrid, tile, nextMechanics, nextMultiTileBosses);
       if (res.destroyed) {
         tile.collected = true;
         nextMechanics = res.nextFloorMechanics;
@@ -1379,6 +1698,7 @@ function resolveCoopStepOntoTile(
         grid: nextGrid,
         party,
         floorMechanics: nextMechanics,
+        multiTileBosses: nextMultiTileBosses,
         turn: state.turn + 1,
       },
       events,
@@ -1633,6 +1953,27 @@ function resolveCoopStepOntoTile(
   }
 
   party = replaceHeroInParty(party, nextActor);
+  const silReveal = revealMultiTileSilhouettesOnRoomEntry(
+    nextGrid,
+    nextMultiTileBosses,
+    party,
+    getEffectivePerception,
+  );
+  for (const r of silReveal.revealedBosses) {
+    events.push({ type: 'multitile_silhouette_revealed', ...r });
+  }
+  for (const d of silReveal.detectedFlanks) {
+    events.push({
+      type: 'monster_detected',
+      heroId: d.heroId,
+      source: 'passive',
+      at: d.at,
+      level: d.level,
+      monsterName: d.monsterName,
+      power: d.power,
+    });
+  }
+
   const exitCheck = evaluateCoordinatedExit(state, nextGrid, party, events);
   return commitCoopState(
     state,
@@ -1640,6 +1981,7 @@ function resolveCoopStepOntoTile(
     {
       grid: nextGrid,
       party: exitCheck.party,
+      multiTileBosses: nextMultiTileBosses,
       lastFloorClearXp: exitCheck.floorCleared ? exitCheck.floorClearXp : state.lastFloorClearXp,
       lastFloorClearGold: exitCheck.floorCleared ? exitCheck.floorClearGold : state.lastFloorClearGold,
       status: exitCheck.expeditionVictory
@@ -1717,7 +2059,12 @@ export function coopMovePlayer(
   // Hito 7.1 Fast-Path: moving onto an already-revealed empty tile with no dropped item,
   // no fragile ice departure, no living player occupying it, and no unrevealed monster/lava detectable in 3x3
   const fromTile = state.grid[actor.position.row]?.[actor.position.col];
+  const hasUnrevealedBoss = Boolean(
+    state.multiTileBosses?.some((b) => !b.defeated && !b.silhouetteRevealed),
+  );
   const canTryFastStep =
+    !hasUnrevealedBoss &&
+    !tile.multiTileRef &&
     tile.visibility === 'revealed' &&
     tile.category === 'EMPTY' &&
     !tile.brokenIce &&

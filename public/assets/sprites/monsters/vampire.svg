@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60" fill="none">
+  <!-- Tier 5: Vampiro -->
+  <polygon points="12,48 16,22 30,28 44,22 48,48" fill="#1e1b4b" stroke="#09071a" stroke-width="2.1" stroke-linejoin="round"/>
+  <polygon points="16,22 11,13 24,20" fill="#991b1b" stroke="#09071a" stroke-width="1.8" stroke-linejoin="round"/>
+  <polygon points="44,22 49,13 36,20" fill="#991b1b" stroke="#09071a" stroke-width="1.8" stroke-linejoin="round"/>
+  <circle cx="30" cy="24" r="10.5" fill="#e2e8f0" stroke="#09071a" stroke-width="2"/>
+  <path d="M20 22 C22 12, 38 12, 40 22 L30 16 Z" fill="#0f172a"/>
+  <circle cx="26" cy="25" r="2.2" fill="#dc2626"/>
+  <circle cx="34" cy="25" r="2.2" fill="#dc2626"/>
+  <path d="M26 31 L34 31" stroke="#0f172a" stroke-width="1.8" stroke-linecap="round"/>
+  <polygon points="27,31 28,34 29.2,31" fill="#ffffff"/>
+  <polygon points="30.8,31 32,34 33,31" fill="#ffffff"/>
+  <polygon points="30,36 33.5,41 30,45 26.5,41" fill="#dc2626" stroke="#fde047" stroke-width="1.2"/>
+</svg>

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60" fill="none">
+  <!-- Tier 4: Elemental de Hielo -->
+  <polygon points="30,6 45,20 40,42 30,50 20,42 15,20" fill="#38bdf8" stroke="#0c4a6e" stroke-width="2.2" stroke-linejoin="round"/>
+  <polygon points="30,9 41,21 30,30 19,21" fill="#e0f2fe" opacity="0.85"/>
+  <polygon points="15,22 7,16 12,30" fill="#7dd3fc" stroke="#0c4a6e" stroke-width="1.7" stroke-linejoin="round"/>
+  <polygon points="45,22 53,16 48,30" fill="#7dd3fc" stroke="#0c4a6e" stroke-width="1.7" stroke-linejoin="round"/>
+  <polygon points="21,28 28,30 22,33" fill="#082f49"/>
+  <polygon points="39,28 32,30 38,33" fill="#082f49"/>
+  <polygon points="30,35 35,41 30,46 25,41" fill="#ffffff"/>
+</svg>

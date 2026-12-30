@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60" fill="none">
+  <!-- Tier 4: Demonio Menor -->
+  <polygon points="22,28 7,17 9,33 21,36" fill="#7f1d1d" stroke="#450a0a" stroke-width="1.8" stroke-linejoin="round"/>
+  <polygon points="38,28 53,17 51,33 39,36" fill="#7f1d1d" stroke="#450a0a" stroke-width="1.8" stroke-linejoin="round"/>
+  <path d="M21 18 C17 10, 11 9, 13 17 L18 22 Z" fill="#fef3c7" stroke="#450a0a" stroke-width="1.6" stroke-linejoin="round"/>
+  <path d="M39 18 C43 10, 49 9, 47 17 L42 22 Z" fill="#fef3c7" stroke="#450a0a" stroke-width="1.6" stroke-linejoin="round"/>
+  <path d="M19 20 C19 13, 41 13, 41 20 L39 45 L30 48 L21 45 Z" fill="#dc2626" stroke="#450a0a" stroke-width="2.1" stroke-linejoin="round"/>
+  <polygon points="22,26 28,28.5 22,31" fill="#fde047"/>
+  <polygon points="38,26 32,28.5 38,31" fill="#fde047"/>
+  <path d="M24 37 L30 35 L36 37" stroke="#450a0a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -855,6 +855,74 @@ export function appendEventsToLog(
         break;
       }
 
+      case 'multitile_silhouette_revealed': {
+        const tag = event.kind === 'BOSS' ? 'Boss Colosal 3×3' : 'Mini-Boss 2×2';
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'perception',
+            `⚠ ¡Has descubierto a ${event.bossName} (${tag})! Inspecciona sus flancos antes de atacar.`,
+          ),
+        );
+        break;
+      }
+
+      case 'multitile_core_invulnerable': {
+        const parts: string[] = [];
+        if (event.remainingFlanks > 0) parts.push(`${event.remainingFlanks} flanco(s)`);
+        if (event.remainingAltars > 0) parts.push(`${event.remainingAltars} altar(es)`);
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'combat',
+            `🛡 El núcleo de ${event.bossName} es invulnerable (restan: ${parts.join(' y ')}).`,
+          ),
+        );
+        break;
+      }
+
+      case 'flank_defeated': {
+        const suffix = event.coreNowVulnerable
+          ? ' ¡Núcleo expuesto!'
+          : ` (quedan ${event.remainingFlanks} flancos).`;
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'combat',
+            `⚔ Derribaste ${event.flankLabelEs} de ${event.bossName}${suffix}`,
+          ),
+        );
+        break;
+      }
+
+      case 'miniboss_defeated': {
+        const dropMsg = event.droppedItemName ? ` · Soltó ${event.droppedItemName}` : '';
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'loot',
+            `★ ¡Mini-Boss ${event.bossName} derrotado! +${event.xpBonus} XP · +${event.goldBonus} oro${dropMsg}.`,
+          ),
+        );
+        break;
+      }
+
+      case 'boss_phase2_triggered': {
+        added.push(
+          makeEntry(
+            idCounter++,
+            ctx,
+            'combat',
+            `🔥 ¡FASE 2! ${event.bossName} ruge, empuja al equipo fuera de la Arena y regenera ${event.hazardsSpawned} peligros.`,
+          ),
+        );
+        break;
+      }
+
       case 'game_lost': {
         added.push(
           makeEntry(

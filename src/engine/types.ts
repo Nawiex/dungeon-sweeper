@@ -109,6 +109,10 @@ export interface FloorModifiers {
   magicWellHeal?: { hp: number; mana: number };
   /** Forces or suppresses a minor Ritual Altar on non-boss floors (floor 6+). */
   minorRitualAltar?: boolean;
+  /** Hito 11B: Optional explicit 3x3 Colossal Boss definition override (e.g. 'red_dragon', 'crystal_dragon', 'abyssal_dragon'). */
+  bossOverride?: string;
+  /** Hito 11B: Optional explicit 2x2 Mini-Boss definition override (e.g. 'giant_turtle', 'fire_giant'). */
+  miniBossOverride?: string;
 }
 
 export interface FloorConfig {
@@ -118,6 +122,10 @@ export interface FloorConfig {
   expeditionLength?: ExpeditionLength;
   totalFloors?: number;
   modifiers?: FloorModifiers;
+  /** Hito 11B: Optional explicit 3x3 Colossal Boss definition override (e.g. 'red_dragon', 'crystal_dragon', 'abyssal_dragon'). */
+  bossOverride?: string;
+  /** Hito 11B: Optional explicit 2x2 Mini-Boss definition override (e.g. 'giant_turtle', 'fire_giant'). */
+  miniBossOverride?: string;
 }
 
 export interface FloorMechanicsState {
@@ -245,9 +253,86 @@ export type MonsterVisualId =
   | 'magma_colossus'
   | 'void_overlord'
   | 'crystal_hydra'
+  | 'zombie'
+  | 'bandit'
+  | 'dark_fairy'
+  | 'orc'
+  | 'giant_toad'
+  | 'giant_spider'
+  | 'shadow_wolf'
+  | 'mummy'
+  | 'gargoyle'
+  | 'earth_elemental'
+  | 'water_elemental'
+  | 'winter_wolf'
+  | 'swamp_witch'
+  | 'lesser_demon'
+  | 'ice_elemental'
+  | 'fire_elemental'
+  | 'fallen_knight'
+  | 'vampire'
+  | 'void_knight'
+  | 'giant_turtle'
+  | 'guardian_tree'
+  | 'giant'
+  | 'yeti'
+  | 'fire_giant'
+  | 'red_dragon'
+  | 'abyssal_dragon'
   | 'boss_ritual_lord'
   | 'boss_shadow_stalker'
   | 'boss_abyss_sovereign';
+
+export type MultiTileKind = 'MINIBOSS' | 'BOSS';
+
+export type MultiTileSize = 2 | 3;
+
+export type MultiTilePartRole = 'core' | 'flank' | 'body';
+
+export type BossPhase = 1 | 2;
+
+export interface MultiTileFlankPart {
+  flankId: string;
+  labelEs: string;
+  labelEn: string;
+  row: number;
+  col: number;
+  relRow: number;
+  relCol: number;
+}
+
+export interface MultiTileBossState {
+  id: string;
+  kind: MultiTileKind;
+  size: MultiTileSize;
+  definitionId: string;
+  name: string;
+  visualId: MonsterVisualId;
+  tier: MonsterTier;
+  roomId: string;
+  originRow: number;
+  originCol: number;
+  coreRow: number;
+  coreCol: number;
+  phase: BossPhase;
+  silhouetteRevealed: boolean;
+  defeated: boolean;
+  flanks: MultiTileFlankPart[];
+  coreMonster: TileMonsterInstance;
+  phase2CorePower?: number;
+  bonusXp: number;
+  bonusGold: number;
+}
+
+export interface MultiTileFootprintRef {
+  bossId: string;
+  kind: MultiTileKind;
+  size: MultiTileSize;
+  role: MultiTilePartRole;
+  flankId?: string;
+  flankLabelEs?: string;
+  flankLabelEn?: string;
+}
 
 export type MonsterIdleType = 'slime' | 'spirit' | 'beast';
 
@@ -265,6 +350,8 @@ export interface MonsterDefinition {
   idleAnimation: MonsterIdleType;
   animationType: MonsterAnimationType;
   abilities: readonly MonsterTrait[];
+  /** Hito 11A: Biome affinities for thematic 1x1 spawning. */
+  biomes?: readonly BiomeId[];
 }
 
 export interface TileMonsterInstance {
@@ -321,6 +408,14 @@ export interface TileMonsterInstance {
   ambusherStealthBonus?: number;
   /** Hito 10C: Biome room aura STEALTH bonus (+1 from active OVERGROWTH in same roomId). */
   biomeStealthBonus?: number;
+  /** Hito 11B: Multi-tile Mini-Boss / Colossal Boss metadata. */
+  isMiniBoss?: boolean;
+  isMultiTilePart?: boolean;
+  multiTileBossId?: string;
+  multiTileRole?: MultiTilePartRole;
+  multiTileFlankId?: string;
+  flankLabelEs?: string;
+  flankLabelEn?: string;
 }
 
 export type PassiveItemId = 'arcane_shield' | 'magic_pouch';
@@ -453,6 +548,8 @@ export interface Tile {
   mirrorSource?: Coord;
   /** Hito 10C: Passive perception stealth threshold for revealing hidden Lava tiles. */
   lavaStealth?: number;
+  /** Hito 11B: Reference to a 2x2 Mini-Boss or 3x3 Colossal Boss occupying this footprint tile. */
+  multiTileRef?: MultiTileFootprintRef;
   /** Hito 6B: Player-dropped consumable item (separate entity that NEVER affects yellow radar counts). */
   droppedItem?: ConsumableItemId;
   visibility: TileVisibility;
@@ -1086,6 +1183,55 @@ export type GameEvent =
       portalUnlocked: boolean;
     }
   | {
+      type: 'multitile_silhouette_revealed';
+      bossId: string;
+      bossName: string;
+      kind: MultiTileKind;
+      size: MultiTileSize;
+      roomId: string;
+    }
+  | {
+      type: 'multitile_core_invulnerable';
+      heroId?: string;
+      at: Coord;
+      bossName: string;
+      remainingFlanks: number;
+      remainingAltars: number;
+    }
+  | {
+      type: 'flank_defeated';
+      heroId?: string;
+      at: Coord;
+      bossId: string;
+      bossName: string;
+      flankId: string;
+      flankLabelEs: string;
+      flankLabelEn: string;
+      remainingFlanks: number;
+      coreNowVulnerable: boolean;
+    }
+  | {
+      type: 'miniboss_defeated';
+      heroId?: string;
+      at: Coord;
+      bossId: string;
+      bossName: string;
+      xpBonus: number;
+      goldBonus: number;
+      droppedItemId?: ConsumableItemId;
+      droppedItemName?: string;
+    }
+  | {
+      type: 'boss_phase2_triggered';
+      bossId: string;
+      bossName: string;
+      visualId: MonsterVisualId;
+      roomId: string;
+      pushedPlayers: Array<{ heroId: string; to: Coord }>;
+      hazardsSpawned: number;
+      biomeId: BiomeId;
+    }
+  | {
       type: 'passive_objective_proc';
       heroId: string;
       heroName: string;
@@ -1121,6 +1267,8 @@ export interface GameState {
   exitCoord: Coord;
   /** Hito 9A: Synchronized complex floor state (sealed/hidden portal, secret passage, biome). */
   floorMechanics: FloorMechanicsState;
+  /** Hito 11B: Active 2x2 Mini-Bosses & 3x3 Colossal Bosses on this floor. */
+  multiTileBosses?: MultiTileBossState[];
   hero: HeroState;
   /** Hito 6B: All party heroes (length 1 in SP, 1..4 in MP). `hero` mirrors the local/primary hero. */
   party: HeroState[];

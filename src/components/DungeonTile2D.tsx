@@ -1694,8 +1694,8 @@ function DungeonTile2DInner({
           </motion.g>
         )}
 
-        {/* Revealed Living Monster (Shadow '?' or Full Sprite + POWER & Trait badges) */}
-        {isRevealedMonster && tile.monster && (
+        {/* Revealed Living Monster (Shadow '?' or Full Sprite + POWER & Trait badges; skipped for multi-tile bosses rendered by MultiTileBossLayer) */}
+        {isRevealedMonster && tile.monster && !tile.multiTileRef && (
           <MonsterSprite
             monster={tile.monster}
             heroPower={heroPower}

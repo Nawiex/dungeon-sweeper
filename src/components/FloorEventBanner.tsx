@@ -3,7 +3,7 @@ import { useState } from 'react';
 import type { Coord } from '../engine';
 import { TILE_PITCH } from './DungeonTile2D';
 
-export type FloorEventBannerTone = 'secret' | 'seal' | 'portal';
+export type FloorEventBannerTone = 'secret' | 'seal' | 'portal' | 'boss';
 
 export interface FloorEventBannerData {
   id: number;
@@ -40,6 +40,14 @@ function BannerSvgIcon({ tone }: { tone: FloorEventBannerTone }) {
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#38e4ff" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <rect x="5" y="11" width="14" height="10" rx="2.5" />
         <path d="M8 11V7.5a4 4 0 0 1 7.6-1.6" />
+      </svg>
+    );
+  }
+  if (tone === 'boss') {
+    return (
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#fde047" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M12 3l3 5 5-2-2 8H6L4 6l5 2z" fill="rgba(239, 68, 68, 0.35)" />
+        <line x1="6" y1="18" x2="18" y2="18" stroke="#ff3b6b" />
       </svg>
     );
   }

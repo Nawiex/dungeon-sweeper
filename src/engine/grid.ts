@@ -93,6 +93,7 @@ export function isTileActiveLava(tile: Tile): boolean {
 }
 
 export function isTileActiveDanger(tile: Tile): boolean {
+  if (tile.multiTileRef) return false;
   return isTileActiveTrap(tile) || isTileLivingMonster(tile) || isTileActiveLava(tile);
 }
 
@@ -114,6 +115,7 @@ export function cloneGrid(grid: readonly (readonly Tile[])[]): Tile[][] {
       magicWell: tile.magicWell ? { ...tile.magicWell } : undefined,
       specialFeature: tile.specialFeature ? { ...tile.specialFeature } : undefined,
       mirrorSource: tile.mirrorSource ? { ...tile.mirrorSource } : undefined,
+      multiTileRef: tile.multiTileRef ? { ...tile.multiTileRef } : undefined,
       secretAnnex: tile.secretAnnex
         ? {
             ...tile.secretAnnex,
@@ -147,6 +149,8 @@ export function isTileActiveBlueFeature(tile: Tile): boolean {
     return !tile.specialFeature.activated;
   }
   // Parche 9A.1 + Bosses: Living Seal Guardian or Milestone Boss emits Blue alongside Red -> naturally Purple!
+  // Hito 11B: Multi-tile 2x2/3x3 silhouettes do NOT spam 4 or 9 blue/red clues per footprint cell.
+  if (tile.multiTileRef) return false;
   if (isTileLivingMonster(tile) && (tile.monster?.holdsSeal || tile.monster?.isBoss)) {
     return true;
   }
@@ -165,6 +169,7 @@ export function floodFillReveal(grid: Tile[][], start: Coord): Coord[] {
   if (
     startTile.category === 'VOID' ||
     startTile.brokenIce ||
+    startTile.multiTileRef ||
     startTile.visibility === 'revealed' ||
     isTileActiveDanger(startTile) ||
     isTileActiveBlueFeature(startTile) ||
@@ -199,6 +204,7 @@ export function floodFillReveal(grid: Tile[][], start: Coord): Coord[] {
         const nTile = grid[n.row][n.col];
         const isPlainWalkable =
           !nTile.brokenIce &&
+          !nTile.multiTileRef &&
           (nTile.category === 'EMPTY' || (nTile.category === 'EXIT' && Boolean(nTile.portalHidden)));
         if (isPlainWalkable && nTile.visibility === 'hidden') {
           visited.add(key);

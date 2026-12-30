@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60" fill="none">
+  <!-- Tier 5: Caballero Caído -->
+  <path d="M13 48 L16 30 Q30 25 44 30 L47 48 Z" fill="#1e293b" stroke="#020617" stroke-width="2.2" stroke-linejoin="round"/>
+  <polygon points="14,32 8,24 20,27" fill="#334155" stroke="#020617" stroke-width="1.8" stroke-linejoin="round"/>
+  <polygon points="46,32 52,24 40,27" fill="#334155" stroke="#020617" stroke-width="1.8" stroke-linejoin="round"/>
+  <path d="M19 14 L30 9 L41 14 L40 31 L30 35 L20 31 Z" fill="#334155" stroke="#020617" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M23 11 L20 5 L27 10 Z M37 11 L40 5 L33 10 Z" fill="#dc2626"/>
+  <rect x="21" y="21" width="18" height="4.5" rx="1.5" fill="#020617"/>
+  <rect x="23" y="22.1" width="5.5" height="2.3" rx="1" fill="#ff3b6b"/>
+  <rect x="31.5" y="22.1" width="5.5" height="2.3" rx="1" fill="#ff3b6b"/>
+  <path d="M30 36 L30 47" stroke="#dc2626" stroke-width="2.4" stroke-linecap="round"/>
+</svg>

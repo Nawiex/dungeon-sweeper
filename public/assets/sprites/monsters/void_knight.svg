@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60" fill="none">
+  <!-- Tier 6: Caballero del Vacío -->
+  <path d="M11 49 L15 29 Q30 23 45 29 L49 49 Z" fill="#1e1b4b" stroke="#09071a" stroke-width="2.2" stroke-linejoin="round"/>
+  <polygon points="15,29 7,20 22,25" fill="#581c87" stroke="#09071a" stroke-width="1.9" stroke-linejoin="round"/>
+  <polygon points="45,29 53,20 38,25" fill="#581c87" stroke="#09071a" stroke-width="1.9" stroke-linejoin="round"/>
+  <polygon points="30,6 42,15 39,34 30,38 21,34 18,15" fill="#2e1065" stroke="#c084fc" stroke-width="2.1" stroke-linejoin="round"/>
+  <polygon points="22,12 18,5 26,10" fill="#c084fc"/>
+  <polygon points="38,12 42,5 34,10" fill="#c084fc"/>
+  <rect x="21" y="21" width="18" height="4.5" rx="2" fill="#09071a"/>
+  <circle cx="26" cy="23.2" r="2.1" fill="#38e4ff"/>
+  <circle cx="34" cy="23.2" r="2.1" fill="#38e4ff"/>
+  <polygon points="30,39 35,44 30,49 25,44" fill="#c084fc" stroke="#f3e8ff" stroke-width="1.2"/>
+</svg>

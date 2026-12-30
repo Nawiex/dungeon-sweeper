@@ -104,7 +104,7 @@ describe('RoomManager — Hito 6A (LAN Rooms, Lobby, Reconnection & Memory Clean
     expect(onRunFinished).toHaveBeenCalledTimes(1);
     expect(onRunFinished).toHaveBeenCalledWith(
       expect.objectContaining({
-        appVersion: '0.12.0',
+        appVersion: '0.14.0',
         mode: 'MP',
         expedition_length: 'MEDIUM',
         player_count: 1,
@@ -848,18 +848,21 @@ describe('RoomManager — Hito 6A (LAN Rooms, Lobby, Reconnection & Memory Clean
       'SHORT',
       false,
     );
-    const bossTile = rawBossFloor.grid.flat().find((t) => t.monster?.isBoss)!;
+    const bossObj = rawBossFloor.multiTileBosses!.find((b) => b.kind === 'BOSS')!;
+    const bossTile = rawBossFloor.grid[bossObj.flanks[0].row][bossObj.flanks[0].col];
     const altarTile = rawBossFloor.grid
       .flat()
       .find((t) => t.category === 'SPECIAL' && t.specialFeature?.kind === 'ritual_altar')!;
 
-    // Place boss as Shadow and verify sanitizer strips stats while keeping `isBoss: true`
+    // Place boss silhouette revealed with Shadow flank and verify sanitizer strips stats while keeping multi-tile metadata
+    bossObj.silhouetteRevealed = true;
     bossTile.visibility = 'revealed';
     bossTile.monster!.revealLevel = 'shadow';
     const sanShadow = sanitizeStateForPlayer(rawBossFloor, 'p1');
     const sanShadowBoss = sanShadow.grid[bossTile.row][bossTile.col].monster!;
     expect(sanShadowBoss.revealLevel).toBe('shadow');
     expect(sanShadowBoss.isBoss).toBe(true);
+    expect(sanShadowBoss.isMultiTilePart).toBe(true);
     expect(sanShadowBoss.power).toBe(0);
     expect(sanShadowBoss.bossAltarPowerBonus).toBeUndefined();
 
@@ -869,8 +872,9 @@ describe('RoomManager — Hito 6A (LAN Rooms, Lobby, Reconnection & Memory Clean
     expect(sanHiddenAltar.category).toBe('EMPTY');
     expect(sanHiddenAltar.specialFeature).toBeUndefined();
 
-    // Now reveal Boss fully and step onto Ritual Altar -> computeGameStateDelta MUST include BOTH the altar AND weakened Boss!
+    // Now reveal Boss flank fully and step onto Ritual Altar -> computeGameStateDelta MUST include altar, weakened flank AND updated multiTileBosses core!
     bossTile.monster!.revealLevel = 'full';
+    const flankPowerBefore = bossTile.monster!.power;
     const sanGridCache = sanitizeGridForClient(rawBossFloor.grid);
     const clientBase = sanitizeStateForPlayer(rawBossFloor, 'p1', sanGridCache.map((r) => r.slice()));
     const adjCol = altarTile.col > 0 && rawBossFloor.grid[altarTile.row][altarTile.col - 1].category !== 'VOID'
@@ -887,10 +891,10 @@ describe('RoomManager — Hito 6A (LAN Rooms, Lobby, Reconnection & Memory Clean
 
     const bossDelta = delta!.tilesDelta.find((e) => e.y === bossTile.row && e.x === bossTile.col);
     expect(bossDelta).toBeDefined();
-    expect(bossDelta!.tile.monster?.power).toBe(11); // 14 -> 11!
+    expect(bossDelta!.tile.monster?.power).toBe(flankPowerBefore - 3);
 
     const merged = applyStateDelta(clientBase, delta!, 'p1');
-    expect(merged.grid[bossTile.row][bossTile.col].monster?.power).toBe(11);
+    expect(merged.grid[bossTile.row][bossTile.col].monster?.power).toBe(flankPowerBefore - 3);
     expect(merged.floorMechanics.ritualAltarsRemaining).toBe(1);
 
     // Antimagic Shield propagates party shield=1 + ability_used event cleanly via state_delta
@@ -1233,5 +1237,69 @@ describe('RoomManager — Hito 6A (LAN Rooms, Lobby, Reconnection & Memory Clean
     const clientAfter = applyStateDelta(client, delta!, 'p1');
     expect(clientAfter.grid[iceCoord.row][iceCoord.col].brokenIce).toBe(true);
     expect(clientAfter.rooms.find((r) => r.roomId === room.roomId)?.effectActive).toBe(false);
+  });
+
+  it('Hito 11B: Anti-MapHack & state_delta sync for unrevealed multi-tile bosses, shadow flanks, and Boss Phase 2 transition', () => {
+    let raw = createCoopFloor(
+      5,
+      [
+        { id: 'p1', name: 'Hero', job: 'WARRIOR' },
+        { id: 'p2', name: 'Ally', job: 'MAGE' },
+      ],
+      55199,
+      undefined,
+      { biomeId: 'VOLCANIC_ABYSS', biomeTier: 4, bossOverride: 'red_dragon' },
+      'SHORT',
+    );
+    const dragon = raw.multiTileBosses!.find((b) => b.kind === 'BOSS')!;
+    expect(dragon.silhouetteRevealed).toBe(false);
+
+    // 1. Undiscovered boss MUST be completely omitted from client snapshot (Anti-MapHack!)
+    const preClient = sanitizeStateForPlayer(raw, 'p1');
+    expect(preClient.multiTileBosses).toEqual([]);
+
+    // 2. Reveal silhouette + 3 limbs defeated, 1 limb left revealed; core stays hidden/shadow until Phase 2!
+    dragon.silhouetteRevealed = true;
+    const arena = raw.rooms.find((r) => r.roomId === dragon.roomId)!;
+    for (let r = arena.row; r < arena.row + arena.height; r += 1) {
+      for (let c = arena.col; c < arena.col + arena.width; c += 1) {
+        raw.grid[r][c].visibility = 'revealed';
+      }
+    }
+    dragon.flanks.forEach((f, idx) => {
+      const ft = raw.grid[f.row][f.col];
+      if (!ft.monster) return;
+      ft.monster.revealLevel = 'full';
+      ft.monster.defeated = idx > 0;
+    });
+    const lastFlank = dragon.flanks[0];
+    const adjCol = lastFlank.col > 0 && !raw.grid[lastFlank.row][lastFlank.col - 1].multiTileRef ? lastFlank.col - 1 : lastFlank.col + 1;
+    raw = {
+      ...raw,
+      floorMechanics: { ...raw.floorMechanics, ritualAltarsRemaining: 0 },
+      party: raw.party.map((h) => ({ ...h, power: 25, position: { row: lastFlank.row, col: adjCol } })),
+    };
+
+    const cache = sanitizeGridForClient(raw.grid);
+    const clientBase = sanitizeStateForPlayer(raw, 'p1', cache.map((r) => r.slice()));
+    expect(clientBase.multiTileBosses?.length).toBe(1);
+    expect(clientBase.multiTileBosses![0].coreMonster.power).toBe(0); // stripped in Phase 1!
+
+    // 3. Defeat 4th limb -> triggers Phase 2 & syncs via state_delta (re-fogged tiles sanitized!)
+    const afterP2 = coopMovePlayer(raw, 'p1', 0, lastFlank.col - adjCol);
+    const delta = computeGameStateDelta(raw, afterP2, cache, 2);
+    expect(delta).not.toBeNull();
+    expect(delta!.metaDelta.multiTileBosses).toBeDefined();
+    expect(delta!.metaDelta.multiTileBosses![0].phase).toBe(2);
+    expect(delta!.metaDelta.multiTileBosses![0].coreMonster.power).toBeGreaterThan(0);
+
+    const merged = applyStateDelta(clientBase, delta!, 'p1');
+    expect(merged.multiTileBosses![0].phase).toBe(2);
+    expect(merged.multiTileBosses![0].coreMonster.abilities).toContain('TRAPMASTER');
+    // Hidden regenerated Arena hazards MUST be stripped in merged client tiles!
+    const hiddenArenaHazards = merged.grid
+      .flat()
+      .filter((t) => t.roomId === arena.roomId && t.visibility === 'hidden' && t.dangerSubtype !== undefined);
+    expect(hiddenArenaHazards.length).toBe(0);
   });
 });

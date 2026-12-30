@@ -9,6 +9,7 @@ import type {
   HeroState,
   JobId,
   LevelUpChoice,
+  MultiTileBossState,
   Tile,
   TileMonsterInstance,
 } from '../src/engine/types';
@@ -228,8 +229,42 @@ function sanitizeShadowMonster(source?: TileMonsterInstance): TileMonsterInstanc
     isGuardian: Boolean(source?.isGuardian),
     holdsSeal: Boolean(source?.holdsSeal),
     isBoss: Boolean(source?.isBoss),
+    isMiniBoss: Boolean(source?.isMiniBoss),
+    isMultiTilePart: Boolean(source?.isMultiTilePart),
+    multiTileBossId: source?.multiTileBossId,
+    multiTileRole: source?.multiTileRole,
+    multiTileFlankId: source?.multiTileFlankId,
+    flankLabelEs: source?.flankLabelEs,
+    flankLabelEn: source?.flankLabelEn,
     hasSpecialTraits: Boolean(source && source.abilities.length > 0),
   };
+}
+
+/**
+ * Hito 11B Anti-MapHack sanitizer for multi-tile bosses:
+ * - Completely omits bosses whose silhouette has NOT been revealed yet.
+ * - Strips true core `power`/`stealth`/`abilities` while core is not yet `'full'` (Phase 1 / locked).
+ */
+export function sanitizeMultiTileBossesForClient(
+  bosses: readonly MultiTileBossState[] | undefined,
+): MultiTileBossState[] | undefined {
+  if (!bosses || bosses.length === 0) return undefined;
+  const visible = bosses.filter((b) => b.silhouetteRevealed);
+  if (visible.length === 0) return [];
+  return visible.map((b) => ({
+    ...b,
+    flanks: b.flanks.map((f) => ({ ...f })),
+    coreMonster:
+      b.coreMonster.revealLevel === 'full' || b.defeated
+        ? {
+            ...b.coreMonster,
+            abilities: [...b.coreMonster.abilities],
+            bossAltarTraits: b.coreMonster.bossAltarTraits
+              ? [...b.coreMonster.bossAltarTraits]
+              : undefined,
+          }
+        : sanitizeShadowMonster(b.coreMonster),
+  }));
 }
 
 /**
@@ -340,6 +375,7 @@ export function sanitizeTileForClient(tile: Tile): Tile {
     secretAnnex: undefined,
     mirrorSource: undefined,
     lavaStealth: undefined,
+    multiTileRef: tile.multiTileRef ? { ...tile.multiTileRef } : undefined,
     monster: tile.monster
       ? {
           ...tile.monster,
@@ -405,6 +441,9 @@ function areTilesFieldEqual(a: Tile, b: Tile): boolean {
     a.brokenIce !== b.brokenIce ||
     a.isMirrorTile !== b.isMirrorTile ||
     a.roomId !== b.roomId ||
+    a.multiTileRef?.bossId !== b.multiTileRef?.bossId ||
+    a.multiTileRef?.role !== b.multiTileRef?.role ||
+    a.multiTileRef?.flankId !== b.multiTileRef?.flankId ||
     a.sealed !== b.sealed ||
     a.disarmed !== b.disarmed ||
     a.destroyed !== b.destroyed ||
@@ -710,6 +749,31 @@ export function computeGameStateDelta(
     metaDelta.runStats = { ...nextRs };
   }
 
+  // Hito 11B: Sync sanitized multiTileBosses when visibility, phase, defeat, or core stats change
+  const prevMt = sanitizeMultiTileBossesForClient(prevState.multiTileBosses);
+  const nextMt = sanitizeMultiTileBossesForClient(nextState.multiTileBosses);
+  const mtChanged =
+    (prevMt?.length ?? 0) !== (nextMt?.length ?? 0) ||
+    Boolean(
+      nextMt?.some((nb, idx) => {
+        const pb = prevMt?.[idx];
+        return (
+          !pb ||
+          pb.id !== nb.id ||
+          pb.phase !== nb.phase ||
+          pb.defeated !== nb.defeated ||
+          pb.silhouetteRevealed !== nb.silhouetteRevealed ||
+          pb.coreMonster.revealLevel !== nb.coreMonster.revealLevel ||
+          pb.coreMonster.power !== nb.coreMonster.power ||
+          pb.coreMonster.stealth !== nb.coreMonster.stealth ||
+          !areStringArraysEqual(pb.coreMonster.abilities, nb.coreMonster.abilities)
+        );
+      }),
+    );
+  if (mtChanged) {
+    metaDelta.multiTileBosses = nextMt ?? [];
+  }
+
   return {
     version: nextVersion,
     floor: nextState.floor,
@@ -759,6 +823,7 @@ export function sanitizeStateForPlayer(
   return {
     ...projected,
     rooms: sanitizedRooms,
+    multiTileBosses: sanitizeMultiTileBossesForClient(projected.multiTileBosses),
     hero: sanitizeHeroForClient(projected.hero),
     party: projected.party.map(sanitizeHeroForClient),
     grid: sanitizedGrid,

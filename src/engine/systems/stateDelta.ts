@@ -121,6 +121,8 @@ export function applyStateDelta(
     exitCoord: meta.exitCoord ?? prev.exitCoord,
     rooms: meta.rooms ?? prev.rooms,
     floorMechanics: meta.floorMechanics ?? prev.floorMechanics,
+    multiTileBosses:
+      meta.multiTileBosses !== undefined ? meta.multiTileBosses : prev.multiTileBosses,
     runStats: meta.runStats ?? prev.runStats,
     lastFloorClearXp: meta.lastFloorClearXp ?? prev.lastFloorClearXp,
     lastFloorClearGold: meta.lastFloorClearGold ?? prev.lastFloorClearGold,

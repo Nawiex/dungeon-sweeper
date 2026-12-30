@@ -21,11 +21,13 @@ import type {
   FloorModifiers,
   HeroState,
   MonsterDefinition,
+  MultiTileBossState,
   PowerupPayload,
   RitualAltarKind,
   Tile,
   TileMonsterInstance,
 } from '../types';
+import { weakenMultiTileBossByAltar } from './multiTileBossSystem';
 
 export interface ResolvedFloorModifiers {
   biomeId: BiomeId;
@@ -592,6 +594,7 @@ export function destroyRitualAltarInGrid(
   grid: Tile[][],
   tile: Tile,
   floorMechanics: FloorMechanicsState,
+  multiTileBosses?: MultiTileBossState[],
 ): {
   destroyed: boolean;
   altarKind: RitualAltarKind;
@@ -660,44 +663,55 @@ export function destroyRitualAltarInGrid(
     };
   }
 
-  // Boss Ritual Altar
-  let bossTile: Tile | null = null;
-  for (const row of grid) {
-    for (const cell of row) {
-      if (isTileLivingMonster(cell) && cell.monster?.isBoss) {
-        bossTile = cell;
-        break;
-      }
-    }
-    if (bossTile) break;
-  }
+  // Boss Ritual Altar (Hito 11B: weakens 3x3 Colossal Boss core + all living flanks!)
+  const multiTileDetail = weakenMultiTileBossByAltar(grid, multiTileBosses, {
+    altarKind: altar.altarKind,
+    powerBonus: altar.powerBonus,
+    stealthBonus: altar.stealthBonus,
+    grantedTrait: altar.grantedTrait,
+  });
 
-  if (bossTile && bossTile.monster) {
-    const boss = bossTile.monster;
-    if (altar.altarKind === 'strength' && altar.powerBonus) {
-      const drop = Math.min(altar.powerBonus, boss.bossAltarPowerBonus ?? altar.powerBonus);
-      boss.bossAltarPowerBonus = Math.max(0, (boss.bossAltarPowerBonus ?? 0) - drop);
-      boss.bossAltarPowerCount = Math.max(0, (boss.bossAltarPowerCount ?? 1) - 1);
-      boss.power = Math.max(
-        COMBAT_BALANCE.minMonsterPower,
-        (boss.bossBasePower ?? Math.max(1, boss.power - drop)) + boss.bossAltarPowerBonus,
-      );
-      detail = `Boss -${drop} POD (ahora ${boss.power})`;
-    } else if (altar.altarKind === 'veil' && altar.stealthBonus) {
-      const drop = Math.min(altar.stealthBonus, boss.bossAltarStealthBonus ?? altar.stealthBonus);
-      boss.bossAltarStealthBonus = Math.max(0, (boss.bossAltarStealthBonus ?? 0) - drop);
-      boss.stealth = Math.max(
-        0,
-        (boss.bossBaseStealth ?? Math.max(0, boss.stealth - drop)) + boss.bossAltarStealthBonus,
-      );
-      detail = `Sigilo del Boss -${drop} (ahora ${boss.stealth})`;
-    } else if (altar.altarKind === 'trait' && altar.grantedTrait) {
-      boss.bossAltarTraits = (boss.bossAltarTraits ?? []).filter((t) => t !== altar.grantedTrait);
-      boss.abilities = boss.abilities.filter((t) => t !== altar.grantedTrait);
-      detail = `Boss perdió ${altar.grantedTrait}`;
-    }
+  if (multiTileDetail) {
+    detail = multiTileDetail;
   } else {
-    detail = 'Altar de Ritual desactivado';
+    let bossTile: Tile | null = null;
+    for (const row of grid) {
+      for (const cell of row) {
+        if (isTileLivingMonster(cell) && cell.monster?.isBoss) {
+          bossTile = cell;
+          break;
+        }
+      }
+      if (bossTile) break;
+    }
+
+    if (bossTile && bossTile.monster) {
+      const boss = bossTile.monster;
+      if (altar.altarKind === 'strength' && altar.powerBonus) {
+        const drop = Math.min(altar.powerBonus, boss.bossAltarPowerBonus ?? altar.powerBonus);
+        boss.bossAltarPowerBonus = Math.max(0, (boss.bossAltarPowerBonus ?? 0) - drop);
+        boss.bossAltarPowerCount = Math.max(0, (boss.bossAltarPowerCount ?? 1) - 1);
+        boss.power = Math.max(
+          COMBAT_BALANCE.minMonsterPower,
+          (boss.bossBasePower ?? Math.max(1, boss.power - drop)) + boss.bossAltarPowerBonus,
+        );
+        detail = `Boss -${drop} POD (ahora ${boss.power})`;
+      } else if (altar.altarKind === 'veil' && altar.stealthBonus) {
+        const drop = Math.min(altar.stealthBonus, boss.bossAltarStealthBonus ?? altar.stealthBonus);
+        boss.bossAltarStealthBonus = Math.max(0, (boss.bossAltarStealthBonus ?? 0) - drop);
+        boss.stealth = Math.max(
+          0,
+          (boss.bossBaseStealth ?? Math.max(0, boss.stealth - drop)) + boss.bossAltarStealthBonus,
+        );
+        detail = `Sigilo del Boss -${drop} (ahora ${boss.stealth})`;
+      } else if (altar.altarKind === 'trait' && altar.grantedTrait) {
+        boss.bossAltarTraits = (boss.bossAltarTraits ?? []).filter((t) => t !== altar.grantedTrait);
+        boss.abilities = boss.abilities.filter((t) => t !== altar.grantedTrait);
+        detail = `Boss perdió ${altar.grantedTrait}`;
+      }
+    } else {
+      detail = 'Altar de Ritual desactivado';
+    }
   }
 
   return {

@@ -5,6 +5,7 @@ import {
   DUNGEON_BALANCE,
   GOLD_BALANCE,
   ITEM_LOOT_WEIGHTS,
+  MULTITILE_BALANCE,
   MULTIPLAYER_SCALING,
   ROOM_BALANCE,
 } from '../config/balance';
@@ -20,17 +21,20 @@ import {
   createBossInstance,
   createMonsterInstance,
   getBossArchetypeForFloor,
+  getMonstersForBiomeAndTier,
+  pickBiomeMonsterForTier,
   rollMonsterAffixes,
   rollProceduralMonsterTraits,
 } from '../data/monsters';
 import { coordKey, getNeighbors, isTileActiveLava, isTileLivingMonster } from '../grid';
-import type { SeededRNG } from '../rng';
+import { createSeededRNG, type SeededRNG } from '../rng';
 import type {
   BiomeRoomEffect,
   Coord,
   FloorMechanicsState,
   MonsterTier,
   MonsterTrait,
+  MultiTileBossState,
   PowerupPayload,
   ResolvedDungeonConfig,
   RoomRect,
@@ -51,6 +55,11 @@ import {
   rollPermanentStatScroll,
   validateFloorSolvability,
 } from './floorMechanicsSystem';
+import {
+  getMultiTileFootprintCoords,
+  placeColossalBoss3x3InArena,
+  placeMiniBoss2x2InRoom,
+} from './multiTileBossSystem';
 import { computeRadarSignals } from './radarSystem';
 import { isRoomAuraAffix, recalculateRoomAffixAuras } from './roomAffixSystem';
 
@@ -65,6 +74,7 @@ export interface GeneratedDungeon {
   startSpawns: Coord[];
   exitCoord: Coord;
   floorMechanics: FloorMechanicsState;
+  multiTileBosses: MultiTileBossState[];
 }
 
 function roomsOverlapWithPadding(a: RoomRect, b: RoomRect, pad: number): boolean {
@@ -928,10 +938,25 @@ export function generateOrganicDungeon(
     }
   }
 
-  let exitCoord: Coord = { ...farthestRoom.center };
+  const bossCenterStartR =
+    dedicatedBossRoom ? dedicatedBossRoom.row + Math.floor((dedicatedBossRoom.height - 3) / 2) : -99;
+  const bossCenterStartC =
+    dedicatedBossRoom ? dedicatedBossRoom.col + Math.floor((dedicatedBossRoom.width - 3) / 2) : -99;
+  let exitCoord: Coord = dedicatedBossRoom
+    ? { row: farthestRoom.row, col: farthestRoom.col }
+    : { ...farthestRoom.center };
   let bestExitDist = distances.get(coordKey(exitCoord)) ?? -1;
   for (let r = farthestRoom.row; r < farthestRoom.row + farthestRoom.height; r += 1) {
     for (let c = farthestRoom.col; c < farthestRoom.col + farthestRoom.width; c += 1) {
+      if (
+        dedicatedBossRoom &&
+        r >= bossCenterStartR &&
+        r < bossCenterStartR + 3 &&
+        c >= bossCenterStartC &&
+        c < bossCenterStartC + 3
+      ) {
+        continue;
+      }
       const d = distances.get(coordKey({ row: r, col: c })) ?? -1;
       if (d > bestExitDist) {
         bestExitDist = d;
@@ -967,6 +992,10 @@ export function generateOrganicDungeon(
 
   const pickGuardianDef = () => {
     const tier = pickWeightedTier(config.floor, rng);
+    const biomePreferred = getMonstersForBiomeAndTier(biomeId, tier).filter(
+      (m) => m.power <= maxCriticalPower,
+    );
+    if (biomePreferred.length > 0) return biomePreferred[rng.nextInt(biomePreferred.length)];
     const preferred = MONSTERS_BY_TIER[tier].filter((m) => m.power <= maxCriticalPower);
     if (preferred.length > 0) return preferred[rng.nextInt(preferred.length)];
     const fallback = MONSTER_CATALOG.filter((m) => m.power <= maxCriticalPower);
@@ -981,7 +1010,9 @@ export function generateOrganicDungeon(
   let sealedRoomRect: RoomRect | null = null;
   let secretSwitchACoord: Coord | null = null;
 
-  // Boss Floor tracking
+  // Boss Floor tracking (Hito 11B: 3x3 Colossal Bosses & 2x2 Mini-Bosses)
+  const multiTileBosses: MultiTileBossState[] = [];
+  const multiTileRng = createSeededRNG(config.seed ^ 0x11b2026);
   let bossCoord: Coord | null = null;
   let bossName: string | undefined;
   let bossDefinitionId: string | undefined;
@@ -1226,7 +1257,14 @@ export function generateOrganicDungeon(
       if (cursor < shuffledInterior.length && !guardianPlaced) {
         const monCell = shuffledInterior[cursor++];
         const tier = pickWeightedTier(config.floor, rng);
-        const def = MONSTERS_BY_TIER[tier][rng.nextInt(MONSTERS_BY_TIER[tier].length)];
+        const { def } = pickBiomeMonsterForTier(
+          biomeId,
+          biomeTier,
+          tier,
+          config.floor,
+          rng,
+          false,
+        );
         const inst = createMonsterInstance(
           def,
           rollProceduralMonsterTraits(def.tier, config.floor, rng),
@@ -1527,42 +1565,22 @@ export function generateOrganicDungeon(
     };
   }
 
-  // F. Milestone Boss Floors (Floors 5, 10, 15, ...): Place Boss in farthestRoom & 2–3 Ritual Altars reachable WITHOUT crossing Boss!
+  // F. Milestone Boss Floors (Floors 5, 10, 15, ...): Place 3x3 Colossal Boss in Arena (>= 7x7) & 2–3 Ritual Altars reachable WITHOUT crossing footprint!
   if (resolvedMods.isBossFloor) {
-    const archetype = getBossArchetypeForFloor(config.floor);
-    const bossInstance = createBossInstance(archetype);
-    if (config.playerCount === 1 && bossInstance.bossBasePower !== undefined) {
-      bossInstance.bossBasePower = Math.max(
-        COMBAT_BALANCE.minMonsterPower,
-        bossInstance.bossBasePower + BOSS_BALANCE.BOSS_SP_POWER_OFFSET,
-      );
-      bossInstance.power =
-        bossInstance.bossBasePower + (bossInstance.bossAltarPowerBonus ?? 0);
-    }
+    const archetype = getBossArchetypeForFloor(
+      config.floor,
+      biomeId,
+      config.floorConfig?.bossOverride,
+    );
 
-    // Choose a tile in farthestRoom (excluding exitCoord & protectedKeys) that does not cut off other rooms
-    const farthestCandidates: Coord[] = [];
-    for (let r = farthestRoom.row; r < farthestRoom.row + farthestRoom.height; r += 1) {
-      for (let c = farthestRoom.col; c < farthestRoom.col + farthestRoom.width; c += 1) {
-        const key = coordKey({ row: r, col: c });
-        if (
-          grid[r][c].category === 'EMPTY' &&
-          !protectedKeys.has(key) &&
-          !usedSpecialKeys.has(key)
-        ) {
-          farthestCandidates.push({ row: r, col: c });
-        }
-      }
-    }
-
-    const computeReachableWithout = (blockedKey: string): Set<string> => {
+    const computeReachableWithoutSet = (blocked: Set<string>): Set<string> => {
       const q: Coord[] = [startCoord];
       const vis = new Set<string>([coordKey(startCoord)]);
       while (q.length > 0) {
         const curr = q.shift()!;
         for (const n of getNeighbors(curr, size, size, 'orthogonal')) {
           const nk = coordKey(n);
-          if (vis.has(nk) || nk === blockedKey) continue;
+          if (vis.has(nk) || blocked.has(nk)) continue;
           if (grid[n.row][n.col].category === 'VOID') continue;
           vis.add(nk);
           q.push(n);
@@ -1571,39 +1589,55 @@ export function generateOrganicDungeon(
       return vis;
     };
 
-    const shuffledFarthest = rng.shuffle(farthestCandidates);
-    let chosenBossCoord: Coord | null = null;
+    const placedColossal = dedicatedBossRoom
+      ? placeColossalBoss3x3InArena(
+          grid,
+          dedicatedBossRoom,
+          archetype,
+          config.floor,
+          config.playerCount,
+          multiTileRng,
+          usedSpecialKeys,
+          protectedKeys,
+        )
+      : null;
+
     let reachableWithoutBoss = new Set<string>();
-
-    for (const cand of shuffledFarthest) {
-      const vis = computeReachableWithout(coordKey(cand));
-      if (vis.size >= Math.floor(zone0Distances.size * 0.72)) {
-        chosenBossCoord = cand;
-        reachableWithoutBoss = vis;
-        break;
+    if (placedColossal) {
+      multiTileBosses.push(placedColossal);
+      bossCoord = { row: placedColossal.coreRow, col: placedColossal.coreCol };
+      bossName = placedColossal.name;
+      bossDefinitionId = placedColossal.definitionId;
+      const footprintKeys = new Set(getMultiTileFootprintCoords(placedColossal).map(coordKey));
+      reachableWithoutBoss = computeReachableWithoutSet(footprintKeys);
+    } else {
+      // Legacy 1x1 fallback only if arena placement somehow could not fit
+      const bossInstance = createBossInstance(archetype);
+      if (config.playerCount === 1 && bossInstance.bossBasePower !== undefined) {
+        bossInstance.bossBasePower = Math.max(
+          COMBAT_BALANCE.minMonsterPower,
+          bossInstance.bossBasePower + BOSS_BALANCE.BOSS_SP_POWER_OFFSET,
+        );
+        bossInstance.power =
+          bossInstance.bossBasePower + (bossInstance.bossAltarPowerBonus ?? 0);
       }
-    }
-    if (!chosenBossCoord) {
-      chosenBossCoord = shuffledFarthest[0] ?? pickZone0Coord(false, true);
+      const chosenBossCoord = pickZone0Coord(false, true);
       if (chosenBossCoord) {
-        reachableWithoutBoss = computeReachableWithout(coordKey(chosenBossCoord));
+        bossCoord = chosenBossCoord;
+        usedSpecialKeys.add(coordKey(chosenBossCoord));
+        bossName = bossInstance.name;
+        bossDefinitionId = bossInstance.definitionId;
+        const bossTile = grid[chosenBossCoord.row][chosenBossCoord.col];
+        bossTile.category = 'DANGER';
+        bossTile.dangerSubtype = 'MONSTER';
+        bossTile.monster = bossInstance;
+        bossTile.visibility = 'hidden';
+        reachableWithoutBoss = computeReachableWithoutSet(new Set([coordKey(chosenBossCoord)]));
       }
     }
 
-    if (chosenBossCoord) {
-      bossCoord = chosenBossCoord;
-      usedSpecialKeys.add(coordKey(chosenBossCoord));
-      bossName = bossInstance.name;
-      bossDefinitionId = bossInstance.definitionId;
-
-      const bossTile = grid[chosenBossCoord.row][chosenBossCoord.col];
-      bossTile.category = 'DANGER';
-      bossTile.dangerSubtype = 'MONSTER';
-      bossTile.monster = bossInstance;
-      // Floor 5 & 15 Bosses start visible once discovered, Floor 10 Shadow Stalker stays hidden at extreme stealth!
-      bossTile.visibility = 'hidden';
-
-      // Place each Ritual Altar in reachableWithoutBoss (strictly avoiding Boss tile & protected start!)
+    if (bossCoord) {
+      // Place each Ritual Altar in reachableWithoutBoss (strictly avoiding Boss footprint & protected start!)
       const altarCandidates = shuffled.filter(
         (c) =>
           !usedSpecialKeys.has(coordKey(c)) &&
@@ -1619,9 +1653,10 @@ export function generateOrganicDungeon(
       const fallbackAltarCandidates = shuffled.filter(
         (c) => !usedSpecialKeys.has(coordKey(c)) && reachableWithoutBoss.has(coordKey(c)),
       );
-      const altarPool = altarCandidates.length >= archetype.altars.length
-        ? altarCandidates
-        : [...altarCandidates, ...fallbackAltarCandidates];
+      const altarPool =
+        altarCandidates.length >= archetype.altars.length
+          ? altarCandidates
+          : [...altarCandidates, ...fallbackAltarCandidates];
 
       let placedCount = 0;
       for (const spec of archetype.altars) {
@@ -1669,31 +1704,55 @@ export function generateOrganicDungeon(
         }
       }
     }
-  } else if (resolvedMods.minorRitualAltar) {
-    // Minor Ritual Altar on advanced non-boss floors (6+): empowers regular floor monsters until destroyed!
-    const minorCoord = pickZone0Coord(true);
-    if (minorCoord) {
-      const isStrength = rng.next() < 0.55;
-      const traitPool = BOSS_BALANCE.minorAltarTraitPool;
-      const chosenTrait = isStrength ? undefined : traitPool[rng.nextInt(traitPool.length)];
-      const mTile = grid[minorCoord.row][minorCoord.col];
-      mTile.category = 'SPECIAL';
-      mTile.specialFeature = {
-        kind: 'ritual_altar',
-        altarKind: isStrength ? 'strength' : 'trait',
-        name: isStrength ? 'Altar Menor de Fuerza' : 'Altar Menor de Rasgo',
-        powerBonus: isStrength ? BOSS_BALANCE.minorAltarPowerBonus : undefined,
-        grantedTrait: chosenTrait,
-        isMinor: true,
-        activated: false,
-      };
-      minorAltarSpec = {
-        coord: minorCoord,
-        altarKind: isStrength ? 'strength' : 'trait',
-        powerBonus: isStrength ? BOSS_BALANCE.minorAltarPowerBonus : undefined,
-        grantedTrait: chosenTrait,
-      };
-      criticalObjectiveCoords.push(minorCoord);
+  } else {
+    // Hito 11B: Dedicated 2x2 Mini-Boss on Floors 3, 7, 12 (and Endless 17, 22...)
+    if (
+      dedicatedMinibossRoom &&
+      (MULTITILE_BALANCE.isMiniBossSpawnFloor(config.floor) ||
+        Boolean(config.floorConfig?.miniBossOverride))
+    ) {
+      const placedMb = placeMiniBoss2x2InRoom(
+        grid,
+        dedicatedMinibossRoom,
+        config.floor,
+        biomeId,
+        config.playerCount,
+        multiTileRng,
+        usedSpecialKeys,
+        protectedKeys,
+        config.floorConfig?.miniBossOverride,
+      );
+      if (placedMb) {
+        multiTileBosses.push(placedMb);
+      }
+    }
+
+    if (resolvedMods.minorRitualAltar) {
+      // Minor Ritual Altar on advanced non-boss floors (6+): empowers regular floor monsters until destroyed!
+      const minorCoord = pickZone0Coord(true);
+      if (minorCoord) {
+        const isStrength = rng.next() < 0.55;
+        const traitPool = BOSS_BALANCE.minorAltarTraitPool;
+        const chosenTrait = isStrength ? undefined : traitPool[rng.nextInt(traitPool.length)];
+        const mTile = grid[minorCoord.row][minorCoord.col];
+        mTile.category = 'SPECIAL';
+        mTile.specialFeature = {
+          kind: 'ritual_altar',
+          altarKind: isStrength ? 'strength' : 'trait',
+          name: isStrength ? 'Altar Menor de Fuerza' : 'Altar Menor de Rasgo',
+          powerBonus: isStrength ? BOSS_BALANCE.minorAltarPowerBonus : undefined,
+          grantedTrait: chosenTrait,
+          isMinor: true,
+          activated: false,
+        };
+        minorAltarSpec = {
+          coord: minorCoord,
+          altarKind: isStrength ? 'strength' : 'trait',
+          powerBonus: isStrength ? BOSS_BALANCE.minorAltarPowerBonus : undefined,
+          grantedTrait: chosenTrait,
+        };
+        criticalObjectiveCoords.push(minorCoord);
+      }
     }
   }
 
@@ -1710,7 +1769,16 @@ export function generateOrganicDungeon(
 
   // Mark switch A as used for danger/powerup filtering
   void secretSwitchACoord;
-  const remainingCandidates = shuffled.filter((c) => !usedSpecialKeys.has(coordKey(c)));
+  // Skip placing regular dangers/powerups inside any multi-tile boss footprint or reserved Mini-Boss perimeter
+  const remainingCandidates = shuffled.filter(
+    (c) =>
+      !usedSpecialKeys.has(coordKey(c)) &&
+      !grid[c.row][c.col].multiTileRef &&
+      !(
+        multiTileBosses.some((b) => b.kind === 'MINIBOSS') &&
+        protectedKeys.has(coordKey(c))
+      ),
+  );
 
   // 6. Place POWERUP tiles using weighted rarity table (ensuring TREASURE room receives at least 1 drop)
   const excludeMagicPouch = Boolean(config.excludeMagicPouch);
@@ -1816,15 +1884,21 @@ export function generateOrganicDungeon(
   };
 
   let monstersPlaced = 0;
-  let minibossLeaderPlaced = false;
+  let minibossLeaderPlaced = multiTileBosses.some((b) => b.kind === 'MINIBOSS');
 
   for (const coord of openRoomDangerCandidates) {
     const tile = grid[coord.row][coord.col];
     tile.category = 'DANGER';
     if (monstersPlaced < targetMonsterCount) {
       const tier = pickWeightedTier(config.floor, rng);
-      const tierPool = MONSTERS_BY_TIER[tier];
-      const def = tierPool[rng.nextInt(tierPool.length)];
+      const { def, promotedAffix } = pickBiomeMonsterForTier(
+        biomeId,
+        biomeTier,
+        tier,
+        config.floor,
+        rng,
+        true,
+      );
       const baseTraits = rollProceduralMonsterTraits(def.tier, config.floor, rng);
       const inRoom = tile.roomId !== null && tile.roomId !== undefined;
       const existingAuras = tile.roomId ? (roomAurasByRoomId.get(tile.roomId) ?? null) : null;
@@ -1836,6 +1910,9 @@ export function generateOrganicDungeon(
         existingAuras,
         rng,
       );
+      if (promotedAffix && !affixes.includes('ELITE') && !affixes.includes('CHAMPION')) {
+        affixes.push(promotedAffix);
+      }
       // Guarantee at least one affix leader in dedicated MINIBOSS room on Floor 3+
       if (
         dedicatedMinibossRoom &&
@@ -1894,11 +1971,15 @@ export function generateOrganicDungeon(
     if (monstersPlaced < targetMonsterCount && !isNarrow) {
       // Articulation point inside a room: restrict strictly below floor's top tier (PWR 1 on Floor 1)
       const tier = pickWeightedTier(config.floor, rng, nonTopMaxTier);
-      const tierPool = MONSTERS_BY_TIER[tier];
-      const safeDef =
-        floorTierWeights.length <= 1
-          ? tier1Power1Def
-          : tierPool[rng.nextInt(tierPool.length)];
+      const { def: biomeSafeDef } = pickBiomeMonsterForTier(
+        biomeId,
+        biomeTier,
+        tier,
+        config.floor,
+        rng,
+        false,
+      );
+      const safeDef = floorTierWeights.length <= 1 ? tier1Power1Def : biomeSafeDef;
       tile.dangerSubtype = 'MONSTER';
       tile.monster = createMonsterInstance(
         safeDef,
@@ -2286,5 +2367,6 @@ export function generateOrganicDungeon(
     startSpawns,
     exitCoord,
     floorMechanics,
+    multiTileBosses,
   };
 }

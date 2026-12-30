@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60" fill="none">
+  <!-- Tier 3: Lobo Albino -->
+  <polygon points="17,22 12,8 25,16" fill="#cbd5e1" stroke="#334155" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="43,22 48,8 35,16" fill="#cbd5e1" stroke="#334155" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="30,13 46,24 43,43 30,49 17,43 14,24" fill="#f1f5f9" stroke="#334155" stroke-width="2.2" stroke-linejoin="round"/>
+  <polygon points="30,30 39,36 30,46 21,36" fill="#bae6fd" stroke="#0369a1" stroke-width="1.4" stroke-linejoin="round"/>
+  <polygon points="21,26 27,28 22,30" fill="#0284c7"/>
+  <polygon points="39,26 33,28 38,30" fill="#0284c7"/>
+  <polygon points="30,35 33.5,38 30,40.5 26.5,38" fill="#0f172a"/>
+</svg>

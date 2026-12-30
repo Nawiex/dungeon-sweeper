@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { TRANSLATIONS } from '../i18n/translations';
 import {
+  ALL_BIOME_IDS,
   BOSS_BALANCE,
+  BOSS_CATALOG,
+  MINIBOSS_CATALOG,
+  MONSTER_SPRITE_MANIFEST,
+  MULTITILE_BALANCE,
+  getMultiTilePerimeterCoords,
+  getRemainingFlanksCount,
+  isMultiTileCoreVulnerable,
   CAMPFIRE_SUPPLY_POOL,
   CONSUMABLE_ITEM_IDS,
   DUNGEON_BALANCE,
@@ -3075,18 +3086,20 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     expect(f5.floorMechanics.ritualAltarsTotal).toBe(2);
     expect(f5.floorMechanics.ritualAltarsRemaining).toBe(2);
 
-    const boss5Tile = f5.grid.flat().find((t) => t.monster?.isBoss)!;
+    const boss5 = f5.multiTileBosses!.find((b) => b.kind === 'BOSS')!;
     const altars5 = f5.grid
       .flat()
       .filter((t) => t.category === 'SPECIAL' && t.specialFeature?.kind === 'ritual_altar');
-    expect(boss5Tile).toBeDefined();
+    expect(boss5).toBeDefined();
+    expect(boss5.size).toBe(3);
+    expect(boss5.flanks.length).toBe(4);
     expect(altars5.length).toBe(2);
-    expect(boss5Tile.monster!.definitionId).toBe('boss_ritual_lord');
-    expect(boss5Tile.monster!.bossBasePower).toBe(7);
-    expect(boss5Tile.monster!.bossAltarPowerBonus).toBe(6);
-    expect(boss5Tile.monster!.power).toBe(13);
+    expect(boss5.coreMonster.definitionId).toBe('boss_ritual_lord');
+    expect(boss5.coreMonster.bossBasePower).toBe(7);
+    expect(boss5.coreMonster.bossAltarPowerBonus).toBe(6);
+    expect(boss5.coreMonster.power).toBe(13);
 
-    // BFS solvability ensures ALL Ritual Altars are reachable without crossing Boss tile
+    // BFS solvability ensures ALL Ritual Altars are reachable without crossing Boss footprint
     const report5 = validateFloorSolvability(
       f5.grid,
       f5.hero.position,
@@ -3095,7 +3108,8 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     );
     expect(report5.solvable).toBe(true);
 
-    // Warrior Stun can select a revealed Boss, but the Boss is immune and the cast costs no Mana.
+    // Warrior Stun can select a revealed Boss limb, but it is immune and costs no Mana.
+    const boss5Tile = f5.grid[boss5.flanks[0].row][boss5.flanks[0].col];
     f5 = {
       ...f5,
       hero: {
@@ -3114,7 +3128,7 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     expect(f5.hero.mana).toBe(stunMana);
     expect(f5.events.some((e) => e.type === 'ability_blocked' && e.reason === 'boss_immune')).toBe(true);
 
-    // Stepping on both Strength Altars drops Boss POWER 13 -> 10 -> 7 and stops Blue signal
+    // Stepping on both Strength Altars drops Boss Core & Flank POWER (-6 total) and stops Blue signal
     for (const altar of altars5) {
       const adjRow = altar.row;
       const adjCol = altar.col > 0 && f5.grid[altar.row][altar.col - 1].category !== 'VOID'
@@ -3124,23 +3138,33 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
       f5 = { ...f5, hero: { ...f5.hero, position: { row: adjRow, col: adjCol } } };
       f5 = moveHeroByDelta(f5, 0, dCol);
     }
-    const boss5AfterAltars = f5.grid[boss5Tile.row][boss5Tile.col].monster!;
-    expect(boss5AfterAltars.power).toBe(7);
-    expect(boss5AfterAltars.bossAltarPowerBonus).toBe(0);
+    const boss5AfterAltars = f5.multiTileBosses!.find((b) => b.id === boss5.id)!;
+    expect(boss5AfterAltars.coreMonster.power).toBe(7);
+    expect(boss5AfterAltars.coreMonster.bossAltarPowerBonus).toBe(0);
     expect(f5.floorMechanics.ritualAltarsRemaining).toBe(0);
 
     // Portal stays sealed until Boss is defeated
     expect(f5.floorMechanics.portalSealed).toBe(true);
 
-    // Defeating Boss unlocks EXIT portal, then confirming EXIT triggers `expedition_victory` on SHORT (Floor 5)
-    const fightCol = boss5Tile.col > 0 && f5.grid[boss5Tile.row][boss5Tile.col - 1].category !== 'VOID'
-      ? boss5Tile.col - 1
-      : boss5Tile.col + 1;
+    // Defeat all 4 limbs -> Phase 2 -> defeat Core -> unlocks EXIT portal & SHORT victory!
+    for (const flank of boss5AfterAltars.flanks) {
+      const fAdjCol = flank.col > 0 && f5.grid[flank.row][flank.col - 1].category !== 'VOID' && !f5.grid[flank.row][flank.col - 1].multiTileRef
+        ? flank.col - 1
+        : flank.col + 1;
+      f5 = {
+        ...f5,
+        hero: { ...f5.hero, power: 20, position: { row: flank.row, col: fAdjCol } },
+      };
+      f5 = moveHeroByDelta(f5, 0, flank.col - fAdjCol);
+    }
+    expect(f5.multiTileBosses!.find((b) => b.id === boss5.id)!.phase).toBe(2);
+
+    const coreAdj = { row: boss5.originRow - 1, col: boss5.originCol + 1 };
     f5 = {
       ...f5,
-      hero: { ...f5.hero, power: 10, position: { row: boss5Tile.row, col: fightCol } },
+      hero: { ...f5.hero, power: 20, position: coreAdj },
     };
-    f5 = moveHeroByDelta(f5, 0, boss5Tile.col - fightCol);
+    f5 = moveHeroByDelta(f5, 1, 0);
     expect(f5.floorMechanics.bossDefeated).toBe(true);
     expect(f5.floorMechanics.portalSealed).toBe(false);
     expect(f5.events.some((e) => e.type === 'boss_defeated' && e.portalUnlocked)).toBe(true);
@@ -3160,14 +3184,14 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
 
     // 2. Floor 10 — Acechador de las Sombras: 3 Veil Altars (+3 Stealth each: 13 -> 10 -> 7 -> 4)
     let f10 = createFloor({ floor: 10, seed: 5510, job: 'ROGUE', expeditionLength: 'MEDIUM' });
-    const boss10Tile = f10.grid.flat().find((t) => t.monster?.isBoss)!;
+    const boss10 = f10.multiTileBosses!.find((b) => b.kind === 'BOSS')!;
     const altars10 = f10.grid
       .flat()
       .filter((t) => t.category === 'SPECIAL' && t.specialFeature?.kind === 'ritual_altar');
-    expect(boss10Tile.monster!.definitionId).toBe('boss_shadow_stalker');
+    expect(boss10.coreMonster.definitionId).toBe('boss_shadow_stalker');
     expect(altars10.length).toBe(3);
-    expect(boss10Tile.monster!.stealth).toBe(13);
-    expect(boss10Tile.monster!.bossAltarStealthBonus).toBe(9);
+    expect(boss10.coreMonster.stealth).toBe(13);
+    expect(boss10.coreMonster.bossAltarStealthBonus).toBe(9);
 
     for (const altar of altars10) {
       const adjCol = altar.col > 0 && f10.grid[altar.row][altar.col - 1].category !== 'VOID'
@@ -3176,20 +3200,21 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
       f10 = { ...f10, hero: { ...f10.hero, position: { row: altar.row, col: adjCol } } };
       f10 = moveHeroByDelta(f10, 0, altar.col - adjCol);
     }
-    expect(f10.grid[boss10Tile.row][boss10Tile.col].monster!.stealth).toBe(4);
-    expect(f10.grid[boss10Tile.row][boss10Tile.col].monster!.bossAltarStealthBonus).toBe(0);
+    const boss10After = f10.multiTileBosses!.find((b) => b.id === boss10.id)!;
+    expect(boss10After.coreMonster.stealth).toBe(4);
+    expect(boss10After.coreMonster.bossAltarStealthBonus).toBe(0);
 
     // 3. Floor 15 — Soberano del Abismo: 1 Strength Altar (+3 PWR) + 2 Trait Altars (ARMORED, CURSED)
     let f15 = createFloor({ floor: 15, seed: 5515, job: 'MAGE', expeditionLength: 'LONG' });
-    const boss15Tile = f15.grid.flat().find((t) => t.monster?.isBoss)!;
+    const boss15 = f15.multiTileBosses!.find((b) => b.kind === 'BOSS')!;
     const altars15 = f15.grid
       .flat()
       .filter((t) => t.category === 'SPECIAL' && t.specialFeature?.kind === 'ritual_altar');
-    expect(boss15Tile.monster!.definitionId).toBe('boss_abyss_sovereign');
+    expect(boss15.coreMonster.definitionId).toBe('boss_abyss_sovereign');
     expect(altars15.length).toBe(3);
-    expect(boss15Tile.monster!.abilities).toContain('ARMORED');
-    expect(boss15Tile.monster!.abilities).toContain('CURSED');
-    expect(boss15Tile.monster!.bossAltarPowerBonus).toBe(3);
+    expect(boss15.coreMonster.abilities).toContain('ARMORED');
+    expect(boss15.coreMonster.abilities).toContain('CURSED');
+    expect(boss15.coreMonster.bossAltarPowerBonus).toBe(3);
 
     for (const altar of altars15) {
       const adjCol = altar.col > 0 && f15.grid[altar.row][altar.col - 1].category !== 'VOID'
@@ -3198,16 +3223,17 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
       f15 = { ...f15, hero: { ...f15.hero, position: { row: altar.row, col: adjCol } } };
       f15 = moveHeroByDelta(f15, 0, altar.col - adjCol);
     }
-    const weakened15 = f15.grid[boss15Tile.row][boss15Tile.col].monster!;
+    const weakened15 = f15.multiTileBosses!.find((b) => b.id === boss15.id)!.coreMonster;
     expect(weakened15.abilities).toEqual([]);
     expect(weakened15.bossAltarPowerBonus).toBe(0);
 
-    // 4. Endless Floor 20 Boss cycles archetype with +4 base power scaling!
+    // 4. Endless Floor 20 Boss rotates to Colossal Dragon (3x3) with +4 base power scaling!
     const f20 = createFloor({ floor: 20, seed: 5520, job: 'WARRIOR', infiniteMode: true });
-    const boss20 = f20.grid.flat().find((t) => t.monster?.isBoss)!.monster!;
-    expect(boss20.definitionId).toBe('boss_ritual_lord');
-    expect(boss20.bossBasePower).toBe(
-      8 + BOSS_BALANCE.endlessCyclePowerStep + BOSS_BALANCE.BOSS_SP_POWER_OFFSET,
+    const boss20 = f20.multiTileBosses!.find((b) => b.kind === 'BOSS')!;
+    expect(['red_dragon', 'crystal_dragon', 'abyssal_dragon']).toContain(boss20.definitionId);
+    const base20 = BOSS_CATALOG[boss20.definitionId as keyof typeof BOSS_CATALOG].power;
+    expect(boss20.coreMonster.bossBasePower).toBe(
+      base20 + BOSS_BALANCE.endlessCyclePowerStep + BOSS_BALANCE.BOSS_SP_POWER_OFFSET,
     );
     const mpBoss = createFloor({
       floor: 5,
@@ -3215,7 +3241,7 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
       job: 'WARRIOR',
       playerCount: 2,
       expeditionLength: 'SHORT',
-    }).grid.flat().find((t) => t.monster?.isBoss)!.monster!;
+    }).multiTileBosses!.find((b) => b.kind === 'BOSS')!.coreMonster;
     expect(mpBoss.bossBasePower).toBe(8);
   });
 
@@ -3330,18 +3356,32 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     }
     expect(droppedViaFortuna).toBe(true);
 
-    // Defeat Boss & all 4 confirm EXIT on SHORT -> `expedition_victory` -> `coopContinueEndlessMode` -> `floor_cleared`!
-    const mpBoss = coop.grid.flat().find((t) => t.monster?.isBoss)!;
-    const bAdjCol = mpBoss.col > 0 && coop.grid[mpBoss.row][mpBoss.col - 1].category !== 'VOID'
-      ? mpBoss.col - 1
-      : mpBoss.col + 1;
+    // Defeat 3x3 Boss (4 limbs -> Phase 2 -> Core) & all 4 confirm EXIT on SHORT -> `expedition_victory`!
+    const mpBoss = coop.multiTileBosses!.find((b) => b.kind === 'BOSS')!;
+    coop = {
+      ...coop,
+      floorMechanics: { ...coop.floorMechanics, ritualAltarsRemaining: 0 },
+    };
+    for (const flank of mpBoss.flanks) {
+      const fAdjCol = flank.col > 0 && coop.grid[flank.row][flank.col - 1].category !== 'VOID' && !coop.grid[flank.row][flank.col - 1].multiTileRef
+        ? flank.col - 1
+        : flank.col + 1;
+      coop = {
+        ...coop,
+        party: coop.party.map((h) =>
+          h.id === 'w1' ? { ...h, power: 25, position: { row: flank.row, col: fAdjCol } } : h,
+        ),
+      };
+      coop = coopMovePlayer(coop, 'w1', 0, flank.col - fAdjCol);
+    }
+    const coreAdj = { row: mpBoss.originRow - 1, col: mpBoss.originCol + 1 };
     coop = {
       ...coop,
       party: coop.party.map((h) =>
-        h.id === 'w1' ? { ...h, power: 25, position: { row: mpBoss.row, col: bAdjCol } } : h,
+        h.id === 'w1' ? { ...h, power: 25, position: coreAdj } : h,
       ),
     };
-    coop = coopMovePlayer(coop, 'w1', 0, mpBoss.col - bAdjCol);
+    coop = coopMovePlayer(coop, 'w1', 1, 0);
     expect(coop.floorMechanics.bossDefeated).toBe(true);
     expect(coop.floorMechanics.portalSealed).toBe(false);
 
@@ -4762,5 +4802,361 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     state = moveHeroByDelta(state, -1, 0);
     state = moveHeroByDelta(state, 1, 0); // onto lava again
     expect(state.hero.hp).toBe(3);
+  });
+
+  it('Hito 11A: all 19 new 1x1 monsters exist with sprites, ES/EN names, biome affinities, thematic spawning & safe ELITE/CHAMPION promotion', () => {
+    const newIds = [
+      'zombie',
+      'bandit',
+      'dark_fairy',
+      'orc',
+      'giant_toad',
+      'giant_spider',
+      'shadow_wolf',
+      'mummy',
+      'gargoyle',
+      'earth_elemental',
+      'water_elemental',
+      'winter_wolf',
+      'swamp_witch',
+      'lesser_demon',
+      'ice_elemental',
+      'fire_elemental',
+      'fallen_knight',
+      'vampire',
+      'void_knight',
+    ];
+
+    expect(MONSTER_CATALOG.length).toBe(33); // 14 classic + 19 new
+    for (const id of newIds) {
+      const def = MONSTER_CATALOG.find((m) => m.id === id);
+      expect(def, `missing monster ${id}`).toBeDefined();
+      expect(def!.abilities).toEqual([]);
+      expect(def!.biomes && def!.biomes.length > 0).toBe(true);
+      expect(TRANSLATIONS.es.inGame.monsterCard.names[id], `missing ES name ${id}`).toBeTruthy();
+      expect(TRANSLATIONS.en.inGame.monsterCard.names[id], `missing EN name ${id}`).toBeTruthy();
+      const spritePath = MONSTER_SPRITE_MANIFEST[def!.visualId];
+      expect(spritePath, `missing manifest path for ${id}`).toBeTruthy();
+      const diskPath = resolve(process.cwd(), 'public', spritePath.replace(/^\//, ''));
+      expect(existsSync(diskPath), `missing SVG file ${diskPath}`).toBe(true);
+    }
+
+    // All classic monsters also carry coherent biome affinities
+    for (const def of MONSTER_CATALOG) {
+      expect(def.biomes && def.biomes.length > 0, `orphan monster ${def.id}`).toBe(true);
+    }
+
+    // Thematic spawning across all 5 biomes: Floor 1 has 0% CHAMPION, no ELITE+CHAMPION coexistence, 100% BFS solvable
+    for (const biomeId of ALL_BIOME_IDS) {
+      const f1 = createFloor({
+        floor: 1,
+        seed: 14100 + biomeId.length,
+        floorConfig: { biomeId, biomeTier: 1 },
+      });
+      for (const t of f1.grid.flat()) {
+        if (t.monster) {
+          expect(t.monster.abilities.includes('CHAMPION')).toBe(false);
+        }
+      }
+      expect(
+        validateFloorSolvability(
+          f1.grid,
+          f1.hero.position,
+          f1.exitCoord,
+          DUNGEON_BALANCE.maxCriticalPathMonsterPower(1),
+        ).solvable,
+      ).toBe(true);
+
+      const f8 = createFloor({
+        floor: 8,
+        seed: 14800 + biomeId.length,
+        floorConfig: { biomeId, biomeTier: 4 },
+      });
+      let biomeMatches = 0;
+      let totalMonsters = 0;
+      for (const t of f8.grid.flat()) {
+        if (t.monster && !t.monster.isBoss) {
+          totalMonsters += 1;
+          expect(
+            t.monster.abilities.includes('ELITE') && t.monster.abilities.includes('CHAMPION'),
+          ).toBe(false);
+          const def = MONSTER_CATALOG.find((m) => m.id === t.monster!.definitionId);
+          if (def?.biomes?.includes(biomeId)) biomeMatches += 1;
+        }
+      }
+      expect(totalMonsters).toBeGreaterThan(0);
+      expect(biomeMatches / totalMonsters).toBeGreaterThanOrEqual(0.75);
+      expect(
+        validateFloorSolvability(
+          f8.grid,
+          f8.hero.position,
+          f8.exitCoord,
+          DUNGEON_BALANCE.maxCriticalPathMonsterPower(8),
+        ).solvable,
+      ).toBe(true);
+    }
+  });
+
+  it('Hito 11B: 2x2 Mini-Bosses (perimeter, flanks, Core invulnerability, immunities, Shadow Cloak block & guaranteed rare drop)', () => {
+    expect(MINIBOSS_CATALOG.length).toBeGreaterThanOrEqual(7);
+    const requiredIds = [
+      'giant_turtle',
+      'guardian_tree',
+      'giant',
+      'yeti',
+      'fire_giant',
+      'magma_colossus',
+      'crystal_hydra',
+    ];
+    for (const id of requiredIds) {
+      const def = MINIBOSS_CATALOG.find((m) => m.id === id);
+      expect(def, `missing miniboss ${id}`).toBeDefined();
+      expect(existsSync(resolve(process.cwd(), 'public', MONSTER_SPRITE_MANIFEST[def!.visualId].slice(1)))).toBe(true);
+      expect(TRANSLATIONS.es.inGame.monsterCard.names[id]).toBeTruthy();
+      expect(TRANSLATIONS.en.inGame.monsterCard.names[id]).toBeTruthy();
+    }
+
+    // Generate Floor 3 with explicit 2x2 Giant Turtle Mini-Boss
+    let state = createFloor({
+      floor: 3,
+      seed: 31122,
+      job: 'WARRIOR',
+      floorConfig: {
+        biomeId: 'SPORE_SWAMP',
+        biomeTier: 2,
+        miniBossOverride: 'giant_turtle',
+      },
+    });
+    const mb = state.multiTileBosses!.find((b) => b.kind === 'MINIBOSS')!;
+    expect(mb).toBeDefined();
+    expect(mb.size).toBe(2);
+    expect(mb.flanks.length).toBe(2);
+
+    // Guaranteed free walkable perimeter around all 4 sides of the 2x2 footprint
+    const perimeter = getMultiTilePerimeterCoords(mb, state.grid.length, state.grid[0].length);
+    expect(perimeter.length).toBe(8);
+    for (const p of perimeter) {
+      expect(state.grid[p.row][p.col].category).not.toBe('VOID');
+      expect(state.grid[p.row][p.col].multiTileRef).toBeUndefined();
+    }
+
+    // Footprint tiles do NOT spam red clues into radar
+    computeRadarSignals(state.grid, state.rooms);
+    const adjTile = state.grid[mb.originRow - 1][mb.originCol];
+    expect(adjTile.signals.danger).toBe(0);
+
+    // Silhouette reveals on entering room & Core stays invulnerable while flanks remain
+    const room = state.rooms.find((r) => r.roomId === mb.roomId)!;
+    state = {
+      ...state,
+      hero: {
+        ...state.hero,
+        level: 7,
+        power: 12,
+        mana: 5,
+        position: { row: room.row, col: room.col },
+      },
+    };
+    state = moveHeroByDelta(state, 0, 1);
+    const revealedMb = state.multiTileBosses!.find((b) => b.id === mb.id)!;
+    expect(revealedMb.silhouetteRevealed).toBe(true);
+    expect(isMultiTileCoreVulnerable(revealedMb, state.grid, state.floorMechanics)).toBe(false);
+
+    // Trying to hit the Core cell while flanks remain emits `multitile_core_invulnerable` (0 damage)
+    const hpBefore = state.hero.hp;
+    state = {
+      ...state,
+      hero: {
+        ...state.hero,
+        position: { row: revealedMb.coreRow - 1, col: revealedMb.coreCol },
+      },
+    };
+    state = moveHeroByDelta(state, 1, 0);
+    expect(state.hero.hp).toBe(hpBefore);
+    expect(state.events.some((e) => e.type === 'multitile_core_invulnerable')).toBe(true);
+
+    // Flanks are immune to Warrior Stun & Scroll of Banish (0 MP / item preserved)
+    const f0 = revealedMb.flanks[0];
+    state.grid[f0.row][f0.col].visibility = 'revealed';
+    state.grid[f0.row][f0.col].monster!.revealLevel = 'full';
+    state = {
+      ...state,
+      hero: {
+        ...state.hero,
+        position: { row: f0.row, col: f0.col - 1 },
+        inventory: ['banish_scroll', 'venom_vial'],
+      },
+    };
+    const manaBefore = state.hero.mana;
+    state = activateJobAbility(state, 'warrior_stun', { row: f0.row, col: f0.col });
+    expect(state.hero.mana).toBe(manaBefore);
+    expect(state.events.some((e) => e.type === 'ability_blocked' && e.reason === 'boss_immune')).toBe(true);
+    state = useInventorySlot(state, 0, undefined, { row: f0.row, col: f0.col });
+    expect(state.hero.inventory).toContain('banish_scroll');
+    expect(state.events.some((e) => e.type === 'consumable_blocked' && e.reason === 'boss_immune')).toBe(true);
+
+    // Venom Vial works on an active flank (permanent -2 POD, min 1)
+    const f0PwrBefore = state.grid[f0.row][f0.col].monster!.power;
+    state = useInventorySlot(state, 1, undefined, { row: f0.row, col: f0.col });
+    expect(state.grid[f0.row][f0.col].monster!.power).toBe(Math.max(1, f0PwrBefore - 2));
+
+    // Shadow Cloak CANNOT stop on an occupied body tile
+    const cloakedState = {
+      ...state,
+      hero: {
+        ...state.hero,
+        shadowCloakActive: true,
+        shadowCloakCharges: 2,
+        position: { row: revealedMb.coreRow - 1, col: revealedMb.coreCol },
+      },
+    };
+    const cloakBlocked = moveHeroByDelta(cloakedState, 1, 0);
+    expect(cloakBlocked.events.some((e) => e.type === 'move_blocked')).toBe(true);
+    expect(cloakBlocked.hero.position).toEqual({ row: revealedMb.coreRow - 1, col: revealedMb.coreCol });
+
+    // Defeat both flanks -> Core becomes vulnerable -> defeat Core -> 2x2 cleared + rare item dropped!
+    for (const flank of revealedMb.flanks) {
+      const fAdjCol = flank.col > 0 && !state.grid[flank.row][flank.col - 1].multiTileRef ? flank.col - 1 : flank.col + 1;
+      state = {
+        ...state,
+        hero: { ...state.hero, power: 15, position: { row: flank.row, col: fAdjCol } },
+      };
+      state = moveHeroByDelta(state, 0, flank.col - fAdjCol);
+    }
+    expect(getRemainingFlanksCount(state.multiTileBosses!.find((b) => b.id === mb.id)!, state.grid)).toBe(0);
+    expect(isMultiTileCoreVulnerable(state.multiTileBosses!.find((b) => b.id === mb.id)!, state.grid, state.floorMechanics)).toBe(true);
+
+    const goldBefore = state.hero.gold;
+    const xpBefore = state.hero.xp;
+    state = {
+      ...state,
+      hero: { ...state.hero, power: 20, position: { row: revealedMb.coreRow - 1, col: revealedMb.coreCol } },
+    };
+    state = moveHeroByDelta(state, 1, 0);
+    const defeatedEv = state.events.find((e) => e.type === 'miniboss_defeated');
+    expect(defeatedEv).toBeDefined();
+    expect(state.hero.gold).toBeGreaterThan(goldBefore);
+    expect(state.hero.xp >= xpBefore || state.hero.pendingLevelUps > 0).toBe(true);
+    expect(state.grid[mb.coreRow][mb.coreCol].droppedItem).toBeDefined();
+    expect(MULTITILE_BALANCE.minibossRareDropPool).toContain(state.grid[mb.coreRow][mb.coreCol].droppedItem!);
+    expect(state.grid[mb.originRow][mb.originCol].multiTileRef).toBeUndefined();
+  });
+
+  it('Hito 11B: 3x3 Colossal Dragons + Phase 2 transition (4P collision-free push-back, re-fog, LAVA/FRAGILE_ICE, TRAPMASTER & EXIT unlock)', () => {
+    for (const id of ['red_dragon', 'abyssal_dragon', 'crystal_dragon'] as const) {
+      const def = BOSS_CATALOG[id];
+      expect(def).toBeDefined();
+      expect(existsSync(resolve(process.cwd(), 'public', MONSTER_SPRITE_MANIFEST[def.visualId].slice(1)))).toBe(true);
+      expect(TRANSLATIONS.es.inGame.monsterCard.names[id]).toBeTruthy();
+      expect(TRANSLATIONS.en.inGame.monsterCard.names[id]).toBeTruthy();
+    }
+
+    // 1. Red Dragon (VOLCANIC_ABYSS) in 4P Coop: test Phase 2 push-back with 0 overlaps + LAVA + TRAPMASTER!
+    let coop = createCoopFloor(
+      5,
+      [
+        { id: 'p1', name: 'A', job: 'WARRIOR' },
+        { id: 'p2', name: 'B', job: 'ROGUE' },
+        { id: 'p3', name: 'C', job: 'MAGE' },
+        { id: 'p4', name: 'D', job: 'CLERIC' },
+      ],
+      55119,
+      undefined,
+      { biomeId: 'VOLCANIC_ABYSS', biomeTier: 4, bossOverride: 'red_dragon' },
+      'SHORT',
+    );
+    const dragon = coop.multiTileBosses!.find((b) => b.kind === 'BOSS')!;
+    const arena = coop.rooms.find((r) => r.roomId === dragon.roomId)!;
+    expect(dragon.definitionId).toBe('red_dragon');
+    expect(dragon.size).toBe(3);
+    expect(arena.width).toBeGreaterThanOrEqual(7);
+    expect(arena.height).toBeGreaterThanOrEqual(7);
+
+    // Clear ritual altars count & put ALL 4 players inside the Arena (revealed)
+    for (let r = arena.row; r < arena.row + arena.height; r += 1) {
+      for (let c = arena.col; c < arena.col + arena.width; c += 1) {
+        coop.grid[r][c].visibility = 'revealed';
+      }
+    }
+    coop = {
+      ...coop,
+      floorMechanics: { ...coop.floorMechanics, ritualAltarsRemaining: 0 },
+      party: coop.party.map((h, i) => ({
+        ...h,
+        power: 30,
+        position: { row: arena.row, col: arena.col + i },
+      })),
+    };
+
+    // Kill all 4 limbs -> 4th limb triggers Phase 2!
+    for (const flank of dragon.flanks) {
+      const fAdjCol = flank.col > 0 && !coop.grid[flank.row][flank.col - 1].multiTileRef ? flank.col - 1 : flank.col + 1;
+      coop = {
+        ...coop,
+        party: coop.party.map((h) =>
+          h.id === 'p1' ? { ...h, position: { row: flank.row, col: fAdjCol } } : h,
+        ),
+      };
+      coop = coopMovePlayer(coop, 'p1', 0, flank.col - fAdjCol);
+    }
+
+    const p2Event = coop.events.find((e) => e.type === 'boss_phase2_triggered');
+    expect(p2Event).toBeDefined();
+    const dragonP2 = coop.multiTileBosses!.find((b) => b.id === dragon.id)!;
+    expect(dragonP2.phase).toBe(2);
+    expect(dragonP2.coreMonster.abilities).toContain('TRAPMASTER');
+    expect(dragonP2.coreMonster.revealLevel).toBe('full');
+
+    // All 4 players pushed outside Arena onto DISTINCT tiles (0 overlap, 0 push damage!)
+    const posSet = new Set<string>();
+    for (const member of coop.party) {
+      expect(member.hp).toBeGreaterThan(0);
+      const inside =
+        member.position.row >= arena.row &&
+        member.position.row < arena.row + arena.height &&
+        member.position.col >= arena.col &&
+        member.position.col < arena.col + arena.width;
+      expect(inside).toBe(false);
+      posSet.add(coordKey(member.position));
+    }
+    expect(posSet.size).toBe(4);
+
+    // Arena re-fogged and regenerated with LAVA + TRAPMASTER traps!
+    const arenaTiles = coop.grid
+      .flat()
+      .filter((t) => t.roomId === arena.roomId && !t.multiTileRef && t.category !== 'EXIT' && t.category !== 'SPECIAL' && t.category !== 'MAGIC_WELL');
+    expect(arenaTiles.some((t) => t.visibility === 'hidden')).toBe(true);
+    expect(arenaTiles.some((t) => t.category === 'DANGER' && t.dangerSubtype === 'LAVA')).toBe(true);
+    expect(arenaTiles.some((t) => t.category === 'DANGER' && t.dangerSubtype === 'TRAP' && t.trapmasterUpgraded)).toBe(true);
+
+    // Defeat Phase 2 Core -> clears all 9 tiles & unlocks EXIT portal!
+    coop = {
+      ...coop,
+      party: coop.party.map((h) =>
+        h.id === 'p1' ? { ...h, position: { row: dragon.originRow - 1, col: dragon.originCol + 1 } } : h,
+      ),
+    };
+    coop = coopMovePlayer(coop, 'p1', 1, 0);
+    expect(coop.floorMechanics.bossDefeated).toBe(true);
+    expect(coop.floorMechanics.portalSealed).toBe(false);
+    expect(coop.grid[dragon.coreRow][dragon.coreCol].multiTileRef).toBeUndefined();
+
+    // 2. Crystal Dragon (FROZEN_PEAK) Phase 2 generates FRAGILE_ICE hazards
+    let frost = createFloor({
+      floor: 5,
+      seed: 55120,
+      job: 'WARRIOR',
+      floorConfig: { biomeId: 'FROZEN_PEAK', biomeTier: 4, bossOverride: 'crystal_dragon' },
+    });
+    const cd = frost.multiTileBosses!.find((b) => b.kind === 'BOSS')!;
+    frost = { ...frost, floorMechanics: { ...frost.floorMechanics, ritualAltarsRemaining: 0 } };
+    for (const flank of cd.flanks) {
+      const fAdjCol = flank.col > 0 && !frost.grid[flank.row][flank.col - 1].multiTileRef ? flank.col - 1 : flank.col + 1;
+      frost = { ...frost, hero: { ...frost.hero, power: 30, position: { row: flank.row, col: fAdjCol } } };
+      frost = moveHeroByDelta(frost, 0, flank.col - fAdjCol);
+    }
+    expect(
+      frost.grid.flat().some((t) => t.roomId === cd.roomId && (t.iceDurability ?? 0) > 0),
+    ).toBe(true);
   });
 });

@@ -83,3 +83,56 @@ Todos los parámetros numéricos de los 5 biomas viven centralizados en [biomeBa
 - **Pisos 2–5 (`Tier 1–2`):** Medir si `+10%` de densidad en `Tier 1` se siente equilibrado frente a una sola sala con `DARKNESS`, `OVERGROWTH`, `SPORE_FOG`, `FRAGILE_ICE` o `LAVA_TILES`.
 - **Pisos 6–10 (`Tier 3–4`):** Verificar que `SILENCE_ZONE` (`+1 MP`) incentive desactivar el Altar antes de gastar habilidades y que `CRYSTAL_MIRROR` no genere ambigüedades injustas.
 - **Pisos 11–15 (`Tier 5–6`):** Confirmar en Multiplayer (3–4 jugadores) que `FRAGILE_ICE` con `+2` bucles nunca encierre a un miembro del equipo.
+
+---
+
+## 6. Bestiario `1×1` por Bioma y Promoción `ELITE` / `CHAMPION` (Hito 11A — `v0.13.0`)
+
+Todos los monstruos `1×1` (`33` especies: `14` clásicas + `19` nuevas) viven en `src/engine/data/monsters.ts` con `abilities: []` por defecto (rasgos procedurales y auras se asignan al generar cada piso).
+
+| Tier | Especies Clásicas | Nuevas Especies Hito 11A (`POD / SIG / anim`) | Biomas Asignados |
+| :---: | :--- | :--- | :--- |
+| **T1** | `slime_indigo`, `shadow_bat` | `zombie` (1/1 `sway`), `bandit` (2/2 `breathe`), `dark_fairy` (2/3 `float`) | CAT, FOR, SWP, ICE, VOL |
+| **T2** | `goblin_stalker`, `runic_skeleton` | `orc` (3/3 `breathe`), `giant_toad` (3/4 `bounce`), `giant_spider` (3/5 `sway`), `shadow_wolf` (3/5 `breathe`) | CAT, FOR, SWP, ICE, VOL |
+| **T3** | `crystal_mimic`, `abyss_golem` | `mummy` (4/4 `sway`), `gargoyle` (4/5 `float`), `earth_elemental` (5/4 `breathe`), `water_elemental` (5/5 `float`), `winter_wolf` (5/6 `breathe`) | CAT, FOR, SWP, ICE, VOL |
+| **T4** | `void_wraith`, `crystal_wyrm` | `swamp_witch` (6/7 `float`), `lesser_demon` (6/7 `float`), `ice_elemental` (7/7 `float`), `fire_elemental` (7/7 `float`) | CAT, FOR, SWP, ICE, VOL |
+| **T5** | `astral_lich`, `eclipse_titan` | `fallen_knight` (8/8 `breathe`), `vampire` (8/10 `float`) | CAT, FOR, SWP, ICE, VOL |
+| **T6** | `abyssal_archlich`, `magma_colossus` | `void_knight` (13/11 `breathe`) | CAT, SWP, VOL |
+| **T7** | `void_overlord`, `crystal_hydra` | — | CAT, FOR, SWP, ICE, VOL |
+
+### Reglas de Promoción (`BIOME_SPAWN_BALANCE` en `biomeBalance.ts`)
+
+| Constante | Valor | Propósito |
+| :--- | :---: | :--- |
+| `promotionEliteMinFloor` | `2` | Piso mínimo para promover especies nativas `T-1 → ELITE` (`0%` en Piso 1). |
+| `promotionChampionMinFloor` | `3` | Piso mínimo para promover a `CHAMPION` (`0%` en Pisos 1–2). |
+| `sparseNativeThreshold` | `1` | Si el bioma tiene `0` especies en Tier `T` (o `<= 1` según chance), promueve de `T-1`. |
+| `sparsePromotionChanceByBiomeTier` | `0.25 → 0.55` | Probabilidad de promoción temática según Tier de Bioma (`T1–T6`). |
+| `tier1CompensationEliteChance` | `0.22` | En Bioma Tier 1 (Pisos `2+`), probabilidad de promover nativos a `ELITE`. |
+| `getPromotionChampionShare(floor)` | `0 → 0.45` | Porcentaje de promociones que suben a `CHAMPION` desde Piso 3+. |
+
+---
+
+## 7. Multi-Casilla: Mini-Bosses `2×2`, Bosses Colosales `3×3` y Fase 2 (Hito 11B)
+
+Centralizado en `MULTITILE_BALANCE` (`src/engine/config/balance.ts`) y `MINIBOSS_BIOME_POOLS` / `COLOSSAL_BOSS_BIOME_MAP` (`src/engine/config/biomeBalance.ts`):
+
+### Pools de Mini-Bosses `2×2` (Pisos 3, 7, 12 y cada 5 en Infinito: 17, 22…)
+| Bioma | Pool `2×2` |
+|---|---|
+| `CATACOMBS` | `giant`, `crystal_hydra` |
+| `ENCHANTED_FOREST` | `guardian_tree`, `giant` |
+| `SPORE_SWAMP` | `giant_turtle`, `guardian_tree` |
+| `FROZEN_PEAK` | `giant_turtle`, `yeti`, `giant`, `crystal_hydra` |
+| `VOLCANIC_ABYSS` | `fire_giant`, `magma_colossus` |
+
+- **Estructura `2×2`:** 2 flancos opuestos (`flank-nw`, `flank-se`) + perímetro libre garantizado en sala `MINIBOSS` (`>= 5×5`).
+- **Recompensas:** Bono de XP (`6 + tier × 5`), Oro (`15 + tier × 10`) y **1 drop raro garantizado** (Gema de Stat, Gema del Rey o Equipo Rúnico no maximizado).
+
+### Bosses Colosales `3×3` (Pisos 5, 10, 15 y rotación en Infinito)
+- **Fase 1:** Arena `>= 7×7` con `>= 2` entradas en lados distintos; 4 extremidades en esquinas (`Garra Izq.`, `Garra Der.`, `Ala`, `Cola`) potenciadas por Altares de Ritual activos.
+- **Fase 2 (al caer la 4.ª extremidad):**
+  1. Empuje sin daño ni colisiones a entradas/pasillos exteriores.
+  2. Reinicio de niebla en la Arena con peligros temáticos (`LAVA` en `red_dragon` / `VOLCANIC_ABYSS`, `FRAGILE_ICE` en `crystal_dragon` / `FROZEN_PEAK`, trampas especiales potenciadas por `TRAPMASTER`), verificados por BFS.
+  3. El Boss gana `TRAPMASTER` y expone su Núcleo con `POD` reducido (`-2`, mínimo `2`).
+- **Inmunidades:** Todos los `2×2`, `3×3` y sus flancos son inmunes a `Stun` y `Pergamino de Destierro`; `Cloak of Shadows` no puede detenerse dentro de sus casillas.

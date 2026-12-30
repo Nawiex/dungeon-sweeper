@@ -234,3 +234,44 @@ export const DISABLEABLE_BIOME_EFFECTS: ReadonlySet<BiomeRoomEffect> = new Set([
   'SPORE_FOG',
   'CRYSTAL_MIRROR',
 ]);
+
+/**
+ * Hito 11A: Biome thematic 1x1 monster pool selection & ELITE/CHAMPION promotion rules.
+ * Keeps pools thematically cohesive when a biome has 0 or few native species at a Tier,
+ * while preventing power spikes on Floors 1–2 (strictly 0% CHAMPION on Floors 1–2).
+ */
+export const BIOME_SPAWN_BALANCE = {
+  promotionEliteMinFloor: 2,
+  promotionChampionMinFloor: 3,
+  sparseNativeThreshold: 1,
+  sparsePromotionChanceByBiomeTier: {
+    1: 0.25,
+    2: 0.3,
+    3: 0.38,
+    4: 0.44,
+    5: 0.5,
+    6: 0.55,
+  } as Record<BiomeTier, number>,
+  tier1CompensationEliteChance: 0.22,
+  getPromotionChampionShare: (floor: number): number =>
+    floor < 3 ? 0 : Math.min(0.45, 0.2 + (floor - 3) * 0.05),
+} as const;
+
+/**
+ * Hito 11B: Biome-to-Multi-Tile Mini-Boss (2x2) and Colossal Boss (3x3) pools.
+ */
+export const MINIBOSS_BIOME_POOLS: Record<BiomeId, readonly string[]> = {
+  CATACOMBS: ['giant', 'crystal_hydra'],
+  ENCHANTED_FOREST: ['guardian_tree', 'giant'],
+  SPORE_SWAMP: ['giant_turtle', 'guardian_tree'],
+  FROZEN_PEAK: ['giant_turtle', 'yeti', 'giant', 'crystal_hydra'],
+  VOLCANIC_ABYSS: ['fire_giant', 'magma_colossus'],
+};
+
+export const COLOSSAL_BOSS_BIOME_MAP: Record<BiomeId, 'red_dragon' | 'crystal_dragon' | 'abyssal_dragon'> = {
+  VOLCANIC_ABYSS: 'red_dragon',
+  FROZEN_PEAK: 'crystal_dragon',
+  CATACOMBS: 'abyssal_dragon',
+  ENCHANTED_FOREST: 'abyssal_dragon',
+  SPORE_SWAMP: 'abyssal_dragon',
+};
