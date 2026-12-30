@@ -2,7 +2,7 @@
  * - Never intercepts Socket.io, WebSockets, cross-origin requests, or non-GET calls.
  * - Uses network-first strategy so deployments and updates take effect immediately.
  */
-const CACHE_NAME = 'dungeon-sweeper-v0.14.16';
+const CACHE_NAME = 'dungeon-sweeper-v0.14.16-b3';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(self.skipWaiting());
@@ -24,9 +24,12 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
-  // Never interfere with cross-origin traffic, Socket.io, API/health endpoints, or dev HMR
+  // Never intercept cross-origin traffic, replaceable media (sprites/audio), Socket.io, API/health endpoints, or dev HMR.
+  // Let browser & Vercel handle `/assets/sprites/` and `/assets/audio/` directly with their `?v=<buildId>`.
   if (
     url.origin !== self.location.origin ||
+    url.pathname.startsWith('/assets/sprites/') ||
+    url.pathname.startsWith('/assets/audio/') ||
     url.pathname.startsWith('/socket.io') ||
     url.pathname.startsWith('/health') ||
     url.pathname.startsWith('/@vite') ||
@@ -35,7 +38,8 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-first with static cache fallback for offline resilience
+  // Network-first with static cache fallback for offline resilience.
+  // Match full URL including `?v=<buildId>` query string so cache-busting always takes effect.
   event.respondWith(
     fetch(request)
       .then((response) => {

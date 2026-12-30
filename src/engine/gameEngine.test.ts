@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { TRANSLATIONS } from '../i18n/translations';
 import {
   ALL_BIOME_IDS,
+  ASSET_BUILD_ID,
   ASSET_VERSION,
   AUDIO_MANIFEST,
   BOSS_BALANCE,
@@ -5564,16 +5565,31 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     expect(bytes.length).toBeGreaterThan(2000);
   });
 
-  it('cache-busting: asset getters append ?v=<ASSET_VERSION>, vercel.json revalidates sprites/audio, and sw.js bumps cache & claims clients', () => {
+  it('cache-busting: build ID timestamp appends ?v=<buildId>, zero hardcoded sprite/audio paths in UI, vercel.json revalidates, and sw.js never ignores search', () => {
     const pkg = JSON.parse(
       readFileSync(resolve(process.cwd(), 'package.json'), 'utf8'),
     ) as { version: string };
-    expect(ASSET_VERSION).toBe(pkg.version);
-    const expectedQuery = `?v=${encodeURIComponent(ASSET_VERSION)}`;
+    expect(ASSET_BUILD_ID).toMatch(/^\d+$/);
+    expect(ASSET_VERSION).toBe(ASSET_BUILD_ID);
+    const expectedQuery = `?v=${encodeURIComponent(ASSET_BUILD_ID)}`;
     expect(getHeroSpritePath('WARRIOR')).toBe(`${HERO_SPRITE_MANIFEST.WARRIOR}${expectedQuery}`);
     expect(getHeroPortraitPath('MAGE')).toBe(`${HERO_PORTRAIT_MANIFEST.MAGE}${expectedQuery}`);
     expect(getMonsterSpritePath('slime')).toBe(`${MONSTER_SPRITE_MANIFEST.slime}${expectedQuery}`);
     expect(getAudioPath('coin_gain')).toBe(`${AUDIO_MANIFEST.coin_gain}${expectedQuery}`);
+
+    for (const dirRel of ['src/components', 'src/dev']) {
+      const dirAbs = resolve(process.cwd(), dirRel);
+      for (const entry of readdirSync(dirAbs)) {
+        if (!entry.endsWith('.ts') && !entry.endsWith('.tsx')) continue;
+        const text = readFileSync(resolve(dirAbs, entry), 'utf8');
+        expect(text, `hardcoded /assets/sprites/ in ${dirRel}/${entry}`).not.toContain(
+          '/assets/sprites/',
+        );
+        expect(text, `hardcoded /assets/audio/ in ${dirRel}/${entry}`).not.toContain(
+          '/assets/audio/',
+        );
+      }
+    }
 
     const vercelConfig = JSON.parse(
       readFileSync(resolve(process.cwd(), 'vercel.json'), 'utf8'),
@@ -5599,9 +5615,16 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     });
 
     const swSource = readFileSync(resolve(process.cwd(), 'public/sw.js'), 'utf8');
-    expect(swSource).toContain(`dungeon-sweeper-v${pkg.version}`);
+    expect(swSource).toContain(`dungeon-sweeper-v${pkg.version}-b3`);
+    expect(swSource).toContain("url.pathname.startsWith('/assets/sprites/')");
+    expect(swSource).toContain("url.pathname.startsWith('/assets/audio/')");
+    expect(swSource).toContain("url.pathname.startsWith('/socket.io')");
+    expect(swSource).not.toMatch(/ignoreSearch\s*:\s*true/);
     expect(swSource).toContain('self.skipWaiting()');
     expect(swSource).toContain('self.clients.claim()');
     expect(swSource).toContain('caches.delete');
+
+    const mainSource = readFileSync(resolve(process.cwd(), 'src/main.tsx'), 'utf8');
+    expect(mainSource).toContain("updateViaCache: 'none'");
   });
 });

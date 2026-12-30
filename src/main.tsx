@@ -7,7 +7,9 @@ import './index.css';
 // Register minimal PWA Service Worker without blocking startup or interfering with Socket.io
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    void navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {
+    void navigator.serviceWorker
+      .register('/sw.js', { scope: '/', updateViaCache: 'none' })
+      .catch(() => {
       // Silently ignore in unsupported or restricted origins
     });
   });

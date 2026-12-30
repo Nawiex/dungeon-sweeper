@@ -1,17 +1,24 @@
 import type { JobId, MonsterVisualId } from '../types';
 import { APP_VERSION } from './version';
 
-export const ASSET_VERSION: string = APP_VERSION;
+declare const __ASSET_BUILD_ID__: string | undefined;
+
+export const ASSET_BUILD_ID: string =
+  typeof __ASSET_BUILD_ID__ === 'string' && __ASSET_BUILD_ID__.trim().length > 0
+    ? __ASSET_BUILD_ID__.trim()
+    : APP_VERSION;
+
+export const ASSET_VERSION: string = ASSET_BUILD_ID;
 
 /**
- * Appends `?v=<ASSET_VERSION>` to static replaceable asset URLs so browsers, CDNs,
- * and the PWA Service Worker always fetch fresh sprites & audio after a version bump.
+ * Appends `?v=<ASSET_BUILD_ID>` to static replaceable asset URLs so browsers, CDNs,
+ * and the PWA Service Worker always fetch fresh sprites & audio after every build/deploy.
  */
 export function withAssetVersion(path: string): string {
   if (!path || path.startsWith('data:')) return path;
   if (/[?&]v=/.test(path)) return path;
   const sep = path.includes('?') ? '&' : '?';
-  return `${path}${sep}v=${encodeURIComponent(ASSET_VERSION)}`;
+  return `${path}${sep}v=${encodeURIComponent(ASSET_BUILD_ID)}`;
 }
 
 export type SoundEffectId =
