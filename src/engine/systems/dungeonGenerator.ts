@@ -2106,10 +2106,13 @@ export function generateOrganicDungeon(
     if (roomHasActiveBiomeEffect(room, 'CRYSTAL_MIRROR')) {
       const targetMirrors = BIOME_BALANCE.crystalMirror.tilesPerRoomByTier[biomeTier] ?? 0;
       let placedMirrors = 0;
+      const mirrorSourceKeys = new Set<string>();
       for (const coord of shuffledInterior) {
         if (placedMirrors >= targetMirrors) break;
         const t = grid[coord.row][coord.col];
         if (t.category !== 'EMPTY' || t.isMirrorTile) continue;
+        // Never turn a tile into a mirror if an earlier mirror already reflects it (avoids mirror -> mirror chains)
+        if (mirrorSourceKeys.has(coordKey(coord))) continue;
         const ortho = rng.shuffle(
           getNeighbors(coord, size, size, 'orthogonal').filter(
             (n) => grid[n.row][n.col].category !== 'VOID' && !grid[n.row][n.col].isMirrorTile,
@@ -2133,6 +2136,7 @@ export function generateOrganicDungeon(
         t.isMirrorTile = true;
         t.mirrorDir = dir;
         t.mirrorSource = { ...chosen };
+        mirrorSourceKeys.add(coordKey(chosen));
         placedMirrors += 1;
       }
     }
