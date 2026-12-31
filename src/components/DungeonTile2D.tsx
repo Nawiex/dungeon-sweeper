@@ -18,6 +18,7 @@ import type {
 import type { ArmedActionId } from './ActionDock';
 import { MonsterSprite } from './MonsterSprite';
 import { SIGNAL_PALETTE } from './signalPalette';
+import { bumpDevPerfCounter } from '../utils/devPerfCounters';
 
 export const TILE_SIZE = 60;
 export const TILE_GAP = 5;
@@ -104,10 +105,8 @@ export const BIOME_TILE_PALETTE: Record<BiomeId, BiomeTilePalette> = {
  * Concentric flat magma pools (#DC2626 -> #F97316 -> #FACC15) framed by irregular dark basalt (#241B29).
  */
 function LavaTile2D({
-  lowPerfMode,
   isRadarHint = false,
 }: {
-  lowPerfMode?: boolean;
   isRadarHint?: boolean;
 }) {
   return (
@@ -145,9 +144,9 @@ function LavaTile2D({
         strokeWidth="2.2"
         strokeLinecap="round"
       />
-      {/* Inner incandescent yellow core (gentle Desktop-only GPU pulse) */}
+      {/* Inner incandescent yellow core (GPU transform+opacity pulse kept alive on mobile!) */}
       <g
-        className={lowPerfMode ? undefined : 'lava-core-pulse'}
+        className="lava-core-pulse"
         style={{ transformOrigin: '30px 27px' }}
       >
         <path
@@ -207,6 +206,7 @@ interface DungeonTile2DProps {
   isSealedBlocked: boolean;
   portalSealed?: boolean;
   lowPerfMode?: boolean;
+  isOffscreen?: boolean;
   onHoverStart: (tileId: string) => void;
   onHoverEnd: (tileId: string) => void;
   onLeftClick: (coord: Coord) => void;
@@ -1362,11 +1362,13 @@ function DungeonTile2DInner({
   isSealedBlocked,
   portalSealed = false,
   lowPerfMode = false,
+  isOffscreen = false,
   onHoverStart,
   onHoverEnd,
   onLeftClick,
   onRightClick,
 }: DungeonTile2DProps) {
+  bumpDevPerfCounter('tileRenders');
   const x = tile.col * TILE_PITCH;
   const y = tile.row * TILE_PITCH;
   const isHidden = tile.visibility === 'hidden';
@@ -1730,7 +1732,7 @@ function DungeonTile2DInner({
         {/* Radar-scanned / Sello-revealed hidden danger type signature */}
         {showRadarSignature && tile.dangerSubtype && (
           tile.dangerSubtype === 'LAVA' ? (
-            <LavaTile2D lowPerfMode={lowPerfMode} isRadarHint={true} />
+            <LavaTile2D isRadarHint={true} />
           ) : (
             <RadarDangerSignature
               subtype={tile.dangerSubtype}
@@ -1975,11 +1977,13 @@ function DungeonTile2DInner({
             hasMana={hasMana}
             isCrushingTarget={isCrushingTarget}
             isStunTarget={isStunTarget}
+            isOffscreen={isOffscreen}
+            lowPerfMode={lowPerfMode}
           />
         )}
 
         {/* Revealed active Lava tile (v0.14.16: Kurzgesagt fluid magma pool, zero "LAVA" text) */}
-        {isRevealedLava && <LavaTile2D lowPerfMode={lowPerfMode} />}
+        {isRevealedLava && <LavaTile2D />}
 
         {/* Revealed active trap (from Rogue Cloak of Shadows or post-mortem reveal) */}
         {isRevealedActiveTrap && (
@@ -2075,7 +2079,7 @@ function DungeonTile2DInner({
 
   return (
     <g
-      className="dungeon-tile-group"
+      className={isOffscreen ? 'dungeon-tile-group is-offscreen-paused' : 'dungeon-tile-group'}
       transform={`translate(${x}, ${y})`}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
@@ -2168,6 +2172,7 @@ function areTilePropsEqual(
     prev.isHovered !== next.isHovered ||
     prev.isSealedBlocked !== next.isSealedBlocked ||
     prev.lowPerfMode !== next.lowPerfMode ||
+    prev.isOffscreen !== next.isOffscreen ||
     prev.armedAction !== next.armedAction ||
     prev.hasLockpicks !== next.hasLockpicks ||
     prev.hasMana !== next.hasMana ||

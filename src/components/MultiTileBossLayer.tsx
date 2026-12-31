@@ -2,13 +2,13 @@ import { memo, useMemo } from 'react';
 import {
   getMonsterSpritePath,
   getRemainingFlanksCount,
-  getRoomById,
   isMultiTileCoreVulnerable,
   isTileLivingMonster,
   roomHasActiveBiomeEffect,
 } from '../engine';
 import type { FloorMechanicsState, MultiTileBossState, RoomRect, Tile } from '../engine';
 import { useI18n } from '../i18n/I18nProvider';
+import { bumpDevPerfCounter } from '../utils/devPerfCounters';
 import { TILE_GAP, TILE_PITCH, TILE_SIZE } from './DungeonTile2D';
 import { ColossalBossSvg, MiniBossSvg, isColossalBossVisual, isMiniBossVisual } from './MonsterSprite';
 import { SIGNAL_PALETTE } from './signalPalette';
@@ -22,6 +22,8 @@ interface MultiTileBossLayerProps {
   lowPerfMode: boolean;
   hoveredTileId?: string | null;
   targetedTileIds?: ReadonlySet<string>;
+  camBucketRow?: number;
+  camBucketCol?: number;
 }
 
 const TRAIT_DOT_COLOR: Record<string, string> = {
@@ -51,17 +53,31 @@ export const MultiTileBossLayer = memo(function MultiTileBossLayer({
   rooms,
   floorMechanics,
   heroPower,
+  lowPerfMode,
   hoveredTileId = null,
   targetedTileIds,
+  camBucketRow = 0,
+  camBucketCol = 0,
 }: MultiTileBossLayerProps) {
+  bumpDevPerfCounter('bossLayerRenders');
   const { t } = useI18n();
   const mc = t.inGame.monsterCard;
   const visibleBosses = useMemo(
     () => (bosses ?? []).filter((b) => !b.defeated && b.silhouetteRevealed),
     [bosses],
   );
+  const roomSporeFogMap = useMemo(() => {
+    const map = new Map<string, boolean>();
+    for (const r of rooms) {
+      map.set(r.roomId, roomHasActiveBiomeEffect(r, 'SPORE_FOG'));
+    }
+    return map;
+  }, [rooms]);
 
   if (visibleBosses.length === 0) return null;
+
+  const camCenterRow = camBucketRow * 5 + 2;
+  const camCenterCol = camBucketCol * 5 + 2;
 
   return (
     <g className="multitile-boss-layer" pointerEvents="none" style={{ overflow: 'visible' }}>
@@ -90,8 +106,13 @@ export const MultiTileBossLayer = memo(function MultiTileBossLayer({
         const spriteOffset = (spanPx - spriteSize) / 2;
         const spriteY = spriteOffset - (isBoss ? 6 : 4);
 
-        const room = getRoomById(rooms, boss.roomId);
-        const isSporeFogged = roomHasActiveBiomeEffect(room, 'SPORE_FOG');
+        const isSporeFogged = roomSporeFogMap.get(boss.roomId) ?? false;
+        const bossCenterRow = boss.originRow + boss.size / 2;
+        const bossCenterCol = boss.originCol + boss.size / 2;
+        const isBossOffscreen =
+          lowPerfMode &&
+          (Math.abs(bossCenterRow - camCenterRow) > 10 ||
+            Math.abs(bossCenterCol - camCenterCol) > 15);
 
         // Bottom-center nameplate text & sizing
         const nameplateText = coreVulnerable
@@ -116,7 +137,12 @@ export const MultiTileBossLayer = memo(function MultiTileBossLayer({
             : accentStroke;
 
         return (
-          <g key={boss.id} transform={`translate(${x}, ${y})`} style={{ overflow: 'visible' }}>
+          <g
+            key={boss.id}
+            className={isBossOffscreen ? 'is-offscreen-paused' : undefined}
+            transform={`translate(${x}, ${y})`}
+            style={{ overflow: 'visible' }}
+          >
             {/* Subtle darkened floor backing so the miniature pops sharply against dungeon tiles */}
             <rect
               x="0"

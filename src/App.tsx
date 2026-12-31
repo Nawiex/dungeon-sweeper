@@ -4,8 +4,8 @@ import { getHeroManaCostSurcharge, getRoomById, getRoomEffects } from './engine'
 import { ActionDock } from './components/ActionDock';
 import { BackgroundScene } from './components/BackgroundScene';
 import { DungeonBoard2D } from './components/DungeonBoard2D';
-import { EphemeralToastFeed } from './components/EphemeralToastFeed';
 import { FloorEventBanner } from './components/FloorEventBanner';
+import { TelemetryPill } from './components/TelemetryPill';
 import { GhostLinearIcon } from './components/FloorOverlay';
 import { HeroCreationModal } from './components/HeroCreationModal';
 import { HeroHudOverlay } from './components/HeroHudOverlay';
@@ -179,7 +179,7 @@ function CoopDungeonSession({
       />
 
       <div className="hud-overlay-layer">
-        {/* Non-colliding flexible Top Bar: Left Hero+Party, Center Floor+Legend, Right Controls */}
+        {/* Clean Top Bar: Left Hero+Floor/Biome/Seals+Party, Top-Center Free, Right Controls */}
         <div className="hud-top-bar">
           <div className="hud-top-left-slot">
             <div className="top-left-hud-stack">
@@ -190,9 +190,28 @@ function CoopDungeonSession({
                   state.status === 'floor_cleared' || state.status === 'starting_supply'
                 }
                 isCompact={uiPrefs.heroCardCompact}
+                floorFooter={
+                  <Hud
+                    floor={state.floor}
+                    expeditionLength={state.expeditionLength}
+                    infiniteMode={state.infiniteMode}
+                    floorMechanics={state.floorMechanics}
+                    activeRoomEffects={(() => {
+                      const ht = state.grid[state.hero.position.row]?.[state.hero.position.col];
+                      const room = ht?.roomId ? getRoomById(state.rooms, ht.roomId) : undefined;
+                      return room && room.effectActive ? getRoomEffects(room) : [];
+                    })()}
+                  />
+                }
                 onToggleCompact={uiPrefs.toggleHeroCardCompact}
                 onOpenLevelUp={coop.openLevelUpModal}
                 onCancelShadowCloak={() => coop.handleTriggerAbility('rogue_shadow_cloak')}
+              />
+              <TelemetryPill
+                mapZoom={uiPrefs.mapZoom}
+                onResetMapZoom={uiPrefs.resetMapZoom}
+                isMultiplayer
+                pingMs={mp.pingMs}
               />
               <PartyPanelOverlay
                 party={state.party}
@@ -200,24 +219,6 @@ function CoopDungeonSession({
                 roomPlayers={mp.currentRoom?.players}
               />
             </div>
-          </div>
-
-          <div className="hud-top-center-slot">
-            <Hud
-              floor={state.floor}
-              expeditionLength={state.expeditionLength}
-              infiniteMode={state.infiniteMode}
-              floorMechanics={state.floorMechanics}
-              activeRoomEffects={(() => {
-                const ht = state.grid[state.hero.position.row]?.[state.hero.position.col];
-                const room = ht?.roomId ? getRoomById(state.rooms, ht.roomId) : undefined;
-                return room && room.effectActive ? getRoomEffects(room) : [];
-              })()}
-              isMultiplayer
-              pingMs={mp.pingMs}
-              mapZoom={uiPrefs.mapZoom}
-              onResetMapZoom={uiPrefs.resetMapZoom}
-            />
           </div>
 
           <div className="hud-top-right-slot">
@@ -249,9 +250,8 @@ function CoopDungeonSession({
           banner={coop.floorBanner}
           edgeHint={coop.edgeHint}
           visualHeroPosition={coop.visualHeroPosition}
+          onDismiss={coop.dismissFloorBanner}
         />
-
-        <EphemeralToastFeed toasts={coop.toasts} />
 
         <KingsGemModal
           isOpen={coop.kingsGemSlot !== null}
@@ -430,8 +430,8 @@ export function App() {
     manaPulse,
     sealedBlockedTileId,
     feedbacks,
-    toasts,
     floorBanner,
+    dismissFloorBanner,
     edgeHint,
     isExitConfirmOpen,
     isPortalSealedModalOpen,
@@ -678,36 +678,39 @@ export function App() {
           {/* Floating Clean Semi-Transparent HUD Overlays */}
           {screen === 'playing' && (
             <div className="hud-overlay-layer">
-              {/* Non-colliding flexible Top Bar */}
+              {/* Clean Top Bar: Left Hero+Floor/Biome/Seals, Top-Center Free, Right Controls */}
               <div className="hud-top-bar">
                 <div className="hud-top-left-slot">
-                  <HeroHudOverlay
-                    hero={state.hero}
-                    manaPulse={manaPulse}
-                    isFloorRewardPending={
-                      state.status === 'floor_cleared' || state.status === 'starting_supply'
-                    }
-                    isCompact={uiPrefs.heroCardCompact}
-                    onToggleCompact={uiPrefs.toggleHeroCardCompact}
-                    onOpenLevelUp={openLevelUpModal}
-                    onCancelShadowCloak={() => handleTriggerAbility('rogue_shadow_cloak')}
-                  />
-                </div>
-
-                <div className="hud-top-center-slot">
-                  <Hud
-                    floor={state.floor}
-                    expeditionLength={state.expeditionLength}
-                    infiniteMode={state.infiniteMode}
-                    floorMechanics={state.floorMechanics}
-                    activeRoomEffects={(() => {
-                      const ht = state.grid[state.hero.position.row]?.[state.hero.position.col];
-                      const room = ht?.roomId ? getRoomById(state.rooms, ht.roomId) : undefined;
-                      return room && room.effectActive ? getRoomEffects(room) : [];
-                    })()}
-                    mapZoom={uiPrefs.mapZoom}
-                    onResetMapZoom={uiPrefs.resetMapZoom}
-                  />
+                  <div className="top-left-hud-stack">
+                    <HeroHudOverlay
+                      hero={state.hero}
+                      manaPulse={manaPulse}
+                      isFloorRewardPending={
+                        state.status === 'floor_cleared' || state.status === 'starting_supply'
+                      }
+                      isCompact={uiPrefs.heroCardCompact}
+                      floorFooter={
+                        <Hud
+                          floor={state.floor}
+                          expeditionLength={state.expeditionLength}
+                          infiniteMode={state.infiniteMode}
+                          floorMechanics={state.floorMechanics}
+                          activeRoomEffects={(() => {
+                            const ht = state.grid[state.hero.position.row]?.[state.hero.position.col];
+                            const room = ht?.roomId ? getRoomById(state.rooms, ht.roomId) : undefined;
+                            return room && room.effectActive ? getRoomEffects(room) : [];
+                          })()}
+                        />
+                      }
+                      onToggleCompact={uiPrefs.toggleHeroCardCompact}
+                      onOpenLevelUp={openLevelUpModal}
+                      onCancelShadowCloak={() => handleTriggerAbility('rogue_shadow_cloak')}
+                    />
+                    <TelemetryPill
+                      mapZoom={uiPrefs.mapZoom}
+                      onResetMapZoom={uiPrefs.resetMapZoom}
+                    />
+                  </div>
                 </div>
 
                 <div className="hud-top-right-slot">
@@ -738,6 +741,8 @@ export function App() {
                 banner={floorBanner}
                 edgeHint={edgeHint}
                 visualHeroPosition={visualHeroPosition}
+                onDismiss={dismissFloorBanner}
+                offsetForTutorial={isTutorialFloor && Boolean(tutorialStep) && !isTutorialCompleteOpen}
               />
 
               {isTutorialFloor && tutorialStep && !isTutorialCompleteOpen && (
@@ -747,8 +752,6 @@ export function App() {
                   onSkip={() => skipTutorialFloor('setup')}
                 />
               )}
-
-              <EphemeralToastFeed toasts={toasts} />
 
               <KingsGemModal
                 isOpen={kingsGemSlot !== null}

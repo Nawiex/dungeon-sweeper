@@ -265,24 +265,14 @@ function HeroAvatarInner({
   } else if (isDefeated) {
     animClass = 'hero-anim-defeated';
   } else if (isStriking) {
-    animClass = 'hero-anim-strike';
+    animClass = combatSequence.id % 2 === 0 ? 'hero-anim-strike-a' : 'hero-anim-strike-b';
   } else if (isHurtAnim) {
-    animClass = 'hero-anim-hurt';
+    animClass = (damagePulse + (combatSequence?.id ?? 0)) % 2 === 0 ? 'hero-anim-hurt-a' : 'hero-anim-hurt-b';
   } else if (rollbackFlash) {
     animClass = 'hero-anim-rollback';
   } else if (isWalking) {
-    animClass = 'hero-anim-walk';
+    animClass = walkPulse % 2 === 0 ? 'hero-anim-walk-a' : 'hero-anim-walk-b';
   }
-
-  const animKey = isStriking
-    ? `strike-${combatSequence.id}`
-    : isHurtAnim
-      ? `hurt-${damagePulse}-${combatSequence?.id ?? 0}`
-      : rollbackFlash
-        ? `rollback-${rollbackPulse}`
-        : isWalking
-          ? `walk-${walkPulse}`
-          : 'idle';
 
   const animStyle = {
     '--walk-duration': `${walkDurationMs}ms`,
@@ -300,7 +290,11 @@ function HeroAvatarInner({
       initial={false}
       animate={{ x: cx, y: cy }}
       transformTemplate={({ x, y }) => `translate3d(${x ?? 0}, ${y ?? 0}, 0)`}
-      style={{ willChange: 'transform', opacity: isShadowCloaked ? 0.82 : 1 }}
+      style={{
+        backfaceVisibility: 'hidden',
+        WebkitBackfaceVisibility: 'hidden',
+        opacity: isShadowCloaked ? 0.82 : 1,
+      }}
       transition={{
         duration: 0.09,
         ease: 'easeOut',
@@ -524,9 +518,8 @@ function HeroAvatarInner({
         )}
       </AnimatePresence>
 
-      {/* Layer 2: Dedicated CSS @keyframes Animation Container (isolated from grid translate) */}
+      {/* Layer 2: Dedicated CSS @keyframes Animation Container (isolated from grid translate; stable DOM, NO key remount!) */}
       <g
-        key={animKey}
         className={animClass}
         style={animStyle}
         opacity={isGhost ? 0.52 : 1}

@@ -31,9 +31,9 @@ import type {
   MonsterVisualId,
 } from '../engine';
 import type { ArmedActionId } from '../components/ActionDock';
-import type { EphemeralToast, EphemeralToastKind } from '../components/EphemeralToastFeed';
 import type {
   FloorEventBannerData,
+  FloorEventBannerTone,
   OffscreenEdgeHint,
 } from '../components/FloorEventBanner';
 import type { ActiveCombatSequence, PowerCastPulse } from '../components/HeroAvatar';
@@ -185,8 +185,8 @@ export interface UseCoopGameBridgeResult {
   manaPulse: number;
   sealedBlockedTileId: string | null;
   feedbacks: FloatingFeedback[];
-  toasts: EphemeralToast[];
   floorBanner: FloorEventBannerData | null;
+  dismissFloorBanner: (id?: number) => void;
   edgeHint: OffscreenEdgeHint | null;
   isExitConfirmOpen: boolean;
   isPortalSealedModalOpen: boolean;
@@ -277,11 +277,14 @@ export function useCoopGameBridge({
   const [areaPulse, setAreaPulse] = useState<AreaPulseFx | null>(null);
   const [sealedBlockedTileId, setSealedBlockedTileId] = useState<string | null>(null);
   const [feedbacks, setFeedbacks] = useState<FloatingFeedback[]>([]);
-  const [toasts, setToasts] = useState<EphemeralToast[]>([]);
   const [floorBanner, setFloorBanner] = useState<FloorEventBannerData | null>(null);
   const [edgeHint, setEdgeHint] = useState<OffscreenEdgeHint | null>(null);
 
   const fxIdRef = useRef(0);
+  const notifTimerRef = useRef<number | null>(null);
+  const currentBannerRef = useRef<FloorEventBannerData | null>(null);
+  const pendingBannerRef = useRef<FloorEventBannerData | null>(null);
+  const lastNotifRef = useRef<{ key: string; at: number }>({ key: '', at: 0 });
   const lastMoveTimeRef = useRef(0);
   const lastNetMoveSentAtRef = useRef(0);
   const lastProcessedStateRef = useRef<GameState | null>(null);
@@ -347,8 +350,106 @@ export function useCoopGameBridge({
       clearCombatTimers();
       clearPredictions();
       clearInputQueue();
+      if (notifTimerRef.current !== null) {
+        window.clearTimeout(notifTimerRef.current);
+        notifTimerRef.current = null;
+      }
     };
   }, [clearCombatTimers, clearInputQueue, clearPredictions]);
+
+  const scheduleBannerClear = useCallback((item: FloorEventBannerData) => {
+    if (notifTimerRef.current !== null) {
+      window.clearTimeout(notifTimerRef.current);
+      notifTimerRef.current = null;
+    }
+    const duration = item.priority === 'high' ? 3000 : 2500;
+    notifTimerRef.current = window.setTimeout(() => {
+      notifTimerRef.current = null;
+      const pending = pendingBannerRef.current;
+      pendingBannerRef.current = null;
+      if (pending) {
+        currentBannerRef.current = pending;
+        setFloorBanner(pending);
+        scheduleBannerClear(pending);
+      } else {
+        currentBannerRef.current = null;
+        setFloorBanner(null);
+      }
+    }, duration);
+  }, []);
+
+  const clearAllNotifications = useCallback(() => {
+    if (notifTimerRef.current !== null) {
+      window.clearTimeout(notifTimerRef.current);
+      notifTimerRef.current = null;
+    }
+    pendingBannerRef.current = null;
+    currentBannerRef.current = null;
+    lastNotifRef.current = { key: '', at: 0 };
+    setFloorBanner(null);
+  }, []);
+
+  const dismissFloorBanner = useCallback(
+    (id?: number) => {
+      const current = currentBannerRef.current;
+      if (id !== undefined && current && current.id !== id) return;
+      if (notifTimerRef.current !== null) {
+        window.clearTimeout(notifTimerRef.current);
+        notifTimerRef.current = null;
+      }
+      const pending = pendingBannerRef.current;
+      pendingBannerRef.current = null;
+      if (pending) {
+        currentBannerRef.current = pending;
+        setFloorBanner(pending);
+        scheduleBannerClear(pending);
+      } else {
+        currentBannerRef.current = null;
+        setFloorBanner(null);
+      }
+    },
+    [scheduleBannerClear],
+  );
+
+  const enqueueBanner = useCallback(
+    (
+      title: string,
+      subtitle: string | undefined,
+      tone: FloorEventBannerTone,
+      priority: 'high' | 'normal',
+    ) => {
+      const cleanTitle = title.trim();
+      const cleanSub = subtitle?.trim() || undefined;
+      if (!cleanTitle) return;
+      const key = `${cleanTitle}|${cleanSub ?? ''}`;
+      const now = Date.now();
+      if (lastNotifRef.current.key === key && now - lastNotifRef.current.at < 1200) {
+        return;
+      }
+      lastNotifRef.current = { key, at: now };
+
+      const id = ++fxIdRef.current;
+      const nextItem: FloorEventBannerData = {
+        id,
+        title: cleanTitle,
+        subtitle: cleanSub,
+        tone,
+        priority,
+      };
+      const current = currentBannerRef.current;
+      if (priority === 'normal' && current?.priority === 'high') {
+        pendingBannerRef.current = nextItem;
+        return;
+      }
+      if (priority === 'high') {
+        pendingBannerRef.current = null;
+      }
+      currentBannerRef.current = nextItem;
+      setFloorBanner(nextItem);
+      scheduleBannerClear(nextItem);
+    },
+    [scheduleBannerClear],
+  );
 
   // Ensure BGM is running once in coop dungeon
   useEffect(() => {
@@ -376,7 +477,7 @@ export function useCoopGameBridge({
       setMagicWellPrompt(null);
       setArmedAction(null);
       setPhoenixPickerSlot(null);
-      setToasts([]);
+      clearAllNotifications();
       clearInputQueue();
       return;
     }
@@ -429,23 +530,24 @@ export function useCoopGameBridge({
     }, 1200);
   }, []);
 
-  const pushToast = useCallback((icon: string, text: string, kind: EphemeralToastKind) => {
-    const id = ++fxIdRef.current;
-    setToasts((prev) => [...prev.slice(-2), { id, icon, text, kind }]);
-    window.setTimeout(() => {
-      setToasts((prev) => prev.filter((item) => item.id !== id));
-    }, 3000);
-  }, []);
+  const pushToast = useCallback(
+    (_icon: string, text: string, kind: 'loot' | 'consume' | 'power' | 'curse') => {
+      const toneMap: Record<'loot' | 'consume' | 'power' | 'curse', FloorEventBannerTone> = {
+        loot: 'loot',
+        consume: 'info',
+        power: 'power',
+        curse: 'curse',
+      };
+      enqueueBanner(text, undefined, toneMap[kind], 'normal');
+    },
+    [enqueueBanner],
+  );
 
   const showFloorBanner = useCallback(
-    (icon: string, title: string, subtitle: string, tone: FloorEventBannerData['tone']) => {
-      const id = ++fxIdRef.current;
-      setFloorBanner({ id, icon, title, subtitle, tone });
-      window.setTimeout(() => {
-        setFloorBanner((curr) => (curr?.id === id ? null : curr));
-      }, 3500);
+    (_icon: string, title: string, subtitle: string, tone: FloorEventBannerTone) => {
+      enqueueBanner(title, subtitle, tone, 'high');
     },
-    [],
+    [enqueueBanner],
   );
 
   const showEdgeHint = useCallback((target: Coord, label: string, tone: 'secret' | 'portal') => {
@@ -696,9 +798,6 @@ export function useCoopGameBridge({
           if (event.blindCleansed) recParts.push(tr.blindCleansed);
           const detail = recParts.length > 0 ? recParts.join(' · ') : '+0';
           pushFeedback(event.at, `⛲ ${detail}`, 'gold');
-          if (isLocalDrinker) {
-            pushToast('⛲', tr.wellDrunk(detail), 'loot');
-          }
           break;
         }
 
@@ -707,68 +806,54 @@ export function useCoopGameBridge({
           pushFeedback(
             event.at,
             event.portalUnlocked
-              ? '🔓 ¡Portal abierto!'
-              : `🔓 Sello ${event.sealsBroken}/${event.sealsTotal}`,
+              ? tr.bannerPortalUnlockedTitle
+              : `🔓 ${event.sealsBroken}/${event.sealsTotal}`,
             'cyan',
-          );
-          // Global team toast
-          pushToast(
-            '🔓',
-            event.portalUnlocked
-              ? tr.portalUnlocked
-              : tr.portalSealBroken(event.sealsBroken, event.sealsTotal),
-            'power',
           );
           showFloorBanner(
             event.portalUnlocked ? '🔓' : '🛡️',
             event.portalUnlocked
-              ? '¡PORTAL DESBLOQUEADO!'
-              : `SELLO ROTO (${event.sealsBroken}/${event.sealsTotal})`,
+              ? tr.bannerPortalUnlockedTitle
+              : tr.bannerSealBrokenTitle(event.sealsBroken, event.sealsTotal),
             event.source === 'guardian'
-              ? `${event.heroName} derrotó al Guardián ${event.sourceName}.`
-              : `${event.heroName} activó ${event.sourceName}.`,
+              ? tr.bannerSealGuardianSub(event.heroName, event.sourceName)
+              : tr.bannerSealSwitchSub(event.heroName, event.sourceName),
             event.portalUnlocked ? 'portal' : 'seal',
           );
           break;
         }
 
-        case 'portal_revealed':
+        case 'portal_revealed': {
+          const tr = tRef.current.inGame.toasts;
           triggerAreaPulse(event.exitAt, 1, '#38e4ff');
           pushFeedback(event.at, `🌀 ${event.obeliskName}`, 'cyan');
-          // Global team toast
-          pushToast('🌀', tRef.current.inGame.toasts.portalRevealed, 'power');
           showFloorBanner(
             '🌀',
-            '¡PORTAL EXIT REVELADO!',
-            `${event.heroName} activó ${event.obeliskName}.`,
+            tr.bannerPortalRevealedTitle,
+            tr.bannerPortalRevealedSub(event.heroName, event.obeliskName),
             'portal',
           );
-          showEdgeHint(event.exitAt, 'Portal revelado', 'portal');
+          showEdgeHint(event.exitAt, tr.edgePortalRevealed, 'portal');
           break;
+        }
 
-        case 'secret_passage_opened':
+        case 'secret_passage_opened': {
+          const tr = tRef.current.inGame.toasts;
           triggerAreaPulse(event.doorAt, 1, '#38e4ff');
-          pushFeedback(event.doorAt, '🔓 ¡Pasaje abierto!', 'cyan');
-          // Global team toast
-          pushToast(
-            '🔓',
-            event.isFullRoom
-              ? tRef.current.inGame.toasts.secretRoomOpened
-              : tRef.current.inGame.toasts.secretPassageOpened,
-            'power',
-          );
+          pushFeedback(event.doorAt, `🔓 ${tr.bannerSecretPassageTitle}`, 'cyan');
           showFloorBanner(
             '🔓',
-            event.isFullRoom ? '¡SALA SECRETA ABIERTA!' : '¡PASAJE SECRETO ABIERTO!',
-            `${event.heroName} activó un interruptor secreto.`,
+            event.isFullRoom ? tr.bannerSecretRoomTitle : tr.bannerSecretPassageTitle,
+            tr.bannerSecretSub(event.heroName),
             'secret',
           );
           showEdgeHint(
             event.doorAt,
-            event.isFullRoom ? 'Sala secreta' : 'Pasaje secreto',
+            event.isFullRoom ? tr.edgeSecretRoom : tr.edgeSecretPassage,
             'secret',
           );
           break;
+        }
 
         case 'trap_triggered': {
           // Hito 8F: Isolate damage shake/flash strictly to the player who took damage
@@ -780,24 +865,25 @@ export function useCoopGameBridge({
             if (event.shieldAbsorbed > 0) setShieldBreakPulse((p) => p + 1);
             if (trapManaDrained > 0) setManaPulse((p) => p + 1);
             const tr = tRef.current.inGame.toasts;
-            if (event.cursedApplied) {
-              pushToast('☠', tr.curseApplied, 'curse');
-            }
-            if (event.blindedApplied) {
-              pushToast('👁', tr.blindApplied, 'curse');
-            }
-            const trapShieldCount =
-              (event.shieldBlockedCurse ? 1 : 0) +
-              (event.shieldBlockedDrain ? 1 : 0) +
-              (event.shieldBlockedBlind ? 1 : 0);
-            if (trapShieldCount >= 2) {
-              pushToast('🛡', tr.shieldBlockedBoth, 'power');
-            } else if (event.shieldBlockedCurse) {
-              pushToast('🛡', tr.shieldBlockedCurse, 'power');
-            } else if (event.shieldBlockedBlind) {
-              pushToast('🛡', tr.shieldBlockedBlind, 'power');
-            } else if (event.shieldBlockedDrain) {
-              pushToast('🛡', tr.shieldBlockedDrain, 'power');
+            const statusNotes: string[] = [];
+            if (event.cursedApplied) statusNotes.push(tr.curseApplied);
+            if (event.blindedApplied) statusNotes.push(tr.blindApplied);
+            if (statusNotes.length > 0) {
+              pushToast('☠', statusNotes.join(' · '), 'curse');
+            } else {
+              const trapShieldCount =
+                (event.shieldBlockedCurse ? 1 : 0) +
+                (event.shieldBlockedDrain ? 1 : 0) +
+                (event.shieldBlockedBlind ? 1 : 0);
+              if (trapShieldCount >= 2) {
+                pushToast('🛡', tr.shieldBlockedBoth, 'power');
+              } else if (event.shieldBlockedCurse) {
+                pushToast('🛡', tr.shieldBlockedCurse, 'power');
+              } else if (event.shieldBlockedBlind) {
+                pushToast('🛡', tr.shieldBlockedBlind, 'power');
+              } else if (event.shieldBlockedDrain) {
+                pushToast('🛡', tr.shieldBlockedDrain, 'power');
+              }
             }
           } else if (event.heroId) {
             const victimId = event.heroId;
@@ -935,7 +1021,8 @@ export function useCoopGameBridge({
           break;
 
         case 'level_up_ready':
-          pushFeedback(heroPos, `★ ¡LEVEL UP! (NV ${event.newLevel})`, 'gold');
+          pushFeedback(heroPos, `★ LV ${event.newLevel}`, 'gold');
+          enqueueBanner(tRef.current.inGame.toasts.levelUpReady(event.newLevel), undefined, 'loot', 'normal');
           break;
 
         case 'level_up_chosen': {
@@ -1058,24 +1145,25 @@ export function useCoopGameBridge({
               setManaPulse((p) => p + 1);
             }
             const tr = tRef.current.inGame.toasts;
-            if (event.cursedApplied) {
-              pushToast('☠', tr.curseApplied, 'curse');
-            }
-            if (event.blindedApplied) {
-              pushToast('👁', tr.blindApplied, 'curse');
-            }
-            const winShieldCount =
-              (event.shieldBlockedCurse ? 1 : 0) +
-              (event.shieldBlockedDrain ? 1 : 0) +
-              (event.shieldBlockedBlind ? 1 : 0);
-            if (winShieldCount >= 2) {
-              pushToast('🛡', tr.shieldBlockedBoth, 'power');
-            } else if (event.shieldBlockedCurse) {
-              pushToast('🛡', tr.shieldBlockedCurse, 'power');
-            } else if (event.shieldBlockedBlind) {
-              pushToast('🛡', tr.shieldBlockedBlind, 'power');
-            } else if (event.shieldBlockedDrain) {
-              pushToast('🛡', tr.shieldBlockedDrain, 'power');
+            const statusNotes: string[] = [];
+            if (event.cursedApplied) statusNotes.push(tr.curseApplied);
+            if (event.blindedApplied) statusNotes.push(tr.blindApplied);
+            if (statusNotes.length > 0) {
+              pushToast('☠', statusNotes.join(' · '), 'curse');
+            } else {
+              const winShieldCount =
+                (event.shieldBlockedCurse ? 1 : 0) +
+                (event.shieldBlockedDrain ? 1 : 0) +
+                (event.shieldBlockedBlind ? 1 : 0);
+              if (winShieldCount >= 2) {
+                pushToast('🛡', tr.shieldBlockedBoth, 'power');
+              } else if (event.shieldBlockedCurse) {
+                pushToast('🛡', tr.shieldBlockedCurse, 'power');
+              } else if (event.shieldBlockedBlind) {
+                pushToast('🛡', tr.shieldBlockedBlind, 'power');
+              } else if (event.shieldBlockedDrain) {
+                pushToast('🛡', tr.shieldBlockedDrain, 'power');
+              }
             }
           } else {
             setClashShakePulse((p) => p + 1);
@@ -1136,8 +1224,7 @@ export function useCoopGameBridge({
 
         case 'gold_collected':
           if (!event.heroId || event.heroId === hero.id) {
-            pushFeedback(event.at, `+${event.amount} Oro`, 'gold');
-            pushToast('🪙', tRef.current.inGame.toasts.goldCollected(event.amount), 'loot');
+            pushFeedback(event.at, `+${event.amount} ${tRef.current.inGame.heroHud.goldLabel}`, 'gold');
           }
           break;
 
@@ -1166,11 +1253,7 @@ export function useCoopGameBridge({
         case 'lockpicks_collected':
           if (!event.heroId || event.heroId === hero.id) {
             setLockpickPulse((p) => p + 1);
-            pushToast(
-              '🗝️',
-              tRef.current.inGame.toasts.lockpicks(event.amount, event.totalLockpicks),
-              'loot',
-            );
+            pushFeedback(event.at, `+${event.amount} 🗝️`, 'gold');
           }
           break;
 
@@ -1402,7 +1485,6 @@ export function useCoopGameBridge({
           triggerAreaPulse(event.at, 1.5, '#38e4ff');
           const bt = tRef.current.inGame.biomes;
           showFloorBanner('✦', bt.altarBanner(event.altarName), bt.altarActivated(event.altarName), 'seal');
-          pushToast('✦', bt.altarActivated(event.altarName), 'power');
           break;
         }
 
@@ -1447,7 +1529,6 @@ export function useCoopGameBridge({
             event.isMinor,
           );
           showFloorBanner('⚡', tr.ritualAltarBanner(event.isMinor), detail, 'seal');
-          pushToast('⚡', detail, 'power');
           break;
         }
 
@@ -1459,7 +1540,6 @@ export function useCoopGameBridge({
               state.grid[event.at.row]?.[event.at.col]?.monster?.definitionId ?? ''
             ] ?? event.bossName;
           showFloorBanner('☠', tr.bossDefeatedBanner(locBoss), tr.bossDefeated(locBoss), 'portal');
-          pushToast('☠', tr.bossDefeated(locBoss), 'loot');
           break;
         }
 
@@ -1529,11 +1609,9 @@ export function useCoopGameBridge({
         }
 
         case 'passive_objective_proc': {
-          const tr = tRef.current.inGame.toasts;
           if (event.heroId === hero.id) {
             if (event.job === 'WARRIOR') {
               pushFeedback(event.at, '+1 HP', 'success');
-              pushToast('♥', tr.passiveObjectiveHeal(event.heroName, 1), 'power');
             }
           }
           break;
@@ -1551,6 +1629,7 @@ export function useCoopGameBridge({
       }
     }
   }, [
+    enqueueBanner,
     pushFeedback,
     pushToast,
     showEdgeHint,
@@ -2812,8 +2891,8 @@ export function useCoopGameBridge({
     manaPulse,
     sealedBlockedTileId,
     feedbacks,
-    toasts,
     floorBanner,
+    dismissFloorBanner,
     edgeHint,
     isExitConfirmOpen,
     isPortalSealedModalOpen,

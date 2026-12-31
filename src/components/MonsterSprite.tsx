@@ -1,7 +1,9 @@
 import { motion } from 'framer-motion';
-import { useEffect, useId, useState } from 'react';
+import { memo, useEffect, useId, useState } from 'react';
 import { FALLBACK_SPRITE_DATA_URI, getMonsterSpritePath } from '../engine';
 import type { MonsterTrait, MonsterVisualId, TileMonsterInstance } from '../engine';
+import { bumpDevPerfCounter } from '../utils/devPerfCounters';
+import { areMonstersEqualForRender } from '../utils/gridStructuralSharing';
 
 export type ColossalDragonVisualId = 'red_dragon' | 'crystal_dragon' | 'abyssal_dragon';
 export type ColossalBossVisualId =
@@ -42,7 +44,7 @@ interface ColossalBossSvgProps {
  * with GPU-only CSS wing/cape/weapon/chain/energy animations (zero feGaussianBlur / drop-shadow / backdrop-blur).
  * Unique `useId()` gradient prefixes prevent ID collisions in galleries or multi-instance views.
  */
-export function ColossalBossSvg({
+export const ColossalBossSvg = memo(function ColossalBossSvg({
   visualId,
   x,
   y,
@@ -51,6 +53,7 @@ export function ColossalBossSvg({
   standalone = false,
   opacity = 1,
 }: ColossalBossSvgProps) {
+  bumpDevPerfCounter('bossSvgRenders');
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
 
   const svgProps = standalone
@@ -610,7 +613,7 @@ export function ColossalBossSvg({
       <path d="M68 54 L90 62 L112 54" stroke="#c084fc" strokeWidth="2.2" strokeLinecap="round" />
     </svg>
   );
-}
+});
 
 /** Backwards-compatible alias for `ColossalBossSvg` */
 export const ColossalDragonSvg = ColossalBossSvg;
@@ -652,7 +655,7 @@ interface MiniBossSvgProps {
  * Fase B4 (v0.14.9): Full-body frontal/3/4 2x2 Mini-Boss inline SVGs with GPU-only CSS animations
  * (zero feGaussianBlur / drop-shadow / backdrop-blur). Grounded at y=102..114 inside `120×120` viewBox.
  */
-export function MiniBossSvg({
+export const MiniBossSvg = memo(function MiniBossSvg({
   visualId,
   x,
   y,
@@ -661,6 +664,7 @@ export function MiniBossSvg({
   standalone = false,
   opacity = 1,
 }: MiniBossSvgProps) {
+  bumpDevPerfCounter('bossSvgRenders');
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
 
   const svgProps = standalone
@@ -1219,7 +1223,7 @@ export function MiniBossSvg({
       </g>
     </svg>
   );
-}
+});
 
 interface MonsterSpriteProps {
   monster: TileMonsterInstance;
@@ -1228,6 +1232,8 @@ interface MonsterSpriteProps {
   hasMana?: boolean;
   isCrushingTarget?: boolean;
   isStunTarget?: boolean;
+  isOffscreen?: boolean;
+  lowPerfMode?: boolean;
 }
 
 /** High-contrast mini SVG icon for bottom-left trait/affix/guardian/boss badge (replaces tiny `-M`/`2×` text). */
@@ -1408,13 +1414,14 @@ function TraitMiniBadge({ kind, x }: { kind: MonsterTrait | 'GUARDIAN' | 'BOSS';
  * 1. Accent base ring under the sprite (Violet = Mana Drain, Steel = Armored, Crimson = Brutal, Blue = Guardian).
  * 2. Crisp high-contrast mini SVG icon badges in bottom-left corner (zero blur, zero tiny text labels).
  */
-export function MonsterSprite({
+function MonsterSpriteInner({
   monster,
   heroPower,
   isHovered = false,
   hasMana = false,
   isCrushingTarget = false,
   isStunTarget = false,
+  isOffscreen = false,
 }: MonsterSpriteProps) {
   const [spriteHref, setSpriteHref] = useState<string>(() =>
     getMonsterSpritePath(monster.visualId),
@@ -1719,11 +1726,11 @@ export function MonsterSprite({
         rx="15"
         ry="4.8"
         fill="rgba(12, 10, 34, 0.48)"
-        className={shadowClass}
+        className={isOffscreen ? undefined : shadowClass}
       />
 
-      {/* Inner CSS-animated Sprite Layer */}
-      <g className={animClass}>
+      {/* Inner CSS-animated Sprite Layer (paused ONLY when clearly offscreen on mobile) */}
+      <g className={isOffscreen ? `${animClass} is-offscreen-paused` : animClass}>
         <image
           href={spriteHref}
           x="0"
@@ -1810,3 +1817,16 @@ export function MonsterSprite({
     </motion.g>
   );
 }
+
+export const MonsterSprite = memo(MonsterSpriteInner, (prev, next) => {
+  return (
+    prev.heroPower === next.heroPower &&
+    prev.isHovered === next.isHovered &&
+    prev.hasMana === next.hasMana &&
+    prev.isCrushingTarget === next.isCrushingTarget &&
+    prev.isStunTarget === next.isStunTarget &&
+    prev.isOffscreen === next.isOffscreen &&
+    prev.lowPerfMode === next.lowPerfMode &&
+    areMonstersEqualForRender(prev.monster, next.monster)
+  );
+});

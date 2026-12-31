@@ -6,6 +6,7 @@ import { MAP_ZOOM_MAX, MAP_ZOOM_MIN } from '../hooks/useUiPreferences';
 import type { HudSizePreset } from '../hooks/useUiPreferences';
 import { useI18n } from '../i18n/I18nProvider';
 import { GameTooltip } from './GameTooltip';
+import { SIGNAL_PALETTE } from './signalPalette';
 
 interface TopRightControlsProps {
   logCount: number;
@@ -276,6 +277,7 @@ export function TopRightControls({
   const { lang, setLang, t } = useI18n();
   const tb = t.inGame.toolbar;
   const st = t.inGame.settings;
+  const h = t.inGame.hud;
   const [audio, setAudio] = useState<AudioSettings>(() => audioSystem.getSettings());
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isExitConfirmOpen, setIsExitConfirmOpen] = useState(false);
@@ -598,6 +600,43 @@ export function TopRightControls({
                       <span className="settings-q-badge" aria-hidden="true">?</span>
                       <span>{st.tutorialBtn}</span>
                     </button>
+                  </div>
+
+                  {/* Radar Color Reference (moved out of active HUD) */}
+                  <div className="settings-block is-radar-ref">
+                    <span className="settings-section-label">{st.sectionRadar}</span>
+                    <div className="settings-radar-primaries">
+                      <span className="srr-chip">
+                        <span className="srr-dot" style={{ backgroundColor: SIGNAL_PALETTE.red.fill }} />
+                        <span>{h.legendMobile.red}</span>
+                      </span>
+                      <span className="srr-chip">
+                        <span className="srr-dot" style={{ backgroundColor: SIGNAL_PALETTE.yellow.fill }} />
+                        <span>{h.legendMobile.yellow}</span>
+                      </span>
+                      <span className="srr-chip">
+                        <span className="srr-dot" style={{ backgroundColor: SIGNAL_PALETTE.blue.fill }} />
+                        <span>{h.legendMobile.blue}</span>
+                      </span>
+                    </div>
+                    <div className="settings-radar-mixes">
+                      <div className="srr-mix-row">
+                        <span className="srr-dot" style={{ backgroundColor: SIGNAL_PALETTE.orange.fill }} />
+                        <span>{h.mixOrange}</span>
+                      </div>
+                      <div className="srr-mix-row">
+                        <span className="srr-dot" style={{ backgroundColor: SIGNAL_PALETTE.purple.fill }} />
+                        <span>{h.mixPurple}</span>
+                      </div>
+                      <div className="srr-mix-row">
+                        <span className="srr-dot" style={{ backgroundColor: SIGNAL_PALETTE.green.fill }} />
+                        <span>{h.mixGreen}</span>
+                      </div>
+                      <div className="srr-mix-row">
+                        <span className="srr-dot is-white" style={{ backgroundColor: SIGNAL_PALETTE.white.fill }} />
+                        <span>{h.mixWhite}</span>
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>

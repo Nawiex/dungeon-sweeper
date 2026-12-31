@@ -188,6 +188,39 @@ export function DevToolbar({ actions, onOpenSprites }: DevToolbarProps) {
           >
             Galería Sprites
           </button>
+          <div className="dev-perf-box" data-testid="dev-perf-box">
+            {(() => {
+              const p =
+                typeof window !== 'undefined' && window.__DS_PERF__
+                  ? window.__DS_PERF__
+                  : { tilesLayerRenders: 0, tileRenders: 0, bossLayerRenders: 0, bossSvgRenders: 0 };
+              return (
+                <>
+                  <span>
+                    L:{p.tilesLayerRenders} T:{p.tileRenders} B:{p.bossLayerRenders} S:{p.bossSvgRenders}
+                  </span>
+                  <button
+                    type="button"
+                    className="dev-perf-reset-btn"
+                    onClick={() => {
+                      if (typeof window !== 'undefined') {
+                        window.__DS_PERF__ = {
+                          tilesLayerRenders: 0,
+                          tileRenders: 0,
+                          bossLayerRenders: 0,
+                          bossSvgRenders: 0,
+                        };
+                      }
+                      setOpen(false);
+                      setTimeout(() => setOpen(true), 0);
+                    }}
+                  >
+                    Reset
+                  </button>
+                </>
+              );
+            })()}
+          </div>
         </div>
       )}
     </div>

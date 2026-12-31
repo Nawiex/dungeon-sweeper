@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '../i18n/I18nProvider';
 import { getOrInitHeroName, saveHeroName } from '../utils/playerNameStorage';
 import { setTutorialFloorDismissed } from '../utils/tutorialStorage';
+import { reconcileGameStateSharing } from '../utils/gridStructuralSharing';
 import {
   APP_VERSION,
   COMBAT_BALANCE,
@@ -72,9 +73,9 @@ import type { RunTelemetryPayload } from '../engine/netProtocol';
 import { sendRunTelemetry } from '../net/runTelemetry';
 import type { ArmedActionId } from '../components/ActionDock';
 import { getGameplayEventSoundCues } from '../utils/gameplayAudio';
-import type { EphemeralToast, EphemeralToastKind } from '../components/EphemeralToastFeed';
 import type {
   FloorEventBannerData,
+  FloorEventBannerTone,
   OffscreenEdgeHint,
 } from '../components/FloorEventBanner';
 import type { ActiveCombatSequence, PowerCastPulse } from '../components/HeroAvatar';
@@ -205,8 +206,8 @@ export interface UseDungeonGameResult {
   manaPulse: number;
   sealedBlockedTileId: string | null;
   feedbacks: FloatingFeedback[];
-  toasts: EphemeralToast[];
   floorBanner: FloorEventBannerData | null;
+  dismissFloorBanner: (id?: number) => void;
   edgeHint: OffscreenEdgeHint | null;
   isExitConfirmOpen: boolean;
   isPortalSealedModalOpen: boolean;
@@ -304,12 +305,24 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
   const armedVenomSlotRef = useRef<number | null>(null);
   const armedConsumableSlotRef = useRef<number | null>(null);
   const [kingsGemSlot, setKingsGemSlot] = useState<number | null>(null);
-  const [state, setState] = useState<GameState>(() =>
+  const [state, setRawState] = useState<GameState>(() =>
     createFloor({
       floor: 1,
       heroName: getOrInitHeroName(),
       job: INITIAL_PLAYER_STATS.defaultJob,
     }),
+  );
+
+  // Structural-sharing wrapper: preserves grid/row/tile/room/boss object identity
+  // when moving over revealed floor tiles in Single Player (0 tile & boss re-renders!).
+  const setState = useCallback(
+    (updater: GameState | ((prev: GameState) => GameState)) => {
+      setRawState((prev) => {
+        const next = typeof updater === 'function' ? updater(prev) : updater;
+        return reconcileGameStateSharing(prev, next);
+      });
+    },
+    [],
   );
 
   // Animation & FX pulses
@@ -328,11 +341,14 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
   const [areaPulse, setAreaPulse] = useState<AreaPulseFx | null>(null);
   const [sealedBlockedTileId, setSealedBlockedTileId] = useState<string | null>(null);
   const [feedbacks, setFeedbacks] = useState<FloatingFeedback[]>([]);
-  const [toasts, setToasts] = useState<EphemeralToast[]>([]);
   const [floorBanner, setFloorBanner] = useState<FloorEventBannerData | null>(null);
   const [edgeHint, setEdgeHint] = useState<OffscreenEdgeHint | null>(null);
 
   const feedbackIdRef = useRef(0);
+  const notifTimerRef = useRef<number | null>(null);
+  const currentBannerRef = useRef<FloorEventBannerData | null>(null);
+  const pendingBannerRef = useRef<FloorEventBannerData | null>(null);
+  const lastNotifRef = useRef<{ key: string; at: number }>({ key: '', at: 0 });
   const lastMoveTimeRef = useRef(0);
   const combatTimersRef = useRef<number[]>([]);
   // Hito 7.2: Tactical DAS (260ms) + Auto-Repeat (155ms) + 70ms Input Buffer for Single Player
@@ -459,8 +475,106 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
     return () => {
       clearCombatTimers();
       clearSpInputQueue();
+      if (notifTimerRef.current !== null) {
+        window.clearTimeout(notifTimerRef.current);
+        notifTimerRef.current = null;
+      }
     };
   }, [clearCombatTimers, clearSpInputQueue]);
+
+  const scheduleBannerClear = useCallback((item: FloorEventBannerData) => {
+    if (notifTimerRef.current !== null) {
+      window.clearTimeout(notifTimerRef.current);
+      notifTimerRef.current = null;
+    }
+    const duration = item.priority === 'high' ? 3000 : 2500;
+    notifTimerRef.current = window.setTimeout(() => {
+      notifTimerRef.current = null;
+      const pending = pendingBannerRef.current;
+      pendingBannerRef.current = null;
+      if (pending) {
+        currentBannerRef.current = pending;
+        setFloorBanner(pending);
+        scheduleBannerClear(pending);
+      } else {
+        currentBannerRef.current = null;
+        setFloorBanner(null);
+      }
+    }, duration);
+  }, []);
+
+  const clearAllNotifications = useCallback(() => {
+    if (notifTimerRef.current !== null) {
+      window.clearTimeout(notifTimerRef.current);
+      notifTimerRef.current = null;
+    }
+    pendingBannerRef.current = null;
+    currentBannerRef.current = null;
+    lastNotifRef.current = { key: '', at: 0 };
+    setFloorBanner(null);
+  }, []);
+
+  const dismissFloorBanner = useCallback(
+    (id?: number) => {
+      const current = currentBannerRef.current;
+      if (id !== undefined && current && current.id !== id) return;
+      if (notifTimerRef.current !== null) {
+        window.clearTimeout(notifTimerRef.current);
+        notifTimerRef.current = null;
+      }
+      const pending = pendingBannerRef.current;
+      pendingBannerRef.current = null;
+      if (pending) {
+        currentBannerRef.current = pending;
+        setFloorBanner(pending);
+        scheduleBannerClear(pending);
+      } else {
+        currentBannerRef.current = null;
+        setFloorBanner(null);
+      }
+    },
+    [scheduleBannerClear],
+  );
+
+  const enqueueBanner = useCallback(
+    (
+      title: string,
+      subtitle: string | undefined,
+      tone: FloorEventBannerTone,
+      priority: 'high' | 'normal',
+    ) => {
+      const cleanTitle = title.trim();
+      const cleanSub = subtitle?.trim() || undefined;
+      if (!cleanTitle) return;
+      const key = `${cleanTitle}|${cleanSub ?? ''}`;
+      const now = Date.now();
+      if (lastNotifRef.current.key === key && now - lastNotifRef.current.at < 1200) {
+        return;
+      }
+      lastNotifRef.current = { key, at: now };
+
+      const id = ++feedbackIdRef.current;
+      const nextItem: FloorEventBannerData = {
+        id,
+        title: cleanTitle,
+        subtitle: cleanSub,
+        tone,
+        priority,
+      };
+      const current = currentBannerRef.current;
+      if (priority === 'normal' && current?.priority === 'high') {
+        pendingBannerRef.current = nextItem;
+        return;
+      }
+      if (priority === 'high') {
+        pendingBannerRef.current = null;
+      }
+      currentBannerRef.current = nextItem;
+      setFloorBanner(nextItem);
+      scheduleBannerClear(nextItem);
+    },
+    [scheduleBannerClear],
+  );
 
   const pushFeedback = useCallback((coord: Coord, text: string, tone: FeedbackTone) => {
     const id = ++feedbackIdRef.current;
@@ -470,23 +584,24 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
     }, 1200);
   }, []);
 
-  const pushToast = useCallback((icon: string, text: string, kind: EphemeralToastKind) => {
-    const id = ++feedbackIdRef.current;
-    setToasts((prev) => [...prev.slice(-2), { id, icon, text, kind }]);
-    window.setTimeout(() => {
-      setToasts((prev) => prev.filter((item) => item.id !== id));
-    }, 3000);
-  }, []);
+  const pushToast = useCallback(
+    (_icon: string, text: string, kind: 'loot' | 'consume' | 'power' | 'curse') => {
+      const toneMap: Record<'loot' | 'consume' | 'power' | 'curse', FloorEventBannerTone> = {
+        loot: 'loot',
+        consume: 'info',
+        power: 'power',
+        curse: 'curse',
+      };
+      enqueueBanner(text, undefined, toneMap[kind], 'normal');
+    },
+    [enqueueBanner],
+  );
 
   const showFloorBanner = useCallback(
-    (icon: string, title: string, subtitle: string, tone: FloorEventBannerData['tone']) => {
-      const id = ++feedbackIdRef.current;
-      setFloorBanner({ id, icon, title, subtitle, tone });
-      window.setTimeout(() => {
-        setFloorBanner((curr) => (curr?.id === id ? null : curr));
-      }, 3500);
+    (_icon: string, title: string, subtitle: string, tone: FloorEventBannerTone) => {
+      enqueueBanner(title, subtitle, tone, 'high');
     },
-    [],
+    [enqueueBanner],
   );
 
   const showEdgeHint = useCallback((target: Coord, label: string, tone: 'secret' | 'portal') => {
@@ -640,7 +755,6 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
             if (event.blindCleansed) recParts.push(tr.blindCleansed);
             const detail = recParts.length > 0 ? recParts.join(' · ') : '+0';
             pushFeedback(event.at, `⛲ ${detail}`, 'gold');
-            pushToast('⛲', tr.wellDrunk(detail), 'loot');
             break;
           }
 
@@ -649,67 +763,54 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
             pushFeedback(
               event.at,
               event.portalUnlocked
-                ? '🔓 ¡Portal abierto!'
-                : `🔓 Sello ${event.sealsBroken}/${event.sealsTotal}`,
+                ? tr.bannerPortalUnlockedTitle
+                : `🔓 ${event.sealsBroken}/${event.sealsTotal}`,
               'cyan',
-            );
-            pushToast(
-              '🔓',
-              event.portalUnlocked
-                ? tr.portalUnlocked
-                : tr.portalSealBroken(event.sealsBroken, event.sealsTotal),
-              'power',
             );
             showFloorBanner(
               event.portalUnlocked ? '🔓' : '🛡️',
               event.portalUnlocked
-                ? '¡PORTAL DESBLOQUEADO!'
-                : `SELLO ROTO (${event.sealsBroken}/${event.sealsTotal})`,
+                ? tr.bannerPortalUnlockedTitle
+                : tr.bannerSealBrokenTitle(event.sealsBroken, event.sealsTotal),
               event.source === 'guardian'
-                ? `Derrotaste al Guardián ${event.sourceName}.`
-                : `Activaste el ${event.sourceName}.`,
+                ? tr.bannerSealGuardianSub(next.hero.name, event.sourceName)
+                : tr.bannerSealSwitchSub(next.hero.name, event.sourceName),
               event.portalUnlocked ? 'portal' : 'seal',
             );
             break;
           }
 
-          case 'portal_revealed':
+          case 'portal_revealed': {
+            const tr = tRef.current.inGame.toasts;
             triggerAreaPulse(event.exitAt, 1, '#38e4ff');
             pushFeedback(event.at, `🌀 ${event.obeliskName}`, 'cyan');
-            pushToast('🌀', tRef.current.inGame.toasts.portalRevealed, 'power');
             showFloorBanner(
               '🌀',
-              '¡PORTAL EXIT REVELADO!',
-              `${event.obeliskName} mostró la salida del piso.`,
+              tr.bannerPortalRevealedTitle,
+              tr.bannerPortalRevealedSub(next.hero.name, event.obeliskName),
               'portal',
             );
-            showEdgeHint(event.exitAt, 'Portal revelado', 'portal');
+            showEdgeHint(event.exitAt, tr.edgePortalRevealed, 'portal');
             break;
+          }
 
-          case 'secret_passage_opened':
+          case 'secret_passage_opened': {
+            const tr = tRef.current.inGame.toasts;
             triggerAreaPulse(event.doorAt, 1, '#38e4ff');
-            pushFeedback(event.doorAt, '🔓 ¡Pasaje abierto!', 'cyan');
-            pushToast(
-              '🔓',
-              event.isFullRoom
-                ? tRef.current.inGame.toasts.secretRoomOpened
-                : tRef.current.inGame.toasts.secretPassageOpened,
-              'power',
-            );
+            pushFeedback(event.doorAt, `🔓 ${tr.bannerSecretPassageTitle}`, 'cyan');
             showFloorBanner(
               '🔓',
-              event.isFullRoom ? '¡SALA SECRETA ABIERTA!' : '¡PASAJE SECRETO ABIERTO!',
-              event.doorCoords.length > 1
-                ? `${event.doorCoords.length} barreras rúnicas cayeron en el piso.`
-                : 'Se abrió un acceso oculto en el muro del dungeon.',
+              event.isFullRoom ? tr.bannerSecretRoomTitle : tr.bannerSecretPassageTitle,
+              tr.bannerSecretSub(next.hero.name),
               'secret',
             );
             showEdgeHint(
               event.doorAt,
-              event.isFullRoom ? 'Sala secreta' : 'Pasaje secreto',
+              event.isFullRoom ? tr.edgeSecretRoom : tr.edgeSecretPassage,
               'secret',
             );
             break;
+          }
 
           case 'trap_triggered': {
             setDamagePulse((p) => p + 1);
@@ -732,24 +833,25 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
               event.hpLost === 0 ? 'cyan' : 'danger',
             );
             const tr = tRef.current.inGame.toasts;
-            if (event.cursedApplied) {
-              pushToast('☠', tr.curseApplied, 'curse');
-            }
-            if (event.blindedApplied) {
-              pushToast('👁', tr.blindApplied, 'curse');
-            }
-            const trapShieldCount =
-              (event.shieldBlockedCurse ? 1 : 0) +
-              (event.shieldBlockedDrain ? 1 : 0) +
-              (event.shieldBlockedBlind ? 1 : 0);
-            if (trapShieldCount >= 2) {
-              pushToast('🛡', tr.shieldBlockedBoth, 'power');
-            } else if (event.shieldBlockedCurse) {
-              pushToast('🛡', tr.shieldBlockedCurse, 'power');
-            } else if (event.shieldBlockedBlind) {
-              pushToast('🛡', tr.shieldBlockedBlind, 'power');
-            } else if (event.shieldBlockedDrain) {
-              pushToast('🛡', tr.shieldBlockedDrain, 'power');
+            const statusNotes: string[] = [];
+            if (event.cursedApplied) statusNotes.push(tr.curseApplied);
+            if (event.blindedApplied) statusNotes.push(tr.blindApplied);
+            if (statusNotes.length > 0) {
+              pushToast('☠', statusNotes.join(' · '), 'curse');
+            } else {
+              const trapShieldCount =
+                (event.shieldBlockedCurse ? 1 : 0) +
+                (event.shieldBlockedDrain ? 1 : 0) +
+                (event.shieldBlockedBlind ? 1 : 0);
+              if (trapShieldCount >= 2) {
+                pushToast('🛡', tr.shieldBlockedBoth, 'power');
+              } else if (event.shieldBlockedCurse) {
+                pushToast('🛡', tr.shieldBlockedCurse, 'power');
+              } else if (event.shieldBlockedBlind) {
+                pushToast('🛡', tr.shieldBlockedBlind, 'power');
+              } else if (event.shieldBlockedDrain) {
+                pushToast('🛡', tr.shieldBlockedDrain, 'power');
+              }
             }
             break;
           }
@@ -842,7 +944,8 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
           }
 
           case 'level_up_ready':
-            pushFeedback(heroPos, `★ ¡LEVEL UP! (NV ${event.newLevel})`, 'gold');
+            pushFeedback(heroPos, `★ LV ${event.newLevel}`, 'gold');
+            enqueueBanner(tRef.current.inGame.toasts.levelUpReady(event.newLevel), undefined, 'loot', 'normal');
             break;
 
           case 'rune_seal_blocked':
@@ -950,24 +1053,25 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
                   'gold',
                 );
                 const tr = tRef.current.inGame.toasts;
-                if (event.cursedApplied) {
-                  pushToast('☠', tr.curseApplied, 'curse');
-                }
-                if (event.blindedApplied) {
-                  pushToast('👁', tr.blindApplied, 'curse');
-                }
-                const winShieldCount =
-                  (event.shieldBlockedCurse ? 1 : 0) +
-                  (event.shieldBlockedDrain ? 1 : 0) +
-                  (event.shieldBlockedBlind ? 1 : 0);
-                if (winShieldCount >= 2) {
-                  pushToast('🛡', tr.shieldBlockedBoth, 'power');
-                } else if (event.shieldBlockedCurse) {
-                  pushToast('🛡', tr.shieldBlockedCurse, 'power');
-                } else if (event.shieldBlockedBlind) {
-                  pushToast('🛡', tr.shieldBlockedBlind, 'power');
-                } else if (event.shieldBlockedDrain) {
-                  pushToast('🛡', tr.shieldBlockedDrain, 'power');
+                const statusNotes: string[] = [];
+                if (event.cursedApplied) statusNotes.push(tr.curseApplied);
+                if (event.blindedApplied) statusNotes.push(tr.blindApplied);
+                if (statusNotes.length > 0) {
+                  pushToast('☠', statusNotes.join(' · '), 'curse');
+                } else {
+                  const winShieldCount =
+                    (event.shieldBlockedCurse ? 1 : 0) +
+                    (event.shieldBlockedDrain ? 1 : 0) +
+                    (event.shieldBlockedBlind ? 1 : 0);
+                  if (winShieldCount >= 2) {
+                    pushToast('🛡', tr.shieldBlockedBoth, 'power');
+                  } else if (event.shieldBlockedCurse) {
+                    pushToast('🛡', tr.shieldBlockedCurse, 'power');
+                  } else if (event.shieldBlockedBlind) {
+                    pushToast('🛡', tr.shieldBlockedBlind, 'power');
+                  } else if (event.shieldBlockedDrain) {
+                    pushToast('🛡', tr.shieldBlockedDrain, 'power');
+                  }
                 }
               },
             );
@@ -1023,7 +1127,6 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
             triggerAreaPulse(event.at, 1.5, '#38e4ff');
             const bt = tRef.current.inGame.biomes;
             showFloorBanner('✦', bt.altarBanner(event.altarName), bt.altarActivated(event.altarName), 'seal');
-            pushToast('✦', bt.altarActivated(event.altarName), 'power');
             break;
           }
 
@@ -1063,7 +1166,6 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
               event.isMinor,
             );
             showFloorBanner('⚡', tr.ritualAltarBanner(event.isMinor), detail, 'seal');
-            pushToast('⚡', detail, 'power');
             break;
           }
 
@@ -1075,7 +1177,6 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
                 next.grid[event.at.row]?.[event.at.col]?.monster?.definitionId ?? ''
               ] ?? event.bossName;
             showFloorBanner('☠', tr.bossDefeatedBanner(locBoss), tr.bossDefeated(locBoss), 'portal');
-            pushToast('☠', tr.bossDefeated(locBoss), 'loot');
             break;
           }
 
@@ -1144,10 +1245,8 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
           }
 
           case 'passive_objective_proc': {
-            const tr = tRef.current.inGame.toasts;
             if (event.job === 'WARRIOR') {
               pushFeedback(event.at, '+1 HP', 'success');
-              pushToast('♥', tr.passiveObjectiveHeal(event.heroName, 1), 'power');
             }
             break;
           }
@@ -1160,11 +1259,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
 
           case 'lockpicks_collected':
             setLockpickPulse((p) => p + 1);
-            pushToast(
-              '🗝️',
-              tRef.current.inGame.toasts.lockpicks(event.amount, event.totalLockpicks),
-              'loot',
-            );
+            pushFeedback(event.at, `+${event.amount} 🗝️`, 'gold');
             break;
 
           case 'passive_collected': {
@@ -1327,9 +1422,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
           }
 
           case 'gold_collected': {
-            const tr = tRef.current.inGame.toasts;
-            pushFeedback(event.at, `+${event.amount} Oro`, 'gold');
-            pushToast('🪙', tr.goldCollected(event.amount), 'loot');
+            pushFeedback(event.at, `+${event.amount} ${tRef.current.inGame.heroHud.goldLabel}`, 'gold');
             break;
           }
 
@@ -1416,6 +1509,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
     [
       clearSpBuffer,
       clearSpInputQueue,
+      enqueueBanner,
       pushFeedback,
       pushToast,
       showEdgeHint,
@@ -1549,8 +1643,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
       );
       setArmedAction(null);
       setFeedbacks([]);
-      setToasts([]);
-      setFloorBanner(null);
+      clearAllNotifications();
       setEdgeHint(null);
       setSealedBlockedTileId(null);
       setIsLogDrawerOpen(false);
@@ -1564,7 +1657,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
       setGhostSpectatePos(null);
       setScreen('playing');
     },
-    [clearCombatLock, reportSpRun],
+    [clearAllNotifications, clearCombatLock, reportSpRun],
   );
 
   const startTutorialFloor = useCallback(() => {
@@ -1579,8 +1672,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
     setState(createTutorialFloor(cleanName));
     setArmedAction(null);
     setFeedbacks([]);
-    setToasts([]);
-    setFloorBanner(null);
+    clearAllNotifications();
     setEdgeHint(null);
     setSealedBlockedTileId(null);
     setIsLogDrawerOpen(false);
@@ -1593,7 +1685,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
     setTutorialGolemInspected(false);
     setGhostSpectatePos(null);
     setScreen('playing');
-  }, [clearCombatLock, clearSpInputQueue, lastHeroName]);
+  }, [clearAllNotifications, clearCombatLock, clearSpInputQueue, lastHeroName]);
 
   const skipTutorialFloor = useCallback(
     (destination: 'setup' | 'menu') => {
@@ -1602,8 +1694,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
       clearSpInputQueue();
       setArmedAction(null);
       setFeedbacks([]);
-      setToasts([]);
-      setFloorBanner(null);
+      clearAllNotifications();
       setEdgeHint(null);
       setIsLogDrawerOpen(false);
       setIsLevelUpModalOpen(false);
@@ -1616,7 +1707,7 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
       setGhostSpectatePos(null);
       setScreen(destination);
     },
-    [clearCombatLock, clearSpInputQueue],
+    [clearAllNotifications, clearCombatLock, clearSpInputQueue],
   );
 
   const handleInspectMonster = useCallback((coord: Coord) => {
@@ -1665,14 +1756,15 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
     clearSpInputQueue();
     setArmedAction(null);
     setFeedbacks([]);
-    setToasts([]);
+    clearAllNotifications();
+    setEdgeHint(null);
     setIsLogDrawerOpen(false);
     setIsLevelUpModalOpen(false);
     setIsExitConfirmOpen(false);
     setIsDeathMinimized(false);
     setGhostSpectatePos(null);
     setScreen('setup');
-  }, [clearCombatLock, clearSpInputQueue, reportSpRun]);
+  }, [clearAllNotifications, clearCombatLock, clearSpInputQueue, reportSpRun]);
 
   const handleConfirmExit = useCallback(() => {
     setIsExitConfirmOpen(false);
@@ -3193,8 +3285,8 @@ export function useDungeonGame(isTouchMode = false): UseDungeonGameResult {
     manaPulse,
     sealedBlockedTileId,
     feedbacks,
-    toasts,
     floorBanner,
+    dismissFloorBanner,
     edgeHint,
     isExitConfirmOpen,
     isPortalSealedModalOpen,

@@ -25,6 +25,7 @@ import {
   setTabActiveRoomId,
 } from '../net/socketClient';
 import { getOrInitHeroName, saveHeroName } from '../utils/playerNameStorage';
+import { reconcileGameStateSharing } from '../utils/gridStructuralSharing';
 
 export type MultiplayerView =
   | 'closed'
@@ -241,7 +242,7 @@ export function useMultiplayerLobby(enabled: boolean): UseMultiplayerLobbyResult
 
     const onGameState = (nextGame: GameState) => {
       localVersionRef.current = nextGame.stateVersion ?? 0;
-      setGameState(nextGame);
+      setGameState((prev) => (prev ? reconcileGameStateSharing(prev, nextGame) : nextGame));
       setView('in_game');
     };
 

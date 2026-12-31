@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import {
   COMBAT_BALANCE,
   FALLBACK_SPRITE_DATA_URI,
@@ -15,12 +15,15 @@ import { useI18n } from '../i18n/I18nProvider';
 import { GameTooltip } from './GameTooltip';
 
 const ROMAN_TIER: Record<number, string> = { 1: 'I', 2: 'II', 3: 'III' };
+const RING_RADIUS = 25;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
 interface HeroHudOverlayProps {
   hero: HeroState;
   manaPulse: number;
   isFloorRewardPending?: boolean;
   isCompact?: boolean;
+  floorFooter?: ReactNode;
   onToggleCompact?: () => void;
   onOpenLevelUp: () => void;
   onCancelShadowCloak?: () => void;
@@ -30,16 +33,47 @@ function CollapseChevronIcon({ collapsed }: { collapsed: boolean }) {
   return (
     <svg
       viewBox="0 0 16 16"
-      width="12"
-      height="12"
+      width="11"
+      height="11"
       fill="none"
       stroke="currentColor"
-      strokeWidth="2.2"
+      strokeWidth="2.3"
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
     >
       {collapsed ? <polyline points="4 6 8 10 12 6" /> : <polyline points="4 10 8 6 12 10" />}
+    </svg>
+  );
+}
+
+function SwordMicroIcon({ cursed }: { cursed: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" width="12" height="12" fill="none" aria-hidden="true">
+      <path
+        d="M5 19 L17 7 M13 5 L19 5 L19 11 M8 14 L10 16"
+        stroke={cursed ? '#c084fc' : '#ff6b93'}
+        strokeWidth="2.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function EyeMicroIcon({ blinded }: { blinded: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" width="12" height="12" fill="none" aria-hidden="true">
+      <path
+        d="M2.5 12 Q12 4.5 21.5 12 Q12 19.5 2.5 12 Z"
+        stroke={blinded ? '#fb923c' : '#67e8f9'}
+        strokeWidth="2.2"
+        fill={blinded ? 'rgba(251, 146, 60, 0.16)' : 'rgba(56, 228, 255, 0.14)'}
+      />
+      <circle cx="12" cy="12" r="3" fill={blinded ? '#fb923c' : '#38e4ff'} />
+      {blinded && (
+        <path d="M5 19 L19 5" stroke="#fde047" strokeWidth="2.3" strokeLinecap="round" />
+      )}
     </svg>
   );
 }
@@ -55,8 +89,8 @@ function JobHeroPortrait({ jobId, jobName }: { jobId: JobId; jobName: string }) 
     <img
       src={src}
       alt={jobName}
-      width={54}
-      height={54}
+      width={48}
+      height={48}
       className="hud-portrait-img"
       draggable={false}
       onError={() => {
@@ -68,11 +102,19 @@ function JobHeroPortrait({ jobId, jobName }: { jobId: JobId; jobName: string }) 
   );
 }
 
+/**
+ * Unified Compact Hero Frame (top-left).
+ * - Left column: circular portrait with thin SVG XP ring + `LV X` pill strictly BELOW the portrait.
+ * - Right column: Name + Job tag + collapse button, clean icon-free HP/MP bars, balanced `[⚔] [👁]` + `X/X XP` row.
+ * - Optional unified floor footer separated by a subtle 1px horizontal divider.
+ * Zero backdrop-filter blur, zero diffuse outer glows, zero infinite animations.
+ */
 export function HeroHudOverlay({
   hero,
   manaPulse,
   isFloorRewardPending = false,
   isCompact = false,
+  floorFooter,
   onToggleCompact,
   onOpenLevelUp,
   onCancelShadowCloak,
@@ -84,16 +126,23 @@ export function HeroHudOverlay({
   const totalTempPower = hero.tempPowerBonus + hero.itemTempPowerBonus;
   const effectivePerception = getEffectivePerception(hero);
   const totalTempPerception = hero.itemTempPerceptionBonus;
-  const xpPct = Math.min(100, Math.round((hero.xp / hero.xpToNextLevel) * 100));
+  const xpPct =
+    hero.xpToNextLevel > 0 ? Math.min(100, Math.round((hero.xp / hero.xpToNextLevel) * 100)) : 0;
+  const ringOffset = RING_CIRCUMFERENCE * (1 - xpPct / 100);
 
   const totalVitalCap = hero.maxHp + hero.shield;
   const hpFillPct = totalVitalCap > 0 ? Math.round((hero.hp / totalVitalCap) * 100) : 0;
   const shieldFillPct = totalVitalCap > 0 ? Math.round((hero.shield / totalVitalCap) * 100) : 0;
   const manaPct = hero.maxMana > 0 ? Math.round((hero.mana / hero.maxMana) * 100) : 0;
+  const hasEquipment =
+    (hero.equipment?.sword ?? 0) > 0 ||
+    (hero.equipment?.lenses ?? 0) > 0 ||
+    (hero.equipment?.armor ?? 0) > 0 ||
+    (hero.equipment?.crown ?? 0) > 0;
 
   if (isCompact) {
     return (
-      <aside className="hud-hero-overlay is-compact-mini" aria-label={hero.name}>
+      <aside className="hud-hero-overlay is-unified-frame is-compact-mini" aria-label={hero.name}>
         <div className="hud-mini-vitals-row">
           <span
             className={`hud-mini-lvl-badge is-${hero.job.toLowerCase()} ${
@@ -120,8 +169,8 @@ export function HeroHudOverlay({
                 />
               )}
               <span className="hud-bar-value">
-                HP {hero.hp}/{hero.maxHp}
-                {hero.shield > 0 && <em className="hud-shield-inline"> +{hero.shield}</em>}
+                {hero.hp}/{hero.maxHp}
+                {hero.shield > 0 && <em className="hud-shield-inline">+{hero.shield}</em>}
               </span>
             </div>
 
@@ -133,7 +182,7 @@ export function HeroHudOverlay({
                 transition={{ type: 'spring', stiffness: 320, damping: 28 }}
               />
               <span className="hud-bar-value">
-                MP {hero.mana}/{hero.maxMana}
+                {hero.mana}/{hero.maxMana}
               </span>
             </div>
           </div>
@@ -151,44 +200,51 @@ export function HeroHudOverlay({
           )}
         </div>
 
-        <div className="hud-mini-stats-row">
-          <div
-            className={`hud-mini-stat-chip is-power ${totalTempPower > 0 ? 'is-buffed' : ''} ${
-              hero.isCursed ? 'is-cursed-stat' : ''
-            }`}
-          >
-            <span>{t.inGame.powerShort}</span>
-            <strong>{effectivePower}</strong>
-          </div>
-          <div
-            className={`hud-mini-stat-chip is-perception ${
-              totalTempPerception > 0 ? 'is-buffed-cyan' : ''
-            } ${hero.isBlinded ? 'is-blinded-stat' : ''}`}
-          >
-            <span>PER</span>
-            <strong>{effectivePerception}</strong>
-          </div>
-          {hero.isCursed && !hero.isGhost && (
-            <span className="hud-mini-status-pill is-cursed" title={hh.curseTitle}>
-              −2 {t.inGame.powerShort}
-            </span>
-          )}
-          {hero.isBlinded && !hero.isGhost && (
-            <span className="hud-mini-status-pill is-blinded" title={hh.blindTitle}>
-              −2 PER
-            </span>
-          )}
-          {hero.shadowCloakActive && !hero.isGhost && (
-            <button
-              type="button"
-              className="hud-mini-status-pill is-cloak"
-              onClick={onCancelShadowCloak}
-              title={hh.shadowCloakDesc}
+        <div className="hud-stats-xp-row is-mini">
+          <div className="hud-stats-inline-group">
+            <div
+              className={`hud-stat-chip is-micro is-power ${totalTempPower > 0 ? 'is-buffed' : ''} ${
+                hero.isCursed ? 'is-cursed-stat' : ''
+              }`}
             >
-              {hero.shadowCloakCharges}
-            </button>
-          )}
+              <SwordMicroIcon cursed={hero.isCursed} />
+              <strong className="hud-stat-val">{effectivePower}</strong>
+            </div>
+            <div
+              className={`hud-stat-chip is-micro is-perception ${
+                totalTempPerception > 0 ? 'is-buffed-cyan' : ''
+              } ${hero.isBlinded ? 'is-blinded-stat' : ''}`}
+            >
+              <EyeMicroIcon blinded={hero.isBlinded} />
+              <strong className="hud-stat-val">{effectivePerception}</strong>
+            </div>
+            {hero.isCursed && !hero.isGhost && (
+              <span className="hud-status-micro is-cursed" title={hh.curseTitle}>
+                −{COMBAT_BALANCE.CURSE_POWER_PENALTY}
+              </span>
+            )}
+            {hero.isBlinded && !hero.isGhost && (
+              <span className="hud-status-micro is-blinded" title={hh.blindTitle}>
+                −{COMBAT_BALANCE.BLIND_PERCEPTION_PENALTY}
+              </span>
+            )}
+            {hero.shadowCloakActive && !hero.isGhost && (
+              <button
+                type="button"
+                className="hud-status-micro is-cloak"
+                onClick={onCancelShadowCloak}
+                title={hh.shadowCloakDesc}
+              >
+                {hero.shadowCloakCharges}
+              </button>
+            )}
+          </div>
+          <span className="hud-xp-inline-text">
+            {hero.xp}/{hero.xpToNextLevel} XP
+          </span>
         </div>
+
+        {floorFooter && <div className="hud-unified-footer">{floorFooter}</div>}
 
         {hero.pendingLevelUps > 0 && !isFloorRewardPending && (
           <button
@@ -207,19 +263,71 @@ export function HeroHudOverlay({
   }
 
   return (
-    <aside className="hud-hero-overlay" aria-label={hero.name}>
-      <div className="hud-hero-top">
-        <div
-          className={`hud-portrait-box is-${hero.job.toLowerCase()} ${hero.isGhost ? 'is-ghost' : ''}`}
-        >
-          <JobHeroPortrait jobId={hero.job} jobName={jobCopy.name} />
-          <span className="hud-lvl-chip">
+    <aside className="hud-hero-overlay is-unified-frame" aria-label={hero.name}>
+      <div className="hud-unified-body">
+        {/* Left Column: Circular Portrait + Thin XP Ring + LV X pill below */}
+        <div className="hud-portrait-col">
+          <GameTooltip
+            title={hh.xpTitle(hero.level)}
+            category="stat"
+            badge={`${hero.xp} / ${hero.xpToNextLevel} XP`}
+            description={hh.xpDesc(LEVEL_UP_HP_RECOVER, LEVEL_UP_MANA_RECOVER)}
+            metaRows={[
+              {
+                label: hh.unlocksLabel,
+                value: Object.values(JOB_BALANCE.abilityUnlockLevels)
+                  .map((l) => `${t.levelPrefix} ${l}`)
+                  .join(' · '),
+                tone: 'violet',
+              },
+            ]}
+            placement="right"
+          >
+            <div
+              className={`hud-portrait-ring-wrap is-${hero.job.toLowerCase()} ${
+                hero.isGhost ? 'is-ghost' : ''
+              }`}
+            >
+              <svg className="hud-xp-ring-svg" viewBox="0 0 56 56" aria-hidden="true">
+                <circle
+                  cx="28"
+                  cy="28"
+                  r={RING_RADIUS}
+                  fill="none"
+                  stroke="rgba(126, 158, 255, 0.22)"
+                  strokeWidth="2.8"
+                />
+                <circle
+                  cx="28"
+                  cy="28"
+                  r={RING_RADIUS}
+                  fill="none"
+                  stroke="#38e4ff"
+                  strokeWidth="2.8"
+                  strokeLinecap="round"
+                  strokeDasharray={RING_CIRCUMFERENCE}
+                  strokeDashoffset={ringOffset}
+                  transform="rotate(-90 28 28)"
+                />
+              </svg>
+              <div className="hud-portrait-circle">
+                <JobHeroPortrait jobId={hero.job} jobName={jobCopy.name} />
+              </div>
+            </div>
+          </GameTooltip>
+          <span
+            className={`hud-lvl-pill-below is-${hero.job.toLowerCase()} ${
+              hero.isGhost ? 'is-ghost' : ''
+            }`}
+          >
             {hero.isGhost ? hh.ghostTag : `${t.levelPrefix.toUpperCase()} ${hero.level}`}
           </span>
         </div>
 
+        {/* Right Column: Identity + Job + Collapse, Icon-free HP/MP bars, Balanced Stats + XP */}
         <div className="hud-hero-vitals">
-          <div className="hud-identity-row">
+          {/* Row 1: Hero Name + Job badge + Collapse button */}
+          <div className="hud-identity-row is-unified-identity">
             <h2 className="hud-hero-name" title={hero.name}>
               {hero.name}
             </h2>
@@ -237,39 +345,7 @@ export function HeroHudOverlay({
             )}
           </div>
 
-          {/* XP Bar */}
-          <GameTooltip
-            title={hh.xpTitle(hero.level)}
-            category="stat"
-            badge={`${hero.xp} / ${hero.xpToNextLevel} XP`}
-            description={hh.xpDesc(LEVEL_UP_HP_RECOVER, LEVEL_UP_MANA_RECOVER)}
-            metaRows={[
-              {
-                label: hh.unlocksLabel,
-                value: Object.values(JOB_BALANCE.abilityUnlockLevels)
-                  .map((l) => `${t.levelPrefix} ${l}`)
-                  .join(' · '),
-                tone: 'violet',
-              },
-            ]}
-            placement="right"
-          >
-            <div className="hud-xp-wrap">
-              <div className="hud-xp-track">
-                <motion.div
-                  className="hud-xp-fill"
-                  initial={false}
-                  animate={{ width: `${xpPct}%` }}
-                  transition={{ type: 'spring', stiffness: 260, damping: 28 }}
-                />
-              </div>
-              <span className="hud-xp-num">
-                {hero.xp}/{hero.xpToNextLevel} XP
-              </span>
-            </div>
-          </GameTooltip>
-
-          {/* HP + Shield Bar */}
+          {/* Row 2: HP + Shield Bar (NO heart icon) */}
           <GameTooltip
             title={hh.hpTitle}
             category="stat"
@@ -292,32 +368,29 @@ export function HeroHudOverlay({
             }
             placement="right"
           >
-            <div className="hud-bar-row">
-              <span className="hud-bar-label is-hp">HP</span>
-              <div className="hud-bar-track is-hp">
+            <div className="hud-bar-track is-hp is-clean-bar">
+              <motion.div
+                className="hud-bar-fill is-hp"
+                initial={false}
+                animate={{ width: `${hpFillPct}%` }}
+                transition={{ type: 'spring', stiffness: 320, damping: 28 }}
+              />
+              {hero.shield > 0 && (
                 <motion.div
-                  className="hud-bar-fill is-hp"
+                  className="hud-bar-fill is-shield"
                   initial={false}
-                  animate={{ width: `${hpFillPct}%` }}
+                  animate={{ width: `${shieldFillPct}%` }}
                   transition={{ type: 'spring', stiffness: 320, damping: 28 }}
                 />
-                {hero.shield > 0 && (
-                  <motion.div
-                    className="hud-bar-fill is-shield"
-                    initial={false}
-                    animate={{ width: `${shieldFillPct}%` }}
-                    transition={{ type: 'spring', stiffness: 320, damping: 28 }}
-                  />
-                )}
-                <span className="hud-bar-value">
-                  {hero.hp}/{hero.maxHp}
-                  {hero.shield > 0 && <em className="hud-shield-inline"> +{hero.shield}</em>}
-                </span>
-              </div>
+              )}
+              <span className="hud-bar-value">
+                {hero.hp}/{hero.maxHp}
+                {hero.shield > 0 && <em className="hud-shield-inline">+{hero.shield}</em>}
+              </span>
             </div>
           </GameTooltip>
 
-          {/* MP Bar */}
+          {/* Row 3: MP Bar (NO bolt icon) */}
           <GameTooltip
             title={hh.mpTitle}
             category="stat"
@@ -326,163 +399,221 @@ export function HeroHudOverlay({
             placement="right"
           >
             <motion.div
-              className="hud-bar-row"
+              className="hud-bar-track is-mp is-clean-bar"
               key={`mp-bar-${manaPulse}`}
               animate={manaPulse > 0 ? { scale: [1, 1.03, 1] } : undefined}
               transition={{ duration: 0.2 }}
             >
-              <span className="hud-bar-label is-mp">MP</span>
-              <div className="hud-bar-track is-mp">
-                <motion.div
-                  className="hud-bar-fill is-mp"
-                  initial={false}
-                  animate={{ width: `${manaPct}%` }}
-                  transition={{ type: 'spring', stiffness: 320, damping: 28 }}
-                />
-                <span className="hud-bar-value">
-                  {hero.mana}/{hero.maxMana}
-                </span>
-              </div>
+              <motion.div
+                className="hud-bar-fill is-mp"
+                initial={false}
+                animate={{ width: `${manaPct}%` }}
+                transition={{ type: 'spring', stiffness: 320, damping: 28 }}
+              />
+              <span className="hud-bar-value">
+                {hero.mana}/{hero.maxMana}
+              </span>
             </motion.div>
           </GameTooltip>
+
+          {/* Row 4: [⚔ X] [👁 Y] (+ statuses) on left · X/X XP on right */}
+          <div className="hud-stats-xp-row">
+            <div className="hud-stats-inline-group">
+              <GameTooltip
+                title={hh.powerTitle}
+                category="stat"
+                badge={`${t.inGame.powerShort} ${effectivePower}`}
+                description={hh.powerDesc}
+                metaRows={
+                  totalTempPower > 0 || hero.isCursed
+                    ? [
+                        { label: hh.baseStat, value: String(hero.power) },
+                        ...(hero.tempPowerBonus > 0
+                          ? [
+                              {
+                                label: t.jobs.CLERIC.abilities.power_infusion.name,
+                                value: `+${hero.tempPowerBonus} ${t.inGame.powerShort}`,
+                                tone: 'gold' as const,
+                              },
+                            ]
+                          : []),
+                        ...(hero.itemTempPowerBonus > 0
+                          ? [
+                              {
+                                label: t.inGame.inventory.items.power_elixir.name,
+                                value: `+${hero.itemTempPowerBonus} ${t.inGame.powerShort}`,
+                                tone: 'danger' as const,
+                              },
+                            ]
+                          : []),
+                        ...(hero.isCursed
+                          ? [
+                              {
+                                label: hh.curseTitle,
+                                value: `-${COMBAT_BALANCE.CURSE_POWER_PENALTY} ${t.inGame.powerShort}`,
+                                tone: 'violet' as const,
+                              },
+                            ]
+                          : []),
+                      ]
+                    : undefined
+                }
+                footer={totalTempPower > 0 || hero.isCursed ? hh.tempFloorNote : undefined}
+                placement="bottom"
+              >
+                <div
+                  className={`hud-stat-chip is-micro is-power ${totalTempPower > 0 ? 'is-buffed' : ''} ${
+                    hero.isCursed ? 'is-cursed-stat' : ''
+                  }`}
+                >
+                  <SwordMicroIcon cursed={hero.isCursed} />
+                  <strong className="hud-stat-val">{effectivePower}</strong>
+                  {totalTempPower > 0 && <span className="hud-buff-dot">+{totalTempPower}</span>}
+                </div>
+              </GameTooltip>
+
+              <GameTooltip
+                title={hh.perceptionTitle}
+                category="stat"
+                badge={`PER ${effectivePerception}`}
+                description={hh.perceptionDesc}
+                metaRows={
+                  totalTempPerception > 0 || hero.isBlinded
+                    ? [
+                        { label: hh.baseStat, value: String(hero.perception) },
+                        ...(totalTempPerception > 0
+                          ? [
+                              {
+                                label: t.inGame.inventory.items.clarity_elixir.name,
+                                value: `+${totalTempPerception} PER`,
+                                tone: 'cyan' as const,
+                              },
+                            ]
+                          : []),
+                        ...(hero.isBlinded
+                          ? [
+                              {
+                                label: hh.blindTitle,
+                                value: `-${COMBAT_BALANCE.BLIND_PERCEPTION_PENALTY} PER`,
+                                tone: 'gold' as const,
+                              },
+                            ]
+                          : []),
+                      ]
+                    : undefined
+                }
+                footer={totalTempPerception > 0 || hero.isBlinded ? hh.tempFloorNote : undefined}
+                placement="bottom"
+              >
+                <div
+                  className={`hud-stat-chip is-micro is-perception ${
+                    totalTempPerception > 0 ? 'is-buffed-cyan' : ''
+                  } ${hero.isBlinded ? 'is-blinded-stat' : ''}`}
+                >
+                  <EyeMicroIcon blinded={hero.isBlinded} />
+                  <strong className="hud-stat-val">{effectivePerception}</strong>
+                  {totalTempPerception > 0 && (
+                    <span className="hud-buff-dot is-cyan">+{totalTempPerception}</span>
+                  )}
+                </div>
+              </GameTooltip>
+
+              {hero.isCursed && !hero.isGhost && (
+                <GameTooltip
+                  title={hh.curseTitle}
+                  category="stat"
+                  badge={`-${COMBAT_BALANCE.CURSE_POWER_PENALTY} ${t.inGame.powerShort}`}
+                  description={hh.curseDesc}
+                  placement="bottom"
+                >
+                  <div className="hud-status-micro is-cursed" role="status" aria-label={hh.curseTitle}>
+                    <svg viewBox="0 0 18 18" width="11" height="11" fill="none" aria-hidden="true">
+                      <polygon
+                        points="9,1.5 16,9 9,16.5 2,9"
+                        fill="rgba(76, 29, 149, 0.72)"
+                        stroke="#4ade80"
+                        strokeWidth="1.6"
+                      />
+                      <circle cx="9" cy="9" r="2.4" fill="#c084fc" />
+                    </svg>
+                    <span>−{COMBAT_BALANCE.CURSE_POWER_PENALTY}</span>
+                  </div>
+                </GameTooltip>
+              )}
+
+              {hero.isBlinded && !hero.isGhost && (
+                <GameTooltip
+                  title={hh.blindTitle}
+                  category="stat"
+                  badge={`-${COMBAT_BALANCE.BLIND_PERCEPTION_PENALTY} PER`}
+                  description={hh.blindDesc}
+                  placement="bottom"
+                >
+                  <div className="hud-status-micro is-blinded" role="status" aria-label={hh.blindTitle}>
+                    <EyeMicroIcon blinded />
+                    <span>−{COMBAT_BALANCE.BLIND_PERCEPTION_PENALTY}</span>
+                  </div>
+                </GameTooltip>
+              )}
+
+              {hero.shadowCloakActive && !hero.isGhost && (
+                <GameTooltip
+                  title={t.jobs.ROGUE.abilities.rogue_shadow_cloak.name}
+                  category="passive"
+                  badge={hh.shadowCloakCharges(hero.shadowCloakCharges)}
+                  description={hh.shadowCloakDesc}
+                  placement="bottom"
+                >
+                  <button
+                    type="button"
+                    className="hud-status-micro is-cloak"
+                    onClick={onCancelShadowCloak}
+                    aria-label={hh.shadowCloakBadge(
+                      t.jobs.ROGUE.abilities.rogue_shadow_cloak.name,
+                      hero.shadowCloakCharges,
+                    )}
+                  >
+                    <svg viewBox="0 0 18 18" width="11" height="11" fill="none" aria-hidden="true">
+                      <path
+                        d="M9 1.5 L13.5 5 L15.5 12 Q13 15.5 9 16.5 Q5 15.5 2.5 12 L4.5 5 Z"
+                        fill="#111827"
+                        stroke="#a7f3d0"
+                        strokeWidth="1.2"
+                        strokeLinejoin="round"
+                      />
+                      <circle cx="7.6" cy="7.4" r="0.65" fill="#67e8f9" />
+                      <circle cx="10.4" cy="7.4" r="0.65" fill="#67e8f9" />
+                    </svg>
+                    <span>{hero.shadowCloakCharges}</span>
+                  </button>
+                </GameTooltip>
+              )}
+            </div>
+
+            <GameTooltip
+              title={hh.xpTitle(hero.level)}
+              category="stat"
+              badge={`${hero.xp} / ${hero.xpToNextLevel} XP`}
+              description={hh.xpDesc(LEVEL_UP_HP_RECOVER, LEVEL_UP_MANA_RECOVER)}
+              placement="bottom"
+            >
+              <span className="hud-xp-inline-text">
+                {hero.xp}/{hero.xpToNextLevel} XP
+              </span>
+            </GameTooltip>
+          </div>
         </div>
       </div>
 
-      {/* Core Stats: POWER & PERCEPTION (jargon-free 2-line tooltips) */}
-      <div className="hud-stats-strip">
-        <GameTooltip
-          title={hh.powerTitle}
-          category="stat"
-          badge={`${t.inGame.powerShort} ${effectivePower}`}
-          description={hh.powerDesc}
-          metaRows={
-            totalTempPower > 0 || hero.isCursed
-              ? [
-                  { label: hh.baseStat, value: String(hero.power) },
-                  ...(hero.tempPowerBonus > 0
-                    ? [
-                        {
-                          label: t.jobs.CLERIC.abilities.power_infusion.name,
-                          value: `+${hero.tempPowerBonus} ${t.inGame.powerShort}`,
-                          tone: 'gold' as const,
-                        },
-                      ]
-                    : []),
-                  ...(hero.itemTempPowerBonus > 0
-                    ? [
-                        {
-                          label: t.inGame.inventory.items.power_elixir.name,
-                          value: `+${hero.itemTempPowerBonus} ${t.inGame.powerShort}`,
-                          tone: 'danger' as const,
-                        },
-                      ]
-                    : []),
-                  ...(hero.isCursed
-                    ? [
-                        {
-                          label: hh.curseTitle,
-                          value: `-${COMBAT_BALANCE.CURSE_POWER_PENALTY} ${t.inGame.powerShort}`,
-                          tone: 'violet' as const,
-                        },
-                      ]
-                    : []),
-                ]
-              : undefined
-          }
-          footer={totalTempPower > 0 || hero.isCursed ? hh.tempFloorNote : undefined}
-          placement="bottom"
-        >
-          <div
-            className={`hud-stat-chip is-power ${totalTempPower > 0 ? 'is-buffed' : ''} ${
-              hero.isCursed ? 'is-cursed-stat' : ''
-            }`}
-          >
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" aria-hidden="true">
-              <path
-                d="M5 19 L17 7 M13 5 L19 5 L19 11 M8 14 L10 16"
-                stroke={hero.isCursed ? '#c084fc' : '#ff7597'}
-                strokeWidth="2.3"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-            <span className="hud-stat-name">{hh.powerLabel}</span>
-            <strong className="hud-stat-val">{effectivePower}</strong>
-            {totalTempPower > 0 && <span className="hud-buff-dot">+{totalTempPower}</span>}
-          </div>
-        </GameTooltip>
-
-        <GameTooltip
-          title={hh.perceptionTitle}
-          category="stat"
-          badge={`PER ${effectivePerception}`}
-          description={hh.perceptionDesc}
-          metaRows={
-            totalTempPerception > 0 || hero.isBlinded
-              ? [
-                  { label: hh.baseStat, value: String(hero.perception) },
-                  ...(totalTempPerception > 0
-                    ? [
-                        {
-                          label: t.inGame.inventory.items.clarity_elixir.name,
-                          value: `+${totalTempPerception} PER`,
-                          tone: 'cyan' as const,
-                        },
-                      ]
-                    : []),
-                  ...(hero.isBlinded
-                    ? [
-                        {
-                          label: hh.blindTitle,
-                          value: `-${COMBAT_BALANCE.BLIND_PERCEPTION_PENALTY} PER`,
-                          tone: 'gold' as const,
-                        },
-                      ]
-                    : []),
-                ]
-              : undefined
-          }
-          footer={totalTempPerception > 0 || hero.isBlinded ? hh.tempFloorNote : undefined}
-          placement="bottom"
-        >
-          <div
-            className={`hud-stat-chip is-perception ${totalTempPerception > 0 ? 'is-buffed-cyan' : ''} ${
-              hero.isBlinded ? 'is-blinded-stat' : ''
-            }`}
-          >
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" aria-hidden="true">
-              <path
-                d="M2.5 12 Q12 4.5 21.5 12 Q12 19.5 2.5 12 Z"
-                stroke={hero.isBlinded ? '#fb923c' : '#67e8f9'}
-                strokeWidth="2.1"
-                fill={hero.isBlinded ? 'rgba(251, 146, 60, 0.16)' : 'rgba(56, 228, 255, 0.14)'}
-              />
-              <circle cx="12" cy="12" r="3" fill={hero.isBlinded ? '#fb923c' : '#38e4ff'} />
-              {hero.isBlinded && (
-                <path d="M5 19 L19 5" stroke="#fde047" strokeWidth="2.2" strokeLinecap="round" />
-              )}
-            </svg>
-            <span className="hud-stat-name">{hh.perceptionLabel}</span>
-            <strong className="hud-stat-val">{effectivePerception}</strong>
-            {totalTempPerception > 0 && (
-              <span className="hud-buff-dot is-cyan">+{totalTempPerception}</span>
-            )}
-          </div>
-        </GameTooltip>
-      </div>
-
-      {/* Compact Runic Equipment Tier Strip (shown when >= 1 piece equipped) */}
-      {((hero.equipment?.sword ?? 0) > 0 ||
-        (hero.equipment?.lenses ?? 0) > 0 ||
-        (hero.equipment?.armor ?? 0) > 0 ||
-        (hero.equipment?.crown ?? 0) > 0) && (
+      {/* Compact Runic Equipment Tier Strip (shown only when >= 1 piece equipped) */}
+      {hasEquipment && (
         <GameTooltip
           title={hh.equipmentTitle}
           category="item"
           description={hh.equipmentDesc}
           placement="right"
         >
-          <div className="hud-equip-strip" aria-label={hh.equipmentTitle}>
+          <div className="hud-equip-strip is-compact-strip" aria-label={hh.equipmentTitle}>
             {(hero.equipment?.sword ?? 0) > 0 && (
               <span className="hud-equip-pill is-sword">
                 {hh.equipmentSlots.sword} {ROMAN_TIER[hero.equipment.sword]}
@@ -507,87 +638,8 @@ export function HeroHudOverlay({
         </GameTooltip>
       )}
 
-      {/* Active Curse Status Badge (cleansable via Magic Well, Mage Dispel, or floor descent) */}
-      {hero.isCursed && !hero.isGhost && (
-        <GameTooltip
-          title={hh.curseTitle}
-          category="stat"
-          badge={`-${COMBAT_BALANCE.CURSE_POWER_PENALTY} ${t.inGame.powerShort}`}
-          description={hh.curseDesc}
-          placement="right"
-        >
-          <div className="hud-curse-badge" role="status">
-            <svg viewBox="0 0 18 18" width="14" height="14" fill="none" aria-hidden="true">
-              <polygon
-                points="9,1.5 16,9 9,16.5 2,9"
-                fill="rgba(76, 29, 149, 0.72)"
-                stroke="#4ade80"
-                strokeWidth="1.6"
-              />
-              <circle cx="9" cy="9" r="2.4" fill="#c084fc" />
-            </svg>
-            <span>{hh.curseBadge}</span>
-          </div>
-        </GameTooltip>
-      )}
-
-      {/* Active Blindness Status Badge (-2 PER, cleansable via Magic Well, Dispel, Cleanse Elixir, or floor descent) */}
-      {hero.isBlinded && !hero.isGhost && (
-        <GameTooltip
-          title={hh.blindTitle}
-          category="stat"
-          badge={`-${COMBAT_BALANCE.BLIND_PERCEPTION_PENALTY} PER`}
-          description={hh.blindDesc}
-          placement="right"
-        >
-          <div className="hud-blind-badge" role="status">
-            <svg viewBox="0 0 18 18" width="14" height="14" fill="none" aria-hidden="true">
-              <path
-                d="M2.2 9 Q9 3.6 15.8 9 Q9 14.4 2.2 9 Z"
-                fill="rgba(124, 45, 18, 0.78)"
-                stroke="#fb923c"
-                strokeWidth="1.5"
-              />
-              <circle cx="9" cy="9" r="2" fill="#fed7aa" />
-              <path d="M3.5 14.5 L14.5 3.5" stroke="#fde047" strokeWidth="1.7" strokeLinecap="round" />
-            </svg>
-            <span>{hh.blindBadge}</span>
-          </div>
-        </GameTooltip>
-      )}
-
-      {hero.shadowCloakActive && !hero.isGhost && (
-        <GameTooltip
-          title={t.jobs.ROGUE.abilities.rogue_shadow_cloak.name}
-          category="passive"
-          badge={hh.shadowCloakCharges(hero.shadowCloakCharges)}
-          description={hh.shadowCloakDesc}
-          placement="right"
-        >
-          <button
-            type="button"
-            className="hud-shadow-cloak-badge"
-            onClick={onCancelShadowCloak}
-            aria-label={hh.shadowCloakBadge(
-              t.jobs.ROGUE.abilities.rogue_shadow_cloak.name,
-              hero.shadowCloakCharges,
-            )}
-          >
-            <svg viewBox="0 0 18 18" width="14" height="14" fill="none" aria-hidden="true">
-              <path d="M9 1.5 L13.5 5 L15.5 12 Q13 15.5 9 16.5 Q5 15.5 2.5 12 L4.5 5 Z" fill="#111827" stroke="#a7f3d0" strokeWidth="1.2" strokeLinejoin="round" />
-              <path d="M5.5 5.5 Q9 2.8 12.5 5.5 L11.5 10.5 Q9 12.8 6.5 10.5 Z" fill="#1e293b" stroke="#6ee7b7" strokeWidth="0.9" />
-              <circle cx="7.8" cy="7.2" r="0.55" fill="#67e8f9" />
-              <circle cx="10.2" cy="7.2" r="0.55" fill="#67e8f9" />
-            </svg>
-            <span>
-              {hh.shadowCloakBadge(
-                t.jobs.ROGUE.abilities.rogue_shadow_cloak.name,
-                hero.shadowCloakCharges,
-              )}
-            </span>
-          </button>
-        </GameTooltip>
-      )}
+      {/* Unified Footer: single clean line for Floor · Biome · Modifier · Portal/Seals */}
+      {floorFooter && <div className="hud-unified-footer">{floorFooter}</div>}
 
       {/* Non-blocking flat ES/EN LEVEL UP button (no outer glow) */}
       {hero.pendingLevelUps > 0 && !isFloorRewardPending && (

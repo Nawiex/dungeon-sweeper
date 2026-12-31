@@ -41,6 +41,7 @@ import type {
 import type { ArmedActionId } from './ActionDock';
 import { BiomeSceneryLayer } from './BackgroundScene';
 import { BIOME_TILE_PALETTE, DungeonTile2D, TILE_PITCH, TILE_SIZE } from './DungeonTile2D';
+import { bumpDevPerfCounter } from '../utils/devPerfCounters';
 import { FloorOverlay } from './FloorOverlay';
 import { HeroAvatar } from './HeroAvatar';
 import type { ActiveCombatSequence, PowerCastPulse } from './HeroAvatar';
@@ -154,6 +155,15 @@ const DUST_PUFFS = [
 const EMPTY_TILE_SET = new Set<string>();
 const EMPTY_COORDS: readonly Coord[] = [];
 
+interface RoomEffectFlags {
+  isSporeFogged: boolean;
+  isOvergrowth: boolean;
+  isSilenceZone: boolean;
+  isToxicMiasma: boolean;
+  isMirrorActive: boolean;
+  isDarkRoom: boolean;
+}
+
 interface DungeonTilesLayerProps {
   grid: readonly (readonly Tile[])[];
   walkableTiles: readonly Tile[];
@@ -177,6 +187,8 @@ interface DungeonTilesLayerProps {
   sealedBlockedTileId: string | null;
   portalSealed: boolean;
   lowPerfMode: boolean;
+  camBucketRow: number;
+  camBucketCol: number;
   onHoverStart: (tileId: string) => void;
   onHoverEnd: (tileId: string) => void;
   onLeftClick: (coord: Coord) => void;
@@ -187,6 +199,7 @@ interface DungeonTilesLayerProps {
  * Memoized static+delta board grid layer:
  * Decoupled from player coordinates so walking over revealed tiles triggers
  * 0 iterations and 0 `<DungeonTile2D>` re-renders!
+ * Precomputes per-room biome effect flags via `useMemo` for O(1) tile lookup.
  */
 const DungeonTilesLayer = memo(function DungeonTilesLayer({
   grid,
@@ -211,11 +224,33 @@ const DungeonTilesLayer = memo(function DungeonTilesLayer({
   sealedBlockedTileId,
   portalSealed,
   lowPerfMode,
+  camBucketRow,
+  camBucketCol,
   onHoverStart,
   onHoverEnd,
   onLeftClick,
   onRightClick,
 }: DungeonTilesLayerProps) {
+  bumpDevPerfCounter('tilesLayerRenders');
+
+  const roomEffectsMap = useMemo(() => {
+    const map = new Map<string, RoomEffectFlags>();
+    for (const room of rooms) {
+      map.set(room.roomId, {
+        isSporeFogged: roomHasActiveBiomeEffect(room, 'SPORE_FOG'),
+        isOvergrowth: roomHasActiveBiomeEffect(room, 'OVERGROWTH'),
+        isSilenceZone: roomHasActiveBiomeEffect(room, 'SILENCE_ZONE'),
+        isToxicMiasma: roomHasActiveBiomeEffect(room, 'TOXIC_MIASMA'),
+        isMirrorActive: roomHasActiveBiomeEffect(room, 'CRYSTAL_MIRROR'),
+        isDarkRoom: roomHasActiveBiomeEffect(room, 'DARKNESS'),
+      });
+    }
+    return map;
+  }, [rooms]);
+
+  const camCenterRow = camBucketRow * 5 + 2;
+  const camCenterCol = camBucketCol * 5 + 2;
+
   return (
     <>
       {/* Ambient dark cavern floor silhouette */}
@@ -236,12 +271,12 @@ const DungeonTilesLayer = memo(function DungeonTilesLayer({
       {/* 2D Top-Down Beveled Stone Tiles */}
       <g>
         {walkableTiles.map((tile) => {
-          const room = tile.roomId ? getRoomById(rooms, tile.roomId) : undefined;
-          const isSporeFogged = roomHasActiveBiomeEffect(room, 'SPORE_FOG');
-          const isOvergrowth = roomHasActiveBiomeEffect(room, 'OVERGROWTH');
-          const isSilenceZone = roomHasActiveBiomeEffect(room, 'SILENCE_ZONE');
-          const isToxicMiasma = roomHasActiveBiomeEffect(room, 'TOXIC_MIASMA');
-          const isMirrorActive = roomHasActiveBiomeEffect(room, 'CRYSTAL_MIRROR');
+          const eff = tile.roomId ? roomEffectsMap.get(tile.roomId) : undefined;
+          const isSporeFogged = eff?.isSporeFogged ?? false;
+          const isOvergrowth = eff?.isOvergrowth ?? false;
+          const isSilenceZone = eff?.isSilenceZone ?? false;
+          const isToxicMiasma = eff?.isToxicMiasma ?? false;
+          const isMirrorActive = eff?.isMirrorActive ?? false;
           let mirrorReflectedMonster: { visualId: Tile['monster'] extends infer M ? M extends { visualId: infer V } ? V : never : never; isShadow: boolean } | null = null;
           let mirrorReflectedSignals: Tile['signals'] | null = null;
           if (tile.isMirrorTile && isMirrorActive && tile.visibility === 'revealed' && tile.mirrorDir) {
@@ -258,7 +293,7 @@ const DungeonTilesLayer = memo(function DungeonTilesLayer({
               }
             }
           }
-          const isDarkRoom = roomHasActiveBiomeEffect(room, 'DARKNESS');
+          const isDarkRoom = eff?.isDarkRoom ?? false;
           const isDarkened =
             isDarkRoom &&
             !livingLightCenters.some(
@@ -266,6 +301,9 @@ const DungeonTilesLayer = memo(function DungeonTilesLayer({
                 Math.max(Math.abs(tile.row - pos.row), Math.abs(tile.col - pos.col)) <=
                 BIOME_BALANCE.darkness.visionRadius,
             );
+          const isOffscreen =
+            lowPerfMode &&
+            (Math.abs(tile.row - camCenterRow) > 10 || Math.abs(tile.col - camCenterCol) > 15);
           return (
           <DungeonTile2D
             key={tile.id}
@@ -296,6 +334,7 @@ const DungeonTilesLayer = memo(function DungeonTilesLayer({
             isSealedBlocked={sealedBlockedTileId === tile.id}
             portalSealed={portalSealed}
             lowPerfMode={lowPerfMode}
+            isOffscreen={isOffscreen}
             onHoverStart={onHoverStart}
             onHoverEnd={onHoverEnd}
             onLeftClick={onLeftClick}
@@ -407,7 +446,7 @@ export function DungeonBoard2D({
   useEffect(() => {
     liveZoomRef.current = mapZoom;
     if (zoomGroupRef.current) {
-      zoomGroupRef.current.style.transform = `scale(${mapZoom})`;
+      zoomGroupRef.current.style.transform = `translate3d(0, 0, 0) scale(${mapZoom})`;
     }
   }, [mapZoom]);
   // Hotfix: 350ms anti-ghost-click guard whenever a step-triggered modal (Portal / Sealed Portal / Magic Well) mounts
@@ -518,7 +557,7 @@ export function DungeonBoard2D({
       if (Math.abs(next - liveZoomRef.current) >= 0.005) {
         liveZoomRef.current = next;
         if (zoomGroupRef.current) {
-          zoomGroupRef.current.style.transform = `scale(${next})`;
+          zoomGroupRef.current.style.transform = `translate3d(0, 0, 0) scale(${next})`;
         }
         if (Math.abs(next - mapZoom) >= 0.01) {
           onChangeMapZoomRef.current?.(next);
@@ -569,7 +608,7 @@ export function DungeonBoard2D({
       if (next !== liveZoomRef.current) {
         liveZoomRef.current = next;
         if (zoomGroupRef.current) {
-          zoomGroupRef.current.style.transform = `scale(${next})`;
+          zoomGroupRef.current.style.transform = `translate3d(0, 0, 0) scale(${next})`;
         }
         onChangeMapZoomRef.current(next);
       }
@@ -886,13 +925,24 @@ export function DungeonBoard2D({
 
   // Pass `EMPTY_TILE_SET` for disarmable tiles during normal unhovered walking so DungeonTilesLayer bails out in O(1)!
   const activeDisarmableTileIds =
-    armedAction === 'disable_device' || armedAction === 'shadow_hands' || hoveredTileId !== null
+    armedAction === 'disable_device' || armedAction === 'shadow_hands' || (!lowPerfMode && hoveredTileId !== null)
       ? disarmableTileIds
       : EMPTY_TILE_SET;
   const clericSelfTileId =
     armedAction === 'cleric_heal'
       ? `${visualHeroPosition.row}-${visualHeroPosition.col}`
       : null;
+  const camBucketRow = lowPerfMode ? Math.floor(visualHeroPosition.row / 5) : 0;
+  const camBucketCol = lowPerfMode ? Math.floor(visualHeroPosition.col / 5) : 0;
+  const hoveredBossTileId = useMemo(() => {
+    const candidate = isTouchMode ? touchInspectedTileId : hoveredTileId;
+    if (!candidate || !state.multiTileBosses?.length) return null;
+    const [rStr, cStr] = candidate.split('-');
+    const r = Number(rStr);
+    const c = Number(cStr);
+    const tTile = state.grid[r]?.[c];
+    return tTile?.multiTileRef ? candidate : null;
+  }, [hoveredTileId, isTouchMode, state.grid, state.multiTileBosses, touchInspectedTileId]);
   void hero3x3TileIds;
   const livingPartyCount = state.party.filter((m) => !m.isGhost).length;
   const portalReadyCount = state.party.filter((m) => !m.isGhost && m.atExitPortal).length;
@@ -1389,37 +1439,41 @@ export function DungeonBoard2D({
             <stop offset="100%" stopColor="#0284c7" stopOpacity="0" />
           </radialGradient>
 
-          <filter id="blueGlow" x="-40%" y="-40%" width="180%" height="180%">
-            <feGaussianBlur stdDeviation="4.5" result="blur" />
-            <feMerge>
-              <feMergeNode in="blur" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
+          {!lowPerfMode && (
+            <>
+              <filter id="blueGlow" x="-40%" y="-40%" width="180%" height="180%">
+                <feGaussianBlur stdDeviation="4.5" result="blur" />
+                <feMerge>
+                  <feMergeNode in="blur" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
 
-          <filter id="redGlow" x="-40%" y="-40%" width="180%" height="180%">
-            <feGaussianBlur stdDeviation="3" result="blur" />
-            <feMerge>
-              <feMergeNode in="blur" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
+              <filter id="redGlow" x="-40%" y="-40%" width="180%" height="180%">
+                <feGaussianBlur stdDeviation="3" result="blur" />
+                <feMerge>
+                  <feMergeNode in="blur" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
 
-          <filter id="goldGlow" x="-40%" y="-40%" width="180%" height="180%">
-            <feGaussianBlur stdDeviation="3.2" result="blur" />
-            <feMerge>
-              <feMergeNode in="blur" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
+              <filter id="goldGlow" x="-40%" y="-40%" width="180%" height="180%">
+                <feGaussianBlur stdDeviation="3.2" result="blur" />
+                <feMerge>
+                  <feMergeNode in="blur" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
 
-          <filter id="whiteGlow" x="-40%" y="-40%" width="180%" height="180%">
-            <feGaussianBlur stdDeviation="4" result="blur" />
-            <feMerge>
-              <feMergeNode in="blur" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
+              <filter id="whiteGlow" x="-40%" y="-40%" width="180%" height="180%">
+                <feGaussianBlur stdDeviation="4" result="blur" />
+                <feMerge>
+                  <feMergeNode in="blur" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
+            </>
+          )}
 
           {/* v0.14.16: Subtle geometric SVG tile textures per biome (~7%–10% opacity, zero blur) */}
           <pattern id="biome-tex-CATACOMBS" width="60" height="55" patternUnits="userSpaceOnUse">
@@ -1449,17 +1503,18 @@ export function DungeonBoard2D({
           </pattern>
         </defs>
 
-        {/* GPU-accelerated map zoom group centered on (0,0) — ZERO re-renders of DungeonTilesLayer */}
+        {/* GPU-accelerated map zoom group centered on (0,0) — no nested will-change to avoid VRAM flickering */}
         <g
           ref={zoomGroupRef}
           className="stage-zoom-group"
           style={{
-            transform: `scale(${mapZoom})`,
+            transform: `translate3d(0, 0, 0) scale(${mapZoom})`,
             transformOrigin: '0px 0px',
-            willChange: 'transform',
+            backfaceVisibility: 'hidden',
+            WebkitBackfaceVisibility: 'hidden',
           }}
         >
-        {/* Smooth GPU-accelerated 2D top-down camera centered on visualHeroPosition */}
+        {/* Single GPU-composited camera layer centered on visualHeroPosition */}
         <motion.g
           initial={false}
           animate={{
@@ -1467,7 +1522,11 @@ export function DungeonBoard2D({
             y: -heroCenterY,
           }}
           transformTemplate={({ x, y }) => `translate3d(${x ?? 0}, ${y ?? 0}, 0)`}
-          style={{ willChange: 'transform' }}
+          style={{
+            willChange: 'transform',
+            backfaceVisibility: 'hidden',
+            WebkitBackfaceVisibility: 'hidden',
+          }}
           transition={{
             type: 'spring',
             stiffness: MOVEMENT_BALANCE.cameraSpringStiffness,
@@ -1495,10 +1554,12 @@ export function DungeonBoard2D({
             armedAction={armedAction}
             hasLockpicks={state.hero.lockpicks > 0}
             hasMana={state.hero.mana > 0}
-            hoveredTileId={hoveredTileId}
+            hoveredTileId={lowPerfMode ? null : hoveredTileId}
             sealedBlockedTileId={sealedBlockedTileId}
             portalSealed={state.floorMechanics.portalSealed}
             lowPerfMode={lowPerfMode}
+            camBucketRow={camBucketRow}
+            camBucketCol={camBucketCol}
             onHoverStart={handleTileHoverStart}
             onHoverEnd={handleTileHoverEnd}
             onLeftClick={handleBoardTileLeftClick}
@@ -1553,8 +1614,10 @@ export function DungeonBoard2D({
             floorMechanics={state.floorMechanics}
             heroPower={effectiveHeroPower}
             lowPerfMode={lowPerfMode}
-            hoveredTileId={isTouchMode ? touchInspectedTileId : hoveredTileId}
+            hoveredTileId={hoveredBossTileId}
             targetedTileIds={multiTileTargetedIds}
+            camBucketRow={camBucketRow}
+            camBucketCol={camBucketCol}
           />
 
           {/* Decoupled Hero 3x3 Tactical Highlight + Under-Hero Stone Veil Overlay */}

@@ -154,6 +154,7 @@ export interface InGameTranslations {
   };
   hud: {
     floorWord: string;
+    floorShortPrefix: string;
     endlessSuffix: string;
     sealsLabel: (broken: number, total: number) => string;
     bossAltarsLabel: (active: number, total: number) => string;
@@ -254,6 +255,7 @@ export interface InGameTranslations {
     btnDesc: string;
     title: string;
     sectionViewHud: string;
+    sectionRadar: string;
     hudSizeLabel: string;
     mapZoomLabel: string;
     resetBtn: string;
@@ -333,6 +335,19 @@ export interface InGameTranslations {
     portalUnlocked: string;
     portalSealBroken: (broken: number, total: number) => string;
     portalRevealed: string;
+    bannerPortalUnlockedTitle: string;
+    bannerSealBrokenTitle: (broken: number, total: number) => string;
+    bannerSealGuardianSub: (hero: string, name: string) => string;
+    bannerSealSwitchSub: (hero: string, name: string) => string;
+    bannerPortalRevealedTitle: string;
+    bannerPortalRevealedSub: (hero: string, name: string) => string;
+    bannerSecretRoomTitle: string;
+    bannerSecretPassageTitle: string;
+    bannerSecretSub: (hero: string) => string;
+    levelUpReady: (lvl: number) => string;
+    edgePortalRevealed: string;
+    edgeSecretRoom: string;
+    edgeSecretPassage: string;
     secretRoomOpened: string;
     secretPassageOpened: string;
     phoenixAuto: (heroName: string, hp: number, mp: number) => string;
@@ -918,6 +933,7 @@ const IN_GAME_ES: InGameTranslations = {
   },
   hud: {
     floorWord: 'PISO',
+    floorShortPrefix: 'P',
     endlessSuffix: '∞',
     sealsLabel: (broken, total) => `Sellos ${broken}/${total}`,
     bossAltarsLabel: (active, total) => `Boss · ${active}/${total} Altares`,
@@ -1038,6 +1054,7 @@ const IN_GAME_ES: InGameTranslations = {
     btnDesc: 'Configura tamaño del HUD, zoom del mapa, controles, idioma y audio.',
     title: 'Ajustes',
     sectionViewHud: 'Vista y HUD',
+    sectionRadar: 'Referencia del Radar',
     hudSizeLabel: 'Tamaño HUD',
     mapZoomLabel: 'Zoom del Mapa',
     resetBtn: 'Reset',
@@ -1119,6 +1136,19 @@ const IN_GAME_ES: InGameTranslations = {
     portalUnlocked: '¡Todos los sellos rotos! Portal abierto',
     portalSealBroken: (broken, total) => `Sello del portal roto (${broken}/${total})`,
     portalRevealed: '¡Portal revelado en el mapa!',
+    bannerPortalUnlockedTitle: '¡Portal desbloqueado!',
+    bannerSealBrokenTitle: (broken, total) => `Sello roto (${broken}/${total})`,
+    bannerSealGuardianSub: (hero, name) => `${hero} derrotó a ${name}`,
+    bannerSealSwitchSub: (hero, name) => `${hero} activó ${name}`,
+    bannerPortalRevealedTitle: '¡Portal revelado!',
+    bannerPortalRevealedSub: (hero, name) => `${hero} activó ${name}`,
+    bannerSecretRoomTitle: '¡Sala secreta abierta!',
+    bannerSecretPassageTitle: '¡Pasaje secreto abierto!',
+    bannerSecretSub: (hero) => `${hero} activó un interruptor secreto`,
+    levelUpReady: (lvl) => `¡Subiste a Nivel ${lvl}!`,
+    edgePortalRevealed: 'Portal revelado',
+    edgeSecretRoom: 'Sala secreta',
+    edgeSecretPassage: 'Pasaje secreto',
     secretRoomOpened: '¡Sala secreta desbloqueada!',
     secretPassageOpened: '¡Pasaje secreto abierto!',
     phoenixAuto: (heroName, hp, mp) => `Pluma de Fénix salvó a ${heroName} (${hp} HP / ${mp} MP)`,
@@ -1732,6 +1762,7 @@ const IN_GAME_EN: InGameTranslations = {
   },
   hud: {
     floorWord: 'FLOOR',
+    floorShortPrefix: 'F',
     endlessSuffix: '∞',
     sealsLabel: (broken, total) => `Seals ${broken}/${total}`,
     bossAltarsLabel: (active, total) => `Boss · ${active}/${total} Altars`,
@@ -1852,6 +1883,7 @@ const IN_GAME_EN: InGameTranslations = {
     btnDesc: 'Configure HUD size, map zoom, controls, language, and audio.',
     title: 'Settings',
     sectionViewHud: 'View & HUD',
+    sectionRadar: 'Radar Reference',
     hudSizeLabel: 'HUD Size',
     mapZoomLabel: 'Map Zoom',
     resetBtn: 'Reset',
@@ -1933,6 +1965,19 @@ const IN_GAME_EN: InGameTranslations = {
     portalUnlocked: 'All seals broken! Portal unlocked',
     portalSealBroken: (broken, total) => `Portal seal broken (${broken}/${total})`,
     portalRevealed: 'Portal revealed on the map!',
+    bannerPortalUnlockedTitle: 'Portal unlocked!',
+    bannerSealBrokenTitle: (broken, total) => `Seal broken (${broken}/${total})`,
+    bannerSealGuardianSub: (hero, name) => `${hero} defeated ${name}`,
+    bannerSealSwitchSub: (hero, name) => `${hero} activated ${name}`,
+    bannerPortalRevealedTitle: 'Portal revealed!',
+    bannerPortalRevealedSub: (hero, name) => `${hero} activated ${name}`,
+    bannerSecretRoomTitle: 'Secret chamber opened!',
+    bannerSecretPassageTitle: 'Secret passage opened!',
+    bannerSecretSub: (hero) => `${hero} triggered a secret switch`,
+    levelUpReady: (lvl) => `Reached Level ${lvl}!`,
+    edgePortalRevealed: 'Portal revealed',
+    edgeSecretRoom: 'Secret room',
+    edgeSecretPassage: 'Secret passage',
     secretRoomOpened: 'Secret room unlocked!',
     secretPassageOpened: 'Secret passage opened!',
     phoenixAuto: (heroName, hp, mp) => `Phoenix Feather saved ${heroName} (${hp} HP / ${mp} MP)`,
