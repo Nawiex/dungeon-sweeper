@@ -6,10 +6,12 @@ import { MAP_ZOOM_MAX, MAP_ZOOM_MIN } from '../hooks/useUiPreferences';
 import type { HudSizePreset } from '../hooks/useUiPreferences';
 import { useI18n } from '../i18n/I18nProvider';
 import { GameTooltip } from './GameTooltip';
+import { GoldCoinIcon } from './InventoryBar';
 import { SIGNAL_PALETTE } from './signalPalette';
 
 interface TopRightControlsProps {
   logCount: number;
+  gold?: number;
   isLogOpen: boolean;
   isMultiplayer?: boolean;
   isTouchMode?: boolean;
@@ -255,6 +257,7 @@ function SettingsGearIcon() {
  */
 export function TopRightControls({
   logCount,
+  gold,
   isLogOpen,
   isMultiplayer = false,
   isTouchMode = false,
@@ -318,6 +321,17 @@ export function TopRightControls({
 
   return (
     <div className="top-right-toolbar" aria-label={tb.logTitle}>
+      {/* 0. Compact Gold badge (Mobile / Touch mode — shown just left of Bitácora) */}
+      {gold !== undefined && (
+        <div
+          className={`tr-gold-pill ${isTouchMode ? 'is-touch-visible' : ''}`}
+          aria-label={`${t.inGame.heroHud.goldTitle}: ${gold}`}
+        >
+          <GoldCoinIcon size={15} />
+          <span className="tr-gold-val">{gold}</span>
+        </div>
+      )}
+
       {/* 1. Bitácora (+ event counter) */}
       <GameTooltip
         title={tb.logTitle}

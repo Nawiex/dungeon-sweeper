@@ -761,8 +761,7 @@ export function ActionDock({
                   <MouseHintIcon side="right" />
                 </span>
               )}
-              <RuneIcon size={isTouchMode ? 34 : 44} />
-              <span className="paw-label">{dk.runeLabel}</span>
+              <RuneIcon size={isTouchMode ? 64 : 66} />
               <span className={`paw-cost-pill is-mp ${isSurcharged ? 'is-surcharged' : ''} ${hero.mana < runeManaCost ? 'is-depleted' : ''}`}>
                 {runeManaCost} MP
               </span>
@@ -811,7 +810,7 @@ export function ActionDock({
                   <MouseHintIcon side="left" />
                 </span>
               )}
-              <LockpickDockIcon size={isTouchMode ? 28 : 34} />
+              <LockpickDockIcon size={46} />
               <span className={`paw-count-badge ${hero.lockpicks <= 0 ? 'is-zero' : ''}`}>
                 {hero.lockpicks}
               </span>
@@ -863,7 +862,7 @@ export function ActionDock({
             >
               {ab1IsNew && <span className="paw-new-badge">{dk.newBadge}</span>}
               {showKeyHints && <kbd className="paw-keycap is-ab1">Q</kbd>}
-              <AbilityIcon abilityId={ability1.id} size={isTouchMode ? 30 : 37} />
+              <AbilityIcon abilityId={ability1.id} size={isTouchMode ? 48 : 46} />
               {!ab1Unlocked ? (
                 <span className="paw-lock-badge">
                   <MiniPadlockIcon />
@@ -924,7 +923,7 @@ export function ActionDock({
             >
               {ultIsNew && <span className="paw-new-badge">{dk.newBadge}</span>}
               {showKeyHints && <kbd className="paw-keycap is-ult">E</kbd>}
-              <AbilityIcon abilityId={ultimate.id} size={isTouchMode ? 30 : 37} />
+              <AbilityIcon abilityId={ultimate.id} size={isTouchMode ? 48 : 46} />
               {!ultUnlocked ? (
                 <span className="paw-lock-badge">
                   <MiniPadlockIcon />
@@ -976,7 +975,7 @@ export function ActionDock({
               aria-label={passiveCopy.name}
             >
               {passiveIsNew && <span className="paw-new-badge is-mini">{dk.newBadge}</span>}
-              <AbilityIcon abilityId={passive.id} size={isTouchMode ? 22 : 26} />
+              <AbilityIcon abilityId={passive.id} size={isTouchMode ? 33 : 32} />
               <span className="paw-passive-tag">
                 {passiveUnlocked ? (
                   dk.passiveTag

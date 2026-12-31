@@ -3,6 +3,7 @@ export interface DsPerfCounters {
   tileRenders: number;
   bossLayerRenders: number;
   bossSvgRenders: number;
+  wallLayerRenders: number;
 }
 
 declare global {
@@ -19,6 +20,7 @@ export function bumpDevPerfCounter(key: keyof DsPerfCounters): void {
       tileRenders: 0,
       bossLayerRenders: 0,
       bossSvgRenders: 0,
+      wallLayerRenders: 0,
     };
   }
   window.__DS_PERF__[key] += 1;

@@ -224,6 +224,7 @@ function CoopDungeonSession({
           <div className="hud-top-right-slot">
             <TopRightControls
               logCount={state.logs.length}
+              gold={state.hero.gold}
               isLogOpen={isLogDrawerOpen}
               isMultiplayer
               isTouchMode={isTouchMode}
@@ -716,6 +717,7 @@ export function App() {
                 <div className="hud-top-right-slot">
                   <TopRightControls
                     logCount={state.logs.length}
+                    gold={state.hero.gold}
                     isLogOpen={isLogDrawerOpen}
                     isTouchMode={isTouchMode}
                     isFullscreen={mobileDisplay.isFullscreen}

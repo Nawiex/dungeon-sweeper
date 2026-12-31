@@ -1,4 +1,4 @@
-import type { JobId, MonsterVisualId } from '../types';
+import type { BiomeId, JobId, MonsterVisualId } from '../types';
 import { APP_VERSION } from './version';
 
 declare const __ASSET_BUILD_ID__: string | undefined;
@@ -179,4 +179,31 @@ export function getMonsterSpritePath(visualId: MonsterVisualId): string {
 
 export function getAudioPath(soundId: AudioAssetId): string {
   return withAssetVersion(AUDIO_MANIFEST[soundId]);
+}
+
+export type BiomeWallPieceId =
+  | 'wall_n'
+  | 'wall_n_alt'
+  | 'wall_s'
+  | 'wall_w'
+  | 'wall_e'
+  | 'corner_nw'
+  | 'corner_ne'
+  | 'corner_sw'
+  | 'corner_se';
+
+export const BIOME_ASSET_DIR: Record<BiomeId, string> = {
+  CATACOMBS: 'catacombs',
+  ENCHANTED_FOREST: 'enchanted_forest',
+  SPORE_SWAMP: 'spore_swamp',
+  FROZEN_PEAK: 'frozen_peak',
+  VOLCANIC_ABYSS: 'volcanic_abyss',
+};
+
+export function getBiomeWallAssetPath(biomeId: BiomeId, piece: BiomeWallPieceId): string {
+  return withAssetVersion(`/assets/biomes/${BIOME_ASSET_DIR[biomeId]}/${piece}.svg`);
+}
+
+export function getBiomePropAssetPath(biomeId: BiomeId, propFile: string): string {
+  return withAssetVersion(`/assets/biomes/${BIOME_ASSET_DIR[biomeId]}/${propFile}.svg`);
 }

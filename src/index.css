@@ -12468,21 +12468,21 @@ body,
   color: #e0f2fe;
 }
 
-/* Hito 10C: Flat lightweight biome background gradients (ZERO blur / ZERO outer glows / ZERO infinite anims) */
+/* Hito 10C: Flat lightweight biome background gradients (clean exterior behind HUD, ZERO blur / ZERO anims) */
 .stage-frame[data-biome='CATACOMBS'] {
-  background: radial-gradient(circle at 50% 42%, #1d1f47 0%, #0d0f28 72%);
+  background: radial-gradient(circle at 50% 44%, #1a1b3d 0%, #0b0c22 76%);
 }
 .stage-frame[data-biome='ENCHANTED_FOREST'] {
-  background: radial-gradient(circle at 50% 42%, #153328 0%, #0a1813 72%);
+  background: radial-gradient(circle at 50% 44%, #112b21 0%, #07130e 76%);
 }
 .stage-frame[data-biome='SPORE_SWAMP'] {
-  background: radial-gradient(circle at 50% 42%, #292238 0%, #14111d 72%);
+  background: radial-gradient(circle at 50% 44%, #231d32 0%, #100d18 76%);
 }
 .stage-frame[data-biome='FROZEN_PEAK'] {
-  background: radial-gradient(circle at 50% 42%, #142f45 0%, #091624 72%);
+  background: radial-gradient(circle at 50% 44%, #122a40 0%, #07121e 76%);
 }
 .stage-frame[data-biome='VOLCANIC_ABYSS'] {
-  background: radial-gradient(circle at 50% 42%, #361920 0%, #170a0d 72%);
+  background: radial-gradient(circle at 50% 44%, #30151c 0%, #12080a 76%);
 }
 
 /* HUD Biome · Tier pill + flat popover */
@@ -16856,4 +16856,359 @@ body,
   font-size: 0.56rem;
   font-weight: 800;
   cursor: pointer;
+}
+
+
+/* ==================== UX/UI POLISH: 8-SLOT MOBILE INV, TOP-RIGHT GOLD & MONSTER CARD, PAW LEGIBILITY ==================== */
+
+/* 1. Gold pill in top-right toolbar (Mobile / Touch mode ONLY; never duplicated with bottom dock) */
+.tr-gold-pill {
+  display: none;
+  align-items: center;
+  gap: 5px;
+  height: 34px;
+  padding: 0 9px;
+  border-radius: 10px;
+  background: rgba(15, 19, 44, 0.94);
+  border: 1.5px solid rgba(250, 204, 21, 0.62);
+  color: #fde047;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.tr-gold-pill.is-touch-visible {
+  display: inline-flex;
+}
+
+.tr-gold-val {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.78rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: #fde047;
+}
+
+/* Hide bottom-dock Gold in touch/mobile mode */
+.inventory-dock-row.is-touch-inv .inv-gold-dock-pill {
+  display: none;
+}
+
+@media (pointer: coarse), (max-height: 520px) {
+  .inv-gold-dock-pill {
+    display: none !important;
+  }
+
+  .tr-gold-pill {
+    display: inline-flex;
+    height: 30px;
+    padding: 0 8px;
+    gap: 4px;
+    border-radius: 9px;
+  }
+
+  .tr-gold-val {
+    font-size: 0.72rem;
+  }
+}
+
+/* Compact 8-slot icon-only inventory in Mobile / Touch mode */
+.inventory-bar-shell.is-touch-inv {
+  padding: 4px 5px;
+  border-radius: 12px;
+}
+
+.inventory-bar-shell.is-touch-inv .inventory-slots-row {
+  gap: 4px;
+}
+
+.inventory-bar-shell.is-touch-inv .inv-slot {
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  gap: 0;
+  border-radius: 10px;
+  justify-content: center;
+  align-items: center;
+}
+
+.inventory-bar-shell.is-touch-inv .inv-item-tag {
+  display: none;
+}
+
+.inventory-bar-shell.is-touch-inv .inv-item-icon-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+@media (pointer: coarse), (max-height: 520px) {
+  .inventory-bar-shell.is-overlay {
+    padding: 4px 5px;
+    border-radius: 12px;
+  }
+
+  .inventory-bar-shell.is-overlay .inventory-slots-row {
+    gap: 4px;
+  }
+
+  .inventory-bar-shell.is-overlay .inv-slot {
+    width: 42px;
+    height: 42px;
+    padding: 0;
+    gap: 0;
+    border-radius: 10px;
+    justify-content: center;
+    align-items: center;
+  }
+
+  .inventory-bar-shell.is-overlay .inv-item-tag {
+    display: none;
+  }
+}
+
+@media (max-width: 720px) and (max-height: 520px) {
+  .inventory-bar-shell.is-touch-inv .inventory-slots-row,
+  .inventory-bar-shell.is-overlay .inventory-slots-row {
+    gap: 3px;
+  }
+
+  .inventory-bar-shell.is-touch-inv .inv-slot,
+  .inventory-bar-shell.is-overlay .inv-slot {
+    width: 38px;
+    height: 38px;
+    border-radius: 9px;
+  }
+}
+
+/* 2. Compact Monster / Trap / Biome Tooltip (Desktop + Mobile Top-Right) */
+.monster-board-tooltip,
+.trap-board-tooltip {
+  width: 288px;
+  padding: 9px 11px;
+  gap: 6px;
+}
+
+.mt-tier-breakdown {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.6rem;
+  font-weight: 700;
+  color: #cbd5e1;
+  line-height: 1.2;
+}
+
+.monster-board-tooltip .mt-tactical-head,
+.trap-board-tooltip .mt-tactical-head {
+  gap: 8px;
+  align-items: center;
+}
+
+.monster-board-tooltip .mt-tactical-name,
+.trap-board-tooltip .mt-tactical-name {
+  font-size: 0.9rem;
+  line-height: 1.12;
+}
+
+.monster-board-tooltip .mt-verdict-banner {
+  padding: 5px 8px;
+  border-radius: 8px;
+  font-size: 0.72rem;
+  line-height: 1.25;
+}
+
+.monster-board-tooltip .mt-metrics-row {
+  gap: 4px;
+  flex-wrap: nowrap;
+}
+
+.monster-board-tooltip .mt-metric-chip {
+  padding: 2.5px 6px;
+  border-radius: 7px;
+  font-size: 0.62rem;
+  white-space: nowrap;
+}
+
+.monster-board-tooltip .mt-traits-list {
+  gap: 3px;
+}
+
+.monster-board-tooltip .mt-trait-row {
+  font-size: 0.66rem;
+  line-height: 1.22;
+}
+
+.monster-board-tooltip.is-touch-top-right,
+.trap-board-tooltip.is-touch-top-right {
+  position: fixed;
+  top: calc(max(6px, env(safe-area-inset-top)) + 44px);
+  right: max(8px, env(safe-area-inset-right));
+  left: auto;
+  bottom: auto;
+  width: min(296px, calc(100vw - 20px));
+  max-height: calc(100dvh - 202px);
+  overflow-y: auto;
+  z-index: 44;
+  pointer-events: auto;
+  cursor: pointer;
+  padding: 7px 9px;
+  gap: 4px;
+}
+
+@media (pointer: coarse), (max-height: 520px) {
+  .monster-board-tooltip,
+  .trap-board-tooltip {
+    position: fixed;
+    top: calc(max(6px, env(safe-area-inset-top)) + 42px);
+    right: max(8px, env(safe-area-inset-right));
+    left: auto;
+    bottom: auto;
+    width: min(296px, calc(100vw - 20px));
+    max-height: calc(100dvh - 200px);
+    overflow-y: auto;
+    z-index: 44;
+    pointer-events: auto;
+    cursor: pointer;
+    padding: 7px 9px;
+    gap: 4px;
+  }
+
+  .monster-board-tooltip .mt-tactical-name,
+  .trap-board-tooltip .mt-tactical-name {
+    font-size: 0.82rem;
+  }
+
+  .monster-board-tooltip .mt-pwr-badge {
+    padding: 3px 8px;
+    font-size: 0.72rem;
+    border-radius: 8px;
+  }
+
+  .monster-board-tooltip .mt-verdict-banner {
+    padding: 4px 7px;
+    font-size: 0.65rem;
+    border-radius: 7px;
+  }
+
+  .monster-board-tooltip .mt-metrics-row {
+    gap: 4px;
+    flex-wrap: nowrap;
+  }
+
+  .monster-board-tooltip .mt-metric-chip {
+    padding: 2px 6px;
+    font-size: 0.59rem;
+    white-space: nowrap;
+  }
+
+  .monster-board-tooltip .mt-tier-tag,
+  .monster-board-tooltip .mt-tier-breakdown {
+    font-size: 0.57rem;
+  }
+
+  .monster-board-tooltip .mt-trait-row {
+    font-size: 0.61rem;
+    line-height: 1.18;
+  }
+
+  .monster-board-tooltip .mt-boss-hint-row {
+    font-size: 0.59rem;
+    padding: 3px 6px;
+  }
+}
+
+/* 3. Patita de Gato: Larger Internal Icon Ratio & High-Contrast MP / Lockpick Badges (outer diameters UNCHANGED) */
+.paw-btn.is-central-rune {
+  padding-bottom: 6px;
+  justify-content: center;
+  align-items: center;
+}
+
+.paw-btn.is-sat-disarm,
+.paw-btn.is-sat-ab1,
+.paw-btn.is-sat-ult {
+  padding-bottom: 4px;
+  justify-content: center;
+  align-items: center;
+}
+
+.paw-cost-pill.is-mp {
+  bottom: -9px;
+  padding: 2.5px 7px;
+  background: #0f1221;
+  border: 1.5px solid #38e4ff;
+  color: #e0f9ff;
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  letter-spacing: 0.01em;
+}
+
+.paw-cost-pill.is-mp.is-surcharged {
+  border-color: #fb923c;
+  color: #fed7aa;
+  background: #1c120d;
+}
+
+.paw-cost-pill.is-mp.is-depleted {
+  border-color: #ff4d79;
+  color: #ff9cb5;
+  background: #1c0f1b;
+}
+
+.paw-count-badge {
+  bottom: -9px;
+  min-width: 24px;
+  padding: 2.5px 6px;
+  text-align: center;
+  background: #0f1221;
+  border: 1.5px solid #ffd84d;
+  color: #ffe88a;
+  font-size: 12px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.paw-count-badge.is-zero {
+  border-color: #ff4d79;
+  color: #ff9cb5;
+  background: #1c0f1b;
+}
+
+.paw-lock-badge {
+  bottom: -9px;
+  padding: 2.5px 7px;
+  background: #0f1221;
+  border: 1.5px solid rgba(186, 200, 240, 0.65);
+  color: #e2e8f0;
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+/* Compensate mobile cluster transform: scale(~0.72-0.74) so rendered pills hit ~10.5-11px crisp */
+@media (max-height: 520px) {
+  .unified-paw-cluster .paw-cost-pill.is-mp,
+  .unified-paw-cluster .paw-lock-badge {
+    bottom: -11px;
+    padding: 3px 8px;
+    font-size: 14px;
+    border-width: 2px;
+  }
+
+  .unified-paw-cluster .paw-count-badge {
+    bottom: -11px;
+    min-width: 28px;
+    padding: 3px 7px;
+    font-size: 14px;
+    border-width: 2px;
+  }
+
+  .unified-paw-cluster .paw-passive-tag {
+    bottom: -9px;
+    padding: 2px 7px;
+    font-size: 11px;
+  }
 }

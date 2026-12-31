@@ -446,23 +446,24 @@ export function InventoryBar({
 
   return (
     <div ref={barRef} className={`inventory-dock-row ${isTouchMode ? 'is-touch-inv' : ''}`}>
-      {/* Compact Gold badge directly left of Inventory Bar */}
-      <GameTooltip
-        title={hh.goldTitle}
-        category="stat"
-        badge={String(hero.gold)}
-        description={hh.goldDesc}
-        placement="top"
-        disabled={isTouchMode}
-      >
-        <div
-          className={`inv-gold-dock-pill ${isTouchMode ? 'is-touch' : ''}`}
-          aria-label={`${hh.goldTitle}: ${hero.gold}`}
+      {/* Compact Gold badge directly left of Inventory Bar (Desktop only; shown in top-right toolbar on mobile/touch) */}
+      {!isTouchMode && (
+        <GameTooltip
+          title={hh.goldTitle}
+          category="stat"
+          badge={String(hero.gold)}
+          description={hh.goldDesc}
+          placement="top"
         >
-          <GoldCoinIcon size={isTouchMode ? 17 : 20} />
-          <span className="inv-gold-dock-val">{hero.gold}</span>
-        </div>
-      </GameTooltip>
+          <div
+            className="inv-gold-dock-pill"
+            aria-label={`${hh.goldTitle}: ${hero.gold}`}
+          >
+            <GoldCoinIcon size={20} />
+            <span className="inv-gold-dock-val">{hero.gold}</span>
+          </div>
+        </GameTooltip>
+      )}
 
       <div
         className={`inventory-bar-shell is-overlay ${isTouchMode ? 'is-touch-inv' : ''} ${
@@ -576,7 +577,7 @@ export function InventoryBar({
                   {def && itemId && itemCopy ? (
                     <>
                       <span className="inv-item-icon-wrap">
-                        <ConsumableGlyph itemId={itemId} size={isTouchMode ? 24 : 28} />
+                        <ConsumableGlyph itemId={itemId} size={isTouchMode ? 27 : 28} />
                       </span>
                       <span className="inv-item-tag">{itemCopy.slotLabel}</span>
                     </>

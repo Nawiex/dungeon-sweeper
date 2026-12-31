@@ -193,11 +193,17 @@ export function DevToolbar({ actions, onOpenSprites }: DevToolbarProps) {
               const p =
                 typeof window !== 'undefined' && window.__DS_PERF__
                   ? window.__DS_PERF__
-                  : { tilesLayerRenders: 0, tileRenders: 0, bossLayerRenders: 0, bossSvgRenders: 0 };
+                  : {
+                      tilesLayerRenders: 0,
+                      tileRenders: 0,
+                      bossLayerRenders: 0,
+                      bossSvgRenders: 0,
+                      wallLayerRenders: 0,
+                    };
               return (
                 <>
                   <span>
-                    L:{p.tilesLayerRenders} T:{p.tileRenders} B:{p.bossLayerRenders} S:{p.bossSvgRenders}
+                    L:{p.tilesLayerRenders} T:{p.tileRenders} B:{p.bossLayerRenders} S:{p.bossSvgRenders} W:{p.wallLayerRenders}
                   </span>
                   <button
                     type="button"
@@ -209,6 +215,7 @@ export function DevToolbar({ actions, onOpenSprites }: DevToolbarProps) {
                           tileRenders: 0,
                           bossLayerRenders: 0,
                           bossSvgRenders: 0,
+                          wallLayerRenders: 0,
                         };
                       }
                       setOpen(false);

@@ -39,7 +39,7 @@ import type {
   WalkDustFx,
 } from '../hooks/useDungeonGame';
 import type { ArmedActionId } from './ActionDock';
-import { BiomeSceneryLayer } from './BackgroundScene';
+import { BiomePerimeterLayer, computeBiomePerimeterLayout } from './BiomePerimeterLayer';
 import { BIOME_TILE_PALETTE, DungeonTile2D, TILE_PITCH, TILE_SIZE } from './DungeonTile2D';
 import { bumpDevPerfCounter } from '../utils/devPerfCounters';
 import { FloorOverlay } from './FloorOverlay';
@@ -253,16 +253,16 @@ const DungeonTilesLayer = memo(function DungeonTilesLayer({
 
   return (
     <>
-      {/* Ambient dark cavern floor silhouette */}
+      {/* Ambient dark cavern floor bed (tightened to stay inside 2.5D perimeter walls) */}
       <g pointerEvents="none" opacity="0.55">
         {walkableTiles.map((tile) => (
           <rect
             key={`bg-${tile.id}`}
-            x={tile.col * TILE_PITCH - 8}
-            y={tile.row * TILE_PITCH - 8}
-            width={TILE_SIZE + 16}
-            height={TILE_SIZE + 18}
-            rx="16"
+            x={tile.col * TILE_PITCH - 3}
+            y={tile.row * TILE_PITCH - 3}
+            width={TILE_SIZE + 6}
+            height={TILE_SIZE + 6}
+            rx="12"
             fill="#0b0c22"
           />
         ))}
@@ -726,6 +726,16 @@ export function DungeonBoard2D({
     return list;
   }, [state.grid]);
 
+  // Reuse stable gridRef so primitive wallGeometryKey ensures 0 wall re-renders on walking
+  const biomeId = state.floorMechanics.biomeId;
+  const floorSeed = state.config.seed;
+  const wallGeometryKey = `${state.floor}-${floorSeed}-${biomeId}-${state.grid.length}x${state.grid[0]?.length ?? 0}-${walkableTiles.length}`;
+  const perimeterLayout = useMemo(
+    () => computeBiomePerimeterLayout(gridRef.current, biomeId, floorSeed),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [wallGeometryKey, biomeId, floorSeed],
+  );
+
   const hoveredMonsterTile = useMemo(() => {
     if (isLogOpen) return null;
     const activeId = isTouchMode ? touchInspectedTileId : (pinnedInspectTileId ?? hoveredTileId);
@@ -971,9 +981,6 @@ export function DungeonBoard2D({
       onPointerUp={handleStagePointerEnd}
       onPointerCancel={handleStagePointerEnd}
     >
-      {/* v0.14.16: HUD-Safe Biome Lateral Scenery behind board SVG (Desktop only) */}
-      <BiomeSceneryLayer biomeId={state.floorMechanics.biomeId} />
-
       {/* Armed Targeted Power Banner (Desktop PC; hidden during Floor 0 where the guided banner is active) */}
       <AnimatePresence>
         {!isTouchMode && armedAction && !combatSequence && !tutorialHighlightCoords?.length && (
@@ -994,7 +1001,12 @@ export function DungeonBoard2D({
       <AnimatePresence>
         {hoveredMonsterTile && hoveredMonsterTile.monster && !combatSequence && (
           <motion.div
-            className="game-tooltip-box is-cat-monster monster-board-tooltip"
+            className={`game-tooltip-box is-cat-monster monster-board-tooltip ${
+              isTouchMode ? 'is-touch-top-right' : ''
+            }`}
+            onClick={() => {
+              if (isTouchMode) setTouchInspectedTileId(null);
+            }}
             initial={{ opacity: 0, y: 8, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, scale: 0.96 }}
@@ -1110,16 +1122,52 @@ export function DungeonBoard2D({
                 const bossPowerCount = mon.bossAltarPowerCount ?? 0;
                 const bossBasePower = mon.bossBasePower ?? Math.max(1, mon.power - bossPowerBonus);
                 const bossStealthBonus = mon.bossAltarStealthBonus ?? 0;
-                const bossBaseStealth =
-                  mon.bossBaseStealth ?? Math.max(0, mon.stealth - bossStealthBonus);
                 const remainingBossAltars = Math.max(
                   0,
                   state.floorMechanics.ritualAltarsRemaining,
                 );
 
+                // Inline breakdown next to TIER X (replaces redundant separate box)
+                const mBasePwr = mon.basePower ?? mon.power;
+                const mAffixPwr = mon.affixPowerBonus ?? 0;
+                const mCmdPwr = mon.commanderPowerBonus ?? 0;
+                const mAvatarPwr = mon.avatarPowerBonus ?? 0;
+                const mAltarPwr = mon.altarMinionPowerBonus ?? 0;
+                const mWeak = mon.permanentWeakening ?? 0;
+                const mAmbStl = mon.ambusherStealthBonus ?? 0;
+                const mBioStl = mon.biomeStealthBonus ?? 0;
+                let inlinePwrBreakdown: string | null = null;
+                if (isBossMon && bossPowerBonus > 0) {
+                  inlinePwrBreakdown = mc.bossPowerBreakdown(
+                    bossBasePower,
+                    bossPowerBonus,
+                    bossPowerCount,
+                  );
+                } else if (
+                  mAffixPwr > 0 ||
+                  mCmdPwr > 0 ||
+                  mAvatarPwr > 0 ||
+                  mAltarPwr > 0 ||
+                  mWeak > 0
+                ) {
+                  const pwrParts: string[] = [`${mc.breakdown.base} ${mBasePwr}`];
+                  if (mAffixPwr > 0) {
+                    const label = mon.abilities.includes('CHAMPION')
+                      ? mc.breakdown.champion
+                      : mc.breakdown.elite;
+                    pwrParts.push(`+${mAffixPwr} ${label}`);
+                  }
+                  if (mCmdPwr > 0) pwrParts.push(`+${mCmdPwr} ${mc.breakdown.commander}`);
+                  if (mAvatarPwr > 0) pwrParts.push(`+${mAvatarPwr} ${mc.breakdown.avatar}`);
+                  if (mAltarPwr > 0) pwrParts.push(`+${mAltarPwr} ${mc.breakdown.altar}`);
+                  if (mWeak > 0) pwrParts.push(`−${mWeak} ${mc.breakdown.weakened}`);
+                  inlinePwrBreakdown = pwrParts.join(' ');
+                }
+                const stealthBonusTotal = isBossMon ? bossStealthBonus : mAmbStl + mBioStl;
+
                 return (
                   <>
-                    {/* Block 1: Header (Name + Tier left | Semantic PWR badge right) */}
+                    {/* Block 1: Header (Name + Tier · inline breakdown left | Semantic PWR badge right) */}
                     <div className="mt-tactical-head">
                       <div className="mt-tactical-ident">
                         <div className="mt-tactical-name">
@@ -1132,6 +1180,9 @@ export function DungeonBoard2D({
                             <span className="mt-tier-tag">
                               {mc.tierPrefix} {mon.tier}
                             </span>
+                          )}
+                          {inlinePwrBreakdown && (
+                            <span className="mt-tier-breakdown">({inlinePwrBreakdown})</span>
                           )}
                           {isBossMon && (
                             <span className="mt-tier-tag">{mc.bossNoStunNote}</span>
@@ -1146,68 +1197,6 @@ export function DungeonBoard2D({
                       </span>
                     </div>
 
-                    {/* Boss Altar or Room Affix Power / Stealth Breakdown */}
-                    {(() => {
-                      if (isBossMon && (bossPowerBonus > 0 || bossStealthBonus > 0)) {
-                        return (
-                          <div className="mt-boss-breakdown">
-                            {bossPowerBonus > 0 && (
-                              <span>
-                                {t.inGame.powerShort} {mon.power} (
-                                {mc.bossPowerBreakdown(bossBasePower, bossPowerBonus, bossPowerCount)})
-                              </span>
-                            )}
-                            {bossStealthBonus > 0 && (
-                              <span>
-                                {mc.bossStealthBreakdown(bossBaseStealth, bossStealthBonus)}
-                              </span>
-                            )}
-                          </div>
-                        );
-                      }
-                      const mBasePwr = mon.basePower ?? mon.power;
-                      const mBaseStl = mon.baseStealth ?? mon.stealth;
-                      const mAffixPwr = mon.affixPowerBonus ?? 0;
-                      const mCmdPwr = mon.commanderPowerBonus ?? 0;
-                      const mAvatarPwr = mon.avatarPowerBonus ?? 0;
-                      const mAltarPwr = mon.altarMinionPowerBonus ?? 0;
-                      const mWeak = mon.permanentWeakening ?? 0;
-                      const mAmbStl = mon.ambusherStealthBonus ?? 0;
-                      const mBioStl = mon.biomeStealthBonus ?? 0;
-                      const hasPwrParts =
-                        mAffixPwr > 0 || mCmdPwr > 0 || mAvatarPwr > 0 || mAltarPwr > 0 || mWeak > 0;
-                      const hasStlParts = mAmbStl > 0 || mBioStl > 0;
-                      if (!hasPwrParts && !hasStlParts) return null;
-                      const pwrParts: string[] = [`${mc.breakdown.base} ${mBasePwr}`];
-                      if (mAffixPwr > 0) {
-                        const label = mon.abilities.includes('CHAMPION')
-                          ? mc.breakdown.champion
-                          : mc.breakdown.elite;
-                        pwrParts.push(`+ ${mAffixPwr} ${label}`);
-                      }
-                      if (mCmdPwr > 0) pwrParts.push(`+ ${mCmdPwr} ${mc.breakdown.commander}`);
-                      if (mAvatarPwr > 0) pwrParts.push(`+ ${mAvatarPwr} ${mc.breakdown.avatar}`);
-                      if (mAltarPwr > 0) pwrParts.push(`+ ${mAltarPwr} ${mc.breakdown.altar}`);
-                      if (mWeak > 0) pwrParts.push(`− ${mWeak} ${mc.breakdown.weakened}`);
-                      const stlParts: string[] = [`${mc.breakdown.base} ${mBaseStl}`];
-                      if (mAmbStl > 0) stlParts.push(`+ ${mAmbStl} ${mc.breakdown.ambusher}`);
-                      if (mBioStl > 0) stlParts.push(`+ ${mBioStl} ${t.inGame.biomes.overgrowthLabel}`);
-                      return (
-                        <div className="mt-boss-breakdown mt-affix-breakdown">
-                          {hasPwrParts && (
-                            <span>
-                              {t.inGame.powerShort} {mon.power} ({pwrParts.join(' ')})
-                            </span>
-                          )}
-                          {hasStlParts && (
-                            <span>
-                              {mc.stealthChip(mon.stealth)} ({stlParts.join(' ')})
-                            </span>
-                          )}
-                        </div>
-                      );
-                    })()}
-
                     {/* Block 2: Dominant Combat Verdict Banner (integrates DRAIN & CURSED warnings cleanly) */}
                     <div className={`mt-verdict-banner ${verdictClass}`}>{verdictText}</div>
 
@@ -1217,7 +1206,10 @@ export function DungeonBoard2D({
                         ★ +{getMonsterKillXp(mon, state.floor)} XP
                       </span>
                       <span className="mt-metric-chip is-dmg">⚔ {mc.damageChip(actualDmg)}</span>
-                      <span className="mt-metric-chip is-stl">👁 {mc.stealthChip(mon.stealth)}</span>
+                      <span className="mt-metric-chip is-stl">
+                        👁 {mc.stealthChip(mon.stealth)}
+                        {stealthBonusTotal > 0 ? ` (+${stealthBonusTotal})` : ''}
+                      </span>
                     </div>
 
                     {(isBossMon || mon.isMiniBoss || mon.isMultiTilePart) && (
@@ -1265,7 +1257,12 @@ export function DungeonBoard2D({
       <AnimatePresence>
         {hoveredMultiTileCore && !combatSequence && (
           <motion.div
-            className="game-tooltip-box is-cat-monster monster-board-tooltip"
+            className={`game-tooltip-box is-cat-monster monster-board-tooltip ${
+              isTouchMode ? 'is-touch-top-right' : ''
+            }`}
+            onClick={() => {
+              if (isTouchMode) setTouchInspectedTileId(null);
+            }}
             initial={{ opacity: 0, y: 8, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, scale: 0.96 }}
@@ -1337,7 +1334,12 @@ export function DungeonBoard2D({
       <AnimatePresence>
         {hoveredTrapTile && !combatSequence && (
           <motion.div
-            className="game-tooltip-box is-cat-trap trap-board-tooltip"
+            className={`game-tooltip-box is-cat-trap trap-board-tooltip ${
+              isTouchMode ? 'is-touch-top-right' : ''
+            }`}
+            onClick={() => {
+              if (isTouchMode) setTouchInspectedTileId(null);
+            }}
             initial={{ opacity: 0, y: 8, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, scale: 0.96 }}
@@ -1387,7 +1389,10 @@ export function DungeonBoard2D({
           <motion.div
             className={`game-tooltip-box trap-board-tooltip ${
               hoveredBiomeFeatureTile.kind === 'lava' ? 'is-cat-trap' : 'is-cat-mirror'
-            }`}
+            } ${isTouchMode ? 'is-touch-top-right' : ''}`}
+            onClick={() => {
+              if (isTouchMode) setTouchInspectedTileId(null);
+            }}
             initial={{ opacity: 0, y: 8, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, scale: 0.96 }}
@@ -1534,6 +1539,9 @@ export function DungeonBoard2D({
             mass: MOVEMENT_BALANCE.cameraSpringMass,
           }}
         >
+          {/* Memoized 2.5D Biome Perimeter Walls & Deterministic Upright Props (0 re-renders on walking!) */}
+          <BiomePerimeterLayer layout={perimeterLayout} />
+
           {/* Memoized Board Grid Layer (0 tile re-renders when walking over revealed tiles!) */}
           <DungeonTilesLayer
             grid={state.grid}

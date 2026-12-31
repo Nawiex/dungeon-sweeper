@@ -5618,9 +5618,10 @@ describe('Dungeon Sweeper Engine — Hito 4.1 (3x3 Reach, T4-T5, Clairvoyance & 
     expect(vercelConfig.rewrites).toEqual([{ source: '/(.*)', destination: '/index.html' }]);
 
     const swSource = readFileSync(resolve(process.cwd(), 'public/sw.js'), 'utf8');
-    expect(swSource).toContain(`dungeon-sweeper-v${pkg.version}-b3`);
+    expect(swSource).toContain(`dungeon-sweeper-v${pkg.version}-b4`);
     expect(swSource).toContain("url.pathname.startsWith('/assets/sprites/')");
     expect(swSource).toContain("url.pathname.startsWith('/assets/audio/')");
+    expect(swSource).toContain("url.pathname.startsWith('/assets/biomes/')");
     expect(swSource).toContain("url.pathname.startsWith('/socket.io')");
     expect(swSource).not.toMatch(/ignoreSearch\s*:\s*true/);
     expect(swSource).toContain('self.skipWaiting()');

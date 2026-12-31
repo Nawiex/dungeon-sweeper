@@ -2,11 +2,14 @@ export {
   ASSET_BUILD_ID,
   ASSET_VERSION,
   AUDIO_MANIFEST,
+  BIOME_ASSET_DIR,
   FALLBACK_SPRITE_DATA_URI,
   HERO_PORTRAIT_MANIFEST,
   HERO_SPRITE_MANIFEST,
   MONSTER_SPRITE_MANIFEST,
   getAudioPath,
+  getBiomePropAssetPath,
+  getBiomeWallAssetPath,
   getHeroPortraitPath,
   getHeroSpritePath,
   getMonsterSpritePath,
@@ -14,6 +17,7 @@ export {
 } from './config/assetManifest';
 export type {
   AudioAssetId,
+  BiomeWallPieceId,
   MusicTrackId,
   SoundEffectId,
 } from './config/assetManifest';
